@@ -102,12 +102,14 @@ class TestActionsController {
     const targetFailed = onlyFailed ? this.getFailedTests() : [];
     if (onlyFailed && targetFailed.length === 0) return;
     if (isTrustedClick) { this.lastSentFailureSig = ""; this.lastFailureEventSnapshot = null; }
+    this.lastFailureReport = "";
     this.isTargetedRun = targetFailed.length > 0;
+    const runModeLabel = this.isTargetedRun ? `Relance ciblée — ${targetFailed.length} test(s) KO` : "Suite complète";
     this.testsBtn.disabled = true;
     if (this.rerunFailedBtn) this.rerunFailedBtn.disabled = true;
     this.setBtnState(this.isTargetedRun ? (this.rerunFailedBtn || this.testsBtn) : this.testsBtn, "running", this.isTargetedRun ? `⏳ KO (${targetFailed.length})...` : "⏳ Tests...");
     this.lastTestsPassed = false; this.lastPassedEventSnapshot = null; this.lastUncoveredReport = ""; this.lastCoveragePercent = null;
-    this.panel.open(this.isTargetedRun ? `⏳ Relance des ${targetFailed.length} test(s) KO...` : "⏳ Exécution des tests en cours...", "", true);
+    this.panel.open(this.isTargetedRun ? `⏳ Relance des ${targetFailed.length} test(s) KO...` : "⏳ Exécution des tests en cours...", "", true, runModeLabel);
     this.onRefreshUi();
     this.sendBgMessage({ type: "START_PROJECT_TESTS", failedTests: targetFailed }, (startRes) => {
       const errTxt = String(startRes?.error || "");
@@ -116,7 +118,6 @@ class TestActionsController {
       this.startPollingStream(0);
     });
   }
-
   /** Traite le résultat final des tests (succès, arrêt manuel ou insertion des échecs). */
   async finalizeTestRun(res) {
     this.testsBtn.disabled = false;
@@ -124,7 +125,7 @@ class TestActionsController {
     if (this.autoClosePanelTimer) { clearTimeout(this.autoClosePanelTimer); this.autoClosePanelTimer = null; }
     if (!res?.ok && !res?.stopped) { this.setBtnState(this.testsBtn, "fail", "❌ Erreur"); this.panel.finish(false, res?.error || "Erreur d'exécution des tests.", false); this.onRefreshUi(); return; }
     if (res?.stopped) { this.setBtnState(this.testsBtn, "fail", "⏹️ Tests arrêtés"); this.panel.finish(false, this.panel.fullReport || "Exécution arrêtée.", true); this.onRefreshUi(); return; }
-    const finalReport = String(res.output || this.panel.fullReport || "").trim();
+    const finalReport = String(res.output ?? this.panel.fullReport ?? "").trim();
     this.panel.finish(Boolean(res.passed), finalReport, false);
     if (res.passed) {
       const wasTargeted = this.isTargetedRun; this.isTargetedRun = false; this.lastFailedTests = []; this.resetTestsButton();

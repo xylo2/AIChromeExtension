@@ -14,6 +14,7 @@ class TestOutputPanelManager {
     this.fullReport = "";
     this.passed = false;
     this.isRunning = false;
+    this.runLabel = "";
     this.savedPosition = null;
   }
 
@@ -26,6 +27,11 @@ class TestOutputPanelManager {
       this.headerEl = null;
       this.stopBtnEl = null;
     }
+  }
+
+  /** Construit le titre complet de l'en-tête incluant le type de lancement. */
+  formatHeaderTitle(baseTitle) {
+    return this.runLabel ? `${baseTitle} [${this.runLabel}]` : baseTitle;
   }
 
   /** Rend le panneau déplaçable par glisser-déposer depuis sa barre d'en-tête. */
@@ -65,15 +71,20 @@ class TestOutputPanelManager {
     });
   }
   /** Construit et affiche le panneau flottant avec boutons Arrêter, Copier, Envoyer et Fermer. */
-  open(titleText = "⏳ Exécution des tests en cours...", initialText = "", running = false) {
+  open(titleText = "⏳ Exécution des tests en cours...", initialText = "", running = false, runLabel = null) {
     this.close();
     this.isRunning = Boolean(running);
+    if (typeof runLabel === "string") this.runLabel = runLabel;
+    if (this.isRunning) {
+      this.fullReport = String(initialText || "");
+      this.passed = false;
+    }
     const panel = document.createElement("div");
     panel.className = "gmc-git-panel gmc-test-output-panel";
     const header = document.createElement("div");
     header.className = "gmc-git-panel-header";
     header.title = "Cliquer-glisser pour déplacer cette fenêtre";
-    header.textContent = titleText;
+    header.textContent = this.formatHeaderTitle(titleText);
     const pre = document.createElement("pre");
     pre.className = "gmc-test-output-pre";
     pre.textContent = initialText;
@@ -127,7 +138,6 @@ class TestOutputPanelManager {
     this.stopBtnEl = stopBtn;
     this.makeDraggable(panel, header);
   }
-
   /** Ajoute un segment de log en direct et fait défiler la sortie vers le bas. */
   appendChunk(chunk) {
     if (!chunk) return;
@@ -145,7 +155,8 @@ class TestOutputPanelManager {
     if (finalText) this.fullReport = finalText;
     if (this.stopBtnEl) this.stopBtnEl.style.display = "none";
     if (this.headerEl) {
-      this.headerEl.textContent = stopped ? "⏹️ Exécution arrêtée" : (this.passed ? "✅ Rapport complet" : "⚠️ Rapport complet des échecs");
+      const base = stopped ? "⏹️ Exécution arrêtée" : (this.passed ? "✅ Rapport complet" : "⚠️ Rapport complet des échecs");
+      this.headerEl.textContent = this.formatHeaderTitle(base);
     }
     if (this.preEl && finalText) {
       this.preEl.textContent = finalText;

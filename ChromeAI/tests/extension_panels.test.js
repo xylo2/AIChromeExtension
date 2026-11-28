@@ -8,7 +8,7 @@ const vm = require("node:vm");
 
 const EXTENSION_DIR = path.resolve(__dirname, "..");
 
-test("TestOutputPanelManager streame, déplace, arrête, copie, envoie et ferme le panneau", () => {
+test("TestOutputPanelManager streame, réinitialise fullReport au redémarrage, déplace, arrête et ferme le panneau", () => {
   const appended = []; let copiedText = ""; let sentPayload = null; let stopCalls = 0; let sendCalls = 0;
   const docListeners = {};
   const makeDomNode = (tag) => ({
@@ -54,6 +54,10 @@ test("TestOutputPanelManager streame, déplace, arrête, copie, envoie et ferme 
   assert.equal(sendCalls, 1);
   assert.equal(mgr.panelEl, null);
 
+  mgr.open("⏳ Nouvelle exécution...", "", true);
+  assert.equal(mgr.fullReport, "");
+  assert.equal(mgr.passed, false);
+  mgr.finish(true, "Nouveau rapport", false);
   mgr.open("Nouveau rapport", "OK", false);
   assert.equal(mgr.panelEl.style.left, "400px");
   assert.equal(mgr.panelEl.style.top, "100px");

@@ -70,7 +70,7 @@ class ContentEventsController {
     els.buildBtn.disabled = false;
     if (this.buildAutoCloseTimer) { clearTimeout(this.buildAutoCloseTimer); this.buildAutoCloseTimer = null; }
     if (res?.stopped) { setBtnState(els.buildBtn, "fail", "⏹️ Build arrêté"); panel?.finish(false, panel.fullReport || "Génération du package arrêtée.", true); updateIndicators?.(); return; }
-    const finalReport = String(res?.output || panel?.fullReport || "").trim();
+    const finalReport = String(res?.output ?? panel?.fullReport ?? "").trim();
     if (res?.ok) { panel?.finish(true, finalReport || "Package généré avec succès.", false); els.buildBtn.title = finalReport || "Package généré avec succès"; setBtnState(els.buildBtn, "pass", "✅ Build OK"); this.buildAutoCloseTimer = setTimeout(() => { this.buildAutoCloseTimer = null; setBtnState(els.buildBtn, null, "🔨 Build"); els.buildBtn.title = "Générer le package (tools/build_package.py)"; }, 3500); updateIndicators?.(); return; }
     const errTxt = String(res?.error || finalReport || "Erreur lors de l'exécution de build_package.py.");
     panel?.finish(false, errTxt, false); els.buildBtn.title = errTxt; setBtnState(els.buildBtn, "fail", "❌ Build KO");
@@ -84,7 +84,7 @@ class ContentEventsController {
     const { els, sendBgMessage, setBtnState, updateIndicators } = this.ctx, panel = this.ensureBuildPanel();
     if (!els.buildBtn || els.buildBtn.disabled || panel?.isRunning) { if (panel?.isRunning && !panel.panelEl) panel.toggle(); return; }
     els.buildBtn.disabled = true; setBtnState(els.buildBtn, "running", "⏳ Build...");
-    panel?.open("⏳ Exécution de build_package.py en cours...", "", true); updateIndicators?.();
+    panel?.open("⏳ Exécution de build_package.py en cours...", "", true, "Build package"); updateIndicators?.();
     sendBgMessage({ type: "START_BUILD_PACKAGE" }, (startRes) => {
       const errTxt = String(startRes?.error || "");
       if (errTxt === "not_found") { panel?.appendChunk("Mode streaming indisponible. Exécution synchrone...\n"); sendBgMessage({ type: "BUILD_PACKAGE" }, (r) => this.finalizeBuildPackage(r)); return; }
