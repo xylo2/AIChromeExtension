@@ -13,7 +13,7 @@ from project_exporter.gitignore import GitignoreManager
 
 
 class TestExporterExtra(unittest.TestCase):
-    """Tests complémentaires couvrant les modes d'export (code, tests, modified, skeleton, subpaths)."""
+    """Tests complémentaires couvrant les modes d'export et contrats d'interface frères."""
 
     def setUp(self) -> None:
         self.logger: logging.Logger = logging.getLogger("test_exporter_extra")
@@ -27,6 +27,31 @@ class TestExporterExtra(unittest.TestCase):
             cfg.output_filename = "archive.txt"
             self.assertEqual(cfg.build_output_filename("demo"), "demo_archive.txt")
 
+    def test_export_includes_sibling_interface_docs(self) -> None:
+        with tempfile.TemporaryDirectory() as ws_str:
+            ws = Path(ws_str)
+            proj_a = ws / "AnonVault"
+            proj_a.mkdir()
+            (proj_a / "main.py").write_text("x = 1\n", encoding="utf-8")
+
+            lib_b = ws / "ContactsNormalizer"
+            (lib_b / "docs").mkdir(parents=True)
+            (lib_b / "docs" / "CONTACTS_NORMALIZER_INTERFACE.md").write_text("# Contrat Contacts\n", encoding="utf-8")
+            (lib_b / "docs" / "OTHER.md").write_text("# Ignoré\n", encoding="utf-8")
+
+            lib_c = ws / "AudioTranscriber"
+            (lib_c / "doc").mkdir(parents=True)
+            (lib_c / "doc" / "audio_interface.md").write_text("# Contrat Audio\n", encoding="utf-8")
+
+            cfg = ExporterConfig(config_path=ws / "missing.ini", logger=self.logger)
+            out_file = ws / "export.txt"
+            cnt = ProjectExporter(proj_a, cfg, out_file, ws / "export_project.py", self.logger, export_mode="skeleton").export()
+            txt = out_file.read_text(encoding="utf-8")
+            self.assertEqual(cnt, 3)
+            self.assertIn("--- ../ContactsNormalizer/docs/CONTACTS_NORMALIZER_INTERFACE.md ---", txt)
+            self.assertIn("# Contrat Contacts", txt)
+            self.assertIn("--- ../AudioTranscriber/doc/audio_interface.md ---", txt)
+            self.assertNotIn("OTHER.md", txt)
     def test_export_modes_code_tests_skeleton_and_subpaths(self) -> None:
         with tempfile.TemporaryDirectory() as tmp_dir:
             root = Path(tmp_dir)
@@ -60,6 +85,7 @@ class TestExporterExtra(unittest.TestCase):
             self.assertIn("function hello(a) {", txt_skel)
             self.assertIn("--- Arborescence omise (", txt_skel)
             self.assertIn("tests/test_app.py", txt_skel)
+
     def test_export_mode_modified_git_and_exclusions(self) -> None:
         with tempfile.TemporaryDirectory() as tmp_dir:
             root = Path(tmp_dir)

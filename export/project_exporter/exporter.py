@@ -3,7 +3,6 @@
 # Consolidation de fichiers d'un projet selon différents modes d'export.
 
 import fnmatch
-import importlib.util
 import logging
 import os
 from pathlib import Path
@@ -110,6 +109,7 @@ class ProjectExporter:
         if self.export_mode == "code" and dir_name.lower() in ("tests", "test", "__tests__"):
             return True
         return self.gitignore_mgr.is_ignored(dir_path, is_dir=True)
+
     def _matches_exclusion(self, file_path: Path) -> bool:
         """Vérifie si le fichier correspond aux motifs d'exclusion configurés."""
         rel_posix: str = file_path.relative_to(self.root_dir).as_posix().lower()
@@ -119,7 +119,6 @@ class ProjectExporter:
             if (pat_low.startswith(".") and not pat_low.startswith("*") and suf_low == pat_low) or fnmatch.fnmatch(name_low, pat_low) or fnmatch.fnmatch(rel_posix, pat_low):
                 return True
         return False
-
     def is_target_file(self, file_path: Path) -> bool:
         """Valide qu'un fichier est éligible à l'export selon le mode et les filtres."""
         try:
@@ -160,21 +159,45 @@ class ProjectExporter:
             return "\n".join(out) or raw
         return raw
 
-    def _read_file_content(self, file_path: Path) -> str:
-        """Lit le contenu d'un fichier avec encodage de repli et extrait son squelette si requis."""
+    def _read_file_content(self, file_path: Path, raw_mode: bool = False) -> str:
+        """Lit un fichier avec repli d'encodage et extrait son squelette si requis."""
         try:
             raw: str = file_path.read_text(encoding=self.config.primary_encoding)
         except UnicodeDecodeError:
             raw = file_path.read_text(encoding=self.config.fallback_encoding)
         except Exception as exc:
             return f"[ERREUR DE LECTURE : {exc}]"
-        if self.export_mode == "skeleton":
+        if self.export_mode == "skeleton" and not raw_mode:
             try:
                 from .skeleton import extract_skeleton
                 return extract_skeleton(file_path.suffix.lower(), raw)
             except Exception:
                 return self._fallback_skeleton(file_path.suffix.lower(), raw)
         return raw
+
+    def _collect_sibling_interface_docs(self) -> List[Tuple[str, str, int]]:
+        """Collecte les contrats doc(s)/*_interface.md des projets frères de la racine."""
+        parent_root: Path = self.root_dir.parent
+        if not parent_root.is_dir() or parent_root == self.root_dir:
+            return []
+        collected: List[Tuple[str, str, int]] = []
+        for sibling in sorted(parent_root.iterdir(), key=lambda p: p.name.lower()):
+            if not sibling.is_dir() or sibling.resolve() == self.root_dir:
+                continue
+            if sibling.name in self.config.excluded_dirs or sibling.name.startswith("."):
+                continue
+            for doc_folder_name in ("doc", "docs"):
+                doc_dir: Path = sibling / doc_folder_name
+                if not doc_dir.is_dir():
+                    continue
+                for md_file in sorted(doc_dir.iterdir(), key=lambda p: p.name.lower()):
+                    if not md_file.is_file() or not md_file.name.lower().endswith("_interface.md"):
+                        continue
+                    rel_label: str = f"../{sibling.name}/{doc_folder_name}/{md_file.name}"
+                    raw_txt: str = self._read_file_content(md_file, raw_mode=True)
+                    normalized: str = raw_txt.rstrip() + "\n"
+                    collected.append((rel_label, normalized, len(normalized.splitlines())))
+        return collected
 
     def _prepare_output_file(self) -> None:
         """Crée le répertoire parent et supprime un éventuel ancien export."""
@@ -203,7 +226,7 @@ class ProjectExporter:
         return "\n".join(header_lines) + "\n\n"
 
     def export(self) -> int:
-        """Parcourt l'arborescence et écrit le fichier consolidé final."""
+        """Parcourt l'arborescence, joint les contrats d'interface frères et écrit l'export."""
         self._prepare_output_file()
         entries: List[Tuple[str, str, int]] = []
         all_files: List[str] = []
@@ -223,6 +246,7 @@ class ProjectExporter:
                 cleaned = [ln for ln in content.splitlines() if not ln.startswith("# Commandes pip à exécuter :")]
                 normalized: str = "\n".join(cleaned).rstrip() + "\n"
                 entries.append((rel, normalized, len(normalized.splitlines())))
+        entries.extend(self._collect_sibling_interface_docs())
         with self.output_file.open("w", encoding="utf-8") as out:
             out.write(self.build_manifest(entries, export_mode=self.export_mode, all_files=all_files))
             for rel, normalized, _ in entries:
