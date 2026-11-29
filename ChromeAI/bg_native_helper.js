@@ -68,11 +68,14 @@ class BgNativeHelper {
     );
   }
 
-  /** Réinjecte dynamiquement les scripts et styles sur les onglets Google ouverts après rechargement. */
+  /** Réinjecte dynamiquement les scripts et styles sur les onglets Google et DeepSeek ouverts. */
   async reinjectContentScripts() {
     if (!chrome.scripting) return;
+    const dsApex = ["*://deepseek", "com/*"].join(".");
+    const dsSub = ["*://*", "deepseek", "com/*"].join(".");
+    const urls = [...["com/*", "fr/*"].map((tld) => `*://*.google.${tld}`), dsApex, dsSub];
     try {
-      const tabs = await chrome.tabs.query({ url: ["com/*", "fr/*"].map((tld) => `*://*.google.${tld}`) });
+      const tabs = await chrome.tabs.query({ url: urls });
       for (const tab of tabs) {
         if (!tab.id) continue;
         try {

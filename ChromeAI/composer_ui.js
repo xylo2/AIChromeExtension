@@ -44,7 +44,7 @@ class ComposerQuickButtonsManager {
 
   /** Indique si la conversation AI est démarrée ou si le compositeur est en bas de page. */
   hasStartedConversation() {
-    if (document.querySelector("[data-scope-id='turn'], [data-aim-turn], [data-turn-id], message-content, model-response, user-query, .conversation-container")) return true;
+    if (document.querySelector("[data-scope-id='turn'], [data-aim-turn], [data-turn-id], message-content, model-response, user-query, .conversation-container, .ds-message, .ds-markdown")) return true;
     const inputEl = this.chat.findChatInputElement();
     return Boolean(inputEl && this.isBottomComposer(inputEl));
   }
@@ -66,7 +66,24 @@ class ComposerQuickButtonsManager {
     return rect.height > 0 && (viewH === 0 || rect.top >= viewH * 0.45);
   }
 
-  /** Monte ou replace les boutons rapides près du bouton + du compositeur actif. */
+  /** Localise le bouton d'ajout/trombone du compositeur (Google AI ou DeepSeek). */
+  findComposerAttachButton(box, inputEl) {
+    const candidates = Array.from(box.querySelectorAll("button, [role='button']")).filter(
+      (btn) => !btn.closest(".gmc-composer-quick-group") && !String(btn.className || "").includes("gmc-")
+    );
+    const labeled = candidates.find((btn) => {
+      const meta = `${btn.getAttribute("aria-label") || ""} ${btn.getAttribute("title") || ""} ${btn.textContent || ""}`.toLowerCase();
+      return meta.includes("ajouter") || meta.includes("importer") || meta.includes("plus") || meta.includes("upload") || meta.includes("attach") || meta.includes("fichier") || btn.textContent.trim() === "+";
+    });
+    if (labeled) return labeled;
+    if (box.querySelector?.('input[type="file"]') || String(inputEl?.id || "") === "chat-input") {
+      const iconBtns = candidates.filter((b) => b.querySelector?.("svg"));
+      if (iconBtns.length >= 2) return iconBtns.at(-2);
+    }
+    return null;
+  }
+
+  /** Monte ou replace les boutons rapides près du bouton +/trombone du compositeur actif. */
   mount() {
     document.querySelectorAll(".gmc-composer-quick-group").forEach((el) => { if (el !== this.groupEl) el.remove(); });
     if (!this.hasStartedConversation()) { if (this.groupEl.parentElement) this.groupEl.remove(); return; }
@@ -75,11 +92,7 @@ class ComposerQuickButtonsManager {
     if (!this.isBottomComposer(inputEl)) { this.attachToFloatingBar(); return; }
     let box = inputEl.parentElement;
     for (let depth = 0; depth < 7 && box; depth++) {
-      const plusBtn = Array.from(box.querySelectorAll("button, [role='button']")).find((btn) => {
-        if (btn.closest(".gmc-composer-quick-group") || String(btn.className || "").includes("gmc-")) return false;
-        const meta = `${btn.getAttribute("aria-label") || ""} ${btn.getAttribute("title") || ""} ${btn.textContent || ""}`.toLowerCase();
-        return meta.includes("ajouter") || meta.includes("importer") || meta.includes("plus") || meta.includes("upload") || btn.textContent.trim() === "+";
-      });
+      const plusBtn = this.findComposerAttachButton(box, inputEl);
       if (plusBtn?.parentElement && box.contains(plusBtn)) {
         let anchor = plusBtn;
         while (anchor.parentElement && anchor.parentElement !== box && anchor.parentElement.children.length <= 2 && !anchor.parentElement.contains(inputEl)) anchor = anchor.parentElement;

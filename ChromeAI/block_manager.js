@@ -19,7 +19,7 @@ class CodeBlockManager {
     this.MAX_ACTIVE_DOM_BLOCKS = 4;
     this.MAX_VISIBLE_TURNS = 4;
     this.TURN_SELECTOR = '.mZJni, .pWvJNd, [data-scope-id="turn"], [data-aim-turn], ' +
-      "[data-turn-id], message-content, model-response, user-query";
+      "[data-turn-id], message-content, model-response, user-query, .ds-message, .ds-markdown";
     this.AUTO_SUITE_DELAY_MS = 2800;
     this.MAX_CONSECUTIVE_AUTO_SUITE = 2;
     this.trackedBlocks = [];

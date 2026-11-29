@@ -53,7 +53,7 @@ class SpillDetector {
 
   /** Remonte les ancêtres d'un <pre> jusqu'à son conteneur de carte de code unique. */
   findCodeBlockWrapper(el) {
-    const explicit = el?.closest?.(".aiModeUiCodeBlock__Container, .BpxUDf");
+    const explicit = el?.closest?.(".aiModeUiCodeBlock__Container, .BpxUDf, .md-code-block");
     if (explicit && explicit.querySelectorAll?.("pre").length === 1) return explicit;
     let curr = el;
     for (let depth = 0; depth < 6 && curr && curr.parentElement; depth++) {

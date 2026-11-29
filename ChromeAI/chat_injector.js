@@ -38,11 +38,13 @@ class ChatInjector {
   /** Localise la zone de saisie active du chat en privilégiant le compositeur inférieur. */
   findChatInputElement() {
     const selectors = [
+      "textarea#chat-input", "textarea.ds-scroll-area",
       'rich-textarea div[contenteditable="true"]', 'div[contenteditable="true"][role="textbox"]',
       'div[contenteditable="true"][role="combobox"]', 'div[contenteditable="true"][aria-label*="question" i]',
       'div[contenteditable="true"][aria-label*="poser" i]', 'div[contenteditable="true"][aria-label*="prompt" i]',
       'div[contenteditable="true"][aria-label*="message" i]', 'textarea[aria-label*="question" i]',
-      'textarea[placeholder*="question" i]', 'div[contenteditable="true"]', "textarea"
+      'textarea[placeholder*="question" i]', 'textarea[placeholder*="deepseek" i]',
+      'div[contenteditable="true"]', "textarea"
     ];
     let fallbackEl = null;
     for (const sel of selectors) {
@@ -56,7 +58,7 @@ class ChatInjector {
     }
     return fallbackEl;
   }
-  /** Recherche le bouton d'envoi actif associé à la zone de saisie. */
+  /** Recherche le bouton d'envoi actif associé à la zone de saisie (Google AI & DeepSeek). */
   findSubmitButton(inputEl) {
     const keywords = ["envoyer", "send", "submit", "valider", "ask", "poser", "rechercher"];
     const matchesBtn = (btn) => {
@@ -70,6 +72,13 @@ class ChatInjector {
     for (let depth = 0; depth < 8 && container; depth++) {
       for (const btn of this.queryDeepAll("button, [role='button']", container)) { if (matchesBtn(btn)) return btn; }
       container = container.parentElement;
+    }
+    const composerBox = this.findComposerContainer(inputEl);
+    if (composerBox) {
+      const iconBtns = this.queryDeepAll("div[role='button'], button.ds-icon-button, button", composerBox).filter(
+        (b) => !String(b.className || "").includes("gmc-") && !b.disabled && b.getAttribute("aria-disabled") !== "true" && this.isElementVisible(b) && b.querySelector?.("svg")
+      );
+      if (iconBtns.length > 0) return iconBtns.at(-1);
     }
     const allButtons = this.queryDeepAll("button, [role='button']");
     for (let idx = allButtons.length - 1; idx >= 0; idx--) { if (matchesBtn(allButtons.at(idx))) return allButtons.at(idx); }

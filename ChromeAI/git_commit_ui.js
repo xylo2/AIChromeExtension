@@ -84,9 +84,15 @@ class GitCommitUiHelper {
     }
   }
 
-  /** Construit l'URL d'une nouvelle conversation AI vierge en conservant le mode udm/hl. */
+  /** Construit l'URL d'une nouvelle conversation vierge (Google AI ou DeepSeek). */
   buildFreshChatUrl(currentHref) {
     const url = new URL(currentHref);
+    if (url.hostname.includes("deepseek.")) {
+      url.pathname = "/";
+      url.search = "";
+      url.hash = "";
+      return url.toString();
+    }
     if (url.pathname.startsWith("/search")) {
       const udm = url.searchParams.get("udm") || "50";
       const hl = url.searchParams.get("hl");

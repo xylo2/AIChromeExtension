@@ -121,14 +121,14 @@ class BlockVerificationHelper {
   /** Remonte le DOM pour identifier l'élément conteneur englobant toute la réponse du tour. */
   findTurnContainer(el) {
     if (!el) return null;
-    const directTurn = el.closest?.('.mZJni, .pWvJNd, [data-scope-id="turn"], [data-aim-turn], model-response');
+    const directTurn = el.closest?.('.mZJni, .pWvJNd, [data-scope-id="turn"], [data-aim-turn], model-response, .ds-markdown, .ds-message');
     if (directTurn && typeof directTurn.querySelectorAll === "function") {
-      if (directTurn.querySelectorAll('[data-scope-id="turn"], .mZJni').length <= 1) {
+      if (directTurn.querySelectorAll('[data-scope-id="turn"], .mZJni, .ds-markdown').length <= 1) {
         return directTurn;
       }
     }
     let curr = el, bestTurn = null, bestMultiPre = null;
-    const msgTurnSel = '.mZJni, .pWvJNd, [data-container-id="main-col"], model-response, .conversation-container';
+    const msgTurnSel = '.mZJni, .pWvJNd, [data-container-id="main-col"], model-response, .conversation-container, .ds-markdown, .ds-message';
     const outerTurnSel = '[data-scope-id="turn"], [data-aim-turn], ' + msgTurnSel;
     for (let depth = 0; depth < 90 && curr; depth++) {
       const tag = String(curr.tagName || "").toUpperCase();
@@ -227,16 +227,16 @@ class BlockVerificationHelper {
     cancelBtn.className = "gmc-autosuite-cancel";
     cancelBtn.textContent = "Annuler";
     cancelBtn.addEventListener("click", (e) => { e.stopPropagation(); onCancel(); });
-    banner.append(label, cancelBtn);
-    if (!this.mountSuiteBannerFloating(banner)) return;
-    this.suiteBannerEl = banner;
-    const deadline = Date.now() + delayMs;
-    const updateLabel = () => {
-      this.positionSuiteBannerAboveComposer(banner);
-      label.textContent = "⏳ Envoi auto de « Suite » dans " + Math.max(0.1, (deadline - Date.now()) / 1000).toFixed(1) + "s…";
-    };
-    updateLabel();
-    this.suiteCountdownTimer = setInterval(updateLabel, 200);
-  }
+banner.append(label, cancelBtn);
+if (!this.mountSuiteBannerFloating(banner)) return;
+this.suiteBannerEl = banner;
+const deadline = Date.now() + delayMs;
+const updateLabel = () => {
+this.positionSuiteBannerAboveComposer(banner);
+label.textContent = "⏳ Envoi auto de « Suite » dans " + Math.max(0.1, (deadline - Date.now()) / 1000).toFixed(1) + "s…";
+};
+updateLabel();
+this.suiteCountdownTimer = setInterval(updateLabel, 200);
+}
 }
 window.GmcBlockVerificationHelper = BlockVerificationHelper;
