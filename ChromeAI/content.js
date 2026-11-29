@@ -134,16 +134,17 @@ if (!window.__gmcInitialized && __gmcSupportedHost) {
   };
   els.guidedBtn = mkQuickBtn("gmc-composer-primary", "", "");
   els.guidedBtn.style.display = "none";
+  els.nextChunkBtn = mkQuickBtn("gmc-composer-primary", "", "Envoyer le lot suivant de l'export découpé");
+  els.nextChunkBtn.style.display = "none";
   els.yesBtn = mkQuickBtn("", "Oui", "Envoyer « Oui »");
   els.nextBtn = mkQuickBtn("", "Suite", "Envoyer « Suite »");
   els.composerCommitBtn = mkQuickBtn("", "💬 Commit", "Vérifier le diff et générer le message de commit");
   els.excuseBtn = mkQuickBtn("gmc-composer-muted", "🎲 Excuse", "Insérer une excuse de développeur");
-  els.nextChunkBtn = mkQuickBtn("gmc-composer-primary", "", "Envoyer le lot suivant de l'export découpé");
-  els.nextChunkBtn.style.display = "none";
-  let pendingExportChunks = [];
+  let pendingExportChunks = [], lastAckedChunkPart = 0, autoChunkTimer = null;
 
   /** Envoie le prochain lot d'un export multi-lots (ex. limite ~22k tokens DeepSeek). */
   const sendNextExportChunk = () => {
+    if (autoChunkTimer) { clearTimeout(autoChunkTimer); autoChunkTimer = null; }
     if (pendingExportChunks.length === 0) return false;
     const item = pendingExportChunks.shift();
     const prompt = exportMenu
@@ -160,6 +161,23 @@ if (!window.__gmcInitialized && __gmcSupportedHost) {
     e.stopPropagation();
     sendNextExportChunk();
   });
+
+  /** Détecte l'accusé de réception « Lot X/N reçu » de l'IA et enchaîne le lot suivant. */
+  const checkAutoNextExportChunk = () => {
+    if (pendingExportChunks.length === 0 || autoChunkTimer) return;
+    const nextItem = pendingExportChunks.at(0);
+    const expectedAckPart = nextItem.part - 1;
+    if (expectedAckPart < 1 || lastAckedChunkPart >= expectedAckPart) return;
+    const ackRe = new RegExp(`Lot\\s+${expectedAckPart}\\s*/\\s*${nextItem.totalParts}\\s+re[çc]u`, "i");
+    const turns = Array.from(document.querySelectorAll(".ds-markdown, .ds-message, model-response, message-content"));
+    const hasAck = turns.slice(-3).some((node) => {
+      const txt = String(node.textContent || "");
+      return ackRe.test(txt) && !txt.includes("Réponds simplement");
+    });
+    if (!hasAck) return;
+    lastAckedChunkPart = expectedAckPart;
+    autoChunkTimer = setTimeout(() => { autoChunkTimer = null; sendNextExportChunk(); }, 900);
+  };
   const testActions = new window.GmcTestActionsController(
     chatInjector, sendBgMessage, setBtnState,
     { testsBtn: els.testsBtn, rerunFailedBtn: els.rerunFailedBtn, coverageBtn: els.coverageBtn },
@@ -195,6 +213,7 @@ if (!window.__gmcInitialized && __gmcSupportedHost) {
       const chunks = (exportMenu && exportMenu.isDeepSeekHost())
         ? exportMenu.splitExportIntoChunks(res.content, fname)
         : [{ filename: fname, content: res.content, tokens: Number(res.estimated_tokens || 0), fileCount: res.file_count, part: 1, totalParts: 1 }];
+      lastAckedChunkPart = 0;
       pendingExportChunks = chunks.map((c) => ({ ...c, mode, subpaths }));
       sendNextExportChunk();
       const badgeLabel = chunks.length > 1 ? `✅ Lot 1/${chunks.length}` : "✅ Exporté";
@@ -259,26 +278,26 @@ if (!window.__gmcInitialized && __gmcSupportedHost) {
       els.nextChunkBtn.title = `Envoyer le lot suivant (${nextChunk.filename}, ~${Math.round(nextChunk.tokens / 1000)}k tok)`;
     }
     const failedTestsCount = typeof testActions.getFailedTests === "function" ? testActions.getFailedTests().length : 0;
-    const guided = running ? composerUi.resolveGuidedAction({ watcherState, unpurgedCount, hasTestFailure: testActions.hasPendingFailure(), canCommitMsg: canRequestCommitMsg, testsPassedForCurrentEvent: Boolean(testActions.lastTestsPassed || testActions.panel.isRunning), autoFixActive: Boolean(eventsCtrl?.isAutoFixHandlingCurrentError?.()), failedTestsCount }) : null;
-    guidedActionId = guided ? guided.id : ""; els.guidedBtn.style.display = guided ? "inline-flex" : "none";
-    if (guided) { els.guidedBtn.textContent = guided.label; els.guidedBtn.title = guided.title; }
-    if (running) { composerUi.mount(); checkPendingFreshExport(); } else if (composerUi.groupEl.parentElement) composerUi.groupEl.remove();
-  };
-  const scanAll = (preExisting = false) => {
-    if (!watcherState?.running) { updateIndicators(); return; }
-    composerUi.mount();
-    gitManager.scanCommitBlocks();
-    blockManager.scan(preExisting);
-    svgPreview.scanStandaloneBlocks();
-    updateIndicators();
-  };
-  eventsCtrl = new window.GmcContentEventsController({
-    els, blockManager, chatInjector, gitManager, exportMenu, testActions, composerUi,
-    tokenBudget, sendBgMessage, setBtnState, triggerProjectExport, updateIndicators,
-    getWatcherState: () => watcherState,
-    setWatcherState: (s) => {
-      const wasOff = !watcherState?.running;
-      watcherState = s;
+const guided = running ? composerUi.resolveGuidedAction({ watcherState, unpurgedCount, hasTestFailure: testActions.hasPendingFailure(), canCommitMsg: canRequestCommitMsg, testsPassedForCurrentEvent: Boolean(testActions.lastTestsPassed || testActions.panel.isRunning), autoFixActive: Boolean(eventsCtrl?.isAutoFixHandlingCurrentError?.()), failedTestsCount }) : null;
+guidedActionId = guided ? guided.id : ""; els.guidedBtn.style.display = guided ? "inline-flex" : "none";
+if (guided) { els.guidedBtn.textContent = guided.label; els.guidedBtn.title = guided.title; }
+if (running) { composerUi.mount(); checkPendingFreshExport(); checkAutoNextExportChunk(); } else if (composerUi.groupEl.parentElement) composerUi.groupEl.remove();
+};
+const scanAll = (preExisting = false) => {
+if (!watcherState?.running) { updateIndicators(); return; }
+composerUi.mount();
+gitManager.scanCommitBlocks();
+blockManager.scan(preExisting);
+svgPreview.scanStandaloneBlocks();
+updateIndicators();
+};
+eventsCtrl = new window.GmcContentEventsController({
+els, blockManager, chatInjector, gitManager, exportMenu, testActions, composerUi,
+tokenBudget, sendBgMessage, setBtnState, triggerProjectExport, updateIndicators,
+getWatcherState: () => watcherState,
+setWatcherState: (s) => {
+const wasOff = !watcherState?.running;
+watcherState = s;
 if (wasOff && s?.running) { scanAll(true); setTimeout(() => scanAll(true), 800); }
 },
 isStarting: () => isStartingWatcher, setStarting: (v) => { isStartingWatcher = v; },
@@ -322,7 +341,7 @@ tokenBudget?.syncFromStorage(() => updateIndicators()); updateIndicators(); refr
 const ownStatusTimer = setInterval(() => {
 const currentKey = tokenBudget ? tokenBudget.getConversationKey() : "";
 if (currentKey !== lastBudgetKey) { lastBudgetKey = currentKey; tokenBudget?.syncFromStorage(() => updateIndicators()); scanAll(true); checkPendingFreshExport(); }
-if (watcherState?.running) composerUi.mount();
+if (watcherState?.running) { composerUi.mount(); checkAutoNextExportChunk(); }
 refreshState();
 }, 2000);
 window.__gmcStatusTimer = ownStatusTimer;

@@ -37,20 +37,18 @@ class ExportMenuManager {
     if (!raw || this.estimateTextTokens(raw) <= maxTokens) {
       return [{ filename: fname, content: raw, tokens: this.estimateTextTokens(raw), fileCount: 0, part: 1, totalParts: 1 }];
     }
-    const marker = "\n=== FILE: ";
-    const firstIdx = raw.indexOf("=== FILE: ");
+    const lines = raw.split("\n");
     const sections = [];
-    if (firstIdx >= 0) {
-      let cursor = firstIdx;
-      while (cursor >= 0 && cursor < raw.length) {
-        const nextIdx = raw.indexOf(marker, cursor + 10);
-        sections.push(nextIdx >= 0 ? raw.slice(cursor, nextIdx + 1) : raw.slice(cursor));
-        cursor = nextIdx >= 0 ? nextIdx + 1 : -1;
+    let currBlock = [];
+    const isFileSep = (ln) => /^===\s*FILE:\s*.+===\s*$/.test(ln) || /^---\s+\S.+\s+---\s*$/.test(ln);
+    for (const ln of lines) {
+      if (isFileSep(ln) && currBlock.length > 0) {
+        sections.push(currBlock.join("\n") + "\n");
+        currBlock = [];
       }
-    } else {
-      const lines = raw.split("\n");
-      for (let i = 0; i < lines.length; i += 400) sections.push(lines.slice(i, i + 400).join("\n") + "\n");
+      currBlock.push(ln);
     }
+    if (currBlock.length > 0) sections.push(currBlock.join("\n"));
     const groups = [];
     let currSecs = [], currToks = 0;
     for (const sec of sections) {
@@ -69,7 +67,7 @@ class ExportMenuManager {
     return groups.map((secs, idx) => {
       const partNum = idx + 1;
       const partName = totalParts > 1 ? `${stem}_part${partNum}_of_${totalParts}.txt` : fname;
-      const fullText = `=== LOT ${partNum}/${totalParts} (${secs.length} fichier(s)) ===\n\n` + secs.join("");
+      const fullText = `=== LOT ${partNum}/${totalParts} (${secs.length} bloc(s)) ===\n\n` + secs.join("");
       return { filename: partName, content: fullText, tokens: this.estimateTextTokens(fullText), fileCount: secs.length, part: partNum, totalParts };
     });
   }
