@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright (C) 2026 Utilisateur_A
 # Exécution et prévisualisation des exports de projet via project_exporter.
 
 import json
@@ -36,7 +38,6 @@ class ProjectExportRunner:
             if os.path.isdir(os.path.join(cand, "project_exporter")):
                 return cand
         return None
-
     def list_top_folders(self) -> List[str]:
         """Liste les sous-dossiers exportables en respectant config.ini et .gitignore."""
         base_path: Path = Path(os.path.realpath(self.target_dir))
@@ -60,7 +61,7 @@ class ProjectExportRunner:
             logger = logging.getLogger("export")
             logger.addHandler(logging.NullHandler())
             cfg = ExporterConfig(Path(exporter_root) / "config.ini", logger)
-            exp = ProjectExporter(base_path, cfg, base_path / "_prev.tmp", Path(exporter_root) / "export_project.py", logger)
+            exp = ProjectExporter(base_path, cfg, base_path / "_prev.tmp", Path(sys.executable), logger)
             exp.gitignore_mgr.register_directory(base_path)
             return [d.name for d in entries if not exp.should_exclude_dir(d)]
         except Exception:
@@ -68,6 +69,7 @@ class ProjectExportRunner:
         finally:
             if added and exporter_root in sys.path:
                 sys.path.remove(exporter_root)
+
     def compute_project_label(self, target_real: str, exporter_root: str) -> str:
         """Calcule le nom logique du projet utilisé pour nommer le fichier d'export."""
         raw_norm: str = self.target_dir.strip().replace("\\", "/").strip("/")
@@ -96,7 +98,6 @@ class ProjectExportRunner:
         """Valide et normalise le mode d'export demandé (full par défaut)."""
         clean: str = (mode or "full").strip().lower()
         return clean if clean in cls.VALID_MODES else "full"
-
     def preview_all_modes(self, subpaths: Optional[List[str]] = None) -> Tuple[bool, Dict[str, Dict[str, int]], str]:
         """Calcule le nombre de fichiers et de tokens estimés pour chaque mode d'export."""
         exporter_root: Optional[str] = self.resolve_exporter_dir()
@@ -115,7 +116,7 @@ class ProjectExportRunner:
             "cfg = ExporterConfig(exp_root / 'config.ini', logger)",
             "res = {}",
             "for m in ('modified', 'code', 'skeleton', 'tests', 'full'):",
-            "    exp = ProjectExporter(target, cfg, target / '_prev.tmp', exp_root / 'export_project.py', logger, export_mode=m, include_subpaths=subs)",
+            "    exp = ProjectExporter(target, cfg, target / '_prev.tmp', Path(sys.executable), logger, export_mode=m, include_subpaths=subs)",
             "    cnt, toks = 0, 0",
             "    for cr, dirs, files in os.walk(target):",
             "        cp = Path(cr); exp.gitignore_mgr.register_directory(cp)",
@@ -140,6 +141,7 @@ class ProjectExportRunner:
             return (True, parsed, "") if isinstance(parsed, dict) else (False, {}, "Réponse preview invalide.")
         except Exception as exc:
             return False, {}, str(exc)
+
     def run_export(self, mode: str = "full", subpaths: Optional[List[str]] = None) -> Tuple[bool, str, str, int]:
         """Génère l'archive texte consolidée dans un répertoire temporaire et lit son contenu."""
         exporter_root: Optional[str] = self.resolve_exporter_dir()
@@ -160,7 +162,7 @@ class ProjectExportRunner:
                 "base_fname = cfg.build_output_filename(proj_label); "
                 "fname = base_fname if exp_mode == 'full' else base_fname.replace('_export.txt', f'_{exp_mode}_export.txt'); "
                 "out_file = out_dir / fname; "
-                "cnt = ProjectExporter(target, cfg, out_file, exp_root / 'export_project.py', logger, export_mode=exp_mode, include_subpaths=json.loads(sub_json)).export(); "
+                "cnt = ProjectExporter(target, cfg, out_file, Path(sys.executable), logger, export_mode=exp_mode, include_subpaths=json.loads(sub_json)).export(); "
                 "print(f'{fname}|{cnt}')"
             )
             env = {**os.environ, "PYTHONUTF8": "1", "PYTHONIOENCODING": "utf-8", "PYTHONPATH": exporter_root}

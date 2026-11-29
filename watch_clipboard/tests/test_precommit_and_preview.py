@@ -1,3 +1,6 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright (C) 2026 Utilisateur_A
+
 import io
 import json
 from pathlib import Path
@@ -11,7 +14,7 @@ from clipboard_watcher.status_server import _StatusRequestHandler
 
 
 class TestPrecommitAndExportPreview(unittest.TestCase):
-    """Vérifie GET /export-preview (succès + erreurs) et le nettoyage pré-commit (URLs, CRLF, espaces)."""
+    """Vérifie GET /export-preview, l'inclusion de export_project.py et le nettoyage pré-commit."""
 
     def test_export_preview_endpoint_and_error_branches(self) -> None:
         workspace_root = Path(__file__).resolve().parents[2]
@@ -22,6 +25,7 @@ class TestPrecommitAndExportPreview(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp_dir:
             root = Path(tmp_dir)
             shutil.copytree(real_exporter, root / "export")
+            (root / "export" / "export_project.py").write_text("def main():\n    pass\n", encoding="utf-8")
             proj = root / "sample"
             proj.mkdir()
             (proj / "app.py").write_text("def hello():\n    return 'world'\n", encoding="utf-8")
@@ -45,6 +49,10 @@ class TestPrecommitAndExportPreview(unittest.TestCase):
             self.assertEqual(payload["modes"]["code"]["files"], 1)
             self.assertGreater(payload["modes"]["full"]["tokens"], 0)
 
+            runner_ws = ProjectExportRunner(target_dir=str(root))
+            ok_exp, _, exported_txt, _ = runner_ws.run_export(mode="code", subpaths=["export"])
+            self.assertTrue(ok_exp)
+            self.assertIn("--- export/export_project.py ---", exported_txt)
             runner_missing = ProjectExportRunner(target_dir=str(proj / "isolated"))
             runner_missing.resolve_exporter_dir = lambda: None  # type: ignore[method-assign]
             ok_m, _, _ = runner_missing.preview_all_modes()
