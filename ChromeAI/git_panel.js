@@ -5,6 +5,33 @@ class GitPanelManager {
     this.spill = spillDetector; this.chat = chatInjector; this.onVerifySubmitted = onVerifySubmitted;
     this.uiHelper = window.GmcGitCommitUiHelper ? new window.GmcGitCommitUiHelper(chatInjector) : null;
     this.panelEl = null; this.lastValidatedFiles = [];
+    this.micGuardUntil = 0;
+  }
+
+  /** Bloque brièvement tout clic/focus parasite vers le bouton micro natif de l'hôte. */
+  armHostMicGuard(durationMs = 900) {
+    this.micGuardUntil = Date.now() + durationMs;
+    if (typeof document === "undefined" || this._micGuardInstalled || typeof document.addEventListener !== "function") return;
+    this._micGuardInstalled = true;
+    const isNativeMicControl = (target) => {
+      if (!target || typeof target.closest !== "function") return false;
+      const btn = target.closest("button, [role='button']");
+      if (!btn || btn.closest?.(".gmc-floating-bar, .gmc-git-panel, .gmc-composer-quick-group")) return false;
+      const meta = `${btn.getAttribute?.("aria-label") || ""} ${btn.getAttribute?.("title") || ""} ${btn.getAttribute?.("data-ved") || ""}`.toLowerCase();
+      return /\b(?:micro|microphone|dict[eé]e|voice|vocal)\b/.test(meta);
+    };
+    const guardHandler = (ev) => {
+      if (Date.now() > this.micGuardUntil) return;
+      if (isNativeMicControl(ev.target)) {
+        ev.preventDefault?.();
+        ev.stopPropagation?.();
+        ev.stopImmediatePropagation?.();
+        ev.target?.blur?.();
+      }
+    };
+    for (const evtName of ["pointerdown", "mousedown", "click", "focusin"]) {
+      document.addEventListener(evtName, guardHandler, true);
+    }
   }
 
   /** Construit le prompt demandant à l'IA d'analyser le diff joint puis de proposer un commit. */
@@ -36,16 +63,24 @@ class GitPanelManager {
     const lines = String(rawError || "").split("\n").map((l) => l.trim()).filter(Boolean);
     return lines.find((l) => /^(?:! \[|fatal:|error:|remote: error)/i.test(l)) || lines.at(0) || "Erreur git push";
   }
-
   /** Ferme et retire le panneau de sélection Git du DOM. */
-  close() { if (this.panelEl) { this.panelEl.remove(); this.panelEl = null; } }
+  close() {
+    this.armHostMicGuard(650);
+    if (typeof document !== "undefined" && document.activeElement?.blur) document.activeElement.blur();
+    if (this.panelEl) { this.panelEl.remove(); this.panelEl = null; }
+  }
 
   /** Ouvre ou ferme le panneau de sélection Git selon son état courant. */
   toggle(entries) { if (this.panelEl) { this.close(); return; } this.open(entries); }
+
   /** Affiche la liste des fichiers modifiés avec cases à cocher et bouton d'envoi. */
   open(entries) {
     this.close();
+    this.armHostMicGuard(900);
     const panel = document.createElement("div"); panel.className = "gmc-git-panel";
+    for (const evtName of ["pointerdown", "mousedown", "click", "keydown", "keyup"]) {
+      panel.addEventListener(evtName, (e) => e.stopPropagation());
+    }
     const header = document.createElement("div"); header.className = "gmc-git-panel-header"; header.textContent = "🔀 Fichiers modifiés (" + entries.length + ")";
     const list = document.createElement("div"); list.className = "gmc-git-panel-list";
     const checkboxes = entries.map((entry) => {
@@ -56,9 +91,10 @@ class GitPanelManager {
       row.append(cb, code, pathSpan); list.appendChild(row); return cb;
     });
     const actions = document.createElement("div"); actions.className = "gmc-git-panel-actions";
-    const closeBtn = document.createElement("button"); closeBtn.type = "button"; closeBtn.className = "gmc-git-btn-close"; closeBtn.textContent = "Fermer"; closeBtn.addEventListener("click", () => this.close());
+    const closeBtn = document.createElement("button"); closeBtn.type = "button"; closeBtn.className = "gmc-git-btn-close"; closeBtn.textContent = "Fermer";
+    closeBtn.addEventListener("click", (e) => { e.preventDefault(); e.stopPropagation(); closeBtn.blur?.(); this.close(); });
     const sendBtn = document.createElement("button"); sendBtn.type = "button"; sendBtn.className = "gmc-git-btn-validate"; sendBtn.textContent = "📤 Transmettre à l'IA";
-    sendBtn.addEventListener("click", () => this.submitSelection(checkboxes, sendBtn, [sendBtn], "commit"));
+    sendBtn.addEventListener("click", (e) => { e.preventDefault(); e.stopPropagation(); sendBtn.blur?.(); this.submitSelection(checkboxes, sendBtn, [sendBtn], "commit"); });
     actions.append(closeBtn, sendBtn); panel.append(header, list, actions); document.body.appendChild(panel); this.panelEl = panel;
   }
 

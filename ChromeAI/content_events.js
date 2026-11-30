@@ -74,9 +74,7 @@ class ContentEventsController {
     if (res?.ok) { panel?.finish(true, finalReport || "Package généré avec succès.", false); els.buildBtn.title = finalReport || "Package généré avec succès"; setBtnState(els.buildBtn, "pass", "✅ Build OK"); this.buildAutoCloseTimer = setTimeout(() => { this.buildAutoCloseTimer = null; setBtnState(els.buildBtn, null, "🔨 Build"); els.buildBtn.title = "Générer le package (tools/build_package.py)"; }, 3500); updateIndicators?.(); return; }
     const errTxt = String(res?.error || finalReport || "Erreur lors de l'exécution de build_package.py.");
     panel?.finish(false, errTxt, false); els.buildBtn.title = errTxt; setBtnState(els.buildBtn, "fail", "❌ Build KO");
-    // CORRECTIF : plus d'auto-référence ; trimmedErrHead est hissée et idempotente sur entrée courte.
-    const trimmedErr = trimmedErrHead(errTxt);
-    const prompt = "Échec lors de l'exécution de \x60tools/build_package.py\x60 :\n\x60\x60\x60text\n" + trimmedErr + "\n\x60\x60\x60\nPeux-tu analyser et corriger ce problème ?\n";
+    const prompt = "Échec lors de l'exécution de \x60tools/build_package.py\x60 :\n\x60\x60\x60text\n" + trimmedErrHead(errTxt) + "\n\x60\x60\x60\nPeux-tu analyser et corriger ce problème ?\n";
     if (chatInjector?.insertPrompt?.(prompt, true)) tokenBudget?.recordPayload(prompt);
     updateIndicators?.();
   }
@@ -98,6 +96,7 @@ class ContentEventsController {
   /** Déclenche le flux Git en 1 clic (diff complet ou demande de message de commit). */
   triggerQuickCommitFlow() {
     const { els, blockManager, chatInjector, gitManager, sendBgMessage, setBtnState, tokenBudget, updateIndicators } = this.ctx;
+    gitManager.armHostMicGuard?.(900);
     blockManager.resetAutoSuiteQuota();
     if (typeof this.ctx.canRequestCommitMsg === "function" && this.ctx.canRequestCommitMsg()) { const msgOnly = gitManager.buildCommitMessageOnlyPrompt(); tokenBudget?.recordPayload(msgOnly); chatInjector.insertPrompt(msgOnly, true); this.ctx.clearCommitMsgFlag(); return; }
     const btn = els.composerCommitBtn || els.gitBtn, origText = btn ? btn.textContent : "💬 Commit";
@@ -146,9 +145,7 @@ class ContentEventsController {
     const { els, gitManager } = this.ctx;
     if (els.newChatBtn) { els.newChatBtn.disabled = true; els.newChatBtn.textContent = "⏳ Nouveau chat..."; }
     chrome.storage?.local?.remove?.("pendingFreshExportAt");
-    const targetUrl = gitManager?.uiHelper?.buildFreshChatUrl
-      ? gitManager.uiHelper.buildFreshChatUrl(window.location.href) : "/search?udm=50";
-    window.location.href = targetUrl;
+    window.location.href = gitManager?.uiHelper?.buildFreshChatUrl ? gitManager.uiHelper.buildFreshChatUrl(window.location.href) : "/search?udm=50";
   }
   /** Attache tous les écouteurs de clics de la barre flottante et les raccourcis clavier Alt+P/S/T. */
   bindAll() {
@@ -162,29 +159,23 @@ class ContentEventsController {
     els.statusPill?.addEventListener("click", () => { if (this.ctx.getWatcherState()?.running || this.ctx.isStarting()) return; this.enableAutoFixOnServiceStart(); this.ctx.setStarting(true); els.statusPill.textContent = "⏳ Démarrage..."; chrome.storage?.local?.get?.(["savedTargetDir", "savedExtraArgs"], (res) => { sendBgMessage({ type: "START_WATCHER", targetDir: (res.savedTargetDir || ".").trim() || ".", extraArgs: (res.savedExtraArgs || "").trim() }, (reply) => { this.ctx.setStarting(false); if (reply?.state) this.handleStateUpdate(reply.state); else this.ctx.updateIndicators(); }); }); });
     els.copyPurgeAllBtn?.addEventListener("click", () => blockManager.copyAndPurgeAll());
     els.commitMsgBtn?.addEventListener("click", () => { const p = gitManager.buildCommitMessageOnlyPrompt(); blockManager.resetAutoSuiteQuota(); tokenBudget?.recordPayload(p); chatInjector.insertPrompt(p, true); this.ctx.clearCommitMsgFlag(); });
-    els.composerCommitBtn?.addEventListener("click", () => this.triggerQuickCommitFlow());
-    els.eventPill?.addEventListener("click", () => { const st = this.ctx.getWatcherState(), rawEv = String(st?.lastEvent || els.eventPill.textContent || ""); if (st?.hasSyntaxError || rawEv.startsWith("[SYNTAXE]")) { this.resetSyntaxAttemptsForEvent(rawEv); this.sendSyntaxErrorToAi(rawEv); return; } blockManager.resetAutoSuiteQuota(); tokenBudget?.recordPayload(rawEv); chatInjector.insertPrompt(rawEv, true); updateIndicators?.(); });
-    els.yesBtn?.addEventListener("click", () => { blockManager.resetAutoSuiteQuota(); chatInjector.insertPrompt("Oui", true); });
-    els.nextBtn?.addEventListener("click", () => { blockManager.resetAutoSuiteQuota(); chatInjector.insertPrompt("Suite", true); });
-    els.excuseBtn?.addEventListener("click", () => chatInjector.insertPrompt(this.ctx.composerUi.pickExcuse(), false));
-    els.gitBtn?.addEventListener("click", () => { if (gitManager.panelEl) { gitManager.close(); return; } setBtnState(els.gitBtn, "running", "⏳ Git..."); sendBgMessage({ type: "GIT_STATUS" }, (res) => { if (!res?.ok) return setBtnState(els.gitBtn, "fail", "❌ Erreur Git"); const entries = res.entries || []; if (entries.length === 0) { setBtnState(els.gitBtn, "pass", "✅ Aucun changement"); setTimeout(() => setBtnState(els.gitBtn, null, "🔀 Git status"), 2200); return; } setBtnState(els.gitBtn, null, "🔀 Git status"); gitManager.open(entries); }); });
-    els.buildBtn?.addEventListener("click", () => this.triggerBuildPackage());
-    els.buildLogBtn?.addEventListener("click", () => this.ensureBuildPanel()?.toggle());
-    els.exportBtn?.addEventListener("click", () => { if (!exportMenu) { triggerProjectExport("full", []); return; } if (exportMenu.menuEl) { exportMenu.close(); return; } sendBgMessage({ type: "EXPORT_FOLDERS" }, (res) => exportMenu.toggle((m, sub) => triggerProjectExport(m, sub), res?.folders || [])); });
-    els.testLogBtn?.addEventListener("click", () => testActions.panel.toggle());
-    els.purgeBtn?.addEventListener("click", () => blockManager.purgeAll());
-    document.addEventListener("keydown", (e) => { if (!e.altKey || e.ctrlKey || e.metaKey) return; const k = e.key.toLowerCase(); if (k === "p") { e.preventDefault(); blockManager.copyAndPurgeAll(); } else if (k === "s") { e.preventDefault(); blockManager.resetAutoSuiteQuota(); chatInjector.insertPrompt("Suite", true); } else if (k === "t" && !els.testsBtn?.disabled) { e.preventDefault(); els.testsBtn?.click(); } });
-  }
+els.composerCommitBtn?.addEventListener("click", (e) => { e?.preventDefault?.(); e?.stopPropagation?.(); e?.stopImmediatePropagation?.(); els.composerCommitBtn?.blur?.(); this.triggerQuickCommitFlow(); });
+els.eventPill?.addEventListener("click", () => { const st = this.ctx.getWatcherState(), rawEv = String(st?.lastEvent || els.eventPill.textContent || ""); if (st?.hasSyntaxError || rawEv.startsWith("[SYNTAXE]")) { this.resetSyntaxAttemptsForEvent(rawEv); this.sendSyntaxErrorToAi(rawEv); return; } blockManager.resetAutoSuiteQuota(); tokenBudget?.recordPayload(rawEv); chatInjector.insertPrompt(rawEv, true); updateIndicators?.(); });
+els.yesBtn?.addEventListener("click", () => { blockManager.resetAutoSuiteQuota(); chatInjector.insertPrompt("Oui", true); });
+els.nextBtn?.addEventListener("click", () => { blockManager.resetAutoSuiteQuota(); chatInjector.insertPrompt("Suite", true); });
+els.excuseBtn?.addEventListener("click", () => chatInjector.insertPrompt(this.ctx.composerUi.pickExcuse(), false));
+els.gitBtn?.addEventListener("click", (e) => { e?.preventDefault?.(); e?.stopPropagation?.(); e?.stopImmediatePropagation?.(); els.gitBtn?.blur?.(); gitManager.armHostMicGuard?.(900); if (gitManager.panelEl) { gitManager.close(); return; } setBtnState(els.gitBtn, "running", "⏳ Git..."); sendBgMessage({ type: "GIT_STATUS" }, (res) => { if (!res?.ok) return setBtnState(els.gitBtn, "fail", "❌ Erreur Git"); const entries = res.entries || []; if (entries.length === 0) { setBtnState(els.gitBtn, "pass", "✅ Aucun changement"); setTimeout(() => setBtnState(els.gitBtn, null, "🔀 Git status"), 2200); return; } setBtnState(els.gitBtn, null, "🔀 Git status"); gitManager.open(entries); }); });
+els.buildBtn?.addEventListener("click", () => this.triggerBuildPackage());
+els.buildLogBtn?.addEventListener("click", () => this.ensureBuildPanel()?.toggle());
+els.exportBtn?.addEventListener("click", () => { if (!exportMenu) { triggerProjectExport("full", []); return; } if (exportMenu.menuEl) { exportMenu.close(); return; } sendBgMessage({ type: "EXPORT_FOLDERS" }, (res) => exportMenu.toggle((m, sub) => triggerProjectExport(m, sub), res?.folders || [])); });
+els.testLogBtn?.addEventListener("click", () => testActions.panel.toggle());
+els.purgeBtn?.addEventListener("click", () => blockManager.purgeAll());
+document.addEventListener("keydown", (e) => { if (!e.altKey || e.ctrlKey || e.metaKey) return; const k = e.key.toLowerCase(); if (k === "p") { e.preventDefault(); blockManager.copyAndPurgeAll(); } else if (k === "s") { e.preventDefault(); blockManager.resetAutoSuiteQuota(); chatInjector.insertPrompt("Suite", true); } else if (k === "t" && !els.testsBtn?.disabled) { e.preventDefault(); els.testsBtn?.click(); } });
 }
-/**
- * Tronque une erreur brute à 3200 caractères et ajoute un marqueur explicite.
- * Idempotente : retourne l'entrée telle quelle si elle tient déjà sous la limite.
- * @param {string} errTxt - Texte brut de l'erreur à tronquer.
- * @returns {string} Texte tronqué avec indicateur de coupe.
- */
+}
+/** Tronque une erreur brute à 3200 caractères et ajoute un marqueur explicite. */
 function trimmedErrHead(errTxt) {
-  const raw = String(errTxt || "");
-  if (raw.length <= 3200) return raw;
-  return raw.slice(0, 3200).trim() + "\n[... tronqué ...]";
+const raw = String(errTxt || "");
+return raw.length <= 3200 ? raw : raw.slice(0, 3200).trim() + "\n[... tronqué ...]";
 }
 window.GmcContentEventsController = ContentEventsController;

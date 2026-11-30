@@ -171,32 +171,21 @@ if (!window.__gmcInitialized && __gmcSupportedHost) {
   /** Déclenche l'export du projet et joint l'archive (découpée en lots sur DeepSeek). */
   const triggerProjectExport = (mode = "full", subpaths = []) => {
     if (!__gmcRuntimeAlive() || !els.exportBtn || els.exportBtn.disabled) return;
-    els.exportBtn.disabled = true;
-    setBtnState(els.exportBtn, "running", "⏳ Export...");
+    els.exportBtn.disabled = true; setBtnState(els.exportBtn, "running", "⏳ Export...");
     if (exportBadgeTimer) { clearTimeout(exportBadgeTimer); exportBadgeTimer = null; }
     sendBgMessage({ type: "EXPORT_PROJECT", mode, subpaths }, (res) => {
       if (!__gmcRuntimeAlive()) return;
       els.exportBtn.disabled = false;
       if (exportBadgeTimer) { clearTimeout(exportBadgeTimer); exportBadgeTimer = null; }
-      if (!res?.ok || !res.content) {
-        setBtnState(els.exportBtn, "fail", "❌ Erreur export");
-        exportBadgeTimer = setTimeout(() => { exportBadgeTimer = null; setBtnState(els.exportBtn, null, "📦 Exporter"); }, 2500);
-        return;
-      }
+      if (!res?.ok || !res.content) { setBtnState(els.exportBtn, "fail", "❌ Erreur export"); exportBadgeTimer = setTimeout(() => { exportBadgeTimer = null; setBtnState(els.exportBtn, null, "📦 Exporter"); }, 2500); return; }
       const fname = res.filename || "project_export.txt";
-      const chunks = (exportMenu && exportMenu.isDeepSeekHost())
-        ? exportMenu.splitExportIntoChunks(res.content, fname)
-        : [{ filename: fname, content: res.content, tokens: Number(res.estimated_tokens || 0), fileCount: res.file_count, part: 1, totalParts: 1 }];
-      lastAckedChunkPart = 0;
-      pendingExportChunks = chunks.map((c) => ({ ...c, mode, subpaths }));
-      sendNextExportChunk();
-      const badgeLabel = chunks.length > 1 ? `✅ Lot 1/${chunks.length}` : "✅ Exporté";
-      setBtnState(els.exportBtn, "pass", badgeLabel);
+      const chunks = (exportMenu && exportMenu.isDeepSeekHost()) ? exportMenu.splitExportIntoChunks(res.content, fname) : [{ filename: fname, content: res.content, tokens: Number(res.estimated_tokens || 0), fileCount: res.file_count, part: 1, totalParts: 1 }];
+      lastAckedChunkPart = 0; pendingExportChunks = chunks.map((c) => ({ ...c, mode, subpaths })); sendNextExportChunk();
+      setBtnState(els.exportBtn, "pass", chunks.length > 1 ? `✅ Lot 1/${chunks.length}` : "✅ Exporté");
       exportBadgeTimer = setTimeout(() => { exportBadgeTimer = null; setBtnState(els.exportBtn, null, "📦 Exporter"); }, 2400);
       updateIndicators();
     });
   };
-
   /** Vérifie si un export automatique a été demandé depuis un nouveau chat vierge. */
   const checkPendingFreshExport = () => {
     if (!__gmcRuntimeAlive() || isTriggeringFreshExport || !watcherState?.running || !watcherState?.hasExporter || !chrome.storage?.local?.get) return;
@@ -205,14 +194,12 @@ if (!window.__gmcInitialized && __gmcSupportedHost) {
         if (!__gmcRuntimeAlive() || chrome.runtime?.lastError) return;
         const ts = Number(res?.pendingFreshExportAt || 0);
         if (!ts || (Date.now() - ts) > 120000 || !chatInjector.findChatInputElement()) return;
-        isTriggeringFreshExport = true;
-        chrome.storage.local.remove?.("pendingFreshExportAt");
+        isTriggeringFreshExport = true; chrome.storage.local.remove?.("pendingFreshExportAt");
         setTimeout(() => { isTriggeringFreshExport = false; triggerProjectExport("full", []); }, 450);
       });
     } catch (_err) {}
   };
   const toggleRowVisibility = (rowEl, btnList) => { rowEl.style.display = btnList.some((b) => b && b.style.display !== "none") ? "flex" : "none"; };
-
   /** Synchronise l'état visuel de la barre flottante et de l'action guidée. */
   updateIndicators = () => {
     const running = Boolean(watcherState?.running);
@@ -248,10 +235,7 @@ if (!window.__gmcInitialized && __gmcSupportedHost) {
     toggleRowVisibility(domRow, [els.eventPill, els.purgeBtn]);
     const nextChunk = running && pendingExportChunks.length > 0 ? pendingExportChunks.at(0) : null;
     els.nextChunkBtn.style.display = nextChunk ? "inline-flex" : "none";
-    if (nextChunk) {
-      els.nextChunkBtn.textContent = `📤 Lot ${nextChunk.part}/${nextChunk.totalParts}`;
-      els.nextChunkBtn.title = `Envoyer le lot suivant (${nextChunk.filename}, ~${Math.round(nextChunk.tokens / 1000)}k tok)`;
-    }
+    if (nextChunk) { els.nextChunkBtn.textContent = `📤 Lot ${nextChunk.part}/${nextChunk.totalParts}`; els.nextChunkBtn.title = `Envoyer le lot suivant (${nextChunk.filename}, ~${Math.round(nextChunk.tokens / 1000)}k tok)`; }
     const failedTestsCount = typeof testActions.getFailedTests === "function" ? testActions.getFailedTests().length : 0;
     const guided = running ? composerUi.resolveGuidedAction({ watcherState, unpurgedCount, hasTestFailure: testActions.hasPendingFailure(), canCommitMsg: canRequestCommitMsg, testsPassedForCurrentEvent: Boolean(testActions.lastTestsPassed || testActions.panel.isRunning), autoFixActive: Boolean(eventsCtrl?.isAutoFixHandlingCurrentError?.()), failedTestsCount }) : null;
     guidedActionId = guided ? guided.id : ""; els.guidedBtn.style.display = guided ? "inline-flex" : "none";
@@ -273,14 +257,43 @@ if (!window.__gmcInitialized && __gmcSupportedHost) {
     getGuidedActionId: () => guidedActionId
   });
   eventsCtrl.bindAll();
-  const stopOrphanedInstance = () => {
-    clearInterval(ownStatusTimer); clearTimeout(autoChunkTimer);
-    try { ownObserver.disconnect(); } catch (_e) {}
-    if (!document.querySelector(".gmc-floating-bar[data-gmc-live='true']")) {
-      els.statusPill.className = "gmc-global-status-pill offline";
-      els.statusPill.textContent = "🔄 Recharger (F5)";
-      els.statusPill.onclick = () => window.location.reload();
+  /** Restaure intégralement le DOM natif lorsque l'extension est désactivée ou rechargée. */
+  const cleanupExtensionDom = () => {
+    window.__gmcInitialized = false;
+    for (const item of blockManager.trackedBlocks) {
+      if (item?.isSecondaryInGroup && item.origParent && item.el?.parentNode && item.el.parentNode !== item.origParent) {
+        item.origParent.insertBefore(item.el, item.origNextSibling || null);
+      }
     }
+    const injectedSel = [
+      ".gmc-floating-bar", ".gmc-composer-quick-group", ".gmc-placeholder", ".gmc-purge-btn",
+      ".gmc-verify-btn", ".gmc-batch-purge-btn", ".gmc-git-panel", ".gmc-commit-action-bar",
+      ".gmc-svg-preview-tooltip", ".gmc-autosuite-banner"
+    ].join(", ");
+    document.querySelectorAll(injectedSel).forEach((node) => node.remove());
+    const hiddenCls = [
+      "gmc-collapsed-code", "gmc-spilled-hidden", "gmc-collapsed-turn",
+      "gmc-grouped-secondary-block", "gmc-hidden-native-copy",
+      "gmc-hidden-native-footer", "gmc-code-header-compact", "gmc-purged-code"
+    ];
+    document.querySelectorAll("." + hiddenCls.join(", .")).forEach((el) => el.classList?.remove(...hiddenCls));
+    document.querySelectorAll("[data-gmc-orig-lang]").forEach((el) => {
+      if (el.dataset?.gmcOrigLang) el.textContent = el.dataset.gmcOrigLang;
+      delete el.dataset.gmcOrigLang;
+    });
+    const dataAttrs = [
+      "data-gmc-processed", "data-gmc-commit-processed", "data-gmc-svg-bound",
+      "data-gmc-hidden-card", "data-gmc-turn-state", "data-gmc-purged",
+      "data-gmc-has-purge", "data-gmc-copy-watched"
+    ];
+    document.querySelectorAll(dataAttrs.map((a) => `[${a}]`).join(", ")).forEach((el) => {
+      dataAttrs.forEach((a) => el.removeAttribute(a));
+    });
+  };
+  const stopOrphanedInstance = () => {
+    clearInterval(ownStatusTimer); clearTimeout(autoChunkTimer); clearTimeout(scanTimer);
+    try { ownObserver.disconnect(); } catch (_e) {}
+    cleanupExtensionDom();
   };
   floatingBar.setAttribute("data-gmc-live", "true");
   const refreshState = () => {

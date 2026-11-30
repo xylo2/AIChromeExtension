@@ -2,6 +2,7 @@
 
 import json
 import os
+import re
 import subprocess
 import sys
 import tempfile
@@ -14,6 +15,9 @@ class LiveTestManager:
     """Gère l'exécution asynchrone, le streaming et l'arrêt des tests unitaires."""
 
     CLIP_RUNNERS: Tuple[str, ...] = ("run_tests_clip.py", "run_all_tests.py")
+    START_SUITE_RE = re.compile(r"^\[([^\]]+)\]\s+Démarrage\s+\((\d+)\s+test\(s\)\)")
+    UNITTEST_DONE_RE = re.compile(r"^(\S+\s+\([^)]+\))\s+\.\.\.\s+(ok|FAIL|ERROR|skipped)")
+    NODE_TEST_DONE_RE = re.compile(r"^[✔✖✗]\s+(.+?)\s*\([0-9.]+m?s\)$")
 
     def __init__(self) -> None:
         """Initialise le verrou et l'état partagé du flux d'exécution des tests."""
@@ -29,8 +33,32 @@ class LiveTestManager:
             "stopped": False,
         }
 
+    @classmethod
+    def compute_progress(cls, lines: List[str]) -> Dict[str, Any]:
+        """Calcule l'avancement en temps réel (tests terminés, total et test courant)."""
+        completed: int = 0
+        total: int = 0
+        current: str = ""
+        for raw_ln in lines:
+            clean: str = raw_ln.strip()
+            m_start = cls.START_SUITE_RE.match(clean)
+            if m_start:
+                total += int(m_start.group(2))
+                current = m_start.group(1)
+                continue
+            m_py = cls.UNITTEST_DONE_RE.match(clean)
+            if m_py:
+                completed += 1
+                current = m_py.group(1).split(" ", 1)[0]
+                continue
+            m_js = cls.NODE_TEST_DONE_RE.match(clean)
+            if m_js:
+                completed += 1
+                current = m_js.group(1)
+        return {"completed": completed, "total": total, "current": current}
+
     def get_stream_snapshot(self, offset: int) -> Dict[str, Any]:
-        """Retourne l'état courant des tests et les lignes produites depuis offset."""
+        """Retourne l'état courant des tests, la progression et les nouvelles lignes."""
         with self._lock:
             lines: List[str] = list(self._state["lines"])
             return {
@@ -39,12 +67,12 @@ class LiveTestManager:
                 "stopped": bool(self._state.get("stopped")),
                 "offset": len(lines),
                 "chunk": "".join(lines[offset:]),
+                "progress": self.compute_progress(lines),
                 "passed": self._state["passed"],
                 "output": self._state["output"],
                 "uncovered": self._state["uncovered"],
                 "error": self._state["error"],
             }
-
     @staticmethod
     def _terminate_process_tree(proc: subprocess.Popen[str]) -> None:
         """Délègue l'arrêt complet du processus de test et de ses enfants."""
@@ -60,6 +88,7 @@ class LiveTestManager:
         if proc is not None:
             self._terminate_process_tree(proc)
         return True, "Arrêt complet de l'arbre de processus demandé."
+
     def try_begin(self) -> bool:
         """Verrouille et réinitialise l'état pour démarrer une nouvelle campagne de tests."""
         with self._lock:
