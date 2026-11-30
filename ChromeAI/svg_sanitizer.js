@@ -23,15 +23,20 @@ class SvgSanitizerHelper {
   sanitizeSvgMarkup(rawSvg) {
     let svg = String(rawSvg || "");
     const svgNs = this.getCanonicalSvgNamespace();
+    const blockedTags = "(?:script|foreignObject|embed|object|iframe|use|set)";
     svg = svg.replace(/<svg\b([^>]*)>/i, (_full, attrs) => {
       const cleanedAttrs = String(attrs || "").replace(/\s+xmlns\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)/gi, "");
       return `<svg${cleanedAttrs} xmlns="${svgNs}">`;
     });
-    svg = svg.replace(/<(script|foreignObject|embed|object|iframe)\b[\s\S]*?<\/\1\s*>/gi, "");
-    svg = svg.replace(/<(script|foreignObject|embed|object|iframe)\b[^>]*\/?>/gi, "");
+    svg = svg.replace(new RegExp(`<${blockedTags}\\b[\\s\\S]*?<\\/\\1\\s*>`, "gi"), "");
+    svg = svg.replace(new RegExp(`<${blockedTags}\\b[^>]*\\/?>`, "gi"), "");
+    svg = svg.replace(/<animate\b[^>]*attributeName\s*=\s*["']?\s*(?:xlink:)?href\b[^>]*\/?>/gi, "");
     svg = svg.replace(/<style\b([^>]*)>([\s\S]*?)<\/style\s*>/gi, (_m, attrs, css) => `<style${attrs}>${this.sanitizeCssBlock(css)}</style>`);
     svg = svg.replace(/\son[a-z]+\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)/gi, "");
-    svg = svg.replace(/\s(?:xlink:)?href\s*=\s*(?:"\s*(?:javascript|vbscript|data):[^"]*"|'\s*(?:javascript|vbscript|data):[^']*'|[^\s>]+)/gi, "");
+    svg = svg.replace(/\s(?:xlink:)?href\s*=\s*("[^"]*"|'[^']*'|[^\s>]+)/gi, (full, rawVal) => {
+      const target = String(rawVal || "").replace(/^['"]|['"]$/g, "").trim();
+      return target.startsWith("#") ? full : "";
+    });
     return svg;
   }
 

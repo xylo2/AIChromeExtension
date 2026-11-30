@@ -150,12 +150,16 @@ class WatcherBackgroundService {
     if (forceBroadcast || this.lastKnownSignature !== sig) { this.lastKnownSignature = sig; await this.broadcastStateToTabs(state); }
     return state;
   }
-  async waitForExpectedState(expectedRunning, maxWaitMs = 4500) {
+  async waitForExpectedState(expectedRunning, maxWaitMs = 8500) {
     const deadline = Date.now() + maxWaitMs;
     let state = await this.checkStatus(true);
-    while (state.running !== expectedRunning && Date.now() < deadline) { await new Promise((r) => setTimeout(r, 250)); state = await this.checkStatus(true); }
+    while (state.running !== expectedRunning && Date.now() < deadline) {
+      await new Promise((r) => setTimeout(r, 250));
+      state = await this.checkStatus(true);
+    }
     return state;
   }
+
   startWatcher(targetDir, extraArgs) {
     if (this.activeStartPromise) return this.activeStartPromise;
     this.activeStartPromise = (async () => {
@@ -165,12 +169,22 @@ class WatcherBackgroundService {
         const apiToken = this.nativeHelper ? this.nativeHelper.generateSessionToken() : "";
         await chrome.storage.local.set({ watcherApiToken: apiToken });
         return await new Promise((resolve) => {
-          this.nativeHelper.sendStartNativeMessage(targetDir, extraArgs, apiToken, async (res) => { resolve(res.ok ? { ok: true, response: res.response, state: await this.waitForExpectedState(true, 4500) } : res); });
+          this.nativeHelper.sendStartNativeMessage(targetDir, extraArgs, apiToken, async (res) => {
+            if (!res.ok) {
+              await chrome.storage.local.remove("watcherApiToken");
+              resolve(res);
+              return;
+            }
+            const finalState = await this.waitForExpectedState(true, 8500);
+            if (finalState?.running) await chrome.storage.local.set({ watcherApiToken: apiToken });
+            resolve({ ok: true, response: res.response, state: finalState });
+          });
         });
       } finally { this.activeStartPromise = null; }
     })();
     return this.activeStartPromise;
   }
+
   async stopWatcher() { try { await this.fetchWithTokenFallback(`${this.BASE_URL}/shutdown`, { method: "POST", signal: AbortSignal.timeout(1500) }, await this.getApiToken()); } catch (_err) {} await chrome.storage.local.remove("watcherApiToken"); return this.waitForExpectedState(false, 2000); }
   async postJson(endpoint, bodyObj, timeoutMs = 15000, errFallback = "Erreur serveur.") {
     try { return await (await this.fetchWithTokenFallback(`${this.BASE_URL}${endpoint}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(bodyObj), signal: AbortSignal.timeout(timeoutMs) }, await this.getApiToken())).json(); }

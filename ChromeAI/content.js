@@ -7,6 +7,7 @@
 const __gmcHost = window.location.hostname;
 const __gmcRootDs = ["deepseek", "com"].join(".");
 const __gmcSupportedHost = __gmcHost.includes("google.") || __gmcHost === __gmcRootDs || __gmcHost.endsWith("." + __gmcRootDs);
+const __gmcRuntimeAlive = () => { try { return Boolean(typeof chrome !== "undefined" && chrome.runtime && chrome.runtime.id); } catch (_e) { return false; } };
 if (!window.__gmcInitialized && __gmcSupportedHost) {
   window.__gmcInitialized = true;
   if (window.__gmcObserver) { try { window.__gmcObserver.disconnect(); } catch (_e) {} }
@@ -22,10 +23,8 @@ if (!window.__gmcInitialized && __gmcSupportedHost) {
 
   const spillDetector = new window.GmcSpillDetector();
   const chatInjector = new window.GmcChatInjector();
-  const tokenBudget = window.GmcTokenBudgetManager
-    ? new window.GmcTokenBudgetManager() : null;
-  const exportMenu = window.GmcExportMenuManager
-    ? new window.GmcExportMenuManager(tokenBudget) : null;
+  const tokenBudget = window.GmcTokenBudgetManager ? new window.GmcTokenBudgetManager() : null;
+  const exportMenu = window.GmcExportMenuManager ? new window.GmcExportMenuManager(tokenBudget) : null;
   let canRequestCommitMsg = false, scanTimer = null, isStartingWatcher = false;
   let isTriggeringFreshExport = false, guidedActionId = "";
   let exportBadgeTimer = null, eventsCtrl = null, hasLiveWorkerSync = false;
@@ -39,21 +38,16 @@ if (!window.__gmcInitialized && __gmcSupportedHost) {
 
   /** Envoie un message au service worker en gérant les erreurs de contexte. */
   const sendBgMessage = (payload, onDone = () => {}) => {
-    if (!chrome.runtime?.id) {
-      onDone({ ok: false, error: "Contexte extension invalidé." });
-      return;
-    }
+    if (!__gmcRuntimeAlive()) { onDone({ ok: false, error: "Contexte extension invalidé." }); return; }
     try {
       chrome.runtime.sendMessage(payload, (res) => {
-        if (chrome.runtime.lastError) {
-          onDone({ ok: false, error: chrome.runtime.lastError.message || "Erreur." });
+        if (!__gmcRuntimeAlive() || chrome.runtime.lastError) {
+          onDone({ ok: false, error: chrome.runtime?.lastError?.message || "Contexte invalidé." });
           return;
         }
         onDone(res || { ok: false });
       });
-    } catch (err) {
-      onDone({ ok: false, error: err?.message || "Erreur extension." });
-    }
+    } catch (err) { onDone({ ok: false, error: err?.message || "Erreur extension." }); }
   };
   /** Met à jour la classe d'état et le libellé d'un bouton de la barre. */
   const setBtnState = (btn, stateClass, labelText = null) => {
@@ -77,11 +71,7 @@ if (!window.__gmcInitialized && __gmcSupportedHost) {
   /** Crée ou récupère une ligne typologique de la barre flottante. */
   const ensureRow = (cls) => {
     let row = floatingBar.querySelector("." + cls);
-    if (!row) {
-      row = document.createElement("div");
-      row.className = "gmc-floating-row " + cls;
-      floatingBar.appendChild(row);
-    }
+    if (!row) { row = document.createElement("div"); row.className = "gmc-floating-row " + cls; floatingBar.appendChild(row); }
     return row;
   };
   const serviceRow = ensureRow("gmc-floating-row-status");
@@ -94,10 +84,7 @@ if (!window.__gmcInitialized && __gmcSupportedHost) {
     const firstCls = cls.split(" ").at(0);
     let el = floatingBar.querySelector("." + firstCls) || parent.querySelector("." + firstCls);
     if (!el) {
-      el = document.createElement("button");
-      el.type = "button";
-      el.className = cls;
-      el.textContent = text;
+      el = document.createElement("button"); el.type = "button"; el.className = cls; el.textContent = text;
       if (title) el.title = title;
       if (hidden) el.style.display = "none";
     }
@@ -145,7 +132,7 @@ if (!window.__gmcInitialized && __gmcSupportedHost) {
   /** Envoie le prochain lot d'un export multi-lots (ex. limite ~22k tokens DeepSeek). */
   const sendNextExportChunk = () => {
     if (autoChunkTimer) { clearTimeout(autoChunkTimer); autoChunkTimer = null; }
-    if (pendingExportChunks.length === 0) return false;
+    if (!__gmcRuntimeAlive() || pendingExportChunks.length === 0) return false;
     const item = pendingExportChunks.shift();
     const prompt = exportMenu
       ? exportMenu.buildExportPrompt(item.mode, item.filename, item.fileCount, item.tokens, item.subpaths, item)
@@ -156,24 +143,17 @@ if (!window.__gmcInitialized && __gmcSupportedHost) {
     updateIndicators();
     return true;
   };
-  els.nextChunkBtn.addEventListener("click", (e) => {
-    e.preventDefault();
-    e.stopPropagation();
-    sendNextExportChunk();
-  });
+  els.nextChunkBtn.addEventListener("click", (e) => { e.preventDefault(); e.stopPropagation(); sendNextExportChunk(); });
 
   /** Détecte l'accusé de réception « Lot X/N reçu » de l'IA et enchaîne le lot suivant. */
   const checkAutoNextExportChunk = () => {
-    if (pendingExportChunks.length === 0 || autoChunkTimer) return;
+    if (!__gmcRuntimeAlive() || pendingExportChunks.length === 0 || autoChunkTimer) return;
     const nextItem = pendingExportChunks.at(0);
     const expectedAckPart = nextItem.part - 1;
     if (expectedAckPart < 1 || lastAckedChunkPart >= expectedAckPart) return;
     const ackRe = new RegExp(`Lot\\s+${expectedAckPart}\\s*/\\s*${nextItem.totalParts}\\s+re[çc]u`, "i");
     const turns = Array.from(document.querySelectorAll(".ds-markdown, .ds-message, model-response, message-content"));
-    const hasAck = turns.slice(-3).some((node) => {
-      const txt = String(node.textContent || "");
-      return ackRe.test(txt) && !txt.includes("Réponds simplement");
-    });
+    const hasAck = turns.slice(-3).some((node) => { const txt = String(node.textContent || ""); return ackRe.test(txt) && !txt.includes("Réponds simplement"); });
     if (!hasAck) return;
     lastAckedChunkPart = expectedAckPart;
     autoChunkTimer = setTimeout(() => { autoChunkTimer = null; sendNextExportChunk(); }, 900);
@@ -185,28 +165,22 @@ if (!window.__gmcInitialized && __gmcSupportedHost) {
   );
   const blockManager = new window.GmcCodeBlockManager(
     spillDetector, chatInjector,
-    () => {
-      updateIndicators();
-      setTimeout(() => { if (watcherState?.running) composerUi.mount(); }, 80);
-    },
+    () => { updateIndicators(); setTimeout(() => { if (__gmcRuntimeAlive() && watcherState?.running) composerUi.mount(); }, 80); },
     svgPreview
   );
-
   /** Déclenche l'export du projet et joint l'archive (découpée en lots sur DeepSeek). */
   const triggerProjectExport = (mode = "full", subpaths = []) => {
-    if (!els.exportBtn || els.exportBtn.disabled) return;
+    if (!__gmcRuntimeAlive() || !els.exportBtn || els.exportBtn.disabled) return;
     els.exportBtn.disabled = true;
     setBtnState(els.exportBtn, "running", "⏳ Export...");
     if (exportBadgeTimer) { clearTimeout(exportBadgeTimer); exportBadgeTimer = null; }
     sendBgMessage({ type: "EXPORT_PROJECT", mode, subpaths }, (res) => {
+      if (!__gmcRuntimeAlive()) return;
       els.exportBtn.disabled = false;
       if (exportBadgeTimer) { clearTimeout(exportBadgeTimer); exportBadgeTimer = null; }
       if (!res?.ok || !res.content) {
         setBtnState(els.exportBtn, "fail", "❌ Erreur export");
-        exportBadgeTimer = setTimeout(() => {
-          exportBadgeTimer = null;
-          setBtnState(els.exportBtn, null, "📦 Exporter");
-        }, 2500);
+        exportBadgeTimer = setTimeout(() => { exportBadgeTimer = null; setBtnState(els.exportBtn, null, "📦 Exporter"); }, 2500);
         return;
       }
       const fname = res.filename || "project_export.txt";
@@ -218,23 +192,24 @@ if (!window.__gmcInitialized && __gmcSupportedHost) {
       sendNextExportChunk();
       const badgeLabel = chunks.length > 1 ? `✅ Lot 1/${chunks.length}` : "✅ Exporté";
       setBtnState(els.exportBtn, "pass", badgeLabel);
-      exportBadgeTimer = setTimeout(() => {
-        exportBadgeTimer = null;
-        setBtnState(els.exportBtn, null, "📦 Exporter");
-      }, 2400);
+      exportBadgeTimer = setTimeout(() => { exportBadgeTimer = null; setBtnState(els.exportBtn, null, "📦 Exporter"); }, 2400);
       updateIndicators();
     });
   };
+
   /** Vérifie si un export automatique a été demandé depuis un nouveau chat vierge. */
   const checkPendingFreshExport = () => {
-    if (isTriggeringFreshExport || !watcherState?.running || !watcherState?.hasExporter || !chrome.storage?.local?.get) return;
-    chrome.storage.local.get("pendingFreshExportAt", (res) => {
-      const ts = Number(res?.pendingFreshExportAt || 0);
-      if (!ts || (Date.now() - ts) > 120000 || !chatInjector.findChatInputElement()) return;
-      isTriggeringFreshExport = true;
-      chrome.storage.local.remove?.("pendingFreshExportAt");
-      setTimeout(() => { isTriggeringFreshExport = false; triggerProjectExport("full", []); }, 450);
-    });
+    if (!__gmcRuntimeAlive() || isTriggeringFreshExport || !watcherState?.running || !watcherState?.hasExporter || !chrome.storage?.local?.get) return;
+    try {
+      chrome.storage.local.get("pendingFreshExportAt", (res) => {
+        if (!__gmcRuntimeAlive() || chrome.runtime?.lastError) return;
+        const ts = Number(res?.pendingFreshExportAt || 0);
+        if (!ts || (Date.now() - ts) > 120000 || !chatInjector.findChatInputElement()) return;
+        isTriggeringFreshExport = true;
+        chrome.storage.local.remove?.("pendingFreshExportAt");
+        setTimeout(() => { isTriggeringFreshExport = false; triggerProjectExport("full", []); }, 450);
+      });
+    } catch (_err) {}
   };
   const toggleRowVisibility = (rowEl, btnList) => { rowEl.style.display = btnList.some((b) => b && b.style.display !== "none") ? "flex" : "none"; };
 
@@ -278,71 +253,71 @@ if (!window.__gmcInitialized && __gmcSupportedHost) {
       els.nextChunkBtn.title = `Envoyer le lot suivant (${nextChunk.filename}, ~${Math.round(nextChunk.tokens / 1000)}k tok)`;
     }
     const failedTestsCount = typeof testActions.getFailedTests === "function" ? testActions.getFailedTests().length : 0;
-const guided = running ? composerUi.resolveGuidedAction({ watcherState, unpurgedCount, hasTestFailure: testActions.hasPendingFailure(), canCommitMsg: canRequestCommitMsg, testsPassedForCurrentEvent: Boolean(testActions.lastTestsPassed || testActions.panel.isRunning), autoFixActive: Boolean(eventsCtrl?.isAutoFixHandlingCurrentError?.()), failedTestsCount }) : null;
-guidedActionId = guided ? guided.id : ""; els.guidedBtn.style.display = guided ? "inline-flex" : "none";
-if (guided) { els.guidedBtn.textContent = guided.label; els.guidedBtn.title = guided.title; }
-if (running) { composerUi.mount(); checkPendingFreshExport(); checkAutoNextExportChunk(); } else if (composerUi.groupEl.parentElement) composerUi.groupEl.remove();
-};
-const scanAll = (preExisting = false) => {
-if (!watcherState?.running) { updateIndicators(); return; }
-composerUi.mount();
-gitManager.scanCommitBlocks();
-blockManager.scan(preExisting);
-svgPreview.scanStandaloneBlocks();
-updateIndicators();
-};
-eventsCtrl = new window.GmcContentEventsController({
-els, blockManager, chatInjector, gitManager, exportMenu, testActions, composerUi,
-tokenBudget, sendBgMessage, setBtnState, triggerProjectExport, updateIndicators,
-getWatcherState: () => watcherState,
-setWatcherState: (s) => {
-const wasOff = !watcherState?.running;
-watcherState = s;
-if (wasOff && s?.running) { scanAll(true); setTimeout(() => scanAll(true), 800); }
-},
-isStarting: () => isStartingWatcher, setStarting: (v) => { isStartingWatcher = v; },
-canRequestCommitMsg: () => canRequestCommitMsg,
-clearCommitMsgFlag: () => { canRequestCommitMsg = false; updateIndicators(); },
-getGuidedActionId: () => guidedActionId
-});
-eventsCtrl.bindAll();
-const stopOrphanedInstance = () => {
-clearInterval(ownStatusTimer);
-try { ownObserver.disconnect(); } catch (_e) {}
-if (!document.querySelector(".gmc-floating-bar[data-gmc-live='true']")) {
-els.statusPill.className = "gmc-global-status-pill offline";
-els.statusPill.textContent = "🔄 Recharger (F5)";
-els.statusPill.onclick = () => window.location.reload();
-}
-};
-floatingBar.setAttribute("data-gmc-live", "true");
-const refreshState = () => {
-if (!chrome.runtime?.id) { floatingBar.removeAttribute("data-gmc-live"); stopOrphanedInstance(); return; }
-chrome.storage?.local?.get("watchClipboardState", (res) => { if (res?.watchClipboardState) eventsCtrl.handleStateUpdate(res.watchClipboardState); });
-try { chrome.runtime.sendMessage({ type: "REFRESH_STATUS" }, (st) => { if (!chrome.runtime.lastError && st) { hasLiveWorkerSync = true; eventsCtrl.handleStateUpdate(st); } }); } catch (_err) {}
-};
-chrome.storage?.onChanged?.addListener((changes, area) => { if (area === "local" && changes.watchClipboardState?.newValue) { hasLiveWorkerSync = true; eventsCtrl.handleStateUpdate(changes.watchClipboardState.newValue); } });
-chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
-if (msg?.type === "WATCHER_STATE_CHANGED" && msg.state) { hasLiveWorkerSync = true; eventsCtrl.handleStateUpdate(msg.state); }
-if (msg?.type === "INSERT_TEST_RESULT" && msg.output) sendResponse({ inserted: chatInjector.insertTestResults(msg.output, false) });
-});
-document.addEventListener("visibilitychange", () => { if (!document.hidden) { refreshState(); if (watcherState?.running) scanAll(true); } });
-window.addEventListener("focus", () => { refreshState(); if (watcherState?.running) scanAll(true); });
-const isExternalMutation = (records) => records.some((r) => {
-const t = r.target, ownSel = ".gmc-floating-bar, .gmc-composer-quick-group, .gmc-placeholder, .gmc-git-panel, .gmc-svg-preview-tooltip, .gmc-autosuite-banner";
-if (t && t.nodeType === 1 && (String(t.className || "").includes("gmc-") || t.closest?.(ownSel))) return false;
-const nodes = [...(r.addedNodes || []), ...(r.removedNodes || [])];
-return nodes.length === 0 || nodes.some((n) => n.nodeType !== 1 || !String(n.className || "").includes("gmc-"));
-});
-const ownObserver = new MutationObserver((records) => { if (!watcherState?.running || !isExternalMutation(records)) return; clearTimeout(scanTimer); scanTimer = setTimeout(() => scanAll(false), 300); });
-window.__gmcObserver = ownObserver;
-ownObserver.observe(document.body, { childList: true, subtree: true });
-tokenBudget?.syncFromStorage(() => updateIndicators()); updateIndicators(); refreshState();
-const ownStatusTimer = setInterval(() => {
-const currentKey = tokenBudget ? tokenBudget.getConversationKey() : "";
-if (currentKey !== lastBudgetKey) { lastBudgetKey = currentKey; tokenBudget?.syncFromStorage(() => updateIndicators()); scanAll(true); checkPendingFreshExport(); }
-if (watcherState?.running) { composerUi.mount(); checkAutoNextExportChunk(); }
-refreshState();
-}, 2000);
-window.__gmcStatusTimer = ownStatusTimer;
+    const guided = running ? composerUi.resolveGuidedAction({ watcherState, unpurgedCount, hasTestFailure: testActions.hasPendingFailure(), canCommitMsg: canRequestCommitMsg, testsPassedForCurrentEvent: Boolean(testActions.lastTestsPassed || testActions.panel.isRunning), autoFixActive: Boolean(eventsCtrl?.isAutoFixHandlingCurrentError?.()), failedTestsCount }) : null;
+    guidedActionId = guided ? guided.id : ""; els.guidedBtn.style.display = guided ? "inline-flex" : "none";
+    if (guided) { els.guidedBtn.textContent = guided.label; els.guidedBtn.title = guided.title; }
+    if (running) { composerUi.mount(); checkPendingFreshExport(); checkAutoNextExportChunk(); } else if (composerUi.groupEl.parentElement) composerUi.groupEl.remove();
+  };
+  const scanAll = (preExisting = false) => {
+    if (!__gmcRuntimeAlive() || !watcherState?.running) { updateIndicators(); return; }
+    composerUi.mount(); gitManager.scanCommitBlocks(); blockManager.scan(preExisting); svgPreview.scanStandaloneBlocks(); updateIndicators();
+  };
+  eventsCtrl = new window.GmcContentEventsController({
+    els, blockManager, chatInjector, gitManager, exportMenu, testActions, composerUi,
+    tokenBudget, sendBgMessage, setBtnState, triggerProjectExport, updateIndicators,
+    getWatcherState: () => watcherState,
+    setWatcherState: (s) => { const wasOff = !watcherState?.running; watcherState = s; if (wasOff && s?.running) { scanAll(true); setTimeout(() => scanAll(true), 800); } },
+    isStarting: () => isStartingWatcher, setStarting: (v) => { isStartingWatcher = v; },
+    canRequestCommitMsg: () => canRequestCommitMsg,
+    clearCommitMsgFlag: () => { canRequestCommitMsg = false; updateIndicators(); },
+    getGuidedActionId: () => guidedActionId
+  });
+  eventsCtrl.bindAll();
+  const stopOrphanedInstance = () => {
+    clearInterval(ownStatusTimer); clearTimeout(autoChunkTimer);
+    try { ownObserver.disconnect(); } catch (_e) {}
+    if (!document.querySelector(".gmc-floating-bar[data-gmc-live='true']")) {
+      els.statusPill.className = "gmc-global-status-pill offline";
+      els.statusPill.textContent = "🔄 Recharger (F5)";
+      els.statusPill.onclick = () => window.location.reload();
+    }
+  };
+  floatingBar.setAttribute("data-gmc-live", "true");
+  const refreshState = () => {
+    if (!__gmcRuntimeAlive()) { floatingBar.removeAttribute("data-gmc-live"); stopOrphanedInstance(); return; }
+    try {
+      chrome.storage?.local?.get("watchClipboardState", (res) => { if (__gmcRuntimeAlive() && !chrome.runtime?.lastError && res?.watchClipboardState) eventsCtrl.handleStateUpdate(res.watchClipboardState); });
+      chrome.runtime.sendMessage({ type: "REFRESH_STATUS" }, (st) => { if (__gmcRuntimeAlive() && !chrome.runtime.lastError && st) { hasLiveWorkerSync = true; eventsCtrl.handleStateUpdate(st); } });
+    } catch (_err) { floatingBar.removeAttribute("data-gmc-live"); stopOrphanedInstance(); }
+  };
+  if (__gmcRuntimeAlive()) {
+    try {
+      chrome.storage?.onChanged?.addListener((changes, area) => { if (__gmcRuntimeAlive() && area === "local" && changes.watchClipboardState?.newValue) { hasLiveWorkerSync = true; eventsCtrl.handleStateUpdate(changes.watchClipboardState.newValue); } });
+      chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
+        if (!__gmcRuntimeAlive()) return;
+        if (msg?.type === "WATCHER_STATE_CHANGED" && msg.state) { hasLiveWorkerSync = true; eventsCtrl.handleStateUpdate(msg.state); }
+        if (msg?.type === "INSERT_TEST_RESULT" && msg.output) sendResponse({ inserted: chatInjector.insertTestResults(msg.output, false) });
+      });
+    } catch (_err) {}
+  }
+  document.addEventListener("visibilitychange", () => { if (__gmcRuntimeAlive() && !document.hidden) { refreshState(); if (watcherState?.running) scanAll(true); } });
+  window.addEventListener("focus", () => { if (__gmcRuntimeAlive()) { refreshState(); if (watcherState?.running) scanAll(true); } });
+  const isExternalMutation = (records) => records.some((r) => {
+    const t = r.target, ownSel = ".gmc-floating-bar, .gmc-composer-quick-group, .gmc-placeholder, .gmc-git-panel, .gmc-svg-preview-tooltip, .gmc-autosuite-banner";
+    if (t && t.nodeType === 1 && (String(t.className || "").includes("gmc-") || t.closest?.(ownSel))) return false;
+    const nodes = [...(r.addedNodes || []), ...(r.removedNodes || [])];
+    return nodes.length === 0 || nodes.some((n) => n.nodeType !== 1 || !String(n.className || "").includes("gmc-"));
+  });
+  const ownObserver = new MutationObserver((records) => { if (!__gmcRuntimeAlive()) { stopOrphanedInstance(); return; } if (!watcherState?.running || !isExternalMutation(records)) return; clearTimeout(scanTimer); scanTimer = setTimeout(() => scanAll(false), 300); });
+  window.__gmcObserver = ownObserver;
+  ownObserver.observe(document.body, { childList: true, subtree: true });
+  tokenBudget?.syncFromStorage(() => updateIndicators()); updateIndicators(); refreshState();
+  const ownStatusTimer = setInterval(() => {
+    if (!__gmcRuntimeAlive()) { floatingBar.removeAttribute("data-gmc-live"); stopOrphanedInstance(); return; }
+    const currentKey = tokenBudget ? tokenBudget.getConversationKey() : "";
+    if (currentKey !== lastBudgetKey) { lastBudgetKey = currentKey; tokenBudget?.syncFromStorage(() => updateIndicators()); scanAll(true); checkPendingFreshExport(); }
+    if (watcherState?.running) { composerUi.mount(); checkAutoNextExportChunk(); }
+    refreshState();
+  }, 2000);
+  window.__gmcStatusTimer = ownStatusTimer;
 }

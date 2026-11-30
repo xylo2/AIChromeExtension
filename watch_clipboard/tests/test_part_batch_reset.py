@@ -1,0 +1,40 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright (C) 2026 Utilisateur_A
+
+import os
+import tempfile
+import unittest
+from clipboard_watcher.assembler import FileAssembler
+from clipboard_watcher.config import WatcherConfig
+
+
+class TestPartBatchReset(unittest.TestCase):
+    """Vérifie qu'un changement de total_parts (4/4 -> 1/3) purge les anciens fragments."""
+
+    def test_changing_total_parts_purges_stale_parts_before_assembly(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp_dir:
+            cfg = WatcherConfig(config_path="missing.ini")
+            asm = FileAssembler(base_dir=tmp_dir, config=cfg)
+
+            for idx in range(1, 5):
+                asm.process_text(f"=== FILE_PART: app/demo.py | {idx}/4 ===\nOLD_{idx} = {idx}\n")
+
+            target_file = os.path.join(tmp_dir, "app", "demo.py")
+            with open(target_file, "r", encoding="utf-8") as f_old:
+                self.assertIn("OLD_4 = 4", f_old.read())
+
+            asm.process_text("=== FILE_PART: app/demo.py | 1/3 ===\nNEW_1 = 1\n")
+            assert asm.last_event is not None
+            self.assertTrue(asm.last_event.startswith("[ATTENTE]"))
+            with open(target_file, "r", encoding="utf-8") as f_mid:
+                self.assertNotIn("NEW_1 = 1", f_mid.read())
+
+            asm.process_text("=== FILE_PART: app/demo.py | 2/3 ===\nNEW_2 = 2\n")
+            asm.process_text("=== FILE_PART: app/demo.py | 3/3 ===\nNEW_3 = 3\n")
+            with open(target_file, "r", encoding="utf-8") as f_new:
+                final_txt = f_new.read()
+            self.assertEqual(final_txt, "NEW_1 = 1\nNEW_2 = 2\nNEW_3 = 3\n")
+
+
+if __name__ == "__main__":
+    unittest.main()

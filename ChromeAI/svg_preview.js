@@ -5,14 +5,36 @@
  * Aperçu visuel flottant (avec animations SVG/CSS) et téléchargement des blocs SVG.
  */
 class SvgPreviewManager {
-  /** Initialise le détecteur de débordement, l'assainisseur SVG et les icônes. */
+  /** Initialise le détecteur de débordement et l'assainisseur SVG. */
   constructor(spillDetector) {
     this.spill = spillDetector;
     this.sanitizer = window.GmcSvgSanitizerHelper ? new window.GmcSvgSanitizerHelper() : null;
     this.tooltipEl = null;
     this.activeTarget = null;
-    this.DOWNLOAD_SVG = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>';
-    this.DONE_SVG = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><polyline points="20 6 9 17 4 12"/></svg>';
+  }
+
+  /** Construit une icône SVG vectorielle standardisée sans innerHTML. */
+  createIconSvg(kind) {
+    const ns = ["http://www", "w3", "org/2000/svg"].join(".");
+    const mk = (t) => (typeof document.createElementNS === "function" ? document.createElementNS(ns, t) : document.createElement(t));
+    const svg = mk("svg");
+    svg.setAttribute("width", "16");
+    svg.setAttribute("height", "16");
+    svg.setAttribute("viewBox", "0 0 24 24");
+    svg.setAttribute("fill", "none");
+    svg.setAttribute("stroke", "currentColor");
+    svg.setAttribute("stroke-width", kind === "done" ? "2.2" : "2");
+    if (kind === "done") {
+      const poly = mk("polyline");
+      poly.setAttribute("points", "20 6 9 17 4 12");
+      svg.appendChild(poly);
+    } else {
+      const p = mk("path"); p.setAttribute("d", "M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4");
+      const poly = mk("polyline"); poly.setAttribute("points", "7 10 12 15 17 10");
+      const ln = mk("line"); ln.setAttribute("x1", "12"); ln.setAttribute("y1", "15"); ln.setAttribute("x2", "12"); ln.setAttribute("y2", "3");
+      svg.append(p, poly, ln);
+    }
+    return svg;
   }
 
   /** Crée ou retourne l'infobulle flottante dédiée à l'aperçu SVG. */
@@ -27,13 +49,27 @@ class SvgPreviewManager {
   }
 
   /** Délègue l'assainissement d'un balisage SVG brut. */
-  sanitizeSvgMarkup(rawSvg) { return this.sanitizer ? this.sanitizer.sanitizeSvgMarkup(rawSvg) : String(rawSvg || ""); }
+  sanitizeSvgMarkup(rawSvg) { return this.sanitizer ? this.sanitizer.sanitizeSvgMarkup(rawSvg) : ""; }
   /** Extrait le balisage SVG assaini depuis un texte source. */
   extractSvgMarkup(rawText) { return this.sanitizer ? this.sanitizer.extractSvgMarkup(rawText) : ""; }
   /** Indique si le texte contient une balise SVG exploitable. */
   hasSvg(rawText) { return Boolean(this.extractSvgMarkup(rawText)); }
   /** Télécharge le contenu SVG au format .svg. */
   downloadSvg(rawText, headerName = "image.svg") { return this.sanitizer ? this.sanitizer.downloadSvg(rawText, headerName) : false; }
+  /** Supprime récursivement les balises actives, attributs on* et liens externes d'un SVG. */
+  stripUnsafeSvgAttributes(rootSvg) {
+    rootSvg.querySelectorAll?.("script, foreignObject, embed, object, iframe, use, set").forEach((n) => n.remove());
+    const nodes = [rootSvg, ...Array.from(rootSvg.querySelectorAll?.("*") || [])];
+    for (const el of nodes) {
+      for (const attr of Array.from(el.attributes || [])) {
+        const nameLow = String(attr.name || "").toLowerCase();
+        const valTrim = String(attr.value || "").trim();
+        if (nameLow.startsWith("on")) el.removeAttribute(attr.name);
+        else if ((nameLow === "href" || nameLow === "xlink:href") && !valTrim.startsWith("#")) el.removeAttribute(attr.name);
+        else if (nameLow === "attributename" && /^(?:xlink:)?href$/i.test(valTrim)) el.remove();
+      }
+    }
+  }
 
   /** Construit le conteneur d'aperçu DOM sécurisé en préservant les animations CSS/SMIL. */
   buildSvgPreviewNode(svgMarkup) {
@@ -44,7 +80,7 @@ class SvgPreviewManager {
         const doc = new DOMParser().parseFromString(svgMarkup, "image/svg+xml");
         const parsedSvg = doc.documentElement;
         if (parsedSvg && parsedSvg.nodeName.toLowerCase() === "svg" && !doc.querySelector("parsererror")) {
-          parsedSvg.querySelectorAll("script, foreignObject, embed, object, iframe").forEach((n) => n.remove());
+          this.stripUnsafeSvgAttributes(parsedSvg);
           parsedSvg.setAttribute("width", "240");
           parsedSvg.removeAttribute("height");
           parsedSvg.classList.add("gmc-svg-preview-svg");
@@ -61,6 +97,7 @@ class SvgPreviewManager {
     stage.appendChild(img);
     return stage;
   }
+
   /** Positionne l'infobulle d'aperçu près du curseur sans déborder de la fenêtre. */
   positionTooltip(event) {
     if (!this.tooltipEl || this.tooltipEl.style.display === "none") return;
@@ -73,14 +110,13 @@ class SvgPreviewManager {
     this.tooltipEl.style.left = `${left}px`;
     this.tooltipEl.style.top = `${top}px`;
   }
-
   /** Affiche l'aperçu SVG au survol de l'élément cible. */
   show(targetEl, getSourceText, event) {
     const svgMarkup = this.extractSvgMarkup(getSourceText());
     if (!svgMarkup) return this.hide();
     const tip = this.ensureTooltip();
     this.activeTarget = targetEl;
-    tip.innerHTML = "";
+    tip.textContent = "";
     const header = document.createElement("div");
     header.className = "gmc-svg-preview-header";
     header.textContent = "🖼️ Aperçu SVG";
@@ -109,13 +145,14 @@ class SvgPreviewManager {
     btn.type = "button";
     btn.className = "gmc-verify-btn gmc-svg-download-btn gmc-svg-standalone-dl";
     btn.title = "Télécharger l'image SVG (.svg)";
-    btn.innerHTML = this.DOWNLOAD_SVG;
+    btn.appendChild?.(this.createIconSvg("download"));
     btn.addEventListener("click", (e) => {
       e.stopPropagation();
       if (this.downloadSvg(getSourceText(), "image.svg")) {
-        btn.innerHTML = this.DONE_SVG;
+        btn.textContent = "";
+        btn.appendChild?.(this.createIconSvg("done"));
         btn.classList.add("gmc-verified-btn");
-        setTimeout(() => { btn.innerHTML = this.DOWNLOAD_SVG; btn.classList.remove("gmc-verified-btn"); }, 1400);
+        setTimeout(() => { btn.textContent = ""; btn.appendChild?.(this.createIconSvg("download")); btn.classList.remove("gmc-verified-btn"); }, 1400);
       }
     });
     const nativeCopy = Array.from(wrapper.querySelectorAll?.("button") || []).find((b) => !String(b.className || "").includes("gmc-") && /copier|copy/i.test(`${b.getAttribute("aria-label") || ""} ${b.getAttribute("title") || ""} ${b.textContent || ""}`));

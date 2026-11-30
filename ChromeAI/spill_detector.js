@@ -8,9 +8,9 @@ class SpillDetector {
   /** Initialise les expressions régulières et le moteur heuristique associé. */
   constructor() {
     this.heuristics = window.GmcSpillTextHeuristics ? new window.GmcSpillTextHeuristics() : null;
-    this.FILE_TAG_REGEX = /^(?:#\s*)?=== FILE(?:_PART)?:\s*(.+?)\s*===\s*$/;
-    this.END_FILE_REGEX = /^(?:#\s*)?=== END_FILE ===\s*$/;
-    this.COMMIT_TAG_REGEX = /^(?:#\s*)?=== COMMIT_MESSAGE ===\s*$/;
+    this.FILE_TAG_REGEX = /^(?:(?:#|\/\/)\s*)?=== FILE(?:_PART)?:\s*(.+?)\s*===\s*$/;
+    this.END_FILE_REGEX = /^(?:(?:#|\/\/)\s*)?=== END_FILE ===\s*$/;
+    this.COMMIT_TAG_REGEX = /^(?:(?:#|\/\/)\s*)?=== COMMIT_MESSAGE ===\s*$/;
     this.TRIPLE_BACKTICK = String.fromCharCode(96).repeat(3);
   }
 

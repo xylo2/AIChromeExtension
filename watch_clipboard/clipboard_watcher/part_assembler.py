@@ -1,4 +1,6 @@
-# Sauvegarde des fragments .partN et assemblage des fichiers multi-parties.
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright (C) 2026 Utilisateur_A
+# Sauvegarde des fragments .partN et assemblage sécurisé des fichiers multi-parties.
 
 import os
 from typing import Any, List, Optional, Tuple
@@ -13,11 +15,33 @@ def parse_part_info(part_info: str) -> Tuple[int, Optional[int]]:
 
 
 def cleanup_excess_parts(temp_base_path: str, start: int, end: int) -> None:
-    """Supprime les anciens fragments résiduels au-delà de la borne attendue."""
+    """Supprime les anciens fragments résiduels et leur métadonnée de découpage."""
     for n in range(start, end + 1):
         p_path: str = f"{temp_base_path}.part{n}"
         if os.path.exists(p_path):
             os.remove(p_path)
+    if start <= 1:
+        meta_path: str = f"{temp_base_path}.meta"
+        if os.path.exists(meta_path):
+            os.remove(meta_path)
+def _sync_batch_total(temp_base_path: str, total_parts: Optional[int], max_parts: int) -> None:
+    """Purge les anciens fragments si le nombre total de parties du fichier a changé."""
+    meta_path: str = f"{temp_base_path}.meta"
+    new_sig: str = str(total_parts) if total_parts else ""
+    old_sig: Optional[str] = None
+    if os.path.isfile(meta_path):
+        try:
+            with open(meta_path, "r", encoding="utf-8") as mf:
+                old_sig = mf.read().strip()
+        except OSError:
+            old_sig = None
+    if old_sig is not None and old_sig != new_sig:
+        cleanup_excess_parts(temp_base_path, 1, max_parts)
+    if new_sig:
+        with open(meta_path, "w", encoding="utf-8", newline="\n") as mf:
+            mf.write(new_sig + "\n")
+    elif os.path.exists(meta_path):
+        os.remove(meta_path)
 
 
 def assemble_partial_file(assembler: Any, header: str, clean_code: str) -> None:
@@ -26,24 +50,19 @@ def assemble_partial_file(assembler: Any, header: str, clean_code: str) -> None:
     target_path: str = assembler.resolve_target_path(rel_path)
     temp_base_path: str = assembler.resolve_temp_path(rel_path)
     part_num, total_parts = parse_part_info(part_info)
-
     if part_num < 1 or part_num > assembler.config.max_parts:
         raise ValueError(f"Numéro de partie hors limites ({part_num}) pour '{rel_path}'")
-
     stray_part: str = f"{target_path}.part{part_num}"
     if os.path.isfile(stray_part):
         os.remove(stray_part)
-
     os.makedirs(os.path.dirname(temp_base_path) or ".", exist_ok=True)
+    _sync_batch_total(temp_base_path, total_parts, assembler.config.max_parts)
     part_file_path: str = f"{temp_base_path}.part{part_num}"
     with open(part_file_path, "w", encoding=assembler.config.encoding, newline="\n") as pf:
         pf.write(clean_code + "\n")
-
     if total_parts:
         cleanup_excess_parts(temp_base_path, total_parts + 1, assembler.config.max_parts)
     try_assemble_parts(assembler, target_path, temp_base_path, part_num, total_parts)
-
-
 def try_assemble_parts(
     assembler: Any,
     target_path: str,
