@@ -1,17 +1,24 @@
 # Contrats d'interface `tools` (`ChromeAI` & `watch_clipboard`)
 
-Document de référence embarqué automatiquement dans les exports des projets frères pour décrire l'outillage (assemblage presse-papiers, boutons de l'extension, commandes de tests, avancement console, couverture et Git).
+Document de référence embarqué automatiquement dans les exports des projets frères pour décrire l'outillage (initialisation de projet, assemblage presse-papiers, boutons de l'extension, commandes de tests, avancement console, couverture et Git).
 
-## 1. Assemblage & validation syntaxique (`watch_clipboard`)
+## 1. Convention d'initialisation d'un nouveau projet
+1. **Partage de `INSTRUCTIONS_IA.md` par lien physique (`HardLink`)** : tout nouveau dépôt créé dans l'espace de travail partage le fichier de référence `c:\git\shared\INSTRUCTIONS_IA.md` via un lien physique (sans privilèges administrateur sous Windows, synchronisation instantanée) :
+   `New-Item -ItemType HardLink -Path "c:\git\<Projet>\INSTRUCTIONS_IA.md" -Target "c:\git\shared\INSTRUCTIONS_IA.md"`
+2. **Renvoi Copilot** : créer `.github/copilot-instructions.md` renvoyant vers `INSTRUCTIONS_IA.md` à la racine.
+3. **Outils qualité et tests obligatoires** : tout nouveau dépôt Python **doit** embarquer dès sa création :
+   - **`tools/check_code_rules.py`** : audite SPDX GPL v3, docstrings françaises et absence de triples backticks littéraux sur les dossiers sources du projet.
+   - **`tools/run_tests_clip.py`** : exécute `check_code_rules.py`, lance la suite `unittest` en mode strict (échec sur warnings) et supporte `--report-file`, `--coverage-file` et `--failed-tests`.
+
+## 2. Assemblage & validation syntaxique (`watch_clipboard`)
 - Le service local `watch_clipboard` surveille le presse-papiers et assemble automatiquement les blocs conformes à `INSTRUCTIONS_IA.md` vers le dossier cible du projet actif.
 - **Validation syntaxique automatique** : après chaque écriture d'un fichier `.py`, `.json` ou `.js`, `watch_clipboard` exécute un contrôle syntaxique (`compile`, `json.loads` ou `node --check`). En cas d'erreur, l'événement `[SYNTAXE] fichier (ligne N)` est émis et le bouton `⚡ Auto-fix` transmet automatiquement l'extrait fautif à l'IA.
 
-## 2. Boutons de tests, console d'avancement & couverture
+## 3. Boutons de tests, console d'avancement & couverture
 
 ### Résolution du script de tests (emplacement par défaut et surcharge)
-- **Emplacement par défaut** : `tools/run_tests_clip.py` (résolu depuis le dossier cible du projet, ou dans le dossier parent `workspace/tools/run_tests_clip.py` si le projet cible est un sous-dossier du workspace).
-- **Surcharge sur un projet spécifique** : dans la popup de l'extension (champ *Script de tests*), l'utilisateur peut configurer un chemin relatif personnalisé (ex. `scripts/run_custom_tests.py` ou `run_tests.py`) pour un projet donné. L'IA ne doit jamais modifier l'emplacement par défaut ni créer de lanceur alternatif sauf demande explicite de l'utilisateur.
-
+- **Emplacement standard** : `tools/run_tests_clip.py` à la racine de chaque projet Python (ou résolu dans `workspace/tools/run_tests_clip.py` uniquement pour un sous-dossier non autonome).
+- **Surcharge sur un projet spécifique** : dans la popup de l'extension (champ *Script de tests*), l'utilisateur peut configurer un chemin relatif personnalisé (ex. `scripts/run_custom_tests.py` ou `run_tests.py`) pour un projet donné. L'IA ne doit jamais créer de lanceur alternatif ailleurs que `tools/run_tests_clip.py` sauf demande explicite.
 ### Commandes exécutées et suivi d'avancement en direct
 1. **`🧪 Lancer les tests` (et bouton guidé `🧪 Vérifier tests` ou raccourci `Alt+T`)** :
    - Exécute en streaming non tamponné la commande :
@@ -33,7 +40,7 @@ Document de référence embarqué automatiquement dans les exports des projets f
 4. **`📋 Sortie tests` & bouton d'arrêt** :
    - Rouvre ou masque la console de sortie des tests affichant l'avancement en direct puis le rapport complet, et permet d'interrompre l'arbre de processus (`taskkill /F /T` sous Windows ou `SIGKILL` sur le groupe de processus Unix).
 
-## 3. Autres boutons d'intégration (`Build`, `Git`, `Exporter`)
+## 4. Autres boutons d'intégration (`Build`, `Git`, `Exporter`)
 - **`🔨 Build`** : exécute `python -u tools/build_package.py` en streaming dans le dossier cible. Si le script échoue, la trace tronquée (<= 3 200 car.) est insérée dans le chat.
 - **`🔀 Git status` & `💬 Commit`** :
   - Exécute `git status --porcelain -uall` puis `git diff -U2 HEAD` (en excluant les fichiers verrous/minifiés comme `package-lock.json`, `*.min.js`, `*.map`) et joint `git_changes.diff.txt` pour demander vérification et génération d'un bloc `=== COMMIT_MESSAGE ===`.

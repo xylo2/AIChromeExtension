@@ -1,10 +1,12 @@
 # Instructions de génération de code
 
-Consulter `docs/TOOLS_ENVIRONMENT_INTERFACE.md` (ou `../tools/docs/TOOLS_ENVIRONMENT_INTERFACE.md` dans un projet frère) pour le détail des boutons de tests, du suivi d'avancement, du calcul de couverture, de Git et de l'export.
+Consulter `docs/TOOLS_ENVIRONMENT_INTERFACE.md` (ou `../tools/docs/TOOLS_ENVIRONMENT_INTERFACE.md` dans un projet frère) pour le détail de l'initialisation d'un dépôt, des boutons de tests, du suivi d'avancement, du calcul de couverture, de Git et de l'export.
 
-## 0. Communication & collaboration
+## 0. Communication, initialisation & collaboration
+* **Initialisation obligatoire d'un nouveau projet Python** :
+  1. Partager ce fichier via lien physique : `New-Item -ItemType HardLink -Path "c:\git\<Projet>\INSTRUCTIONS_IA.md" -Target "c:\git\shared\INSTRUCTIONS_IA.md"` et créer `.github/copilot-instructions.md` qui y renvoie.
+  2. Générer **systématiquement** dès la création du dépôt ses deux scripts autonomes adaptés à ses dossiers sources : **`tools/check_code_rules.py`** (SPDX, docstrings, backticks) et **`tools/run_tests_clip.py`** (`--report-file`, `--coverage-file`, `--failed-tests`, échec sur warnings).
 * **Explications légères** : va directement au code ou au diagnostic court, sans théorie superflue.
-* **Demande explicite** : indique clairement quand j'ai besoin de te fournir une trace, un `git diff` ou d'exécuter une commande / recharger l'extension.
 * **Relecture des `git diff`** : relis systématiquement tout `git diff` fourni pour détecter toute régression ou altération avant de valider.
 
 ## 1. Format & limites des blocs Markdown (transport uniquement)
