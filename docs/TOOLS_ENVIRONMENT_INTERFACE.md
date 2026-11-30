@@ -7,8 +7,9 @@ Document de référence embarqué automatiquement dans les exports des projets f
    `New-Item -ItemType HardLink -Path "c:\git\<Projet>\INSTRUCTIONS_IA.md" -Target "c:\git\shared\INSTRUCTIONS_IA.md"`
 2. **Renvoi Copilot** : créer `.github/copilot-instructions.md` renvoyant vers `INSTRUCTIONS_IA.md` à la racine.
 3. **Outils qualité et tests obligatoires** : tout nouveau dépôt Python **doit** embarquer dès sa création :
+   - **`tools/fix_docs_and_svg_urls.py`** : restaure automatiquement les URLs/sous-domaines et namespaces SVG potentiellement tronqués par l'interface web, et nettoie les fichiers temporaires.
    - **`tools/check_code_rules.py`** : audite SPDX GPL v3, docstrings françaises et absence de triples backticks littéraux sur les dossiers sources du projet.
-   - **`tools/run_tests_clip.py`** : exécute `check_code_rules.py`, lance la suite `unittest` en mode strict (échec sur warnings) et supporte `--report-file`, `--coverage-file` et `--failed-tests`.
+   - **`tools/run_tests_clip.py`** : appelle automatiquement `fix_docs_and_svg_urls.py` puis `check_code_rules.py` au démarrage, lance la suite `unittest` en mode strict (échec sur warnings) et supporte `--report-file`, `--coverage-file` et `--failed-tests`.
 
 ## 2. Assemblage & validation syntaxique (`watch_clipboard`)
 - Le service local `watch_clipboard` surveille le presse-papiers et assemble automatiquement les blocs conformes à `INSTRUCTIONS_IA.md` vers le dossier cible du projet actif.
@@ -24,7 +25,7 @@ Document de référence embarqué automatiquement dans les exports des projets f
    - Exécute en streaming non tamponné la commande :
      `python -u [chemin_lanceur] --no-clipboard --report-file [tmp]/compact_report.txt --coverage-file [tmp]/coverage_report.txt`
    - **État d'avancement et traces d'échec dans la console** : lors du lancement, le panneau flottant (`📋 Sortie tests`) s'ouvre automatiquement et affiche le flux stdout en direct avec défilement continu. Le serveur parse chaque ligne (`[suite] Démarrage (N test(s))...`, `test_nom ... ok/FAIL/ERROR`, ou résultats `node --test`) pour mettre à jour en temps réel le compteur `done/total` et le nom du test courant sur le bouton et dans l'en-tête de la console. Tout script de test (standard ou personnalisé) doit donc émettre sa progression au fil de l'exécution (`flush=True` ou `verbosity=2`) et **imprimer les traces complètes d'erreur (`FAIL:` / `ERROR:` + stack trace Python/JS)** en cas d'échec.
-   - Si `[chemin_lanceur]` est `run_tests_clip.py` (ou `run_all_tests.py`), le runner exécute les suites `unittest` sous `trace.Trace`, échoue sur tout warning Python (`DeprecationWarning`, `ResourceWarning`, etc.) et produit un rapport compacté ainsi que la mesure de couverture ligne par ligne.
+   - Si `[chemin_lanceur]` est `run_tests_clip.py` (ou `run_all_tests.py`), le runner répare automatiquement les URLs (`fix_docs_and_svg_urls.py`), vérifie les règles de code (`check_code_rules.py`), exécute les suites `unittest` en échouant sur tout warning Python (`DeprecationWarning`, `ResourceWarning`, etc.) et produit le rapport compacté ainsi que la couverture ligne par ligne.
    - En cas d'échec, le rapport compacté avec les traces extraites (tronqué à 6 500 caractères max) est automatiquement inséré dans le chat.
 2. **`🎯 Relancer KO (N)` (et bouton guidé `🎯 Relancer KO (N)`)** :
    - Apparaît après un échec et mémorise les identifiants des tests ayant échoué.
