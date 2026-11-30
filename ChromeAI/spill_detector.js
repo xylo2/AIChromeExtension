@@ -31,39 +31,39 @@ class SpillDetector {
     return this.normalizeText(rawText).split("\n").map((l) => l.trim()).find(Boolean) || "";
   }
 
-  /** Indique si la ligne correspond à une balise FILE, END_FILE ou COMMIT_MESSAGE. */
+  /** Indique si le texte est ou contient une ligne frontière FILE / END_FILE. */
   isBoundaryTag(text) {
-    return this.heuristics ? this.heuristics.isBoundaryTag(text) : false;
+    const lines = this.normalizeText(text).split("\n").map((l) => l.trim()).filter(Boolean);
+    return lines.some((ln) => this.heuristics ? this.heuristics.isBoundaryTag(ln) : /^===\s*(?:FILE|END_FILE|COMMIT_MESSAGE)/.test(ln));
   }
 
   /** Détecte les artefacts internes FollowUp à exclure du code. */
-  isFollowUpArtifact(text) {
-    return this.heuristics ? this.heuristics.isFollowUpArtifact(text) : false;
-  }
+  isFollowUpArtifact(text) { return this.heuristics ? this.heuristics.isFollowUpArtifact(text) : false; }
 
   /** Identifie les textes d'interface Google AI ou noms de langages isolés. */
-  isUiOrLangNoise(text) {
-    return this.heuristics ? this.heuristics.isUiOrLangNoise(text) : false;
-  }
+  isUiOrLangNoise(text) { return this.heuristics ? this.heuristics.isUiOrLangNoise(text) : false; }
 
   /** Évalue heuristiquement si un paragraphe contient du code débordé. */
   looksLikeSpilledCode(text) {
+    const t = text.trim();
+    if (!t.includes("\n") && /:\s*$/.test(t) && !/^(?:def|class|if|elif|else|for|while|try|except|finally|with|switch|case|default)\b/.test(t)) return false;
+    if (!t.includes("\n") && /\b(?:voici|corrigé|lignes|chacun|bloc|blocs|fichier|dans|avec|pour|cette|ceci|cela|here|below|following)\b/i.test(t) && !/^(?:\/\/|#|\/\*|import|from|const|let|var|def|class|function)\b/.test(t)) return false;
     return this.heuristics ? this.heuristics.looksLikeSpilledCode(text) : false;
   }
-
   /** Remonte les ancêtres d'un <pre> jusqu'à son conteneur de carte de code unique. */
   findCodeBlockWrapper(el) {
     const explicit = el?.closest?.(".aiModeUiCodeBlock__Container, .BpxUDf, .md-code-block");
     if (explicit && explicit.querySelectorAll?.("pre").length === 1) return explicit;
     let curr = el;
-    for (let depth = 0; depth < 6 && curr && curr.parentElement; depth++) {
+    for (let depth = 0; depth < 3 && curr && curr.parentElement; depth++) {
       const parent = curr.parentElement;
-      if (parent.querySelectorAll("pre").length > 1) break;
-      if (["ARTICLE", "MAIN", "SECTION"].includes(parent.tagName)) break;
+      const hasProse = Array.from(parent.children).some((c) => c !== curr && (/^(P|UL|OL|H[1-6])$/.test(c.tagName) || (c.tagName === "DIV" && !c.querySelector("pre") && (c.textContent || "").trim().length > 25)));
+      if (parent.querySelectorAll("pre").length > 1 || ["ARTICLE", "MAIN", "SECTION"].includes(parent.tagName) || hasProse) break;
       curr = parent;
     }
     return curr;
   }
+
   /** Convertit récursivement un nœud DOM en texte brut en préservant les sauts de ligne. */
   extractFormattedText(node) {
     if (!node) return "";
@@ -77,59 +77,31 @@ class SpillDetector {
 
   /** Trouve le nœud frère précédent ou suivant le conteneur du bloc de code. */
   findEdgeSibling(el, direction) {
-    let curr = this.findCodeBlockWrapper(el);
+    const curr = this.findCodeBlockWrapper(el);
     const prop = direction === "prev" ? "previousSibling" : "nextSibling";
-    while (curr && curr.parentElement && !curr[prop]) {
-      const parent = curr.parentElement;
-      if (parent.querySelectorAll("pre").length > 1) break;
-      if (["ARTICLE", "MAIN", "SECTION", "BODY"].includes(parent.tagName)) break;
-      curr = parent;
-    }
     return curr ? curr[prop] : null;
   }
 
   /** Parcourt les frères adjacents dans une direction pour récupérer le code débordé. */
   scanDirection(startNode, direction) {
-    const nodes = [], chunks = [], ticks = this.TRIPLE_BACKTICK;
-    const fenceRe = new RegExp("^" + ticks + "[a-zA-Z0-9_-]*$");
-    const openRe = new RegExp("^" + ticks + "[a-zA-Z0-9_-]*\\s*");
-    const closeRe = new RegExp("\\s*" + ticks + "$");
-    const prop = direction === "prev" ? "previousSibling" : "nextSibling";
-    let sib = startNode;
-    while (sib && nodes.length < 120) {
-      if (sib.nodeType === Node.ELEMENT_NODE) {
-        if (sib.classList?.contains("gmc-floating-bar")) { sib = sib[prop]; continue; }
-        if (sib.classList?.contains("gmc-placeholder") || sib.querySelector?.(".gmc-placeholder")) break;
-        const innerPre = sib.tagName === "PRE" ? sib : sib.querySelector?.("pre");
-        if (innerPre) {
-          if (innerPre.getAttribute("data-gmc-processed") === "true") break;
-          if (innerPre.getAttribute("data-gmc-purged") === "true") break;
-          const preRaw = this.extractRawCode(innerPre), first = this.findFirstNonEmptyLine(preRaw);
-          if (this.isBoundaryTag(first)) break;
-          if (first.startsWith(ticks) || preRaw === ticks) { nodes.push(sib); break; }
-          nodes.push(sib); chunks.push(ticks + "\n" + preRaw + "\n" + ticks);
-          sib = sib[prop]; continue;
-        }
-        if (["HR", "UL", "OL"].includes(sib.tagName) || /^H[1-6]$/.test(sib.tagName)) break;
-        const rawFmt = this.extractFormattedText(sib), trimmed = rawFmt.trim();
-        if (!trimmed) { sib = sib[prop]; continue; }
-        if (this.isFollowUpArtifact(trimmed) || this.isBoundaryTag(trimmed)) break;
-        if (this.isUiOrLangNoise(trimmed)) { if (direction === "prev") { nodes.push(sib); break; } sib = sib[prop]; continue; }
-        if (fenceRe.test(trimmed)) { nodes.push(sib); break; }
-        if (trimmed.endsWith(ticks)) { nodes.push(sib); const c = trimmed.replace(openRe, "").replace(closeRe, ""); if (c) chunks.push(c); break; }
-        if (!this.looksLikeSpilledCode(trimmed)) break;
-        nodes.push(sib); chunks.push(rawFmt.replace(/\n+$/, ""));
-      } else if (sib.nodeType === Node.TEXT_NODE) {
-        const txt = this.normalizeText(sib.textContent).trim();
-        if (txt) {
-          if (this.isFollowUpArtifact(txt) || this.isBoundaryTag(txt)) break;
-          if (this.isUiOrLangNoise(txt)) { if (direction === "prev") break; sib = sib[prop]; continue; }
-          if (txt.includes(ticks)) { const c = txt.split(ticks).join("").trim(); if (c) chunks.push(c); break; }
-          if (!this.looksLikeSpilledCode(txt)) break;
-          chunks.push(txt);
-        }
+    const nodes = [], chunks = [], ticks = this.TRIPLE_BACKTICK, prop = direction === "prev" ? "previousSibling" : "nextSibling";
+    for (let sib = startNode; sib && nodes.length < 120; sib = sib[prop]) {
+      if (sib.nodeType !== Node.ELEMENT_NODE || sib.classList?.contains("gmc-floating-bar")) continue;
+      if (sib.classList?.contains("gmc-placeholder") || sib.querySelector?.(".gmc-placeholder")) break;
+      const innerPre = sib.tagName === "PRE" ? sib : sib.querySelector?.("pre");
+      if (innerPre) {
+        if (innerPre.getAttribute("data-gmc-processed") === "true" || innerPre.getAttribute("data-gmc-purged") === "true") break;
+        const preRaw = this.extractRawCode(innerPre), first = this.findFirstNonEmptyLine(preRaw);
+        if (this.isBoundaryTag(first) || first.startsWith(ticks) || preRaw === ticks) break;
+        nodes.push(sib); chunks.push(ticks + "\n" + preRaw + "\n" + ticks); continue;
       }
-      sib = sib[prop];
+      if (["HR", "UL", "OL"].includes(sib.tagName) || /^H[1-6]$/.test(sib.tagName)) break;
+      const rawFmt = this.extractFormattedText(sib), trimmed = rawFmt.trim();
+      if (!trimmed) continue;
+      if (this.isFollowUpArtifact(trimmed) || this.isBoundaryTag(trimmed) || trimmed.startsWith(ticks)) break;
+      if (this.isUiOrLangNoise(trimmed)) { if (direction === "prev") break; continue; }
+      if (!this.looksLikeSpilledCode(trimmed)) break;
+      nodes.push(sib); chunks.push(rawFmt.replace(/\n+$/, ""));
     }
     if (direction === "prev") { nodes.reverse(); chunks.reverse(); }
     return { nodes, chunks };
@@ -137,11 +109,8 @@ class SpillDetector {
 
   /** Collecte et assemble les fragments débordés avant et après l'élément <pre>. */
   collect(el) {
-    if (!el || el.getAttribute("data-gmc-purged") === "true") {
-      return { nodes: [], text: "", beforeText: "", afterText: "" };
-    }
-    const before = this.scanDirection(this.findEdgeSibling(el, "prev"), "prev");
-    const after = this.scanDirection(this.findEdgeSibling(el, "next"), "next");
+    if (!el || el.getAttribute("data-gmc-purged") === "true") return { nodes: [], text: "", beforeText: "", afterText: "" };
+    const before = this.scanDirection(this.findEdgeSibling(el, "prev"), "prev"), after = this.scanDirection(this.findEdgeSibling(el, "next"), "next");
     const text = [...before.chunks, ...after.chunks].join("\n").replace(/\n{3,}/g, "\n\n").trim();
     return { nodes: [...before.nodes, ...after.nodes], text, beforeText: before.chunks.join("\n").trim(), afterText: after.chunks.join("\n").trim() };
   }
