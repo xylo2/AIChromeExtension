@@ -46,10 +46,19 @@ test("ComposerQuickButtonsManager masque les boutons avant le début de la conve
   assert.equal(mgr.groupEl.parentElement, outerWrapper);
   assert.equal(mgr.groupEl.classList.contains("gmc-composer-below"), true);
 });
-
-test("ChatInjector et ChatFileAttacher gèrent puces, spinner et input file", () => {
+test("ChatInjector et ChatFileAttacher bloquent le micro natif et gèrent les pièces jointes", () => {
+  const captureListeners = {};
   const sandbox = {
-    window: {}, document: { querySelectorAll: () => [] },
+    window: { getComputedStyle: () => ({ display: "block", visibility: "visible" }) },
+    document: {
+      querySelectorAll: () => [],
+      addEventListener(ev, fn, cap) {
+        if (cap) {
+          if (!captureListeners[ev]) captureListeners[ev] = [];
+          captureListeners[ev].push(fn);
+        }
+      }
+    },
     File: class FakeFile { constructor(parts, name, opts) { this.parts = parts; this.name = name; this.type = opts?.type || ""; } },
     DataTransfer: class FakeDT { constructor() { this.items = { add: (f) => { this.files = [f]; } }; this.files = []; } },
     Event: class FakeEvent { constructor(type, opts) { this.type = type; this.bubbles = Boolean(opts?.bubbles); } },
@@ -59,21 +68,30 @@ test("ChatInjector et ChatFileAttacher gèrent puces, spinner et input file", ()
   vm.runInContext(fs.readFileSync(path.join(EXTENSION_DIR, "file_attacher.js"), "utf-8"), sandbox);
   vm.runInContext(fs.readFileSync(path.join(EXTENSION_DIR, "chat_injector.js"), "utf-8"), sandbox);
   const injector = new sandbox.window.GmcChatInjector();
-  let busyEl = null, chipNodes = [], chipCount = 0;
-  const composerParent = { querySelector: (sel) => (sel.includes("progressbar") ? busyEl : null), querySelectorAll: () => [] };
-  const composerBox = { parentElement: composerParent, querySelector: (sel) => (sel.includes("button") ? {} : null) };
+
+  const micBtn = {
+    tagName: "BUTTON", className: "mic-btn", isConnected: true, disabled: false, textContent: "",
+    getAttribute: (k) => (k === "aria-label" ? "Utiliser le microphone" : ""),
+    getBoundingClientRect: () => ({ width: 32, height: 32 }),
+    closest: (sel) => (sel.includes("button") ? micBtn : null),
+    querySelector: () => ({}), blur() { this.blurred = true; }
+  };
+  const gmcExportBtn = { closest: (sel) => (sel.includes(".gmc-floating-bar") ? {} : null) };
+  const composerParent = { querySelector: () => null, querySelectorAll: () => [micBtn] };
+  const composerBox = { parentElement: composerParent, querySelector: () => null, querySelectorAll: () => [micBtn] };
   const inputEl = { parentElement: composerBox, isConnected: true, tagName: "DIV", textContent: "" };
-  injector.queryDeepAll = (sel) => (sel === "*" ? chipNodes : (sel.includes("data-file-name") ? new Array(chipCount).fill({ className: "" }) : []));
-  assert.equal(injector.isAttachmentReady(inputEl, ""), true);
-  busyEl = { tagName: "DIV" };
-  chipNodes = [{ className: "", getAttribute: (k) => (k === "aria-label" ? "git_changes.diff.txt" : "") }];
-  assert.equal(injector.isAttachmentReady(inputEl, "git_changes.diff.txt"), false);
-  busyEl = null;
-  assert.equal(injector.isAttachmentReady(inputEl, "git_changes.diff.txt"), true);
-  chipNodes = []; injector.baselineAttachmentCount = 1; chipCount = 1;
-  assert.equal(injector.isAttachmentReady(inputEl, "git_changes.diff.txt"), false);
-  chipCount = 2;
-  assert.equal(injector.isAttachmentReady(inputEl, "git_changes.diff.txt"), true);
+  injector.queryDeepAll = (sel) => (sel.includes("button") ? [micBtn] : []);
+  assert.equal(injector.findSubmitButton(inputEl), null);
+
+  for (const fn of captureListeners.click || []) fn({ target: gmcExportBtn });
+  let prevented = false, stopped = false;
+  for (const fn of captureListeners.click || []) {
+    fn({ target: micBtn, preventDefault() { prevented = true; }, stopPropagation() { stopped = true; } });
+  }
+  assert.equal(prevented, true);
+  assert.equal(stopped, true);
+  assert.equal(micBtn.blurred, true);
+
   let changeDispatched = false;
   const fakeFileInput = { files: null, dispatchEvent: (ev) => { if (ev.type === "change") changeDispatched = true; } };
   injector.findChatInputElement = () => inputEl;

@@ -8,26 +8,25 @@ class GitPanelManager {
     this.micGuardUntil = 0;
   }
 
-  /** Bloque brièvement tout clic/focus parasite vers le bouton micro natif de l'hôte. */
-  armHostMicGuard(durationMs = 900) {
-    this.micGuardUntil = Date.now() + durationMs;
+  /** Active le bouclier global anti-micro via ChatInjector (avec repli local). */
+  armHostMicGuard(durationMs = 2500) {
+    if (typeof this.chat?.armMicShield === "function") this.chat.armMicShield(durationMs);
+    this.micGuardUntil = Math.max(this.micGuardUntil, Date.now() + durationMs);
     if (typeof document === "undefined" || this._micGuardInstalled || typeof document.addEventListener !== "function") return;
     this._micGuardInstalled = true;
     const isNativeMicControl = (target) => {
       if (!target || typeof target.closest !== "function") return false;
       const btn = target.closest("button, [role='button']");
-      if (!btn || btn.closest?.(".gmc-floating-bar, .gmc-git-panel, .gmc-composer-quick-group")) return false;
-      const meta = `${btn.getAttribute?.("aria-label") || ""} ${btn.getAttribute?.("title") || ""} ${btn.getAttribute?.("data-ved") || ""}`.toLowerCase();
-      return /\b(?:micro|microphone|dict[eé]e|voice|vocal)\b/.test(meta);
+      if (!btn || btn.closest?.(".gmc-floating-bar, .gmc-git-panel, .gmc-composer-quick-group, .gmc-placeholder")) return false;
+      const meta = `${btn.getAttribute?.("aria-label") || ""} ${btn.getAttribute?.("title") || ""} ${btn.getAttribute?.("data-ved") || ""} ${btn.textContent || ""}`.toLowerCase();
+      return /\b(?:micro|microphone|dict[eé]e|voice|vocal|speech|audio)\b/.test(meta);
     };
     const guardHandler = (ev) => {
-      if (Date.now() > this.micGuardUntil) return;
-      if (isNativeMicControl(ev.target)) {
-        ev.preventDefault?.();
-        ev.stopPropagation?.();
-        ev.stopImmediatePropagation?.();
-        ev.target?.blur?.();
-      }
+      if (Date.now() > this.micGuardUntil || !isNativeMicControl(ev.target)) return;
+      ev.preventDefault?.();
+      ev.stopPropagation?.();
+      ev.stopImmediatePropagation?.();
+      ev.target?.blur?.();
     };
     for (const evtName of ["pointerdown", "mousedown", "click", "focusin"]) {
       document.addEventListener(evtName, guardHandler, true);
@@ -65,7 +64,7 @@ class GitPanelManager {
   }
   /** Ferme et retire le panneau de sélection Git du DOM. */
   close() {
-    this.armHostMicGuard(650);
+    this.armHostMicGuard(2500);
     if (typeof document !== "undefined" && document.activeElement?.blur) document.activeElement.blur();
     if (this.panelEl) { this.panelEl.remove(); this.panelEl = null; }
   }
@@ -76,7 +75,7 @@ class GitPanelManager {
   /** Affiche la liste des fichiers modifiés avec cases à cocher et bouton d'envoi. */
   open(entries) {
     this.close();
-    this.armHostMicGuard(900);
+    this.armHostMicGuard(2500);
     const panel = document.createElement("div"); panel.className = "gmc-git-panel";
     for (const evtName of ["pointerdown", "mousedown", "click", "keydown", "keyup"]) {
       panel.addEventListener(evtName, (e) => e.stopPropagation());

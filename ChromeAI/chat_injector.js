@@ -1,11 +1,13 @@
 /**
- * Injection de prompts et délégation des pièces jointes dans la zone de saisie du chat.
+ * Injection de prompts, pièces jointes et bouclier anti-micro global.
  */
 class ChatInjector {
-  /** Initialise le marqueur triple backtick et le gestionnaire de pièces jointes. */
+  /** Initialise le marqueur triple backtick, le file attacher et le bouclier micro. */
   constructor() {
     this.TRIPLE_BACKTICK = "\x60\x60\x60";
     this.attacher = window.GmcChatFileAttacher ? new window.GmcChatFileAttacher(this) : null;
+    this.micGuardUntil = 0;
+    this.installGlobalMicShield();
   }
 
   /** Retourne le nom de la pièce jointe en attente de validation dans le DOM. */
@@ -26,6 +28,47 @@ class ChatInjector {
     return style.display !== "none" && style.visibility !== "hidden";
   }
 
+  /** Indique si un contrôle correspond au bouton micro / dictée vocale natif à bloquer. */
+  isVoiceOrMicButton(el) {
+    const btn = el?.closest ? (el.closest("button, [role='button']") || el) : el;
+    if (!btn || btn.closest?.(".gmc-floating-bar, .gmc-git-panel, .gmc-composer-quick-group, .gmc-placeholder")) return false;
+    const meta = [
+      btn.getAttribute?.("aria-label") || "",
+      btn.getAttribute?.("title") || "",
+      btn.getAttribute?.("data-testid") || "",
+      btn.getAttribute?.("data-ved") || "",
+      btn.textContent || ""
+    ].join(" ").toLowerCase();
+    return /\b(?:micro|microphone|dict[eé]e|voice|vocal|speech|audio)\b/.test(meta);
+  }
+
+  /** Active le bouclier anti-micro pendant durationMs millisecondes. */
+  armMicShield(durationMs = 2500) {
+    this.micGuardUntil = Math.max(this.micGuardUntil, Date.now() + durationMs);
+  }
+
+  /** Installe une capture globale bloquant tout clic/focus parasite vers le micro natif. */
+  installGlobalMicShield() {
+    if (typeof document === "undefined" || document.__gmcGlobalMicShieldInstalled || typeof document.addEventListener !== "function") return;
+    document.__gmcGlobalMicShieldInstalled = true;
+    const armOnOwnUi = (ev) => {
+      if (ev?.target?.closest?.(".gmc-floating-bar, .gmc-git-panel, .gmc-composer-quick-group, .gmc-placeholder, .gmc-code-header-btn, .gmc-batch-purge-btn, .gmc-commit-action-bar")) {
+        this.armMicShield(2500);
+      }
+    };
+    const blockMic = (ev) => {
+      if (Date.now() > this.micGuardUntil || !this.isVoiceOrMicButton(ev?.target)) return;
+      ev.preventDefault?.();
+      ev.stopPropagation?.();
+      ev.stopImmediatePropagation?.();
+      ev.target?.blur?.();
+    };
+    for (const evtName of ["pointerdown", "mousedown", "click", "focusin"]) {
+      document.addEventListener(evtName, armOnOwnUi, true);
+      document.addEventListener(evtName, blockMic, true);
+    }
+  }
+
   /** Recherche tous les nœuds correspondant au sélecteur, y compris dans les Shadow DOM. */
   queryDeepAll(selector, root = document) {
     const results = Array.from(root.querySelectorAll(selector));
@@ -34,7 +77,6 @@ class ChatInjector {
     }
     return results;
   }
-
   /** Localise la zone de saisie active du chat en privilégiant le compositeur inférieur. */
   findChatInputElement() {
     const selectors = [
@@ -58,11 +100,12 @@ class ChatInjector {
     }
     return fallbackEl;
   }
-  /** Recherche le bouton d'envoi actif associé à la zone de saisie (Google AI & DeepSeek). */
+
+  /** Recherche le bouton d'envoi actif associé à la zone de saisie en excluant le micro. */
   findSubmitButton(inputEl) {
     const keywords = ["envoyer", "send", "submit", "valider", "ask", "poser", "rechercher"];
     const matchesBtn = (btn) => {
-      if (!btn || (btn.className && String(btn.className).includes("gmc-"))) return false;
+      if (!btn || (btn.className && String(btn.className).includes("gmc-")) || this.isVoiceOrMicButton(btn)) return false;
       if (btn.disabled || btn.getAttribute("aria-disabled") === "true" || !this.isElementVisible(btn)) return false;
       if (btn.getAttribute("type") === "submit") return true;
       const meta = [btn.getAttribute("aria-label") || "", btn.getAttribute("title") || "", btn.getAttribute("data-testid") || "", btn.textContent || ""].join(" ").toLowerCase();
@@ -76,7 +119,7 @@ class ChatInjector {
     const composerBox = this.findComposerContainer(inputEl);
     if (composerBox) {
       const iconBtns = this.queryDeepAll("div[role='button'], button.ds-icon-button, button", composerBox).filter(
-        (b) => !String(b.className || "").includes("gmc-") && !b.disabled && b.getAttribute("aria-disabled") !== "true" && this.isElementVisible(b) && b.querySelector?.("svg")
+        (b) => !String(b.className || "").includes("gmc-") && !this.isVoiceOrMicButton(b) && !b.disabled && b.getAttribute("aria-disabled") !== "true" && this.isElementVisible(b) && b.querySelector?.("svg")
       );
       if (iconBtns.length > 0) return iconBtns.at(-1);
     }
@@ -94,18 +137,18 @@ class ChatInjector {
   /** Délègue la sélection d'un champ input[type="file"] compatible texte. */
   selectCompatibleFileInput(fileInputs) { return this.attacher ? this.attacher.selectCompatibleFileInput(fileInputs) : null; }
   /** Délègue l'ajout d'un fichier texte virtuel dans le compositeur. */
-  dropFile(filename, textContent, autoSubmit = true) { return this.attacher ? this.attacher.dropFile(filename, textContent, autoSubmit) : false; }
+  dropFile(filename, textContent, autoSubmit = true) { this.armMicShield(3000); return this.attacher ? this.attacher.dropFile(filename, textContent, autoSubmit) : false; }
   /** Extrait le texte nettoyé actuellement saisi dans le champ de chat. */
   getInputText(inputEl) { return !inputEl ? "" : (inputEl.tagName === "TEXTAREA" ? inputEl.value : inputEl.textContent || "").trim(); }
   /** Donne le focus à l'élément sans provoquer de défilement automatique de la page. */
   focusWithoutScroll(el) { if (el && typeof el.focus === "function") { try { el.focus({ preventScroll: true }); } catch (_e) { el.focus(); } } }
-
   /** Soumet le message via le bouton d'envoi ou l'événement clavier Entrée. */
   submitChatBox(inputEl) {
+    this.armMicShield(2500);
     const targetInput = inputEl || this.findChatInputElement();
     if (!targetInput) return false;
     const submitBtn = this.findSubmitButton(targetInput);
-    if (submitBtn) { submitBtn.click(); return true; }
+    if (submitBtn && !this.isVoiceOrMicButton(submitBtn)) { submitBtn.click(); return true; }
     if (this.getInputText(targetInput) === "") return false;
     this.focusWithoutScroll(targetInput);
     const enterInit = { key: "Enter", code: "Enter", keyCode: 13, which: 13, bubbles: true, cancelable: true };
@@ -117,6 +160,7 @@ class ChatInjector {
 
   /** Attend l'activation du bouton d'envoi et le chargement de la pièce jointe avant soumission. */
   waitAndSubmit(inputEl, minDelayMs = 600, maxWaitMs = 4000, waitForFile = "") {
+    this.armMicShield(maxWaitMs + 1500);
     const startedAt = Date.now();
     const expectedFile = waitForFile || this.pendingAttachmentName;
     let clickedOnce = false;
@@ -126,7 +170,13 @@ class ChatInjector {
       if (clickedOnce) { this.pendingAttachmentName = ""; return; }
       const readyBtn = this.findSubmitButton(targetInput);
       const fileOk = !expectedFile || this.isAttachmentReady(targetInput, expectedFile);
-      if (readyBtn && elapsed >= minDelayMs && fileOk) { clickedOnce = true; this.pendingAttachmentName = ""; readyBtn.click(); return; }
+      if (readyBtn && !this.isVoiceOrMicButton(readyBtn) && elapsed >= minDelayMs && fileOk) {
+        clickedOnce = true;
+        this.pendingAttachmentName = "";
+        this.armMicShield(2000);
+        readyBtn.click();
+        return;
+      }
       if (elapsed < maxWaitMs) { setTimeout(trySubmit, 220); return; }
       this.pendingAttachmentName = "";
       this.submitChatBox(targetInput);
@@ -138,6 +188,7 @@ class ChatInjector {
   insertPrompt(promptText, autoSubmit = false) {
     const inputEl = this.findChatInputElement();
     if (!inputEl || !promptText) return false;
+    this.armMicShield(2500);
     this.focusWithoutScroll(inputEl);
     const prefix = inputEl.tagName === "TEXTAREA" ? (inputEl.value.trim() ? "\n\n" : "") : (inputEl.textContent.trim() ? "\n\n" : "");
     const payload = prefix + promptText;
