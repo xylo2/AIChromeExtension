@@ -20,31 +20,22 @@ Document de référence embarqué automatiquement dans les exports des projets f
 ### Résolution du script de tests (emplacement par défaut et surcharge)
 - **Emplacement standard** : `tools/run_tests_clip.py` à la racine de chaque projet Python (ou résolu dans `workspace/tools/run_tests_clip.py` uniquement pour un sous-dossier non autonome).
 - **Surcharge sur un projet spécifique** : dans la popup de l'extension (champ *Script de tests*), l'utilisateur peut configurer un chemin relatif personnalisé (ex. `scripts/run_custom_tests.py` ou `run_tests.py`) pour un projet donné. L'IA ne doit jamais créer de lanceur alternatif ailleurs que `tools/run_tests_clip.py` sauf demande explicite.
-### Commandes exécutées et suivi d'avancement en direct
-1. **`🧪 Lancer les tests` (et bouton guidé `🧪 Vérifier tests` ou raccourci `Alt+T`)** :
+
+### Commandes exécutées, découverte des arguments CLI et suivi d'avancement en direct
+1. **`🧪 Lancer les tests` (découverte interactive d'arguments CLI puis exécution)** :
+   - Au clic sur `🧪 Lancer les tests`, l'extension interroge `GET /test-runner-args` : le serveur inspecte statiquement via `ast` les déclarations `argparse` (`add_argument`) et les drapeaux `sys.argv` du script configuré (en filtrant les options internes gérées automatiquement comme `--report-file`, `--coverage-file`, `--failed-tests`, `--no-clipboard`).
+   - Si le script expose des paramètres configurables, une fenêtre flottante s'ouvre avec des **cases à cocher** pour les booléens (`store_true`, `store_false`, drapeaux `sys.argv`) et des **champs texte** pour les options à valeur, mémorisés par script dans `chrome.storage.local`, puis un bouton **`▶️ Démarrer les tests`** lance l'exécution avec les options sélectionnées. S'il n'y a aucun argument configurable (ou en mode `Auto-tests` / bouton guidé `🧪 Vérifier tests`), l'exécution démarre immédiatement.
    - Exécute en streaming non tamponné la commande :
-     `python -u [chemin_lanceur] --no-clipboard --report-file [tmp]/compact_report.txt --coverage-file [tmp]/coverage_report.txt`
-   - **État d'avancement et traces d'échec dans la console** : lors du lancement, le panneau flottant (`📋 Sortie tests`) s'ouvre automatiquement et affiche le flux stdout en direct avec défilement continu. Le serveur parse chaque ligne (`[suite] Démarrage (N test(s))...`, `test_nom ... ok/FAIL/ERROR`, ou résultats `node --test`) pour mettre à jour en temps réel le compteur `done/total` et le nom du test courant sur le bouton et dans l'en-tête de la console. Tout script de test (standard ou personnalisé) doit donc émettre sa progression au fil de l'exécution (`flush=True` ou `verbosity=2`) et **imprimer les traces complètes d'erreur (`FAIL:` / `ERROR:` + stack trace Python/JS)** en cas d'échec.
-   - Si `[chemin_lanceur]` est `run_tests_clip.py` (ou `run_all_tests.py`), le runner répare automatiquement les URLs (`fix_docs_and_svg_urls.py`), vérifie les règles de code (`check_code_rules.py`), exécute les suites `unittest` en échouant sur tout warning Python (`DeprecationWarning`, `ResourceWarning`, etc.) et produit le rapport compacté ainsi que la couverture ligne par ligne.
-   - En cas d'échec, le rapport compacté avec les traces extraites (tronqué à 6 500 caractères max) est automatiquement inséré dans le chat.
+     `python -u [chemin_lanceur] [--no-clipboard --report-file ... --coverage-file ...] [arguments_choisis]`
+   - **État d'avancement et traces d'échec dans la console** : le panneau flottant (`📋 Sortie tests`) s'ouvre automatiquement et affiche le flux stdout en direct avec défilement continu (`done/total` et nom du test courant). En cas d'échec, le rapport compacté avec les traces extraites (tronqué à 6 500 caractères max) est automatiquement inséré dans le chat.
 2. **`🎯 Relancer KO (N)` (et bouton guidé `🎯 Relancer KO (N)`)** :
-   - Apparaît après un échec et mémorise les identifiants des tests ayant échoué.
-   - Exécute uniquement les tests KO :
-     `python -u [chemin_lanceur] --no-clipboard --report-file [tmp]/compact_report.txt --coverage-file [tmp]/coverage_report.txt --failed-tests '["test_1", ...]'`
-   - Pour les suites Node.js (`ChromeAI`), ajoute `--test-name-pattern "test_1|..."` à `node --test`.
-
+   - Apparaît après un échec et mémorise les identifiants des tests ayant échoué (`--failed-tests '["test_1", ...]'` et `--test-name-pattern` pour `node --test`).
 3. **`📊 Couverture` / `✅ Couv. 100.0%`** :
-   - Affiché uniquement lorsque **100 % des tests ont réussi**.
-   - Lit le fichier `coverage_report.txt` généré lors du lancement (lignes exécutables Python analysées via `ast` + `tokenize`, hors docstrings, déclarations `def`/`class` et dossiers `tests/`).
-   - Au clic, insère dans le chat le tableau des fichiers sous 100 % avec les plages de lignes non couvertes (`fichier.py -> lignes 12-15, 28`) pour demander l'ajout de tests unitaires ciblés.
-
+   - Affiché uniquement lorsque **100 % des tests ont réussi**. Insère dans le chat le tableau des fichiers sous 100 % avec les plages de lignes non couvertes.
 4. **`📋 Sortie tests` & bouton d'arrêt** :
-   - Rouvre ou masque la console de sortie des tests affichant l'avancement en direct puis le rapport complet, et permet d'interrompre l'arbre de processus (`taskkill /F /T` sous Windows ou `SIGKILL` sur le groupe de processus Unix).
+   - Rouvre ou masque la console de sortie des tests et permet d'interrompre l'arbre de processus (`taskkill /F /T` sous Windows ou `SIGKILL` sur Unix).
 
 ## 4. Autres boutons d'intégration (`Build`, `Git`, `Exporter`)
-- **`🔨 Build`** : exécute `python -u tools/build_package.py` en streaming dans le dossier cible. Si le script échoue, la trace tronquée (<= 3 200 car.) est insérée dans le chat.
-- **`🔀 Git status` & `💬 Commit`** :
-  - Exécute `git status --porcelain -uall` puis `git diff -U2 HEAD` (en excluant les fichiers verrous/minifiés comme `package-lock.json`, `*.min.js`, `*.map`) et joint `git_changes.diff.txt` pour demander vérification et génération d'un bloc `=== COMMIT_MESSAGE ===`.
-  - Au clic sur `📋✅ Copier & git commit`, exécute un nettoyage pré-commit (fins de ligne LF, suppression des espaces traînants et réparation des URLs), puis `git add -A` et `git commit -m "[message]"`.
-  - Le bouton **`🚀 git push origin HEAD`** exécute ensuite `git push -u origin HEAD`.
-- **`📦 Exporter`** : appelle `ProjectExporter` (`export/project_exporter`) selon le périmètre choisi (`modified`, `skeleton`, `code`, `tests`, `full`) et embarque automatiquement tous les fichiers `../[projet_frère]/doc(s)/*_interface.md` présents dans le workspace.
+- **`🔨 Build`** : exécute `python -u tools/build_package.py` en streaming dans le dossier cible.
+- **`🔀 Git status` & `💬 Commit`** : exécute `git status --porcelain -uall` puis `git diff -U2 HEAD`, nettoie en pré-commit (LF, espaces traînants, URLs), `git add -A` et `git commit`, puis propose `🚀 git push origin HEAD`.
+- **`📦 Exporter`** : appelle `ProjectExporter` (`export/project_exporter`) selon le périmètre choisi (`modified`, `skeleton`, `code`, `tests`, `full`) et embarque tous les fichiers `../[projet_frère]/doc(s)/*_interface.md`.

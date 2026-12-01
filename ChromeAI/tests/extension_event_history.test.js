@@ -10,7 +10,7 @@ const vm = require("node:vm");
 
 const EXTENSION_DIR = path.resolve(__dirname, "..");
 
-test("EventHistoryPanelManager affiche les 10 derniers statuts, envoie les KO à l'IA et TestActionsController bloque les tests si KO", () => {
+test("EventHistoryPanelManager affiche le dernier statut par fichier (max 10), envoie les KO à l'IA et bloque les tests si KO", () => {
   const prompts = [];
   const bgSent = [];
   const bodyChildren = [];
@@ -27,11 +27,7 @@ test("EventHistoryPanelManager affiche les 10 derniers statuts, envoie les KO à
   });
   const sandbox = {
     window: {},
-    document: {
-      addEventListener() {},
-      createElement: makeNode,
-      body: { appendChild(n) { bodyChildren.push(n); } }
-    },
+    document: { addEventListener() {}, createElement: makeNode, body: { appendChild(n) { bodyChildren.push(n); } } },
     chrome: { storage: { local: { get: (_k, cb) => cb({}), set() {} } } },
     setTimeout: () => 1, clearTimeout() {}
   };
@@ -54,7 +50,8 @@ test("EventHistoryPanelManager affiche les 10 derniers statuts, envoie les KO à
     hasSyntaxError: true,
     lastEvent: "[SYNTAXE] bad.py (ligne 1)",
     recentEvents: [
-      "[OK] a.py",
+      "[ATTENTE] a.py (1/2, manque [2])",
+      "[COMPLET] a.py (2/2)",
       "[ATTENTE] part.py (1/2, manque [2])",
       "[SYNTAXE] bad.py (ligne 1)"
     ]
@@ -82,13 +79,14 @@ test("EventHistoryPanelManager affiche les 10 derniers statuts, envoie les KO à
   assert.equal(prompts.length, 0);
   assert.equal(bodyChildren.length, 1);
   assert.equal(historyPanel.listEl.children.length, 3);
+  assert.equal(historyPanel.listEl.children.at(2).textContent, "✅ [COMPLET] a.py (2/2)");
   assert.ok(historyPanel.sendBtnEl.textContent.includes("(2)"));
 
   historyPanel.sendBtnEl.listeners.click({ stopPropagation() {} });
   assert.equal(prompts.length, 1);
   assert.ok(prompts.at(0).txt.includes("[ATTENTE] part.py"));
   assert.ok(prompts.at(0).txt.includes("[SYNTAXE] bad.py"));
-  assert.ok(prompts.at(0).txt.includes("> 1: def x("));
+  assert.equal(prompts.at(0).txt.includes("a.py"), false);
   assert.equal(bodyChildren.length, 0);
 
   const testCtrl = new sandbox.window.GmcTestActionsController(

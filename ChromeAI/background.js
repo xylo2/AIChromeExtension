@@ -54,7 +54,6 @@ class WatcherBackgroundService {
       }
     } catch (_err) {}
   }
-
   /** Resynchronise le jeton API depuis l'hôte natif lorsqu'un décalage est détecté. */
   async resyncApiToken(currentToken) {
     if (!this.nativeHelper || typeof this.nativeHelper.fetchSessionToken !== "function") {
@@ -66,6 +65,7 @@ class WatcherBackgroundService {
     else await chrome.storage.local.remove("watcherApiToken");
     return nativeTok;
   }
+
   /** Exécute une requête HTTP locale avec resynchronisation du jeton sur HTTP 401. */
   async fetchWithTokenFallback(url, options, apiToken) {
     const sendWith = (tok) => fetch(url, {
@@ -102,7 +102,6 @@ class WatcherBackgroundService {
     await chrome.storage?.local?.set?.({ watchClipboardState: coldState });
     await this.broadcastStateToTabs(coldState);
   }
-
   /** Interroge /status sur le serveur local, persiste l'état et notifie les onglets. */
   async checkStatus(forceBroadcast = false) {
     if (this.isChecking) {
@@ -147,9 +146,14 @@ class WatcherBackgroundService {
     const sig = `${state.running}|${state.targetDir}|${state.pid}|${state.hasRunTestsClip}|${state.hasExporter}|${state.hasBuildPackage}|${state.hasGit}|${state.hasSyntaxError}|${state.lastEvent}|${state.recentEvents.join(";")}`;
     await chrome.storage.local.set({ watchClipboardState: state });
     this.updateBadge(state.running);
-    if (forceBroadcast || this.lastKnownSignature !== sig) { this.lastKnownSignature = sig; await this.broadcastStateToTabs(state); }
+    if (forceBroadcast || this.lastKnownSignature !== sig) {
+      this.lastKnownSignature = sig;
+      await this.broadcastStateToTabs(state);
+    }
     return state;
   }
+
+  /** Attend que le watcher atteigne l'état attendu (ON ou OFF). */
   async waitForExpectedState(expectedRunning, maxWaitMs = 8500) {
     const deadline = Date.now() + maxWaitMs;
     let state = await this.checkStatus(true);
@@ -159,7 +163,7 @@ class WatcherBackgroundService {
     }
     return state;
   }
-
+  /** Démarre watch_clipboard via Native Messaging avec un jeton de session unique. */
   startWatcher(targetDir, extraArgs) {
     if (this.activeStartPromise) return this.activeStartPromise;
     this.activeStartPromise = (async () => {
@@ -170,11 +174,7 @@ class WatcherBackgroundService {
         await chrome.storage.local.set({ watcherApiToken: apiToken });
         return await new Promise((resolve) => {
           this.nativeHelper.sendStartNativeMessage(targetDir, extraArgs, apiToken, async (res) => {
-            if (!res.ok) {
-              await chrome.storage.local.remove("watcherApiToken");
-              resolve(res);
-              return;
-            }
+            if (!res.ok) { await chrome.storage.local.remove("watcherApiToken"); resolve(res); return; }
             const finalState = await this.waitForExpectedState(true, 8500);
             if (finalState?.running) await chrome.storage.local.set({ watcherApiToken: apiToken });
             resolve({ ok: true, response: res.response, state: finalState });
@@ -184,7 +184,6 @@ class WatcherBackgroundService {
     })();
     return this.activeStartPromise;
   }
-
   async stopWatcher() { try { await this.fetchWithTokenFallback(`${this.BASE_URL}/shutdown`, { method: "POST", signal: AbortSignal.timeout(1500) }, await this.getApiToken()); } catch (_err) {} await chrome.storage.local.remove("watcherApiToken"); return this.waitForExpectedState(false, 2000); }
   async postJson(endpoint, bodyObj, timeoutMs = 15000, errFallback = "Erreur serveur.") {
     try { return await (await this.fetchWithTokenFallback(`${this.BASE_URL}${endpoint}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(bodyObj), signal: AbortSignal.timeout(timeoutMs) }, await this.getApiToken())).json(); }
@@ -194,39 +193,57 @@ class WatcherBackgroundService {
     try { return await (await this.fetchWithTokenFallback(`${this.BASE_URL}${endpoint}`, { signal: AbortSignal.timeout(timeoutMs), cache: "no-store" }, await this.getApiToken())).json(); }
     catch (_err) { return { ok: false, error: errFallback }; }
   }
-  async runTests(injectIntoActiveTab = true, failedTests = []) {
+  async getTestRunnerArgs() {
+    const stored = await chrome.storage.local.get(["savedTestRunner"]);
+    const runner = (stored.savedTestRunner || "").trim();
+    const q = runner ? `?test_runner=${encodeURIComponent(runner)}` : "";
+    return this.getJson(`/test-runner-args${q}`, 6000, "Options indisponibles.");
+  }
+  async runTests(injectIntoActiveTab = true, failedTests = [], extraArgs = []) {
     const keepAlive = setInterval(() => { chrome.runtime.getPlatformInfo(() => {}); }, 15000);
     try {
       const stored = await chrome.storage.local.get(["savedTestRunner", "watcherApiToken"]);
       const payload = { test_runner: (stored.savedTestRunner || "").trim() };
       if (Array.isArray(failedTests) && failedTests.length > 0) payload.failed_tests = failedTests;
+      if (Array.isArray(extraArgs) && extraArgs.length > 0) payload.extra_args = extraArgs;
       const result = await (await this.fetchWithTokenFallback(`${this.BASE_URL}/run-tests`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload), signal: AbortSignal.timeout(185000) }, stored.watcherApiToken || "")).json();
       if (result?.ok && result.output && injectIntoActiveTab) { const activeTab = (await chrome.tabs.query({ active: true, currentWindow: true }))?.at(0); if (activeTab?.id) { try { result.insertedInPage = Boolean((await chrome.tabs.sendMessage(activeTab.id, { type: "INSERT_TEST_RESULT", output: result.output, passed: Boolean(result.passed) }))?.inserted); } catch (_err) { result.insertedInPage = false; } } }
       return result;
     } catch (err) { return { ok: false, error: `Impossible d'exécuter les tests (${err?.message || "délai dépassé"}).` }; }
     finally { clearInterval(keepAlive); }
   }
+  /** Route les messages provenant de la popup et des content scripts. */
   handleMessage(message, sendResponse) {
     if (!message) return false;
     const enc = encodeURIComponent;
     const routes = {
-      REFRESH_STATUS: () => this.checkStatus(true), START_WATCHER: () => this.startWatcher(message.targetDir, message.extraArgs), STOP_WATCHER: () => this.stopWatcher(),
-      LIST_WORKSPACE_FOLDERS: () => this.nativeHelper ? this.nativeHelper.listWorkspaceFolders(message.rootDir) : Promise.resolve({ ok: false, folders: [] }),
+      REFRESH_STATUS: () => this.checkStatus(true),
+      START_WATCHER: () => this.startWatcher(message.targetDir, message.extraArgs),
+      STOP_WATCHER: () => this.stopWatcher(),
+      LIST_WORKSPACE_FOLDERS: () => (this.nativeHelper ? this.nativeHelper.listWorkspaceFolders(message.rootDir) : Promise.resolve({ ok: false, folders: [] })),
+      GET_TEST_RUNNER_ARGS: () => this.getTestRunnerArgs(),
       BUILD_PACKAGE: () => { const ka = setInterval(() => { chrome.runtime.getPlatformInfo(() => {}); }, 15000); return this.postJson("/build-package", {}, 185000, "Erreur build_package.py").finally(() => clearInterval(ka)); },
-      START_BUILD_PACKAGE: () => this.postJson("/build-package-start", {}, 10000, "Impossible de démarrer le build."), POLL_BUILD_STREAM: () => this.getJson(`/build-stream?offset=${Number(message.offset || 0)}`, 5000, "Flux build indisponible."), STOP_BUILD_PACKAGE: () => this.postJson("/build-package-stop", {}, 8000, "Impossible d'arrêter le build."),
-      GET_SYNTAX_ERROR: () => this.getJson("/last-syntax-error", 5000, "Erreur syntaxe indisponible."), READ_SAVED_FILE: () => this.getJson(`/read-file?header=${enc(message.header || "")}`, 5000, "Impossible de lire le fichier sauvegardé."),
-      EXPORT_FOLDERS: () => this.getJson("/export-folders", 10000, "Impossible de lister les dossiers."), EXPORT_PREVIEW: () => this.getJson(`/export-preview${Array.isArray(message.subpaths) && message.subpaths.length ? `?subpaths=${enc(message.subpaths.join(","))}` : ""}`, 22000, "Aperçu indisponible."),
+      START_BUILD_PACKAGE: () => this.postJson("/build-package-start", {}, 10000, "Impossible de démarrer le build."),
+      POLL_BUILD_STREAM: () => this.getJson(`/build-stream?offset=${Number(message.offset || 0)}`, 5000, "Flux build indisponible."),
+      STOP_BUILD_PACKAGE: () => this.postJson("/build-package-stop", {}, 8000, "Impossible d'arrêter le build."),
+      GET_SYNTAX_ERROR: () => this.getJson("/last-syntax-error", 5000, "Erreur syntaxe indisponible."),
+      READ_SAVED_FILE: () => this.getJson(`/read-file?header=${enc(message.header || "")}`, 5000, "Impossible de lire le fichier sauvegardé."),
+      EXPORT_FOLDERS: () => this.getJson("/export-folders", 10000, "Impossible de lister les dossiers."),
+      EXPORT_PREVIEW: () => this.getJson(`/export-preview${Array.isArray(message.subpaths) && message.subpaths.length ? `?subpaths=${enc(message.subpaths.join(","))}` : ""}`, 22000, "Aperçu indisponible."),
       EXPORT_PROJECT: () => this.postJson("/export-project", { mode: message.mode || "full", subpaths: Array.isArray(message.subpaths) ? message.subpaths : [] }, 65000, "Erreur export projet."),
-      GIT_STATUS: () => this.getJson("/git-status", 15000, "Impossible d'exécuter git status."), GIT_DIFF_SELECTED: () => this.postJson("/git-diff", { files: Array.isArray(message.files) ? message.files : [] }, 25000, "Impossible de générer git diff."),
+      GIT_STATUS: () => this.getJson("/git-status", 15000, "Impossible d'exécuter git status."),
+      GIT_DIFF_SELECTED: () => this.postJson("/git-diff", { files: Array.isArray(message.files) ? message.files : [] }, 25000, "Impossible de générer git diff."),
       GIT_COMMIT: () => this.postJson("/git-commit", { action: "commit", message: message.message || "", files: Array.isArray(message.files) ? message.files : [] }, 30000, "Impossible d'exécuter git commit."),
-      POLL_TEST_STREAM: () => this.getJson(`/test-stream?offset=${Number(message.offset || 0)}`, 5000, "Flux de tests indisponible."), STOP_PROJECT_TESTS: () => this.postJson("/run-tests-stop", {}, 8000, "Impossible d'arrêter les tests.")
+      POLL_TEST_STREAM: () => this.getJson(`/test-stream?offset=${Number(message.offset || 0)}`, 5000, "Flux de tests indisponible."),
+      STOP_PROJECT_TESTS: () => this.postJson("/run-tests-stop", {}, 8000, "Impossible d'arrêter les tests.")
     };
     if (routes[message.type]) { routes[message.type]().then(sendResponse); return true; }
-    if (message.type === "RUN_PROJECT_TESTS") { this.runTests(message.injectIntoActiveTab !== false, message.failedTests || []).then(sendResponse); return true; }
+    if (message.type === "RUN_PROJECT_TESTS") { this.runTests(message.injectIntoActiveTab !== false, message.failedTests || [], message.extraArgs || []).then(sendResponse); return true; }
     if (message.type === "START_PROJECT_TESTS") {
       chrome.storage.local.get("savedTestRunner", (s) => {
         const body = { test_runner: (s.savedTestRunner || "").trim() };
         if (Array.isArray(message.failedTests) && message.failedTests.length > 0) body.failed_tests = message.failedTests;
+        if (Array.isArray(message.extraArgs) && message.extraArgs.length > 0) body.extra_args = message.extraArgs;
         this.postJson("/run-tests-start", body, 10000, "Impossible de démarrer les tests.").then(sendResponse);
       });
       return true;
@@ -234,6 +251,8 @@ class WatcherBackgroundService {
     if (message.type === "GIT_PUSH") { const ka = setInterval(() => { chrome.runtime.getPlatformInfo(() => {}); }, 15000); this.postJson("/git-push", { remote: message.remote || "origin", branch: message.branch || "HEAD" }, 65000, "Impossible d'exécuter git push").then(sendResponse).finally(() => clearInterval(ka)); return true; }
     return false;
   }
+
+  /** Démarre les boucles de scrutin et écouteurs d'événements du Service Worker. */
   start() {
     setInterval(() => this.checkStatus(), this.FAST_POLL_INTERVAL_MS);
     this.resetColdStartState().then(() => this.checkStatus(true));

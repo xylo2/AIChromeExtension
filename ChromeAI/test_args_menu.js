@@ -1,0 +1,133 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 Utilisateur_A
+
+/**
+ * Fenêtre flottante affichant les arguments CLI découverts du script de tests
+ * (cases à cocher pour les booléens, champs texte pour les options à valeur).
+ */
+class TestArgsMenuManager {
+  /** Initialise l'état de la fenêtre et des contrôles enregistrés. */
+  constructor() {
+    this.menuEl = null;
+    this.controls = [];
+  }
+
+  /** Ferme et détruit la fenêtre d'arguments si elle est ouverte. */
+  close() {
+    if (this.menuEl) {
+      this.menuEl.remove();
+      this.menuEl = null;
+      this.controls = [];
+    }
+  }
+
+  /** Construit le tableau plat d'arguments CLI à partir de l'état des contrôles. */
+  collectSelectedArgs() {
+    const argv = [];
+    for (const item of this.controls) {
+      const { spec, inputEl } = item;
+      if (spec.kind === "bool") {
+        if (inputEl.checked && spec.flag) argv.push(spec.flag);
+        continue;
+      }
+      const val = String(inputEl.value || "").trim();
+      if (!val) continue;
+      if (spec.positional) argv.push(val);
+      else if (spec.flag) argv.push(spec.flag, val);
+    }
+    return argv;
+  }
+
+  /** Mémorise les choix utilisateur par script dans chrome.storage.local. */
+  saveChoices(scriptName) {
+    if (typeof chrome === "undefined" || !chrome.storage?.local?.get) return;
+    const key = String(scriptName || "default");
+    const snapshot = {};
+    for (const item of this.controls) {
+      snapshot[item.spec.name] = item.spec.kind === "bool"
+        ? Boolean(item.inputEl.checked)
+        : String(item.inputEl.value || "");
+    }
+    chrome.storage.local.get("gmcTestRunnerArgValues", (res) => {
+      const all = res?.gmcTestRunnerArgValues && typeof res.gmcTestRunnerArgValues === "object"
+        ? { ...res.gmcTestRunnerArgValues } : {};
+      all[key] = snapshot;
+      chrome.storage.local.set?.({ gmcTestRunnerArgValues: all });
+    });
+  }
+  /** Construit une ligne de contrôle (case à cocher booléenne ou champ valeur). */
+  buildOptionRow(spec, savedMap) {
+    const row = document.createElement("label");
+    row.className = "gmc-git-item-row";
+    row.style.flexDirection = spec.kind === "bool" ? "row" : "column";
+    row.style.alignItems = spec.kind === "bool" ? "center" : "stretch";
+    const inputEl = document.createElement("input");
+    const hasSaved = savedMap && Object.prototype.hasOwnProperty.call(savedMap, spec.name);
+    if (spec.kind === "bool") {
+      inputEl.type = "checkbox";
+      inputEl.checked = hasSaved ? Boolean(savedMap[spec.name]) : Boolean(spec.default);
+      const code = document.createElement("span");
+      code.className = "gmc-git-status-code";
+      code.textContent = (spec.flags || [spec.flag]).filter(Boolean).join(", ");
+      const desc = document.createElement("span");
+      desc.className = "gmc-git-item-path";
+      desc.textContent = spec.help || spec.name;
+      row.append(inputEl, code, desc);
+    } else {
+      inputEl.type = "text";
+      inputEl.value = hasSaved ? String(savedMap[spec.name] || "") : String(spec.default || "");
+      inputEl.placeholder = spec.help || spec.name;
+      const top = document.createElement("span");
+      top.className = "gmc-git-item-path";
+      const lbl = (spec.flags || [spec.flag || spec.name]).filter(Boolean).join(", ");
+      top.textContent = spec.help ? `${lbl} — ${spec.help}` : lbl;
+      row.append(top, inputEl);
+    }
+    this.controls.push({ spec, inputEl });
+    return row;
+  }
+
+  /** Affiche la liste des options du script et déclenche onStart(extraArgs) au clic. */
+  open(scriptName, argSpecs, savedMap, onStart) {
+    this.close();
+    const panel = document.createElement("div");
+    panel.className = "gmc-git-panel gmc-test-args-panel";
+    const header = document.createElement("div");
+    header.className = "gmc-git-panel-header";
+    header.textContent = `🧪 Options de ${scriptName || "tests"}`;
+    const list = document.createElement("div");
+    list.className = "gmc-git-panel-list";
+    const specs = Array.isArray(argSpecs) ? argSpecs : [];
+    if (specs.length === 0) {
+      const empty = document.createElement("div");
+      empty.className = "gmc-git-item-row";
+      empty.textContent = "Aucun paramètre CLI supplémentaire détecté.";
+      list.appendChild(empty);
+    } else {
+      for (const spec of specs) list.appendChild(this.buildOptionRow(spec, savedMap));
+    }
+    const actions = document.createElement("div");
+    actions.className = "gmc-git-panel-actions";
+    const cancelBtn = document.createElement("button");
+    cancelBtn.type = "button";
+    cancelBtn.className = "gmc-git-btn-close";
+    cancelBtn.textContent = "Annuler";
+    cancelBtn.addEventListener("click", (e) => { e.stopPropagation(); this.close(); });
+    const startBtn = document.createElement("button");
+    startBtn.type = "button";
+    startBtn.className = "gmc-git-btn-validate";
+    startBtn.textContent = "▶️ Démarrer les tests";
+    startBtn.addEventListener("click", (e) => {
+      e.stopPropagation();
+      const chosen = this.collectSelectedArgs();
+      this.saveChoices(scriptName);
+      this.close();
+      onStart(chosen);
+    });
+    actions.append(cancelBtn, startBtn);
+    panel.append(header, list, actions);
+    document.body.appendChild(panel);
+    this.menuEl = panel;
+  }
+}
+window.GmcTestArgsMenuManager = TestArgsMenuManager;

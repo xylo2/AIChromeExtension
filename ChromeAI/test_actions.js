@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 Utilisateur_A
+
 /**
  * Gestion du cycle d'exécution des tests unitaires, relance des tests KO et couverture.
  */
@@ -12,7 +15,8 @@ class TestActionsController {
     this.lastUncoveredReport = ""; this.lastCoveragePercent = null;
     this.lastTestsPassed = false; this.lastPassedEventSnapshot = null;
     this.lastSentFailureSig = ""; this.lastFailureEventSnapshot = null; this.lastFailureReport = "";
-    this.lastFailedTests = []; this.isTargetedRun = false;
+    this.lastFailedTests = []; this.isTargetedRun = false; this.lastExtraArgs = [];
+    this.argsMenu = window.GmcTestArgsMenuManager ? new window.GmcTestArgsMenuManager() : null;
     this.panel = new window.GmcTestOutputPanelManager(
       chatInjector,
       () => this.sendBgMessage({ type: "STOP_PROJECT_TESTS" }, () => {}),
@@ -40,19 +44,14 @@ class TestActionsController {
   }
 
   /** Calcule une empreinte normalisée d'un rapport d'échec pour éviter les doublons. */
-  computeFailureSignature(reportText) {
-    return String(reportText || "").replace(/\s+/g, " ").trim().slice(0, 400);
-  }
-
+  computeFailureSignature(reportText) { return String(reportText || "").replace(/\s+/g, " ").trim().slice(0, 400); }
   /** Indique si un échec de tests non encore résolu est mémorisé. */
   hasPendingFailure() { return Boolean(this.lastFailureReport && !this.lastTestsPassed); }
-
   /** Retourne la liste des tests KO mémorisés lors de la dernière exécution. */
   getFailedTests() { return [...this.lastFailedTests]; }
   /** Indique si l'utilisateur est en train de rédiger un brouillon dans le compositeur. */
   hasUserDraftInComposer() {
-    const inputEl = typeof this.chat?.findChatInputElement === "function"
-      ? this.chat.findChatInputElement() : null;
+    const inputEl = typeof this.chat?.findChatInputElement === "function" ? this.chat.findChatInputElement() : null;
     return Boolean(inputEl && typeof this.chat?.getInputText === "function" && this.chat.getInputText(inputEl) !== "");
   }
 
@@ -86,8 +85,7 @@ class TestActionsController {
     const curEv = this.getWatcherState()?.lastEvent ?? null;
     if (this.lastTestsPassed && curEv !== this.lastPassedEventSnapshot) {
       this.lastTestsPassed = false; this.lastPassedEventSnapshot = null;
-      this.lastUncoveredReport = ""; this.lastCoveragePercent = null;
-      this.resetTestsButton();
+      this.lastUncoveredReport = ""; this.lastCoveragePercent = null; this.resetTestsButton();
     }
     if (this.lastSentFailureSig && curEv !== this.lastFailureEventSnapshot) {
       this.lastSentFailureSig = ""; this.lastFailureEventSnapshot = null; this.lastFailureReport = "";
@@ -99,6 +97,8 @@ class TestActionsController {
     const m = String(reportText || "").match(/COUVERTURE GLOBALE\s*:\s*([0-9]+(?:\.[0-9]+)?)%/i);
     return m ? Number.parseFloat(m.at(1)) : null;
   }
+
+  /** Met à jour l'affichage des boutons de couverture et de relance KO. */
   renderCoverageIndicator() {
     const st = this.getWatcherState(), active = Boolean(st?.running && st.hasRunTestsClip), blockingReason = this.getBlockingStatusReason();
     if (!this.panel.isRunning && this.testsBtn) this.testsBtn.title = blockingReason ? `Exécution bloquée — problème détecté : ${blockingReason}` : "Exécuter la suite de tests";
@@ -115,6 +115,7 @@ class TestActionsController {
     this.coverageBtn.textContent = isFull ? "✅ Couv. 100.0%" : `📊 Couverture${pct !== null ? ` (${pct.toFixed(1)}%)` : ""}`;
     this.coverageBtn.title = isFull ? "Toutes les lignes exécutables mesurées sont couvertes par les tests" : "Envoyer à l'IA le bilan de couverture";
   }
+  /** Met à jour en direct le compteur d'avancement des tests. */
   updateLiveProgress(progress) {
     if (!progress || typeof progress !== "object") return;
     const done = Number(progress.completed || 0), total = Number(progress.total || 0), cur = String(progress.current || "").trim();
@@ -123,12 +124,34 @@ class TestActionsController {
     this.setBtnState(this.isTargetedRun ? (this.rerunFailedBtn || this.testsBtn) : this.testsBtn, "running", `${this.isTargetedRun ? "⏳ KO" : "⏳ Tests"} (${countLabel})...`);
     if (this.panel.headerEl) this.panel.headerEl.textContent = this.panel.formatHeaderTitle(`⏳ Tests (${countLabel})${cur ? ` — ${cur}` : ""}`);
   }
-  startTestExecution(onlyFailed = false, isTrustedClick = true) {
+
+  /** Interroge les options CLI du script et ouvre la fenêtre de sélection avant lancement. */
+  openTestArgsOrStart(isTrustedClick = true) {
+    if (this.testsBtn.disabled || this.panel.isRunning) { if (this.panel.isRunning && !this.panel.panelEl) this.panel.toggle(); return; }
+    const blockingReason = this.getBlockingStatusReason();
+    if (blockingReason) { this.startTestExecution(false, isTrustedClick, []); return; }
+    if (!this.argsMenu) { this.startTestExecution(false, isTrustedClick, []); return; }
+    if (this.argsMenu.menuEl) { this.argsMenu.close(); return; }
+    this.sendBgMessage({ type: "GET_TEST_RUNNER_ARGS" }, (res) => {
+      const specs = Array.isArray(res?.args) ? res.args : [];
+      if (!res?.ok || specs.length === 0) { this.startTestExecution(false, isTrustedClick, []); return; }
+      const sName = res.script || "tests";
+      const launch = (savedMap) => this.argsMenu.open(sName, specs, savedMap, (chosen) => this.startTestExecution(false, isTrustedClick, chosen));
+      if (typeof chrome !== "undefined" && chrome.storage?.local?.get) {
+        chrome.storage.local.get("gmcTestRunnerArgValues", (st) => launch(st?.gmcTestRunnerArgValues?.[sName] || {}));
+      } else launch({});
+    });
+  }
+
+  /** Démarre l'exécution de la suite de tests (complète ou ciblée KO) avec extraArgs. */
+  startTestExecution(onlyFailed = false, isTrustedClick = true, extraArgs = null) {
     if (this.testsBtn.disabled || this.panel.isRunning) { if (this.panel.isRunning && !this.panel.panelEl) this.panel.toggle(); return; }
     const blockingReason = this.getBlockingStatusReason();
     if (blockingReason) { const targetBtn = onlyFailed ? (this.rerunFailedBtn || this.testsBtn) : this.testsBtn; this.setBtnState(targetBtn, "fail", "⛔ Problème fichier"); if (targetBtn) targetBtn.title = `Impossible de lancer les tests : ${blockingReason}`; setTimeout(() => { this.resetTestsButton(); this.onRefreshUi?.(); }, 2600); return; }
     const targetFailed = onlyFailed ? this.getFailedTests() : [];
     if (onlyFailed && targetFailed.length === 0) return;
+    if (Array.isArray(extraArgs)) this.lastExtraArgs = [...extraArgs];
+    const activeExtra = Array.isArray(extraArgs) ? extraArgs : this.lastExtraArgs;
     if (isTrustedClick) { this.lastSentFailureSig = ""; this.lastFailureEventSnapshot = null; }
     this.lastFailureReport = ""; this.isTargetedRun = targetFailed.length > 0;
     this.testsBtn.disabled = true; if (this.rerunFailedBtn) this.rerunFailedBtn.disabled = true;
@@ -136,13 +159,15 @@ class TestActionsController {
     this.lastTestsPassed = false; this.lastPassedEventSnapshot = null; this.lastUncoveredReport = ""; this.lastCoveragePercent = null;
     this.panel.open(this.isTargetedRun ? `⏳ Relance des ${targetFailed.length} test(s) KO...` : "⏳ Exécution des tests en cours...", "", true, this.isTargetedRun ? `Relance ciblée — ${targetFailed.length} test(s) KO` : "Suite complète");
     this.onRefreshUi();
-    this.sendBgMessage({ type: "START_PROJECT_TESTS", failedTests: targetFailed }, (startRes) => {
+    this.sendBgMessage({ type: "START_PROJECT_TESTS", failedTests: targetFailed, extraArgs: activeExtra }, (startRes) => {
       const errTxt = String(startRes?.error || "");
-      if (errTxt === "not_found") { this.panel.appendChunk("Mode streaming indisponible. Exécution synchrone...\n"); this.sendBgMessage({ type: "RUN_PROJECT_TESTS", injectIntoActiveTab: false, failedTests: targetFailed }, (r) => this.finalizeTestRun(r)); return; }
+      if (errTxt === "not_found") { this.panel.appendChunk("Mode streaming indisponible. Exécution synchrone...\n"); this.sendBgMessage({ type: "RUN_PROJECT_TESTS", injectIntoActiveTab: false, failedTests: targetFailed, extraArgs: activeExtra }, (r) => this.finalizeTestRun(r)); return; }
       if (!startRes?.ok && !/déjà en cours/i.test(errTxt)) { this.finalizeTestRun(startRes); return; }
       this.startPollingStream(0);
     });
   }
+
+  /** Traite le résultat final des tests (succès, arrêt ou insertion des échecs dans le chat). */
   async finalizeTestRun(res) {
     this.testsBtn.disabled = false; if (this.rerunFailedBtn) this.rerunFailedBtn.disabled = false;
     if (this.autoClosePanelTimer) { clearTimeout(this.autoClosePanelTimer); this.autoClosePanelTimer = null; }
@@ -171,6 +196,8 @@ class TestActionsController {
     } else this.setBtnState(this.testsBtn, "fail", "⚠️ Échecs (vide)");
     this.onRefreshUi();
   }
+
+  /** Interroge périodiquement le flux de sortie des tests en cours. */
   startPollingStream(initialOffset = 0) {
     let offset = initialOffset;
     if (window.__gmcStreamTimer) clearInterval(window.__gmcStreamTimer);
@@ -184,6 +211,8 @@ class TestActionsController {
       });
     }, 300);
   }
+
+  /** Attache les écouteurs sur les boutons Couverture, Lancer les tests et Relancer KO. */
   bindEvents() {
     this.coverageBtn.addEventListener("click", () => {
       if (!this.lastUncoveredReport) return;
@@ -191,7 +220,7 @@ class TestActionsController {
       this.chat.insertPrompt("Voici le bilan de couverture et les lignes non encore couvertes par les tests unitaires :\n\x60\x60\x60text\n" + compactCov + "\n\x60\x60\x60\nPeux-tu ajouter ou compléter les tests unitaires pour améliorer la couverture ?\n", !this.hasUserDraftInComposer());
       this.budget?.recordPayload(compactCov); this.lastUncoveredReport = ""; this.lastCoveragePercent = null; this.lastTestsPassed = false; this.lastPassedEventSnapshot = null; this.renderCoverageIndicator();
     });
-    this.testsBtn.addEventListener("click", (ev) => this.startTestExecution(false, ev?.isTrusted !== false));
+    this.testsBtn.addEventListener("click", (ev) => this.openTestArgsOrStart(ev?.isTrusted !== false));
     this.rerunFailedBtn?.addEventListener("click", (ev) => this.startTestExecution(true, ev?.isTrusted !== false));
   }
 }

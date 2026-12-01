@@ -10,11 +10,22 @@ from urllib.parse import parse_qs, urlparse
 from clipboard_watcher.build_api import PackageBuildRunner
 from clipboard_watcher.export_api import ProjectExportRunner
 from clipboard_watcher.http_routes_tests import handle_run_tests_route
+from clipboard_watcher.script_args_inspector import inspect_python_script_args
 
 
 def _build_runner(handler: Any) -> PackageBuildRunner:
     """Instancie le gestionnaire de build de package pour la requête courante."""
     return PackageBuildRunner(handler.target_dir, handler._is_within_allowed_roots)
+
+
+def _handle_test_runner_args(handler: Any, params: dict) -> None:
+    """Retourne la liste des options CLI découvertes dans le script de tests."""
+    custom_runner: str = next(iter(params.get("test_runner", [])), "").strip()
+    test_script: Optional[str] = handler._resolve_test_runner_path(custom_runner)
+    if not test_script or not os.path.isfile(test_script):
+        handler._send_json(200, {"ok": True, "script": custom_runner, "args": []})
+        return
+    handler._send_json(200, {"ok": True, "script": os.path.basename(test_script), "args": inspect_python_script_args(test_script)})
 
 
 def handle_get_request(handler: Any) -> None:
@@ -24,6 +35,9 @@ def handle_get_request(handler: Any) -> None:
         return
     parsed = urlparse(handler.path)
     params = parse_qs(parsed.query)
+    if parsed.path == "/test-runner-args":
+        _handle_test_runner_args(handler, params)
+        return
     if parsed.path == "/read-file":
         ok, filename, content_or_err = handler._read_saved_file_from_header(next(iter(params.get("header", [])), ""))
         handler._send_json(200 if ok else 404, {"ok": True, "filename": filename, "content": content_or_err} if ok else {"ok": False, "error": content_or_err})

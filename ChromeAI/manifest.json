@@ -46,6 +46,7 @@
         "git_panel.js",
         "event_history_panel.js",
         "test_panel.js",
+        "test_args_menu.js",
         "test_actions.js",
         "svg_sanitizer.js",
         "svg_preview.js",

@@ -51,17 +51,27 @@ class StatusHttpMixin:
         handle_post_request(self)
 
     def _execute_tests_streaming(
-        self: Any, test_script: str, failed_tests: Optional[List[str]] = None
+        self: Any,
+        test_script: str,
+        failed_tests: Optional[List[str]] = None,
+        extra_args: Optional[List[str]] = None,
     ) -> Tuple[int, str, str]:
         """Lance l'exécution en streaming d'un script de tests via LiveTestManager."""
-        return self._test_mgr.execute_streaming(test_script, self.target_dir, failed_tests=failed_tests)
+        return self._test_mgr.execute_streaming(
+            test_script, self.target_dir, failed_tests=failed_tests, extra_args=extra_args
+        )
 
     def _run_tests_background(
-        self: Any, test_script: str, failed_tests: Optional[List[str]] = None
+        self: Any,
+        test_script: str,
+        failed_tests: Optional[List[str]] = None,
+        extra_args: Optional[List[str]] = None,
     ) -> None:
         """Exécute les tests dans un thread dédié et met à jour l'état partagé."""
         try:
-            rc, clean_out, uncovered_out = self._execute_tests_streaming(test_script, failed_tests=failed_tests)
+            rc, clean_out, uncovered_out = self._execute_tests_streaming(
+                test_script, failed_tests=failed_tests, extra_args=extra_args
+            )
             with self._test_lock:
                 was_stopped: bool = bool(self._live_test_state.get("stopped"))
             if was_stopped:

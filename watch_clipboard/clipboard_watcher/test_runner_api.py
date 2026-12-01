@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright (C) 2026 Utilisateur_A
 # Gestionnaire d'exécution en streaming et d'arrêt des suites de tests.
 
 import json
@@ -23,14 +25,8 @@ class LiveTestManager:
         """Initialise le verrou et l'état partagé du flux d'exécution des tests."""
         self._lock: threading.Lock = threading.Lock()
         self._state: Dict[str, Any] = {
-            "running": False,
-            "lines": [],
-            "passed": None,
-            "output": "",
-            "uncovered": "",
-            "error": "",
-            "proc": None,
-            "stopped": False,
+            "running": False, "lines": [], "passed": None, "output": "",
+            "uncovered": "", "error": "", "proc": None, "stopped": False,
         }
 
     @classmethod
@@ -49,7 +45,7 @@ class LiveTestManager:
             m_py = cls.UNITTEST_DONE_RE.match(clean)
             if m_py:
                 completed += 1
-                current = m_py.group(1).split(" ", 1)[0]
+                current = next(iter(m_py.group(1).split(" ", 1)), "")
                 continue
             m_js = cls.NODE_TEST_DONE_RE.match(clean)
             if m_js:
@@ -62,16 +58,11 @@ class LiveTestManager:
         with self._lock:
             lines: List[str] = list(self._state["lines"])
             return {
-                "ok": True,
-                "running": self._state["running"],
-                "stopped": bool(self._state.get("stopped")),
-                "offset": len(lines),
-                "chunk": "".join(lines[offset:]),
-                "progress": self.compute_progress(lines),
-                "passed": self._state["passed"],
-                "output": self._state["output"],
-                "uncovered": self._state["uncovered"],
-                "error": self._state["error"],
+                "ok": True, "running": self._state["running"],
+                "stopped": bool(self._state.get("stopped")), "offset": len(lines),
+                "chunk": "".join(lines[offset:]), "progress": self.compute_progress(lines),
+                "passed": self._state["passed"], "output": self._state["output"],
+                "uncovered": self._state["uncovered"], "error": self._state["error"],
             }
     @staticmethod
     def _terminate_process_tree(proc: subprocess.Popen[str]) -> None:
@@ -101,10 +92,15 @@ class LiveTestManager:
             return True
 
     def execute_streaming(
-        self, test_script: str, target_dir: str, failed_tests: Optional[List[str]] = None
+        self,
+        test_script: str,
+        target_dir: str,
+        failed_tests: Optional[List[str]] = None,
+        extra_args: Optional[List[str]] = None,
     ) -> Tuple[int, str, str]:
         """Lance le script de tests, collecte la sortie en direct et lit la couverture."""
         clean_failed: List[str] = [str(x).strip() for x in (failed_tests or []) if str(x).strip()]
+        clean_extra: List[str] = [str(x).strip() for x in (extra_args or []) if str(x).strip()]
         env = {**os.environ, "PYTHONUTF8": "1", "PYTHONIOENCODING": "utf-8", "PYTHONUNBUFFERED": "1"}
         if clean_failed:
             env["WATCH_CLIPBOARD_FAILED_TESTS"] = json.dumps(clean_failed, ensure_ascii=False)
@@ -117,6 +113,7 @@ class LiveTestManager:
                 cmd.extend(["--no-clipboard", "--report-file", report_path, "--coverage-file", coverage_path])
                 if clean_failed:
                     cmd.extend(["--failed-tests", json.dumps(clean_failed, ensure_ascii=False)])
+            cmd.extend(clean_extra)
             popen_kwargs: Dict[str, Any] = {
                 "cwd": os.path.realpath(target_dir), "env": env,
                 "stdout": subprocess.PIPE, "stderr": subprocess.STDOUT,

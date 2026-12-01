@@ -80,21 +80,28 @@ class FileAssembler:
         lines: List[str] = truncated.strip("\n").splitlines()
         fence: str = chr(96) * 3
         first: str = next(iter(lines), "")
-        had_open_fence: bool = first.lstrip().startswith(fence)
-        if had_open_fence:
+        if first.lstrip().startswith(fence):
             lines = lines[1:]
-            if lines and lines[0].strip() in self.config.strip_lang_tags:
+            if lines and next(iter(lines), "").strip() in self.config.strip_lang_tags:
                 lines = lines[1:]
         if lines and lines[-1].strip().startswith(fence):
             lines = lines[:-1]
         cleaned: List[str] = [ln.rstrip() for ln in lines]
         return "\n".join(cleaned).rstrip()
 
+    @staticmethod
+    def _extract_event_subject(event_text: str) -> str:
+        """Extrait le chemin de fichier d'un événement pour dédupliquer son statut."""
+        m = re.match(r"^\[[^\]]+\]\s+([^\s(]+)", event_text.strip())
+        return m.group(1) if m else event_text.strip()
+
     def _push_history(self, event_text: str) -> None:
-        """Enregistre l'événement courant dans l'historique glissant des 10 derniers statuts."""
+        """Conserve uniquement le dernier statut de chacun des 10 derniers fichiers."""
         self.last_event = event_text
-        if not self.recent_events or self.recent_events[-1] != event_text:
-            self.recent_events = [*self.recent_events[-9:], event_text]
+        subject: str = self._extract_event_subject(event_text)
+        filtered: List[str] = [ev for ev in self.recent_events if self._extract_event_subject(ev) != subject]
+        filtered.append(event_text)
+        self.recent_events = filtered[-10:]
 
     def _record_event(self, tag: str, target_path: str, detail: str = "") -> None:
         """Formate et mémorise un événement horodaté pour un fichier cible."""

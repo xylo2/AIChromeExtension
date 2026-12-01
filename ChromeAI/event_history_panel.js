@@ -2,8 +2,8 @@
 // Copyright (C) 2026 Utilisateur_A
 
 /**
- * Fenêtre flottante listant les 10 derniers statuts de fichiers copiés
- * et permettant d'envoyer à l'IA les statuts non fonctionnels (syntaxe, attente, bloqué).
+ * Fenêtre flottante affichant le dernier statut de chacun des 10 derniers fichiers
+ * et permettant d'envoyer à l'IA uniquement ceux dont le dernier statut est KO.
  */
 class EventHistoryPanelManager {
   /** Initialise les dépendances d'injection, de budget et d'envoi au service worker. */
@@ -17,18 +17,40 @@ class EventHistoryPanelManager {
     this.sendBtnEl = null;
   }
 
+  /** Extrait la clé d'identification du fichier depuis un libellé d'événement. */
+  extractEventSubject(eventStr) {
+    const clean = String(eventStr || "").trim();
+    const m = clean.match(/^\[[^\]]+\]\s+([^\s(]+)/);
+    return m ? m.at(1) : clean;
+  }
+
+  /** Déduplique les événements par fichier en conservant uniquement le plus récent. */
+  getLatestByFile(watcherState) {
+    const rawList = Array.isArray(watcherState?.recentEvents) ? watcherState.recentEvents : [];
+    const fallback = watcherState?.lastEvent ? [String(watcherState.lastEvent)] : [];
+    const source = rawList.length > 0 ? rawList : fallback;
+    const latestMap = new Map();
+    for (const rawEv of source) {
+      const ev = String(rawEv || "").trim();
+      if (!ev) continue;
+      const subj = this.extractEventSubject(ev);
+      if (latestMap.has(subj)) latestMap.delete(subj);
+      latestMap.set(subj, ev);
+    }
+    return Array.from(latestMap.values()).slice(-10).reverse();
+  }
+
   /** Indique si une ligne de statut correspond à un état non fonctionnel. */
   isNonFunctionalStatus(eventStr) {
     const clean = String(eventStr || "").trim();
     return /^\[(?:SYNTAXE|ATTENTE|BLOQU[EÉ])\]/i.test(clean);
   }
 
-  /** Extrait les statuts non fonctionnels parmi la liste fournie. */
+  /** Extrait les statuts non fonctionnels parmi la liste dédupliquée. */
   extractNonFunctionalStatuses(events) {
     const list = Array.isArray(events) ? events : [];
     return list.map((e) => String(e || "").trim()).filter((e) => this.isNonFunctionalStatus(e));
   }
-
   /** Ferme et détruit la fenêtre d'historique si elle est ouverte. */
   close() {
     if (this.panelEl) {
@@ -42,9 +64,7 @@ class EventHistoryPanelManager {
   /** Met à jour dynamiquement le contenu de la fenêtre si elle est déjà ouverte. */
   refresh(watcherState) {
     if (!this.panelEl || !this.listEl) return;
-    const rawList = Array.isArray(watcherState?.recentEvents) ? watcherState.recentEvents : [];
-    const fallback = watcherState?.lastEvent ? [String(watcherState.lastEvent)] : [];
-    const items = (rawList.length > 0 ? rawList : fallback).slice(-10).reverse();
+    const items = this.getLatestByFile(watcherState);
     const broken = this.extractNonFunctionalStatuses(items);
     while (this.listEl.firstChild) this.listEl.removeChild(this.listEl.firstChild);
     if (items.length === 0) {
@@ -70,11 +90,10 @@ class EventHistoryPanelManager {
         : "📤 Aucun statut KO";
     }
   }
-  /** Transmet à l'IA les statuts non fonctionnels détectés (avec l'extrait syntaxique si disponible). */
+
+  /** Transmet à l'IA les fichiers dont le dernier statut est non fonctionnel. */
   sendNonFunctionalToAi(watcherState) {
-    const rawList = Array.isArray(watcherState?.recentEvents) ? watcherState.recentEvents : [];
-    const fallback = watcherState?.lastEvent ? [String(watcherState.lastEvent)] : [];
-    const broken = this.extractNonFunctionalStatuses((rawList.length > 0 ? rawList : fallback).slice(-10));
+    const broken = this.extractNonFunctionalStatuses(this.getLatestByFile(watcherState));
     if (broken.length === 0) return;
     if (typeof this.onBeforeSend === "function") this.onBeforeSend(broken);
     const ticks = String.fromCharCode(96).repeat(3);
@@ -100,25 +119,20 @@ class EventHistoryPanelManager {
       this.close();
     };
     if (watcherState?.hasSyntaxError && typeof this.sendBgMessage === "function") {
-      this.sendBgMessage({ type: "GET_SYNTAX_ERROR" }, (res) => {
-        dispatchPrompt(res?.ok ? res.syntax_error : null);
-      });
+      this.sendBgMessage({ type: "GET_SYNTAX_ERROR" }, (res) => dispatchPrompt(res?.ok ? res.syntax_error : null));
     } else {
       dispatchPrompt(null);
     }
   }
 
-  /** Ouvre ou ferme la fenêtre des 10 derniers statuts de fichiers. */
+  /** Ouvre ou ferme la fenêtre des derniers statuts par fichier. */
   toggle(getWatcherState) {
-    if (this.panelEl) {
-      this.close();
-      return;
-    }
+    if (this.panelEl) { this.close(); return; }
     const panel = document.createElement("div");
     panel.className = "gmc-git-panel gmc-event-history-panel";
     const header = document.createElement("div");
     header.className = "gmc-git-panel-header";
-    header.textContent = "📋 10 derniers statuts de fichiers";
+    header.textContent = "📋 Derniers statuts par fichier (max 10)";
     const list = document.createElement("div");
     list.className = "gmc-git-panel-list";
     const actions = document.createElement("div");
@@ -126,7 +140,7 @@ class EventHistoryPanelManager {
     const sendBtn = document.createElement("button");
     sendBtn.type = "button";
     sendBtn.className = "gmc-git-btn-verify";
-    sendBtn.title = "Transmettre les statuts non fonctionnels (syntaxe, attente, bloqué) à l'IA";
+    sendBtn.title = "Transmettre les fichiers dont le dernier statut est non fonctionnel à l'IA";
     sendBtn.addEventListener("click", (e) => {
       e.stopPropagation();
       this.sendNonFunctionalToAi(typeof getWatcherState === "function" ? getWatcherState() : null);
@@ -135,10 +149,7 @@ class EventHistoryPanelManager {
     closeBtn.type = "button";
     closeBtn.className = "gmc-git-btn-close";
     closeBtn.textContent = "Fermer";
-    closeBtn.addEventListener("click", (e) => {
-      e.stopPropagation();
-      this.close();
-    });
+    closeBtn.addEventListener("click", (e) => { e.stopPropagation(); this.close(); });
     actions.append(sendBtn, closeBtn);
     panel.append(header, list, actions);
     document.body.appendChild(panel);
