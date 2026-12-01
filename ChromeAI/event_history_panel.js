@@ -1,0 +1,151 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 Utilisateur_A
+
+/**
+ * Fenêtre flottante listant les 10 derniers statuts de fichiers copiés
+ * et permettant d'envoyer à l'IA les statuts non fonctionnels (syntaxe, attente, bloqué).
+ */
+class EventHistoryPanelManager {
+  /** Initialise les dépendances d'injection, de budget et d'envoi au service worker. */
+  constructor(chatInjector, sendBgMessage, tokenBudget = null, onBeforeSend = null) {
+    this.chat = chatInjector;
+    this.sendBgMessage = sendBgMessage;
+    this.budget = tokenBudget;
+    this.onBeforeSend = onBeforeSend;
+    this.panelEl = null;
+    this.listEl = null;
+    this.sendBtnEl = null;
+  }
+
+  /** Indique si une ligne de statut correspond à un état non fonctionnel. */
+  isNonFunctionalStatus(eventStr) {
+    const clean = String(eventStr || "").trim();
+    return /^\[(?:SYNTAXE|ATTENTE|BLOQU[EÉ])\]/i.test(clean);
+  }
+
+  /** Extrait les statuts non fonctionnels parmi la liste fournie. */
+  extractNonFunctionalStatuses(events) {
+    const list = Array.isArray(events) ? events : [];
+    return list.map((e) => String(e || "").trim()).filter((e) => this.isNonFunctionalStatus(e));
+  }
+
+  /** Ferme et détruit la fenêtre d'historique si elle est ouverte. */
+  close() {
+    if (this.panelEl) {
+      this.panelEl.remove();
+      this.panelEl = null;
+      this.listEl = null;
+      this.sendBtnEl = null;
+    }
+  }
+
+  /** Met à jour dynamiquement le contenu de la fenêtre si elle est déjà ouverte. */
+  refresh(watcherState) {
+    if (!this.panelEl || !this.listEl) return;
+    const rawList = Array.isArray(watcherState?.recentEvents) ? watcherState.recentEvents : [];
+    const fallback = watcherState?.lastEvent ? [String(watcherState.lastEvent)] : [];
+    const items = (rawList.length > 0 ? rawList : fallback).slice(-10).reverse();
+    const broken = this.extractNonFunctionalStatuses(items);
+    while (this.listEl.firstChild) this.listEl.removeChild(this.listEl.firstChild);
+    if (items.length === 0) {
+      const empty = document.createElement("div");
+      empty.className = "gmc-git-item-row";
+      empty.textContent = "Aucun fichier copié récemment.";
+      this.listEl.appendChild(empty);
+    } else {
+      for (const ev of items) {
+        const isBad = this.isNonFunctionalStatus(ev);
+        const row = document.createElement("div");
+        row.className = "gmc-git-item-row";
+        row.style.borderLeft = isBad ? "3px solid #ef4444" : "3px solid #22c55e";
+        row.style.color = isBad ? "#fca5a5" : "#e2e8f0";
+        row.textContent = (isBad ? "⚠️ " : "✅ ") + ev;
+        this.listEl.appendChild(row);
+      }
+    }
+    if (this.sendBtnEl) {
+      this.sendBtnEl.disabled = broken.length === 0;
+      this.sendBtnEl.textContent = broken.length > 0
+        ? `📤 Transmettre à l'IA (${broken.length})`
+        : "📤 Aucun statut KO";
+    }
+  }
+  /** Transmet à l'IA les statuts non fonctionnels détectés (avec l'extrait syntaxique si disponible). */
+  sendNonFunctionalToAi(watcherState) {
+    const rawList = Array.isArray(watcherState?.recentEvents) ? watcherState.recentEvents : [];
+    const fallback = watcherState?.lastEvent ? [String(watcherState.lastEvent)] : [];
+    const broken = this.extractNonFunctionalStatuses((rawList.length > 0 ? rawList : fallback).slice(-10));
+    if (broken.length === 0) return;
+    if (typeof this.onBeforeSend === "function") this.onBeforeSend(broken);
+    const ticks = String.fromCharCode(96).repeat(3);
+    const dispatchPrompt = (syntaxErr) => {
+      const lines = [
+        "Statuts non fonctionnels détectés lors de la copie des fichiers :",
+        ticks + "text",
+        broken.join("\n"),
+        ticks
+      ];
+      if (syntaxErr?.file) {
+        lines.push(
+          `Détail de l'erreur de syntaxe dans \x60${syntaxErr.file}\x60 (${syntaxErr.message || ""}) :`,
+          ticks + "text",
+          String(syntaxErr.snippet || ""),
+          ticks
+        );
+      }
+      lines.push("Peux-tu corriger ou compléter les fichiers concernés ?");
+      const prompt = lines.join("\n");
+      this.budget?.recordPayload?.(prompt);
+      this.chat?.insertPrompt?.(prompt, { minDelayMs: 650, maxWaitMs: 5500 });
+      this.close();
+    };
+    if (watcherState?.hasSyntaxError && typeof this.sendBgMessage === "function") {
+      this.sendBgMessage({ type: "GET_SYNTAX_ERROR" }, (res) => {
+        dispatchPrompt(res?.ok ? res.syntax_error : null);
+      });
+    } else {
+      dispatchPrompt(null);
+    }
+  }
+
+  /** Ouvre ou ferme la fenêtre des 10 derniers statuts de fichiers. */
+  toggle(getWatcherState) {
+    if (this.panelEl) {
+      this.close();
+      return;
+    }
+    const panel = document.createElement("div");
+    panel.className = "gmc-git-panel gmc-event-history-panel";
+    const header = document.createElement("div");
+    header.className = "gmc-git-panel-header";
+    header.textContent = "📋 10 derniers statuts de fichiers";
+    const list = document.createElement("div");
+    list.className = "gmc-git-panel-list";
+    const actions = document.createElement("div");
+    actions.className = "gmc-git-panel-actions";
+    const sendBtn = document.createElement("button");
+    sendBtn.type = "button";
+    sendBtn.className = "gmc-git-btn-verify";
+    sendBtn.title = "Transmettre les statuts non fonctionnels (syntaxe, attente, bloqué) à l'IA";
+    sendBtn.addEventListener("click", (e) => {
+      e.stopPropagation();
+      this.sendNonFunctionalToAi(typeof getWatcherState === "function" ? getWatcherState() : null);
+    });
+    const closeBtn = document.createElement("button");
+    closeBtn.type = "button";
+    closeBtn.className = "gmc-git-btn-close";
+    closeBtn.textContent = "Fermer";
+    closeBtn.addEventListener("click", (e) => {
+      e.stopPropagation();
+      this.close();
+    });
+    actions.append(sendBtn, closeBtn);
+    panel.append(header, list, actions);
+    document.body.appendChild(panel);
+    this.panelEl = panel;
+    this.listEl = list;
+    this.sendBtnEl = sendBtn;
+    this.refresh(typeof getWatcherState === "function" ? getWatcherState() : null);
+  }
+}
+window.GmcEventHistoryPanelManager = EventHistoryPanelManager;

@@ -10,9 +10,9 @@ const EXTENSION_DIR = path.resolve(__dirname, "..");
 const JS_MODULES = [
   "spill_heuristics.js", "spill_detector.js", "file_attacher.js", "chat_injector.js",
   "token_budget.js", "composer_ui.js", "export_menu.js", "git_commit_ui.js",
-  "git_panel.js", "test_panel.js", "test_actions.js", "svg_sanitizer.js",
-  "svg_preview.js", "block_verifier.js", "block_controls_ui.js", "block_manager.js",
-  "content_events.js", "content.js"
+  "git_panel.js", "event_history_panel.js", "test_panel.js", "test_actions.js",
+  "svg_sanitizer.js", "svg_preview.js", "block_verifier.js", "block_controls_ui.js",
+  "block_manager.js", "content_events.js", "content.js"
 ];
 
 test("manifest.json déclare les permissions et tous les modules modulaires dans l'ordre", () => {
@@ -42,6 +42,7 @@ test("chaque module est sans triple backtick littéral ni scroll auto", () => {
   const contentJs = fs.readFileSync(path.join(EXTENSION_DIR, "content.js"), "utf-8");
   assert.equal((contentJs.match(/const setBtnState\s*=/g) || []).length, 1);
   assert.ok(contentJs.includes("GmcContentEventsController"));
+  assert.ok(contentJs.includes("GmcEventHistoryPanelManager"));
   assert.ok(contentJs.includes("checkPendingFreshExport"));
   assert.ok(contentJs.includes('floatingBar.classList.toggle("gmc-offline-bar", !running)'));
   assert.ok(contentJs.includes('statusPill: makeBtn("gmc-global-status-pill offline", "🔴 Watcher OFF", "", false, serviceRow)'));

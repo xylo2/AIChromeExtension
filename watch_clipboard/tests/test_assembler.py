@@ -1,5 +1,3 @@
-# Commandes pip à exécuter : Aucune dépendance externe requise (bibliothèque standard uniquement - lancer avec : python -m unittest discover tests)
-
 import os
 import shutil
 import tempfile
@@ -53,7 +51,6 @@ class TestFileAssembler(unittest.TestCase):
         asm.process_text("=== FILE: tools/ChromeAI/demo.js ===\nconst x = 1;\n")
         self.assertTrue(os.path.exists(os.path.join(tools_base, "ChromeAI", "demo.js")))
         self.assertFalse(os.path.exists(os.path.join(tools_base, "tools", "ChromeAI", "demo.js")))
-
     def test_partial_assembly_and_excess_cleanup(self) -> None:
         for i in range(1, 5):
             self.assembler.process_text(f"=== FILE_PART: app/mod.py | {i}/4 ===\nline_{i} = {i}\n")
@@ -95,7 +92,7 @@ class TestFileAssembler(unittest.TestCase):
         assert self.assembler.last_event is not None
         self.assertTrue(self.assembler.last_event.startswith("[BLOQUÉ]"))
 
-    def test_multi_block_event_priority_and_counter(self) -> None:
+    def test_multi_block_event_priority_and_history_cap_ten(self) -> None:
         valid_batch: str = (
             "=== FILE: a.py ===\nx = 1\n"
             "=== FILE: b.py ===\ny = 2\n"
@@ -103,6 +100,12 @@ class TestFileAssembler(unittest.TestCase):
         )
         self.assertEqual(self.assembler.process_text(valid_batch), 3)
         self.assertEqual(self.assembler.last_event, "[OK] c.py (+2)")
+
+        for idx in range(12):
+            self.assembler.process_text(f"=== FILE: hist_{idx}.py ===\nv = {idx}\n")
+        self.assertEqual(len(self.assembler.recent_events), 10)
+        self.assertEqual(self.assembler.recent_events[0], "[OK] hist_2.py")
+        self.assertEqual(self.assembler.recent_events[-1], "[OK] hist_11.py")
 
         mixed_batch: str = (
             "=== FILE: valid_first.py ===\na = 1\n"

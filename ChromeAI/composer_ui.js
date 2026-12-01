@@ -26,9 +26,13 @@ class ComposerQuickButtonsManager {
   /** Détermine l'action prioritaire suggérée selon l'état du watcher et des tests. */
   resolveGuidedAction({ watcherState, canCommitMsg, testsPassedForCurrentEvent = false, failedTestsCount = 0 }) {
     if (!watcherState?.running) return null;
-    if (watcherState.hasSyntaxError) return { id: "fix_syntax", label: "🚨 Corriger syntaxe", title: "Envoyer l'erreur de syntaxe à l'IA" };
+    const rawEv = String(watcherState.lastEvent || "").trim();
+    if (watcherState.hasSyntaxError || /^\[SYNTAXE\]/i.test(rawEv)) {
+      return { id: "fix_syntax", label: "🚨 Corriger syntaxe", title: "Envoyer l'erreur de syntaxe à l'IA" };
+    }
+    if (/^\[(?:ATTENTE|BLOQU[EÉ])\]/i.test(rawEv)) return null;
     if (canCommitMsg) return { id: "commit_msg", label: "💬 Générer commit", title: "Demander le message de commit à l'IA" };
-    const isFileAssembled = /^\[(?:OK|COMPLET)\]/.test(String(watcherState.lastEvent || ""));
+    const isFileAssembled = /^\[(?:OK|COMPLET)\]/.test(rawEv);
     if (!testsPassedForCurrentEvent && watcherState.hasRunTestsClip && isFileAssembled) {
       if (Number(failedTestsCount) > 0) {
         return {

@@ -58,11 +58,11 @@ class FileAssembler:
         if common != root_dir or candidate == root_dir:
             raise UnsafePathError(f"Tentative de traversée de répertoire bloquée : '{rel_path}'")
         return candidate
-
     def has_file_tags(self, raw: str) -> bool:
         """Indique si le texte brut contient au moins une balise FILE ou FILE_PART."""
         clean_raw: str = raw.replace("\u00a0", " ").replace("\r\n", "\n").replace("\r", "\n")
         return bool(re.search(self.FILE_HEADER_PATTERN, clean_raw))
+
     def resolve_target_path(self, rel_path: str) -> str:
         """Résout et valide le chemin de destination final sous base_dir."""
         return self._safe_join(self.base_dir, rel_path)
@@ -91,10 +91,10 @@ class FileAssembler:
         return "\n".join(cleaned).rstrip()
 
     def _push_history(self, event_text: str) -> None:
-        """Enregistre l'événement courant dans l'historique glissant récent."""
+        """Enregistre l'événement courant dans l'historique glissant des 10 derniers statuts."""
         self.last_event = event_text
         if not self.recent_events or self.recent_events[-1] != event_text:
-            self.recent_events = [*self.recent_events[-4:], event_text]
+            self.recent_events = [*self.recent_events[-9:], event_text]
 
     def _record_event(self, tag: str, target_path: str, detail: str = "") -> None:
         """Formate et mémorise un événement horodaté pour un fichier cible."""

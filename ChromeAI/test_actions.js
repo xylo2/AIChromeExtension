@@ -21,6 +21,16 @@ class TestActionsController {
     this.bindEvents();
   }
 
+  /** Détecte un statut non fonctionnel bloquant le lancement des tests. */
+  getBlockingStatusReason() {
+    const st = this.getWatcherState?.();
+    if (!st) return "";
+    const ev = String(st.lastEvent || "").trim();
+    if (st.hasSyntaxError || /^\[SYNTAXE\]/i.test(ev)) return ev || "Erreur de syntaxe détectée";
+    if (/^\[ATTENTE\]/i.test(ev) || /^\[BLOQU[EÉ]\]/i.test(ev)) return ev;
+    return "";
+  }
+
   /** Réinitialise le libellé et l'état visuel des boutons de tests. */
   resetTestsButton() {
     this.setBtnState(this.testsBtn, null, "🧪 Lancer les tests");
@@ -39,7 +49,6 @@ class TestActionsController {
 
   /** Retourne la liste des tests KO mémorisés lors de la dernière exécution. */
   getFailedTests() { return [...this.lastFailedTests]; }
-
   /** Indique si l'utilisateur est en train de rédiger un brouillon dans le compositeur. */
   hasUserDraftInComposer() {
     const inputEl = typeof this.chat?.findChatInputElement === "function"
@@ -63,6 +72,7 @@ class TestActionsController {
     }
     return names;
   }
+
   /** Tronque un rapport volumineux avant insertion dans le prompt pour économiser les tokens. */
   truncateReportForPrompt(reportText) {
     const clean = String(reportText || "").trim();
@@ -89,64 +99,42 @@ class TestActionsController {
     const m = String(reportText || "").match(/COUVERTURE GLOBALE\s*:\s*([0-9]+(?:\.[0-9]+)?)%/i);
     return m ? Number.parseFloat(m.at(1)) : null;
   }
-
-  /** Met à jour la visibilité, la couleur et le texte des pastilles de couverture et relance KO. */
   renderCoverageIndicator() {
-    const st = this.getWatcherState();
-    const active = Boolean(st?.running && st.hasRunTestsClip);
+    const st = this.getWatcherState(), active = Boolean(st?.running && st.hasRunTestsClip), blockingReason = this.getBlockingStatusReason();
+    if (!this.panel.isRunning && this.testsBtn) this.testsBtn.title = blockingReason ? `Exécution bloquée — problème détecté : ${blockingReason}` : "Exécuter la suite de tests";
     if (this.rerunFailedBtn) {
       const hasFailed = active && this.lastFailedTests.length > 0;
       this.rerunFailedBtn.style.display = hasFailed ? "inline-flex" : "none";
       this.rerunFailedBtn.disabled = Boolean(this.panel.isRunning);
-      if (hasFailed && !this.panel.isRunning) {
-        this.rerunFailedBtn.textContent = `🎯 Relancer KO (${this.lastFailedTests.length})`;
-      }
+      if (hasFailed && !this.panel.isRunning) { this.rerunFailedBtn.textContent = `🎯 Relancer KO (${this.lastFailedTests.length})`; this.rerunFailedBtn.title = blockingReason ? `Exécution bloquée — problème détecté : ${blockingReason}` : "Relancer uniquement les tests KO"; }
     }
-    if (!active || !this.lastTestsPassed || !this.lastUncoveredReport) {
-      this.coverageBtn.style.display = "none";
-      return;
-    }
+    if (!active || !this.lastTestsPassed || !this.lastUncoveredReport) { this.coverageBtn.style.display = "none"; return; }
     this.coverageBtn.style.display = "inline-flex";
-    const pct = this.lastCoveragePercent ?? this.parseCoveragePercent(this.lastUncoveredReport);
-    const isFull = pct !== null && pct >= 100;
-    this.coverageBtn.classList.toggle("state-pass", isFull);
-    this.coverageBtn.classList.toggle("state-fail", pct !== null && pct < 70);
+    const pct = this.lastCoveragePercent ?? this.parseCoveragePercent(this.lastUncoveredReport), isFull = pct !== null && pct >= 100;
+    this.coverageBtn.classList.toggle("state-pass", isFull); this.coverageBtn.classList.toggle("state-fail", pct !== null && pct < 70);
     this.coverageBtn.textContent = isFull ? "✅ Couv. 100.0%" : `📊 Couverture${pct !== null ? ` (${pct.toFixed(1)}%)` : ""}`;
-    this.coverageBtn.title = isFull
-      ? "Toutes les lignes exécutables mesurées sont couvertes par les tests"
-      : "Envoyer à l'IA le bilan de couverture et les lignes non couvertes";
+    this.coverageBtn.title = isFull ? "Toutes les lignes exécutables mesurées sont couvertes par les tests" : "Envoyer à l'IA le bilan de couverture";
   }
-
-  /** Met à jour en temps réel l'avancement sur le bouton actif et le panneau de logs. */
   updateLiveProgress(progress) {
     if (!progress || typeof progress !== "object") return;
-    const done = Number(progress.completed || 0);
-    const total = Number(progress.total || 0);
-    const cur = String(progress.current || "").trim();
+    const done = Number(progress.completed || 0), total = Number(progress.total || 0), cur = String(progress.current || "").trim();
     if (done === 0 && total === 0 && !cur) return;
     const countLabel = total > 0 ? `${done}/${total}` : `${done}`;
-    const targetBtn = this.isTargetedRun ? (this.rerunFailedBtn || this.testsBtn) : this.testsBtn;
-    const prefix = this.isTargetedRun ? "⏳ KO" : "⏳ Tests";
-    this.setBtnState(targetBtn, "running", `${prefix} (${countLabel})...`);
-    if (this.panel.headerEl) {
-      const tail = cur ? ` — ${cur}` : "";
-      this.panel.headerEl.textContent = this.panel.formatHeaderTitle(`⏳ Tests (${countLabel})${tail}`);
-    }
+    this.setBtnState(this.isTargetedRun ? (this.rerunFailedBtn || this.testsBtn) : this.testsBtn, "running", `${this.isTargetedRun ? "⏳ KO" : "⏳ Tests"} (${countLabel})...`);
+    if (this.panel.headerEl) this.panel.headerEl.textContent = this.panel.formatHeaderTitle(`⏳ Tests (${countLabel})${cur ? ` — ${cur}` : ""}`);
   }
-  /** Démarre une exécution complète ou ciblée sur les tests KO mémorisés. */
   startTestExecution(onlyFailed = false, isTrustedClick = true) {
     if (this.testsBtn.disabled || this.panel.isRunning) { if (this.panel.isRunning && !this.panel.panelEl) this.panel.toggle(); return; }
+    const blockingReason = this.getBlockingStatusReason();
+    if (blockingReason) { const targetBtn = onlyFailed ? (this.rerunFailedBtn || this.testsBtn) : this.testsBtn; this.setBtnState(targetBtn, "fail", "⛔ Problème fichier"); if (targetBtn) targetBtn.title = `Impossible de lancer les tests : ${blockingReason}`; setTimeout(() => { this.resetTestsButton(); this.onRefreshUi?.(); }, 2600); return; }
     const targetFailed = onlyFailed ? this.getFailedTests() : [];
     if (onlyFailed && targetFailed.length === 0) return;
     if (isTrustedClick) { this.lastSentFailureSig = ""; this.lastFailureEventSnapshot = null; }
-    this.lastFailureReport = "";
-    this.isTargetedRun = targetFailed.length > 0;
-    const runModeLabel = this.isTargetedRun ? `Relance ciblée — ${targetFailed.length} test(s) KO` : "Suite complète";
-    this.testsBtn.disabled = true;
-    if (this.rerunFailedBtn) this.rerunFailedBtn.disabled = true;
+    this.lastFailureReport = ""; this.isTargetedRun = targetFailed.length > 0;
+    this.testsBtn.disabled = true; if (this.rerunFailedBtn) this.rerunFailedBtn.disabled = true;
     this.setBtnState(this.isTargetedRun ? (this.rerunFailedBtn || this.testsBtn) : this.testsBtn, "running", this.isTargetedRun ? `⏳ KO (${targetFailed.length})...` : "⏳ Tests...");
     this.lastTestsPassed = false; this.lastPassedEventSnapshot = null; this.lastUncoveredReport = ""; this.lastCoveragePercent = null;
-    this.panel.open(this.isTargetedRun ? `⏳ Relance des ${targetFailed.length} test(s) KO...` : "⏳ Exécution des tests en cours...", "", true, runModeLabel);
+    this.panel.open(this.isTargetedRun ? `⏳ Relance des ${targetFailed.length} test(s) KO...` : "⏳ Exécution des tests en cours...", "", true, this.isTargetedRun ? `Relance ciblée — ${targetFailed.length} test(s) KO` : "Suite complète");
     this.onRefreshUi();
     this.sendBgMessage({ type: "START_PROJECT_TESTS", failedTests: targetFailed }, (startRes) => {
       const errTxt = String(startRes?.error || "");
@@ -155,11 +143,8 @@ class TestActionsController {
       this.startPollingStream(0);
     });
   }
-
-  /** Traite le résultat final des tests (succès, arrêt manuel ou insertion des échecs). */
   async finalizeTestRun(res) {
-    this.testsBtn.disabled = false;
-    if (this.rerunFailedBtn) this.rerunFailedBtn.disabled = false;
+    this.testsBtn.disabled = false; if (this.rerunFailedBtn) this.rerunFailedBtn.disabled = false;
     if (this.autoClosePanelTimer) { clearTimeout(this.autoClosePanelTimer); this.autoClosePanelTimer = null; }
     if (!res?.ok && !res?.stopped) { this.setBtnState(this.testsBtn, "fail", "❌ Erreur"); this.panel.finish(false, res?.error || "Erreur d'exécution des tests.", false); this.onRefreshUi(); return; }
     if (res?.stopped) { this.setBtnState(this.testsBtn, "fail", "⏹️ Tests arrêtés"); this.panel.finish(false, this.panel.fullReport || "Exécution arrêtée.", true); this.onRefreshUi(); return; }
@@ -170,8 +155,7 @@ class TestActionsController {
       this.setBtnState(this.testsBtn, "pass", wasTargeted ? "✅ Tests KO OK" : "✅ Tests OK");
       this.lastTestsPassed = !wasTargeted; this.lastPassedEventSnapshot = !wasTargeted ? (this.getWatcherState()?.lastEvent ?? null) : null;
       this.lastSentFailureSig = ""; this.lastFailureEventSnapshot = null; this.lastFailureReport = "";
-      this.lastUncoveredReport = wasTargeted ? "" : String(res.uncovered || "").trim();
-      this.lastCoveragePercent = this.parseCoveragePercent(this.lastUncoveredReport);
+      this.lastUncoveredReport = wasTargeted ? "" : String(res.uncovered || "").trim(); this.lastCoveragePercent = this.parseCoveragePercent(this.lastUncoveredReport);
       this.autoClosePanelTimer = setTimeout(() => { this.autoClosePanelTimer = null; if (this.lastTestsPassed || !this.lastFailedTests.length) this.panel.close(); }, 3500);
       this.onRefreshUi(); return;
     }
@@ -180,21 +164,13 @@ class TestActionsController {
     if (parsedFailed.length > 0) this.lastFailedTests = parsedFailed;
     this.resetTestsButton();
     if (finalReport) {
-      const sig = this.computeFailureSignature(finalReport), curEv = this.getWatcherState()?.lastEvent ?? null, compactPayload = this.truncateReportForPrompt(finalReport);
-      const shouldAutoSubmit = !this.hasUserDraftInComposer();
-      if (sig && sig === this.lastSentFailureSig && curEv === this.lastFailureEventSnapshot) {
-        try { await navigator.clipboard.writeText(finalReport); } catch (_err) {}
-        this.setBtnState(this.testsBtn, "fail", "⚠️ Échec déjà envoyé");
-      } else if (this.chat.insertTestResults(compactPayload, shouldAutoSubmit ? { minDelayMs: 900, maxWaitMs: 5500 } : false)) {
-        this.budget?.recordPayload(compactPayload); this.lastSentFailureSig = sig; this.lastFailureEventSnapshot = curEv; this.resetTestsButton();
-        this.panel.close();
-        if (!shouldAutoSubmit) this.setBtnState(this.testsBtn, "fail", "📝 Échecs ajoutés (brouillon)");
-      } else { try { await navigator.clipboard.writeText(finalReport); } catch (_err) {} this.setBtnState(this.testsBtn, "fail", "⚠️ Échecs copiés"); }
+      const sig = this.computeFailureSignature(finalReport), curEv = this.getWatcherState()?.lastEvent ?? null, compactPayload = this.truncateReportForPrompt(finalReport), shouldAutoSubmit = !this.hasUserDraftInComposer();
+      if (sig && sig === this.lastSentFailureSig && curEv === this.lastFailureEventSnapshot) { try { await navigator.clipboard.writeText(finalReport); } catch (_err) {} this.setBtnState(this.testsBtn, "fail", "⚠️ Échec déjà envoyé"); }
+      else if (this.chat.insertTestResults(compactPayload, shouldAutoSubmit ? { minDelayMs: 900, maxWaitMs: 5500 } : false)) { this.budget?.recordPayload(compactPayload); this.lastSentFailureSig = sig; this.lastFailureEventSnapshot = curEv; this.resetTestsButton(); this.panel.close(); if (!shouldAutoSubmit) this.setBtnState(this.testsBtn, "fail", "📝 Échecs ajoutés (brouillon)"); }
+      else { try { await navigator.clipboard.writeText(finalReport); } catch (_err) {} this.setBtnState(this.testsBtn, "fail", "⚠️ Échecs copiés"); }
     } else this.setBtnState(this.testsBtn, "fail", "⚠️ Échecs (vide)");
     this.onRefreshUi();
   }
-
-  /** Interroge périodiquement le flux de logs des tests jusqu'à la fin de l'exécution. */
   startPollingStream(initialOffset = 0) {
     let offset = initialOffset;
     if (window.__gmcStreamTimer) clearInterval(window.__gmcStreamTimer);
@@ -208,15 +184,12 @@ class TestActionsController {
       });
     }, 300);
   }
-
-  /** Attache les gestionnaires de clic sur les boutons de tests, relance KO et couverture. */
   bindEvents() {
     this.coverageBtn.addEventListener("click", () => {
       if (!this.lastUncoveredReport) return;
       const compactCov = this.truncateReportForPrompt(this.lastUncoveredReport);
       this.chat.insertPrompt("Voici le bilan de couverture et les lignes non encore couvertes par les tests unitaires :\n\x60\x60\x60text\n" + compactCov + "\n\x60\x60\x60\nPeux-tu ajouter ou compléter les tests unitaires pour améliorer la couverture ?\n", !this.hasUserDraftInComposer());
-      this.budget?.recordPayload(compactCov);
-      this.lastUncoveredReport = ""; this.lastCoveragePercent = null; this.lastTestsPassed = false; this.lastPassedEventSnapshot = null; this.renderCoverageIndicator();
+      this.budget?.recordPayload(compactCov); this.lastUncoveredReport = ""; this.lastCoveragePercent = null; this.lastTestsPassed = false; this.lastPassedEventSnapshot = null; this.renderCoverageIndicator();
     });
     this.testsBtn.addEventListener("click", (ev) => this.startTestExecution(false, ev?.isTrusted !== false));
     this.rerunFailedBtn?.addEventListener("click", (ev) => this.startTestExecution(true, ev?.isTrusted !== false));

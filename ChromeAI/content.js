@@ -36,7 +36,6 @@ if (!window.__gmcInitialized && __gmcSupportedHost) {
   };
   let updateIndicators = () => {};
 
-  /** Envoie un message au service worker en gérant les erreurs de contexte. */
   const sendBgMessage = (payload, onDone = () => {}) => {
     if (!__gmcRuntimeAlive()) { onDone({ ok: false, error: "Contexte extension invalidé." }); return; }
     try {
@@ -49,7 +48,6 @@ if (!window.__gmcInitialized && __gmcSupportedHost) {
       });
     } catch (err) { onDone({ ok: false, error: err?.message || "Erreur extension." }); }
   };
-  /** Met à jour la classe d'état et le libellé d'un bouton de la barre. */
   const setBtnState = (btn, stateClass, labelText = null) => {
     if (!btn) return;
     btn.classList?.remove("state-running", "state-pass", "state-fail");
@@ -68,7 +66,6 @@ if (!window.__gmcInitialized && __gmcSupportedHost) {
     document.body.appendChild(floatingBar);
   }
 
-  /** Crée ou récupère une ligne typologique de la barre flottante. */
   const ensureRow = (cls) => {
     let row = floatingBar.querySelector("." + cls);
     if (!row) { row = document.createElement("div"); row.className = "gmc-floating-row " + cls; floatingBar.appendChild(row); }
@@ -79,7 +76,6 @@ if (!window.__gmcInitialized && __gmcSupportedHost) {
   const testsRow = ensureRow("gmc-floating-row-tests");
   const domRow = ensureRow("gmc-floating-row-dom");
 
-  /** Crée ou rattache un bouton de contrôle dans sa ligne cible. */
   const makeBtn = (cls, text, title = "", hidden = false, parent = projectRow) => {
     const firstCls = cls.split(" ").at(0);
     let el = floatingBar.querySelector("." + firstCls) || parent.querySelector("." + firstCls);
@@ -106,7 +102,7 @@ if (!window.__gmcInitialized && __gmcSupportedHost) {
     rerunFailedBtn: makeBtn("gmc-rerun-failed-btn", "🎯 Relancer KO (0)", "Relancer uniquement les tests KO de la dernière exécution", true, testsRow),
     testLogBtn: makeBtn("gmc-test-log-btn", "📋 Sortie tests", "Afficher le rapport complet des tests", true, testsRow),
     coverageBtn: makeBtn("gmc-coverage-btn", "📊 Couverture", "", true, testsRow),
-    eventPill: makeBtn("gmc-global-event-pill", "", "", true, domRow),
+    eventPill: makeBtn("gmc-global-event-pill", "", "Afficher les 10 derniers statuts de fichiers", true, domRow),
     purgeBtn: makeBtn("gmc-purge-all-btn", "🧹 Purger DOM", "Purger tous les blocs de code du DOM", true, domRow)
   };
   const composerUi = new window.GmcComposerQuickButtonsManager(chatInjector, projectRow, els.exportBtn);
@@ -129,7 +125,6 @@ if (!window.__gmcInitialized && __gmcSupportedHost) {
   els.excuseBtn = mkQuickBtn("gmc-composer-muted", "🎲 Excuse", "Insérer une excuse de développeur");
   let pendingExportChunks = [], lastAckedChunkPart = 0, autoChunkTimer = null;
 
-  /** Envoie le prochain lot d'un export multi-lots (ex. limite ~22k tokens DeepSeek). */
   const sendNextExportChunk = () => {
     if (autoChunkTimer) { clearTimeout(autoChunkTimer); autoChunkTimer = null; }
     if (!__gmcRuntimeAlive() || pendingExportChunks.length === 0) return false;
@@ -145,7 +140,6 @@ if (!window.__gmcInitialized && __gmcSupportedHost) {
   };
   els.nextChunkBtn.addEventListener("click", (e) => { e.preventDefault(); e.stopPropagation(); sendNextExportChunk(); });
 
-  /** Détecte l'accusé de réception « Lot X/N reçu » de l'IA et enchaîne le lot suivant. */
   const checkAutoNextExportChunk = () => {
     if (!__gmcRuntimeAlive() || pendingExportChunks.length === 0 || autoChunkTimer) return;
     const nextItem = pendingExportChunks.at(0);
@@ -168,7 +162,9 @@ if (!window.__gmcInitialized && __gmcSupportedHost) {
     () => { updateIndicators(); setTimeout(() => { if (__gmcRuntimeAlive() && watcherState?.running) composerUi.mount(); }, 80); },
     svgPreview
   );
-  /** Déclenche l'export du projet et joint l'archive (découpée en lots sur DeepSeek). */
+  const eventHistoryPanel = window.GmcEventHistoryPanelManager
+    ? new window.GmcEventHistoryPanelManager(chatInjector, sendBgMessage, tokenBudget, () => blockManager.resetAutoSuiteQuota())
+    : null;
   const triggerProjectExport = (mode = "full", subpaths = []) => {
     if (!__gmcRuntimeAlive() || !els.exportBtn || els.exportBtn.disabled) return;
     els.exportBtn.disabled = true; setBtnState(els.exportBtn, "running", "⏳ Export...");
@@ -186,7 +182,6 @@ if (!window.__gmcInitialized && __gmcSupportedHost) {
       updateIndicators();
     });
   };
-  /** Vérifie si un export automatique a été demandé depuis un nouveau chat vierge. */
   const checkPendingFreshExport = () => {
     if (!__gmcRuntimeAlive() || isTriggeringFreshExport || !watcherState?.running || !watcherState?.hasExporter || !chrome.storage?.local?.get) return;
     try {
@@ -200,7 +195,6 @@ if (!window.__gmcInitialized && __gmcSupportedHost) {
     } catch (_err) {}
   };
   const toggleRowVisibility = (rowEl, btnList) => { rowEl.style.display = btnList.some((b) => b && b.style.display !== "none") ? "flex" : "none"; };
-  /** Synchronise l'état visuel de la barre flottante et de l'action guidée. */
   updateIndicators = () => {
     const running = Boolean(watcherState?.running);
     if (running) { isStartingWatcher = false; testActions.invalidateOnNewFiles(); }
@@ -227,9 +221,12 @@ if (!window.__gmcInitialized && __gmcSupportedHost) {
     testActions.renderCoverageIndicator();
     els.eventPill.style.display = running && watcherState.lastEvent ? "inline-flex" : "none";
     if (running && watcherState.lastEvent) {
-      const evStr = String(watcherState.lastEvent), isSyntaxErr = Boolean(watcherState.hasSyntaxError || evStr.startsWith("[SYNTAXE]"));
-      els.eventPill.classList.toggle("state-fail", isSyntaxErr); els.eventPill.textContent = isSyntaxErr ? "⚠️ " + evStr : evStr;
-    }
+      const evStr = String(watcherState.lastEvent), isNonFunc = Boolean(watcherState.hasSyntaxError || /^\[(?:SYNTAXE|ATTENTE|BLOQU[EÉ])\]/i.test(evStr));
+      els.eventPill.classList.toggle("state-fail", isNonFunc);
+      els.eventPill.textContent = isNonFunc ? "⚠️ " + evStr : evStr;
+      els.eventPill.title = "Cliquer pour afficher les 10 derniers statuts de fichiers";
+      eventHistoryPanel?.refresh(watcherState);
+    } else eventHistoryPanel?.close();
     toggleRowVisibility(projectRow, [els.budgetPill, els.newChatBtn, els.exportBtn, els.buildBtn, els.buildLogBtn, els.gitBtn, els.commitMsgBtn]);
     toggleRowVisibility(testsRow, [els.testsBtn, els.rerunFailedBtn, els.testLogBtn, els.coverageBtn]);
     toggleRowVisibility(domRow, [els.eventPill, els.purgeBtn]);
@@ -248,7 +245,7 @@ if (!window.__gmcInitialized && __gmcSupportedHost) {
   };
   eventsCtrl = new window.GmcContentEventsController({
     els, blockManager, chatInjector, gitManager, exportMenu, testActions, composerUi,
-    tokenBudget, sendBgMessage, setBtnState, triggerProjectExport, updateIndicators,
+    eventHistoryPanel, tokenBudget, sendBgMessage, setBtnState, triggerProjectExport, updateIndicators,
     getWatcherState: () => watcherState,
     setWatcherState: (s) => { const wasOff = !watcherState?.running; watcherState = s; if (wasOff && s?.running) { scanAll(true); setTimeout(() => scanAll(true), 800); } },
     isStarting: () => isStartingWatcher, setStarting: (v) => { isStartingWatcher = v; },
@@ -257,7 +254,6 @@ if (!window.__gmcInitialized && __gmcSupportedHost) {
     getGuidedActionId: () => guidedActionId
   });
   eventsCtrl.bindAll();
-  /** Restaure intégralement le DOM natif lorsque l'extension est désactivée ou rechargée. */
   const cleanupExtensionDom = () => {
     window.__gmcInitialized = false;
     for (const item of blockManager.trackedBlocks) {
@@ -265,42 +261,21 @@ if (!window.__gmcInitialized && __gmcSupportedHost) {
         item.origParent.insertBefore(item.el, item.origNextSibling || null);
       }
     }
-    const injectedSel = [
-      ".gmc-floating-bar", ".gmc-composer-quick-group", ".gmc-placeholder", ".gmc-purge-btn",
-      ".gmc-verify-btn", ".gmc-batch-purge-btn", ".gmc-git-panel", ".gmc-commit-action-bar",
-      ".gmc-svg-preview-tooltip", ".gmc-autosuite-banner"
-    ].join(", ");
+    const injectedSel = [".gmc-floating-bar", ".gmc-composer-quick-group", ".gmc-placeholder", ".gmc-purge-btn", ".gmc-verify-btn", ".gmc-batch-purge-btn", ".gmc-git-panel", ".gmc-commit-action-bar", ".gmc-svg-preview-tooltip", ".gmc-autosuite-banner"].join(", ");
     document.querySelectorAll(injectedSel).forEach((node) => node.remove());
-    const hiddenCls = [
-      "gmc-collapsed-code", "gmc-spilled-hidden", "gmc-collapsed-turn",
-      "gmc-grouped-secondary-block", "gmc-hidden-native-copy",
-      "gmc-hidden-native-footer", "gmc-code-header-compact", "gmc-purged-code"
-    ];
+    const hiddenCls = ["gmc-collapsed-code", "gmc-spilled-hidden", "gmc-collapsed-turn", "gmc-grouped-secondary-block", "gmc-hidden-native-copy", "gmc-hidden-native-footer", "gmc-code-header-compact", "gmc-purged-code"];
     document.querySelectorAll("." + hiddenCls.join(", .")).forEach((el) => el.classList?.remove(...hiddenCls));
-    document.querySelectorAll("[data-gmc-orig-lang]").forEach((el) => {
-      if (el.dataset?.gmcOrigLang) el.textContent = el.dataset.gmcOrigLang;
-      delete el.dataset.gmcOrigLang;
-    });
-    const dataAttrs = [
-      "data-gmc-processed", "data-gmc-commit-processed", "data-gmc-svg-bound",
-      "data-gmc-hidden-card", "data-gmc-turn-state", "data-gmc-purged",
-      "data-gmc-has-purge", "data-gmc-copy-watched"
-    ];
-    document.querySelectorAll(dataAttrs.map((a) => `[${a}]`).join(", ")).forEach((el) => {
-      dataAttrs.forEach((a) => el.removeAttribute(a));
-    });
+    document.querySelectorAll("[data-gmc-orig-lang]").forEach((el) => { if (el.dataset?.gmcOrigLang) el.textContent = el.dataset.gmcOrigLang; delete el.dataset.gmcOrigLang; });
+    const dataAttrs = ["data-gmc-processed", "data-gmc-commit-processed", "data-gmc-svg-bound", "data-gmc-hidden-card", "data-gmc-turn-state", "data-gmc-purged", "data-gmc-has-purge", "data-gmc-copy-watched"];
+    document.querySelectorAll(dataAttrs.map((a) => `[${a}]`).join(", ")).forEach((el) => { dataAttrs.forEach((a) => el.removeAttribute(a)); });
   };
-  const stopOrphanedInstance = () => {
-    clearInterval(ownStatusTimer); clearTimeout(autoChunkTimer); clearTimeout(scanTimer);
-    try { ownObserver.disconnect(); } catch (_e) {}
-    cleanupExtensionDom();
-  };
+  const stopOrphanedInstance = () => { clearInterval(ownStatusTimer); clearTimeout(autoChunkTimer); clearTimeout(scanTimer); try { ownObserver.disconnect(); } catch (_e) {} cleanupExtensionDom(); };
   floatingBar.setAttribute("data-gmc-live", "true");
   const refreshState = () => {
     if (!__gmcRuntimeAlive()) { floatingBar.removeAttribute("data-gmc-live"); stopOrphanedInstance(); return; }
     try {
       chrome.storage?.local?.get("watchClipboardState", (res) => { if (__gmcRuntimeAlive() && !chrome.runtime?.lastError && res?.watchClipboardState) eventsCtrl.handleStateUpdate(res.watchClipboardState); });
-      chrome.runtime.sendMessage({ type: "REFRESH_STATUS" }, (st) => { if (__gmcRuntimeAlive() && !chrome.runtime.lastError && st) { hasLiveWorkerSync = true; eventsCtrl.handleStateUpdate(st); } });
+      chrome.runtime.sendMessage({ type: "REFRESH_STATUS" }, (st) => { if (__gmcRuntimeAlive() && !chrome.runtime?.lastError && st) { hasLiveWorkerSync = true; eventsCtrl.handleStateUpdate(st); } });
     } catch (_err) { floatingBar.removeAttribute("data-gmc-live"); stopOrphanedInstance(); }
   };
   if (__gmcRuntimeAlive()) {

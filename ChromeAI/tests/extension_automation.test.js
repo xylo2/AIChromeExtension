@@ -10,7 +10,7 @@ const EXTENSION_DIR = path.resolve(__dirname, "..");
 
 test("Commit 1-clic, Auto-tests, notification Auto-fix (max 2) et compaction DOM/tours", async () => {
   const prompts = []; const dropped = []; let testsClicked = 0; let canCommitMsg = false;
-  const makeBtn = () => ({ textContent: "", disabled: false, style: {}, listeners: {}, classList: { set: new Set(), toggle(c, f) { f ? this.set.add(c) : this.set.delete(c); }, remove() {}, add() {} }, addEventListener(ev, fn) { this.listeners[ev] = fn; }, click() { testsClicked += 1; } });
+  const makeBtn = () => ({ textContent: "", disabled: false, style: {}, listeners: {}, children: [], get firstChild() { return this.children.at(0) || null; }, removeChild(c) { this.children = this.children.filter((x) => x !== c); }, append(...items) { this.children.push(...items); }, appendChild(c) { this.children.push(c); }, classList: { set: new Set(), toggle(c, f) { f ? this.set.add(c) : this.set.delete(c); }, remove() {}, add() {} }, addEventListener(ev, fn) { this.listeners[ev] = fn; }, click() { testsClicked += 1; }, remove() {} });
   const sandbox = {
     window: {}, Node: { ELEMENT_NODE: 1, TEXT_NODE: 3 },
     navigator: { clipboard: { writeText: async () => {} } },
@@ -19,21 +19,23 @@ test("Commit 1-clic, Auto-tests, notification Auto-fix (max 2) et compaction DOM
     setTimeout: () => {}, clearTimeout: () => {}
   };
   vm.createContext(sandbox);
-  for (const mod of ["spill_heuristics.js", "spill_detector.js", "git_panel.js", "test_panel.js", "test_actions.js", "block_verifier.js", "block_controls_ui.js", "block_manager.js", "content_events.js"]) {
+  for (const mod of ["spill_heuristics.js", "spill_detector.js", "git_panel.js", "event_history_panel.js", "test_panel.js", "test_actions.js", "block_verifier.js", "block_controls_ui.js", "block_manager.js", "content_events.js"]) {
     vm.runInContext(fs.readFileSync(path.join(EXTENSION_DIR, mod), "utf-8"), sandbox);
   }
   const els = { statusPill: makeBtn(), autoSyntaxBtn: makeBtn(), autoTestBtn: makeBtn(), copyPurgeAllBtn: makeBtn(), purgeBtn: makeBtn(), eventPill: makeBtn(), commitMsgBtn: makeBtn(), composerCommitBtn: makeBtn(), gitBtn: makeBtn(), exportBtn: makeBtn(), testsBtn: makeBtn(), testLogBtn: makeBtn(), yesBtn: makeBtn(), nextBtn: makeBtn(), excuseBtn: makeBtn() };
   const fakeChat = { insertPrompt: (txt, auto) => { prompts.push({ txt, auto }); return true; }, insertTestResults: (txt, auto) => { prompts.push({ txt, auto }); return true; }, dropFile: (n, c) => dropped.push({ n, c }) };
   const gitMgr = new sandbox.window.GmcGitPanelManager(new sandbox.window.GmcSpillDetector(), fakeChat);
-  let state = { running: true, hasGit: true, hasRunTestsClip: true, hasSyntaxError: false, lastEvent: "[OK] app.py" };
+  let state = { running: true, hasGit: true, hasRunTestsClip: true, hasSyntaxError: false, lastEvent: "[OK] app.py", recentEvents: ["[OK] app.py"] };
+  const sendBg = (msg, cb) => {
+    if (msg.type === "GIT_STATUS") cb({ ok: true, entries: [{ status: "M", path: "app.py" }] });
+    else if (msg.type === "GIT_DIFF_SELECTED") cb({ ok: true, filename: "git_changes.diff.txt", content: "diff --git a/app.py b/app.py" });
+    else if (msg.type === "GET_SYNTAX_ERROR") cb({ ok: true, syntax_error: { file: "bad.py", message: "SyntaxError", snippet: "> 1: def x(" } });
+  };
+  const historyPanel = new sandbox.window.GmcEventHistoryPanelManager(fakeChat, sendBg);
   const ctrl = new sandbox.window.GmcContentEventsController({
     els, blockManager: { resetAutoSuiteQuota() {}, copyAndPurgeAll() {}, purgeAll() {} }, chatInjector: fakeChat, gitManager: gitMgr,
     exportMenu: null, testActions: { panel: { toggle() {}, isRunning: false } }, composerUi: { pickExcuse: () => "x" },
-    sendBgMessage: (msg, cb) => {
-      if (msg.type === "GIT_STATUS") cb({ ok: true, entries: [{ status: "M", path: "app.py" }] });
-      else if (msg.type === "GIT_DIFF_SELECTED") cb({ ok: true, filename: "git_changes.diff.txt", content: "diff --git a/app.py b/app.py" });
-      else if (msg.type === "GET_SYNTAX_ERROR") cb({ ok: true, syntax_error: { file: "bad.py", message: "SyntaxError", snippet: "> 1: def x(" } });
-    },
+    eventHistoryPanel: historyPanel, sendBgMessage: sendBg,
     setBtnState() {}, triggerProjectExport() {}, updateIndicators() {}, getWatcherState: () => state, setWatcherState: (s) => { state = s; },
     isStarting: () => false, setStarting() {}, canRequestCommitMsg: () => canCommitMsg, clearCommitMsgFlag: () => { canCommitMsg = false; }
   });
@@ -43,28 +45,28 @@ test("Commit 1-clic, Auto-tests, notification Auto-fix (max 2) et compaction DOM
   ctrl.handleStateUpdate(state);
   assert.equal(testsClicked, 1);
 
-  ctrl.handleStateUpdate({ running: true, hasSyntaxError: true, lastEvent: "[SYNTAXE] bad.py (ligne 1)" });
+  ctrl.handleStateUpdate({ running: true, hasSyntaxError: true, lastEvent: "[SYNTAXE] bad.py (ligne 1)", recentEvents: ["[SYNTAXE] bad.py (ligne 1)"] });
   assert.ok(els.autoSyntaxBtn.textContent.includes("Auto-fix envoyé (bad.py 1/2)"));
   assert.equal(ctrl.isAutoFixHandlingCurrentError(), true);
-  ctrl.handleStateUpdate({ running: true, hasSyntaxError: true, lastEvent: "[SYNTAXE] bad.py (ligne 2)" });
-  ctrl.handleStateUpdate({ running: true, hasSyntaxError: true, lastEvent: "[SYNTAXE] bad.py (ligne 3)" });
+  ctrl.handleStateUpdate({ running: true, hasSyntaxError: true, lastEvent: "[SYNTAXE] bad.py (ligne 2)", recentEvents: ["[SYNTAXE] bad.py (ligne 2)"] });
+  ctrl.handleStateUpdate({ running: true, hasSyntaxError: true, lastEvent: "[SYNTAXE] bad.py (ligne 3)", recentEvents: ["[SYNTAXE] bad.py (ligne 3)"] });
   assert.equal(prompts.length, 2);
   assert.ok(els.autoSyntaxBtn.textContent.includes("max"));
-  els.eventPill.listeners.click();
-  assert.equal(ctrl.autoSyntaxAttemptsByFile.has("bad.py"), false);
+  els.eventPill.listeners.click({});
+  assert.equal(prompts.length, 2);
+  assert.notEqual(historyPanel.panelEl, null);
+  historyPanel.sendBtnEl.listeners.click({ stopPropagation() {} });
   assert.equal(prompts.length, 3);
-  ctrl.handleStateUpdate({ running: true, hasSyntaxError: true, lastEvent: "[SYNTAXE] bad.py (ligne 4)" });
-  assert.equal(prompts.length, 4);
   els.composerCommitBtn.listeners.click();
   assert.equal(dropped.at(0).n, "git_changes.diff.txt");
-  assert.ok(prompts.at(4).txt.includes("=== COMMIT_MESSAGE ==="));
+  assert.ok(prompts.at(3).txt.includes("=== COMMIT_MESSAGE ==="));
   canCommitMsg = true;
   els.composerCommitBtn.listeners.click();
-  assert.equal(prompts.length, 6);
+  assert.equal(prompts.length, 5);
   const testCtrl = new sandbox.window.GmcTestActionsController(fakeChat, () => {}, () => {}, { testsBtn: makeBtn(), coverageBtn: makeBtn() }, () => state, () => {});
   await testCtrl.finalizeTestRun({ ok: true, passed: false, output: "FAIL: test_x" });
   await testCtrl.finalizeTestRun({ ok: true, passed: false, output: "FAIL: test_x" });
-  assert.equal(prompts.length, 7);
+  assert.equal(prompts.length, 6);
 
   let lastTurnSelector = "";
   const insertedPills = [];
