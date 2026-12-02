@@ -50,9 +50,16 @@ test("chaque module est sans triple backtick littéral ni scroll auto", () => {
   assert.equal(contentJs.includes("copyPurgeAllBtn"), false);
   const eventsJs = fs.readFileSync(path.join(EXTENSION_DIR, "content_events.js"), "utf-8");
   assert.ok(eventsJs.includes('insertPrompt("Oui", true)'));
-  assert.ok(eventsJs.includes('insertPrompt("Suite", true)'));
+  assert.ok(eventsJs.includes('insertPrompt("Continue", true)'));
+  assert.equal(eventsJs.includes('insertPrompt("Suite"'), false);
   assert.ok(eventsJs.includes("composerUi.pickExcuse()"));
   assert.ok(eventsJs.includes("exportMenu.toggle"));
+  const blockMgrJs = fs.readFileSync(path.join(EXTENSION_DIR, "block_manager.js"), "utf-8");
+  const verifierJs = fs.readFileSync(path.join(EXTENSION_DIR, "block_verifier.js"), "utf-8");
+  const watchPy = fs.readFileSync(path.resolve(EXTENSION_DIR, "..", "watch_clipboard", "watch_clipboard.py"), "utf-8");
+  for (const src of [contentJs, eventsJs, blockMgrJs, verifierJs, watchPy]) {
+    assert.ok(/serveur IA/i.test(src), "Commentaire explicatif sur les plantages serveur IA manquant");
+  }
 });
 test("SpillDetector, CodeBlockManager, GitPanelManager (sans scroll au commit, 2 boutons) et WatcherPopupController fonctionnent", async () => {
   let blurred = false, scrollRestores = 0;

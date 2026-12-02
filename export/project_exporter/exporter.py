@@ -32,8 +32,9 @@ class ProjectExporter:
         logger: logging.Logger,
         export_mode: str = "full",
         include_subpaths: Optional[List[str]] = None,
+        path_prefix: str = "",
     ) -> None:
-        """Initialise les chemins, le mode d'export et les filtres Gitignore."""
+        """Initialise les chemins, le mode d'export, le préfixe et les filtres."""
         self.root_dir: Path = root_dir.resolve()
         self.config: ExporterConfig = config
         self.output_file: Path = output_file.resolve()
@@ -44,6 +45,7 @@ class ProjectExporter:
             clean_mode if clean_mode in self.MODE_LABELS else "full"
         )
         sep_back: str = chr(92)
+        self.path_prefix: str = (path_prefix or "").strip().replace(sep_back, "/").strip("/")
         self.include_subpaths: List[str] = [
             p.strip().replace(sep_back, "/").strip("/")
             for p in (include_subpaths or [])
@@ -59,6 +61,12 @@ class ProjectExporter:
             logger=self.logger,
             enabled=self.config.respect_gitignore,
         )
+    def _format_display_rel(self, rel_posix: str) -> str:
+        """Préfixe un chemin relatif avec path_prefix si configuré."""
+        if not self.path_prefix or rel_posix.startswith("../"):
+            return rel_posix
+        return f"{self.path_prefix}/{rel_posix}"
+
     def _detect_git_modified_files(self) -> Set[str]:
         """Retourne les chemins relatifs des fichiers modifiés ou non suivis."""
         try:
@@ -109,7 +117,6 @@ class ProjectExporter:
         if self.export_mode == "code" and dir_name.lower() in ("tests", "test", "__tests__"):
             return True
         return self.gitignore_mgr.is_ignored(dir_path, is_dir=True)
-
     def _matches_exclusion(self, file_path: Path) -> bool:
         """Vérifie si le fichier correspond aux motifs d'exclusion configurés."""
         rel_posix: str = file_path.relative_to(self.root_dir).as_posix().lower()
@@ -119,6 +126,7 @@ class ProjectExporter:
             if (pat_low.startswith(".") and not pat_low.startswith("*") and suf_low == pat_low) or fnmatch.fnmatch(name_low, pat_low) or fnmatch.fnmatch(rel_posix, pat_low):
                 return True
         return False
+
     def is_target_file(self, file_path: Path) -> bool:
         """Valide qu'un fichier est éligible à l'export selon le mode et les filtres."""
         try:
@@ -174,7 +182,6 @@ class ProjectExporter:
             except Exception:
                 return self._fallback_skeleton(file_path.suffix.lower(), raw)
         return raw
-
     def _collect_sibling_interface_docs(self) -> List[Tuple[str, str, int]]:
         """Collecte les contrats doc(s)/*_interface.md des projets frères de la racine."""
         parent_root: Path = self.root_dir.parent
@@ -236,7 +243,7 @@ class ProjectExporter:
             dirs[:] = sorted(d for d in dirs if not self.should_exclude_dir(curr_path / d))
             for file_name in sorted(files):
                 file_path: Path = curr_path / file_name
-                rel: str = file_path.relative_to(self.root_dir).as_posix()
+                rel: str = self._format_display_rel(file_path.relative_to(self.root_dir).as_posix())
                 is_valid = file_path.suffix.lower() in self.config.included_extensions or file_path.name in self.config.included_exact_names
                 if is_valid and not self.gitignore_mgr.is_ignored(file_path, is_dir=False) and not self._matches_exclusion(file_path):
                     all_files.append(rel)

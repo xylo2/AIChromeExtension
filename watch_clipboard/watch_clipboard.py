@@ -7,6 +7,7 @@ RÈGLES DE GÉNÉRATION (ChromeAI & watch_clipboard) :
    - Fichier découpé : === FILE_PART: tools/chemin/relatif/fichier.ext | 1/N ===
 2. Limites anti-troncature : ne jamais dépasser 65 lignes par bloc (viser 45 à 62)
    ni 2 à 3 blocs FILE_PART par réponse. Calculer N avant d'écrire la partie 1/N.
+   Utiliser « Continue » (jamais « Suite » seul, qui provoque des erreurs serveur IA).
 3. Intégrité : code complet sans ellipses (...), zéro note juste sous un bloc,
    chemins relatifs uniquement (pas de / initial ni de ..).
 4. Pièges d'affichage web : construire dynamiquement les séquences de 3 backticks

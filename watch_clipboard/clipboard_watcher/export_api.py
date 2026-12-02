@@ -88,6 +88,19 @@ class ProjectExportRunner:
             pass
         return os.path.basename(target_real) or "project"
 
+    def compute_path_prefix(self, target_real: str, exporter_root: str) -> str:
+        """Retourne le préfixe relatif au workspace (ex. 'tools') si target est un sous-projet."""
+        exp_parent: str = os.path.dirname(os.path.realpath(exporter_root))
+        workspace_root: str = os.path.dirname(exp_parent) if os.path.basename(exp_parent).lower() == "tools" else exp_parent
+        try:
+            if os.path.commonpath([workspace_root, target_real]) == workspace_root and os.path.normcase(target_real) != os.path.normcase(workspace_root):
+                rel_prefix: str = os.path.relpath(target_real, workspace_root).replace("\\", "/")
+                if rel_prefix and rel_prefix != "." and not rel_prefix.startswith(".."):
+                    return rel_prefix
+        except ValueError:
+            pass
+        return ""
+
     @staticmethod
     def estimate_tokens(text: str) -> int:
         """Estime le volume en tokens d'une chaîne (~4 caractères par token)."""
@@ -151,23 +164,24 @@ class ProjectExportRunner:
         clean_subpaths: List[str] = [str(s).strip() for s in (subpaths or []) if str(s).strip()]
         target_real: str = os.path.realpath(self.target_dir)
         project_label: str = self.compute_project_label(target_real, exporter_root)
+        path_prefix: str = self.compute_path_prefix(target_real, exporter_root)
         with tempfile.TemporaryDirectory(prefix="watch_clip_export_") as tmp_dir:
             code: str = (
                 "import json, logging, sys; from pathlib import Path; "
                 "from project_exporter.config import ExporterConfig; from project_exporter.exporter import ProjectExporter; "
                 "logger = logging.getLogger('export'); logger.addHandler(logging.NullHandler()); "
-                "_, exp_s, target_s, out_s, proj_label, exp_mode, sub_json = sys.argv; "
+                "_, exp_s, target_s, out_s, proj_label, p_prefix, exp_mode, sub_json = sys.argv; "
                 "exp_root, target, out_dir = Path(exp_s), Path(target_s), Path(out_s); "
                 "cfg = ExporterConfig(exp_root / 'config.ini', logger); "
                 "base_fname = cfg.build_output_filename(proj_label); "
                 "fname = base_fname if exp_mode == 'full' else base_fname.replace('_export.txt', f'_{exp_mode}_export.txt'); "
                 "out_file = out_dir / fname; "
-                "cnt = ProjectExporter(target, cfg, out_file, Path(sys.executable), logger, export_mode=exp_mode, include_subpaths=json.loads(sub_json)).export(); "
+                "cnt = ProjectExporter(target, cfg, out_file, Path(sys.executable), logger, export_mode=exp_mode, include_subpaths=json.loads(sub_json), path_prefix=p_prefix).export(); "
                 "print(f'{fname}|{cnt}')"
             )
             env = {**os.environ, "PYTHONUTF8": "1", "PYTHONIOENCODING": "utf-8", "PYTHONPATH": exporter_root}
             proc = self._run(
-                [sys.executable, "-c", code, exporter_root, target_real, tmp_dir, project_label, clean_mode, json.dumps(clean_subpaths)],
+                [sys.executable, "-c", code, exporter_root, target_real, tmp_dir, project_label, path_prefix, clean_mode, json.dumps(clean_subpaths)],
                 cwd=target_real, env=env, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=60, check=False,
             )
             if proc.returncode != 0:

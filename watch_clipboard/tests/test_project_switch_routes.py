@@ -12,6 +12,7 @@ import unittest
 
 from clipboard_watcher.assembler import FileAssembler
 from clipboard_watcher.config import WatcherConfig
+from clipboard_watcher.git_api import GitOperations
 from clipboard_watcher.project_resolver import list_workspace_projects, resolve_project_dir
 from clipboard_watcher.status_server import _StatusRequestHandler
 
@@ -55,6 +56,29 @@ class TestProjectSwitchRoutes(unittest.TestCase):
                 self.assertEqual(resolve_project_dir(str(ws), bad, is_in), ws_real)
             self.assertEqual(resolve_project_dir(str(ws), "ProjA", is_in), os.path.realpath(str(ws / "ProjA")))
 
+    def test_git_status_ignores_windows_drive_case_mismatch_at_repo_root(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp_dir:
+            repo_dir = Path(tmp_dir) / "tools"
+            repo_dir.mkdir()
+            recorded_cmds: list[list[str]] = []
+
+            def _fake_run(cmd: list[str], **_kw: object) -> object:
+                recorded_cmds.append(list(cmd))
+                if "rev-parse" in cmd:
+                    return type("R", (), {"returncode": 0, "stdout": str(repo_dir).upper() + "\n", "stderr": ""})()
+                return type("R", (), {"returncode": 0, "stdout": " M ChromeAI/content.js\n", "stderr": ""})()
+
+            git_ops = GitOperations(
+                target_dir=str(repo_dir).lower(),
+                is_within_roots_fn=lambda _c, _r: True,
+                run_fn=_fake_run,
+            )
+            ok, entries, err = git_ops.status_entries()
+            self.assertTrue(ok, msg=err)
+            self.assertEqual(entries, [{"status": "M", "path": "ChromeAI/content.js"}])
+            status_cmd = [c for c in recorded_cmds if "status" in c][0]
+            self.assertNotIn("--", status_cmd)
+
     def test_workspace_projects_status_git_tests_build_export_and_cache(self) -> None:
         real_exporter = Path(__file__).resolve().parents[2] / "export"
         with tempfile.TemporaryDirectory() as ws_tmp:
@@ -85,7 +109,9 @@ class TestProjectSwitchRoutes(unittest.TestCase):
             self.assertTrue(h_run.json_body()["passed"])
             if (real_exporter / "project_exporter").is_dir():
                 h_exp = _ProjectHandler("POST", "/export-project", body=b'{"mode":"full","project":"ProjA"}', target_dir=str(ws)); h_exp.do_POST()
-                self.assertIn("--- ../ProjB/docs/PROJB_INTERFACE.md ---", h_exp.json_body()["content"])
+                exp_content = h_exp.json_body()["content"]
+                self.assertIn("--- ProjA/app.py ---", exp_content)
+                self.assertIn("--- ../ProjB/docs/PROJB_INTERFACE.md ---", exp_content)
             asm = FileAssembler(base_dir=str(ws), config=WatcherConfig(config_path="missing.ini"))
             asm.process_text("=== FILE_PART: ProjA/src/mod.py | 1/2 ===\na = 1\n")
             asm.process_text("=== FILE_PART: ProjB/src/mod.py | 1/2 ===\nb = 2\n")

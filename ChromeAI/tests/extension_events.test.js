@@ -55,8 +55,13 @@ test("ContentEventsController active Auto-fix par défaut, gère Alt+P/S/T, Nouv
   assert.equal(ctrl.autoFixEnabled, false);
   els.exportBtn.listeners.click();
   assert.deepEqual(exportArgs, { m: "modified", sub: ["ChromeAI"] });
+  els.nextBtn.listeners.click();
+  assert.deepEqual(prompts.at(-1), { txt: "Continue", auto: true });
   docListeners.keydown({ altKey: true, ctrlKey: false, metaKey: false, key: "p", preventDefault() {} });
   docListeners.keydown({ altKey: true, ctrlKey: false, metaKey: false, key: "s", preventDefault() {} });
+  assert.deepEqual(prompts.at(-1), { txt: "Continue", auto: true });
+  assert.equal(prompts.some((p) => p.txt === "Suite"), false);
+  assert.ok(resetQuotaCalls >= 2);
   docListeners.keydown({ altKey: true, ctrlKey: false, metaKey: false, key: "t", preventDefault() {} });
   assert.equal(purgeAllCalls, 1);
   assert.equal(testsClicked, 1);

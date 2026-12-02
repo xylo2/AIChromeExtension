@@ -118,7 +118,6 @@ if (!window.__gmcInitialized && __gmcSupportedHost) {
     floatingBar.className = "gmc-floating-bar";
     document.body.appendChild(floatingBar);
   }
-
   const ensureRow = (cls) => {
     let row = floatingBar.querySelector("." + cls);
     if (!row) {
@@ -200,7 +199,8 @@ if (!window.__gmcInitialized && __gmcSupportedHost) {
   els.nextChunkBtn = mkQuickBtn("gmc-composer-primary", "", "Envoyer le lot suivant");
   els.nextChunkBtn.style.display = "none";
   els.yesBtn = mkQuickBtn("", "Oui", "Envoyer « Oui »");
-  els.nextBtn = mkQuickBtn("", "Suite", "Envoyer « Suite »");
+  // Note : le mot « Suite » seul en entrée provoque des plantages / erreurs internes côté serveur IA.
+  els.nextBtn = mkQuickBtn("", "Continue", "Envoyer « Continue »");
   els.composerCommitBtn = mkQuickBtn("", "💬 Commit", "Vérifier le diff et générer le commit");
   els.excuseBtn = mkQuickBtn("gmc-composer-muted", "🎲 Excuse", "Insérer une excuse");
 

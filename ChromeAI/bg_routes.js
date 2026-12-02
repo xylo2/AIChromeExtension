@@ -39,14 +39,14 @@ class BgMessageRouter {
     }
   }
   /** Exécute une requête GET avec le paramètre ?project= du projet actif. */
-  async getWithProject(path) {
-    const proj = await this.svc.getActiveProject();
+  async getWithProject(path, explicitProject = null) {
+    const proj = await this.svc.getActiveProject(explicitProject);
     return this.getJson(this.svc.appendProjectQuery(path, proj), 15000);
   }
 
   /** Exécute une requête POST JSON incluant le projet actif dans le corps. */
-  async postWithProject(path, body, timeoutMs, errMsg) {
-    const proj = await this.svc.getActiveProject();
+  async postWithProject(path, body, timeoutMs, errMsg, explicitProject = null) {
+    const proj = await this.svc.getActiveProject(explicitProject);
     return this.postJson(path, { ...body, project: proj }, timeoutMs, errMsg);
   }
 
@@ -56,6 +56,7 @@ class BgMessageRouter {
     const enc = encodeURIComponent;
     const subList = Array.isArray(message.subpaths) ? message.subpaths : [];
     const subQuery = subList.length ? "?subpaths=" + enc(subList.join(",")) : "";
+    const msgProj = typeof message.project === "string" ? message.project : null;
     const routes = {
       REFRESH_STATUS: () => this.svc.checkStatus(true),
       SET_ACTIVE_PROJECT: async () => {
@@ -67,23 +68,23 @@ class BgMessageRouter {
       LIST_WORKSPACE_PROJECTS: () => this.getJson("/workspace-projects", 6000, "Projets indisponibles."),
       LIST_WORKSPACE_FOLDERS: () => (this.svc.nativeHelper ? this.svc.nativeHelper.listWorkspaceFolders(message.rootDir) : Promise.resolve({ ok: false, folders: [] })),
       GET_TEST_RUNNER_ARGS: () => this.svc.getTestRunnerArgs(),
-      BUILD_PACKAGE: () => this.postWithProject("/build-package", {}, 185000, "Erreur build_package.py"),
-      START_BUILD_PACKAGE: () => this.postWithProject("/build-package-start", {}, 10000, "Démarrage build KO."),
+      BUILD_PACKAGE: () => this.postWithProject("/build-package", {}, 185000, "Erreur build_package.py", msgProj),
+      START_BUILD_PACKAGE: () => this.postWithProject("/build-package-start", {}, 10000, "Démarrage build KO.", msgProj),
       POLL_BUILD_STREAM: () => this.getJson("/build-stream?offset=" + Number(message.offset || 0), 5000, "Flux KO."),
       STOP_BUILD_PACKAGE: () => this.postJson("/build-package-stop", {}, 8000, "Arrêt build KO."),
       GET_SYNTAX_ERROR: () => this.getJson("/last-syntax-error", 5000, "Erreur syntaxe indisponible."),
       READ_SAVED_FILE: () => this.getJson("/read-file?header=" + enc(message.header || ""), 5000, "Lecture KO."),
-      EXPORT_FOLDERS: () => this.getWithProject("/export-folders"),
-      EXPORT_PREVIEW: () => this.getWithProject("/export-preview" + subQuery),
-      EXPORT_PROJECT: () => this.postWithProject("/export-project", { mode: message.mode || "full", subpaths: subList }, 65000, "Erreur export."),
-      GIT_STATUS: () => this.getWithProject("/git-status"),
-      GIT_DIFF_SELECTED: () => this.postWithProject("/git-diff", { files: Array.isArray(message.files) ? message.files : [] }, 25000, "Erreur diff."),
-      GIT_COMMIT: () => this.postWithProject("/git-commit", { action: "commit", message: message.message || "", files: Array.isArray(message.files) ? message.files : [] }, 30000, "Erreur commit."),
+      EXPORT_FOLDERS: () => this.getWithProject("/export-folders", msgProj),
+      EXPORT_PREVIEW: () => this.getWithProject("/export-preview" + subQuery, msgProj),
+      EXPORT_PROJECT: () => this.postWithProject("/export-project", { mode: message.mode || "full", subpaths: subList }, 65000, "Erreur export.", msgProj),
+      GIT_STATUS: () => this.getWithProject("/git-status", msgProj),
+      GIT_DIFF_SELECTED: () => this.postWithProject("/git-diff", { files: Array.isArray(message.files) ? message.files : [] }, 25000, "Erreur diff.", msgProj),
+      GIT_COMMIT: () => this.postWithProject("/git-commit", { action: "commit", message: message.message || "", files: Array.isArray(message.files) ? message.files : [] }, 30000, "Erreur commit.", msgProj),
       POLL_TEST_STREAM: () => this.getJson("/test-stream?offset=" + Number(message.offset || 0), 5000, "Flux KO."),
       STOP_PROJECT_TESTS: () => this.postJson("/run-tests-stop", {}, 8000, "Arrêt tests KO."),
       RUN_PROJECT_TESTS: () => this.svc.runTests(message.injectIntoActiveTab !== false, message.failedTests || [], message.extraArgs || []),
       START_PROJECT_TESTS: () => this.svc.startProjectTests(message.failedTests, message.extraArgs),
-      GIT_PUSH: () => this.postWithProject("/git-push", { remote: message.remote || "origin", branch: message.branch || "HEAD" }, 65000, "Erreur git push.")
+      GIT_PUSH: () => this.postWithProject("/git-push", { remote: message.remote || "origin", branch: message.branch || "HEAD" }, 65000, "Erreur git push.", msgProj)
     };
     if (!routes[message.type]) return false;
     routes[message.type]().then(sendResponse);

@@ -41,7 +41,7 @@ class GitOperations:
         base_real: str = os.path.realpath(self.target_dir)
         try:
             proc = self._run(
-                ["git", "rev-parse", "--show-toplevel"],
+                ["git", "-c", "safe.directory=*", "rev-parse", "--show-toplevel"],
                 cwd=base_real, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=10, check=False,
             )
             if proc.returncode == 0 and proc.stdout.strip():
@@ -55,10 +55,14 @@ class GitOperations:
         if not git_root:
             return False, [], "Aucun dépôt Git détecté."
         base_real: str = os.path.realpath(self.target_dir)
-        cmd: List[str] = ["git", "-c", "core.quotePath=false", "status", "--porcelain", "-uall"]
-        if base_real != git_root and self._is_within_allowed_roots(base_real, [git_root]):
-            cmd.extend(["--", os.path.relpath(base_real, git_root).replace("\\", "/")])
-        proc = self._run(cmd, cwd=git_root, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=15, check=False)
+        git_root_real: str = os.path.realpath(git_root)
+        cmd: List[str] = ["git", "-c", "safe.directory=*", "-c", "core.quotePath=false", "status", "--porcelain", "-uall"]
+        same_root: bool = os.path.normcase(base_real) == os.path.normcase(git_root_real)
+        if not same_root and self._is_within_allowed_roots(base_real, [git_root_real]):
+            rel_sub: str = os.path.relpath(base_real, git_root_real).replace("\\", "/")
+            if rel_sub and rel_sub != ".":
+                cmd.extend(["--", rel_sub])
+        proc = self._run(cmd, cwd=git_root_real, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=15, check=False)
         if proc.returncode != 0:
             return False, [], (proc.stderr or proc.stdout or "Erreur git status").strip()
         entries: List[Dict[str, str]] = []
@@ -87,7 +91,6 @@ class GitOperations:
         test_defs = [ln.strip() for ln in content.splitlines() if re.match(r"^\s*(?:async\s+)?(?:def\s+test_|test\(|it\()", ln)]
         summary = "\n".join(test_defs[:40]) or content[:2500]
         return f"[Résumé nouveau fichier de tests ({len(content.splitlines())} lignes)]\n{summary}"
-
     def diff_selected(self, files: List[str]) -> Tuple[bool, str, str]:
         """Génère le diff unifié compact (-U2) et le contenu des nouveaux fichiers choisis."""
         git_root: Optional[str] = self._resolve_root()
@@ -102,26 +105,27 @@ class GitOperations:
             return False, "", "Aucun fichier valide sélectionné."
         diffable: List[str] = [f for f in clean_files if not self._is_noisy_diff_file(f)]
         chunks: List[str] = []
-        st_proc = self._run(["git", "status", "--short", "--", *clean_files], cwd=git_root, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=15, check=False)
+        st_proc = self._run(["git", "-c", "safe.directory=*", "status", "--short", "--", *clean_files], cwd=git_root, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=15, check=False)
         if st_proc.stdout.strip():
             chunks.append("=== GIT STATUS ===\n" + st_proc.stdout.strip())
         if diffable:
-            has_head = self._run(["git", "rev-parse", "--verify", "HEAD"], cwd=git_root, capture_output=True, check=False).returncode == 0
-            diff_cmd: List[str] = ["git", "diff", "-U2", "HEAD", "--", *diffable] if has_head else ["git", "diff", "-U2", "--cached", "--", *diffable]
+            has_head = self._run(["git", "-c", "safe.directory=*", "rev-parse", "--verify", "HEAD"], cwd=git_root, capture_output=True, check=False).returncode == 0
+            diff_cmd: List[str] = ["git", "-c", "safe.directory=*", "diff", "-U2", "HEAD", "--", *diffable] if has_head else ["git", "-c", "safe.directory=*", "diff", "-U2", "--cached", "--", *diffable]
             diff_proc = self._run(diff_cmd, cwd=git_root, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=20, check=False)
             if diff_proc.stdout.strip():
                 chunks.append("=== GIT DIFF ===\n" + diff_proc.stdout.strip())
             if not has_head:
-                wt_proc = self._run(["git", "diff", "-U2", "--", *diffable], cwd=git_root, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=20, check=False)
+                wt_proc = self._run(["git", "-c", "safe.directory=*", "diff", "-U2", "--", *diffable], cwd=git_root, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=20, check=False)
                 if wt_proc.stdout.strip():
                     chunks.append("=== GIT DIFF (WORKING TREE) ===\n" + wt_proc.stdout.strip())
         for rel in diffable:
             full_p: str = os.path.join(git_root, rel)
-            ut_proc = self._run(["git", "ls-files", "--others", "--exclude-standard", "--", rel], cwd=git_root, capture_output=True, text=True, check=False)
+            ut_proc = self._run(["git", "-c", "safe.directory=*", "ls-files", "--others", "--exclude-standard", "--", rel], cwd=git_root, capture_output=True, text=True, check=False)
             if ut_proc.stdout.strip() and os.path.isfile(full_p):
                 with open(full_p, "r", encoding="utf-8", errors="replace") as f_ut:
                     chunks.append(f"=== NOUVEAU FICHIER : {rel} ===\n" + self._summarize_untracked_test(rel, f_ut.read()))
         return True, ("\n\n".join(chunks).strip() or "Modifications sélectionnées sans diff textuel."), ""
+
     @staticmethod
     def format_push_error(raw_output: str) -> str:
         """Extrait le diagnostic principal et un conseil d'authentification d'un échec push."""
@@ -134,12 +138,11 @@ class GitOperations:
         if "terminal prompts disabled" in raw_output.lower() or "could not read username" in raw_output.lower():
             summary += "\nConseil : exécutez `git config --global credential.helper manager` dans un terminal."
         return f"{summary}\n\nSortie complète Git :\n{raw_output.strip()}" if len(lines) > 1 else summary
-
     def _normalize_modified_text_files(self, git_root: str, target_files: Optional[List[str]] = None) -> int:
         """Normalise les fins de ligne LF et supprime les espaces traînants avant commit."""
         candidates: List[str] = list(target_files) if target_files else []
         if not candidates:
-            st_p = self._run(["git", "-c", "core.quotePath=false", "status", "--porcelain", "-uall"], cwd=git_root, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=15, check=False)
+            st_p = self._run(["git", "-c", "safe.directory=*", "-c", "core.quotePath=false", "status", "--porcelain", "-uall"], cwd=git_root, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=15, check=False)
             for raw_ln in getattr(st_p, "stdout", "").splitlines():
                 if len(raw_ln) >= 4 and "D" not in raw_ln[:2]:
                     candidates.append(raw_ln[3:].strip().strip('"').split(" -> ")[-1].replace("\\", "/"))
@@ -193,14 +196,14 @@ class GitOperations:
             ]
             self._run_precommit_cleanup(git_root, safe_files or None)
             if safe_files:
-                self._run(["git", "reset", "-q"], cwd=git_root, env=env, capture_output=True, timeout=15, check=False)
-                add_cmd: List[str] = ["git", "add", "-A", "--", *safe_files]
+                self._run(["git", "-c", "safe.directory=*", "reset", "-q"], cwd=git_root, env=env, capture_output=True, timeout=15, check=False)
+                add_cmd: List[str] = ["git", "-c", "safe.directory=*", "add", "-A", "--", *safe_files]
             else:
-                add_cmd = ["git", "add", "-A"]
+                add_cmd = ["git", "-c", "safe.directory=*", "add", "-A"]
             add_proc = self._run(add_cmd, cwd=git_root, env=env, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=20, check=False)
             if add_proc.returncode != 0:
                 return False, (add_proc.stderr or add_proc.stdout or "Échec de git add.").strip()
-            proc = self._run(["git", "commit", "-m", clean_msg], cwd=git_root, env=env, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=25, check=False)
+            proc = self._run(["git", "-c", "safe.directory=*", "commit", "-m", clean_msg], cwd=git_root, env=env, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=25, check=False)
             out: str = (proc.stdout or proc.stderr or "").strip()
             return (True, out) if proc.returncode == 0 else (False, out or "Échec de git commit.")
         if action == "push":
@@ -212,7 +215,7 @@ class GitOperations:
             target_ref: str = clean_branch or "HEAD"
             if os.name == "nt" and not env.get("HOME") and env.get("USERPROFILE"):
                 env["HOME"] = env["USERPROFILE"]
-            p_pu = self._run(["git", "push", "-u", clean_remote, target_ref], cwd=git_root, env=env, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=55, check=False)
+            p_pu = self._run(["git", "-c", "safe.directory=*", "push", "-u", clean_remote, target_ref], cwd=git_root, env=env, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=55, check=False)
             out_p: str = ((p_pu.stderr or "") + "\n" + (p_pu.stdout or "")).strip()
             return (True, out_p or f"Push effectué vers {clean_remote}/{target_ref}.") if p_pu.returncode == 0 else (False, self.format_push_error(out_p))
         return False, "Action Git inconnue."

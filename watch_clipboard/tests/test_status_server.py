@@ -1,5 +1,3 @@
-# Commandes pip à exécuter : Aucune dépendance externe requise (bibliothèque standard uniquement - lancer avec : python -m unittest discover tests)
-
 import json
 import os
 import shutil
@@ -56,7 +54,6 @@ class TestStatusServer(unittest.TestCase):
                 allowed_origin=allowed_origin,
             )
             self.assertTrue(server.start())
-
             try:
                 opt_req = urllib.request.Request(
                     f"http://127.0.0.1:{port}/status",
@@ -188,7 +185,7 @@ class TestStatusServer(unittest.TestCase):
                     self.assertEqual(exp_data.get("filename"), "demo_app_export.txt")
                     self.assertEqual(exp_data.get("file_count"), 1)
                     self.assertIn("=== EXPORT : COMPLET (code + tests) | 1 fichier(s) | 2 lignes", exp_data.get("content", ""))
-                    self.assertIn("--- pkg_a/app.py ---", exp_data.get("content", ""))
+                    self.assertIn("--- demo_app/pkg_a/app.py ---", exp_data.get("content", ""))
             finally:
                 server.stop()
 

@@ -63,6 +63,12 @@ class ContentEventsController {
       this.syncToggleButtons();
     }, 6500);
   }
+  /** Retourne le nom du sous-dossier projet actif dans l'interface web. */
+  getSelectedProject() {
+    const selVal = this.ctx.els?.projectSelect?.value;
+    if (typeof selVal === "string") return selVal.trim();
+    return String(this.ctx.getWatcherState?.()?.activeProject || "").trim();
+  }
 
   /** Indique si l'auto-fix prend déjà en charge l'erreur courante. */
   isAutoFixHandlingCurrentError() {
@@ -121,7 +127,6 @@ class ContentEventsController {
       updateIndicators?.();
     });
   }
-
   /** Exécute l'action contextuelle prioritaire affichée près du compositeur. */
   executeGuidedAction() {
     const actionId = typeof this.ctx.getGuidedActionId === "function" ? this.ctx.getGuidedActionId() : "";
@@ -237,7 +242,6 @@ class ContentEventsController {
       }, 300);
     });
   }
-
   /** Déclenche le flux Git en 1 clic (diff ou message de commit). */
   triggerQuickCommitFlow() {
     const { els, blockManager, chatInjector, gitManager, sendBgMessage, setBtnState, tokenBudget, updateIndicators } = this.ctx;
@@ -250,10 +254,11 @@ class ContentEventsController {
       this.ctx.clearCommitMsgFlag();
       return;
     }
+    const proj = this.getSelectedProject();
     const btn = els.composerCommitBtn || els.gitBtn;
     const origText = btn ? btn.textContent : "💬 Commit";
     if (btn) { btn.disabled = true; btn.textContent = "⏳ Diff..."; }
-    sendBgMessage({ type: "GIT_STATUS" }, (res) => {
+    sendBgMessage({ type: "GIT_STATUS", project: proj }, (res) => {
       const entries = res?.entries || [];
       if (!res?.ok || entries.length === 0) {
         if (btn) {
@@ -266,7 +271,7 @@ class ContentEventsController {
       const files = entries.map((e) => e.path).filter(Boolean);
       gitManager.lastValidatedFiles = [...files];
       chrome.storage?.local?.set?.({ savedGitSelectedFiles: files });
-      sendBgMessage({ type: "GIT_DIFF_SELECTED", files }, (diffRes) => {
+      sendBgMessage({ type: "GIT_DIFF_SELECTED", files, project: proj }, (diffRes) => {
         if (btn) { btn.disabled = false; btn.textContent = origText; }
         if (!diffRes?.ok) { setBtnState(els.gitBtn, "fail", "❌ Erreur diff"); return; }
         const diffName = diffRes.filename || "git_changes.diff.txt";
@@ -317,7 +322,6 @@ class ContentEventsController {
       }
     }
   }
-
   /** Ouvre une nouvelle conversation vierge après confirmation. */
   openFreshChat() {
     if (typeof window.confirm === "function" && !window.confirm("Ouvrir un nouveau chat ?\nLa discussion actuelle sera perdue.")) return;
@@ -363,15 +367,16 @@ class ContentEventsController {
     els.composerCommitBtn?.addEventListener("click", (e) => { e?.preventDefault?.(); e?.stopPropagation?.(); e?.stopImmediatePropagation?.(); els.composerCommitBtn?.blur?.(); this.triggerQuickCommitFlow(); });
     els.eventPill?.addEventListener("click", (e) => { e?.preventDefault?.(); e?.stopPropagation?.(); if (eventHistoryPanel) eventHistoryPanel.toggle(() => this.ctx.getWatcherState()); });
     els.yesBtn?.addEventListener("click", () => { blockManager.resetAutoSuiteQuota(); chatInjector.insertPrompt("Oui", true); });
-    els.nextBtn?.addEventListener("click", () => { blockManager.resetAutoSuiteQuota(); chatInjector.insertPrompt("Suite", true); });
+    // Note : le mot « Suite » seul en entrée provoque des plantages / erreurs internes côté serveur IA.
+    els.nextBtn?.addEventListener("click", () => { blockManager.resetAutoSuiteQuota(); chatInjector.insertPrompt("Continue", true); });
     els.excuseBtn?.addEventListener("click", () => chatInjector.insertPrompt(this.ctx.composerUi.pickExcuse(), false));
-    els.gitBtn?.addEventListener("click", (e) => { e?.preventDefault?.(); e?.stopPropagation?.(); e?.stopImmediatePropagation?.(); els.gitBtn?.blur?.(); gitManager.armHostMicGuard?.(900); if (gitManager.panelEl) { gitManager.close(); return; } setBtnState(els.gitBtn, "running", "⏳ Git..."); sendBgMessage({ type: "GIT_STATUS" }, (res) => { if (!res?.ok) return setBtnState(els.gitBtn, "fail", "❌ Erreur Git"); const entries = res.entries || []; if (entries.length === 0) { setBtnState(els.gitBtn, "pass", "✅ Aucun changement"); setTimeout(() => setBtnState(els.gitBtn, null, "🔀 Git status"), 2200); return; } setBtnState(els.gitBtn, null, "🔀 Git status"); gitManager.open(entries); }); });
+    els.gitBtn?.addEventListener("click", (e) => { e?.preventDefault?.(); e?.stopPropagation?.(); e?.stopImmediatePropagation?.(); els.gitBtn?.blur?.(); gitManager.armHostMicGuard?.(900); if (gitManager.panelEl) { gitManager.close(); return; } setBtnState(els.gitBtn, "running", "⏳ Git..."); sendBgMessage({ type: "GIT_STATUS", project: this.getSelectedProject() }, (res) => { if (!res?.ok) return setBtnState(els.gitBtn, "fail", "❌ Erreur Git"); const entries = res.entries || []; if (entries.length === 0) { setBtnState(els.gitBtn, "pass", "✅ Aucun changement"); setTimeout(() => setBtnState(els.gitBtn, null, "🔀 Git status"), 2200); return; } setBtnState(els.gitBtn, null, "🔀 Git status"); gitManager.open(entries); }); });
     els.buildBtn?.addEventListener("click", () => this.triggerBuildPackage());
     els.buildLogBtn?.addEventListener("click", () => this.ensureBuildPanel()?.toggle());
     els.exportBtn?.addEventListener("click", () => { if (!exportMenu) { triggerProjectExport("full", []); return; } if (exportMenu.menuEl) { exportMenu.close(); return; } sendBgMessage({ type: "EXPORT_FOLDERS" }, (res) => exportMenu.toggle((m, sub) => triggerProjectExport(m, sub), res?.folders || [])); });
     els.testLogBtn?.addEventListener("click", () => testActions.panel.toggle());
     els.purgeBtn?.addEventListener("click", () => blockManager.purgeAll());
-    document.addEventListener("keydown", (e) => { if (!e.altKey || e.ctrlKey || e.metaKey) return; const k = e.key.toLowerCase(); if (k === "p") { e.preventDefault(); blockManager.copyAndPurgeAll(); } else if (k === "s") { e.preventDefault(); blockManager.resetAutoSuiteQuota(); chatInjector.insertPrompt("Suite", true); } else if (k === "t" && !els.testsBtn?.disabled) { e.preventDefault(); els.testsBtn?.click(); } });
+    document.addEventListener("keydown", (e) => { if (!e.altKey || e.ctrlKey || e.metaKey) return; const k = e.key.toLowerCase(); if (k === "p") { e.preventDefault(); blockManager.copyAndPurgeAll(); } else if (k === "s") { e.preventDefault(); blockManager.resetAutoSuiteQuota(); /* « Suite » seul fait planter le serveur IA */ chatInjector.insertPrompt("Continue", true); } else if (k === "t" && !els.testsBtn?.disabled) { e.preventDefault(); els.testsBtn?.click(); } });
   }
 }
 

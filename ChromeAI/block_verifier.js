@@ -2,7 +2,7 @@
 // Copyright (C) 2026 Utilisateur_A
 
 /**
- * Vérification IA des blocs (unitaire ou groupée), bannière auto-Suite et fin de tour.
+ * Vérification IA des blocs (unitaire ou groupée), bannière auto-Continue et fin de tour.
  */
 class BlockVerificationHelper {
   /** Initialise l'injecteur de chat et le détecteur de débordement. */
@@ -153,7 +153,10 @@ class BlockVerificationHelper {
     return bestTurn || bestMultiPre || el?.parentElement || null;
   }
 
-  /** Détecte si le texte suivant un bloc de code invite l'utilisateur à répondre Suite. */
+  /**
+   * Détecte si le texte suivant un bloc de code invite l'utilisateur à répondre Continue.
+   * Note : le mot « Suite » seul en entrée provoque des plantages / erreurs internes côté serveur IA.
+   */
   hasSuitePromptAfterBlock(item) {
     if (!item?.el) return false;
     const tailParts = [], turnRoot = this.findTurnContainer(item.el);
@@ -179,16 +182,15 @@ class BlockVerificationHelper {
       anc = anc.parentElement;
     }
     const combinedTail = tailParts.join("\n").replace(/[*_`]+/g, "");
-    return Boolean(combinedTail) && /(?:partie\s+suivante\s+attendue|attends\s*[«"']?\s*suite\s*[»"']?|r[eé]pond(?:s|re)\s*[«"']?\s*suite\s*[»"']?|(?:dire|dis|écris|ecris|tape|envoie|envoyer|indique|demande|saisis)(?:-moi)?\s*[«"']?\s*suite\s*[»"']?|^\s*suite\s*\?\s*$)/im.test(combinedTail);
+    return Boolean(combinedTail) && /(?:partie\s+suivante\s+attendue|attends\s*[«"']?\s*(?:continue|suite)\s*[»"']?|r[eé]pond(?:s|re)\s*[«"']?\s*(?:continue|suite)\s*[»"']?|(?:dire|dis|écris|ecris|tape|envoie|envoyer|indique|demande|saisis)(?:-moi)?\s*[«"']?\s*(?:continue|suite)\s*[»"']?|^\s*(?:continue|suite)\s*\?\s*$)/im.test(combinedTail);
   }
-
-  /** Arrête le compte à rebours et supprime la bannière flottante d'auto-Suite. */
+  /** Arrête le compte à rebours et supprime la bannière flottante d'auto-Continue. */
   hideSuiteBanner() {
     if (this.suiteCountdownTimer) { clearInterval(this.suiteCountdownTimer); this.suiteCountdownTimer = null; }
     if (this.suiteBannerEl) { this.suiteBannerEl.remove(); this.suiteBannerEl = null; }
   }
 
-  /** Aligne la bannière flottante d'auto-Suite juste au-dessus du compositeur et de ses boutons. */
+  /** Aligne la bannière flottante d'auto-Continue juste au-dessus du compositeur et de ses boutons. */
   positionSuiteBannerAboveComposer(banner) {
     const inputEl = typeof this.chat?.findChatInputElement === "function" ? this.chat.findChatInputElement() : null;
     const composerBox = inputEl && typeof this.chat?.findComposerContainer === "function" ? this.chat.findComposerContainer(inputEl) : inputEl?.parentElement;
@@ -208,7 +210,7 @@ class BlockVerificationHelper {
     }
   }
 
-  /** Insère la bannière d'auto-Suite dans document.body et la positionne. */
+  /** Insère la bannière d'auto-Continue dans document.body et la positionne. */
   mountSuiteBannerFloating(banner) {
     if (!document.body?.appendChild) return false;
     document.body.appendChild(banner);
@@ -216,7 +218,10 @@ class BlockVerificationHelper {
     return true;
   }
 
-  /** Affiche un compte à rebours annulable avant l'envoi automatique de Suite. */
+  /**
+   * Affiche un compte à rebours annulable avant l'envoi automatique de « Continue ».
+   * Note : le mot « Suite » seul en entrée provoque des plantages / erreurs internes côté serveur IA.
+   */
   showSuiteBanner(delayMs, onCancel) {
     this.hideSuiteBanner();
     if (typeof document === "undefined" || !document.createElement) return;
@@ -227,16 +232,16 @@ class BlockVerificationHelper {
     cancelBtn.className = "gmc-autosuite-cancel";
     cancelBtn.textContent = "Annuler";
     cancelBtn.addEventListener("click", (e) => { e.stopPropagation(); onCancel(); });
-banner.append(label, cancelBtn);
-if (!this.mountSuiteBannerFloating(banner)) return;
-this.suiteBannerEl = banner;
-const deadline = Date.now() + delayMs;
-const updateLabel = () => {
-this.positionSuiteBannerAboveComposer(banner);
-label.textContent = "⏳ Envoi auto de « Suite » dans " + Math.max(0.1, (deadline - Date.now()) / 1000).toFixed(1) + "s…";
-};
-updateLabel();
-this.suiteCountdownTimer = setInterval(updateLabel, 200);
-}
+    banner.append(label, cancelBtn);
+    if (!this.mountSuiteBannerFloating(banner)) return;
+    this.suiteBannerEl = banner;
+    const deadline = Date.now() + delayMs;
+    const updateLabel = () => {
+      this.positionSuiteBannerAboveComposer(banner);
+      label.textContent = "⏳ Envoi auto de « Continue » dans " + Math.max(0.1, (deadline - Date.now()) / 1000).toFixed(1) + "s…";
+    };
+    updateLabel();
+    this.suiteCountdownTimer = setInterval(updateLabel, 200);
+  }
 }
 window.GmcBlockVerificationHelper = BlockVerificationHelper;

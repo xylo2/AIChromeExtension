@@ -2,7 +2,7 @@
 // Copyright (C) 2026 Utilisateur_A
 
 /**
- * Gestion du repliage, du regroupement par tour, de la purge DOM et de l'auto-Suite.
+ * Gestion du repliage, du regroupement par tour, de la purge DOM et de l'auto-Continue.
  */
 class CodeBlockManager {
   /** Initialise les détecteurs, les seuils de compaction DOM et l'écouteur clavier. */
@@ -29,7 +29,7 @@ class CodeBlockManager {
     this.bindUserTypingCancelsAutoSuite();
   }
 
-  /** Annule le compte à rebours auto-Suite dès que l'utilisateur saisit du texte. */
+  /** Annule le compte à rebours auto-Continue dès que l'utilisateur saisit du texte. */
   bindUserTypingCancelsAutoSuite() {
     if (typeof document === "undefined" || typeof document.addEventListener !== "function") return;
     const cancel = (ev) => {
@@ -134,13 +134,18 @@ class CodeBlockManager {
   async copyOnly(item) { const text = this.extractCombinedCode(item); try { await navigator.clipboard.writeText(text); } catch (_err) {} return text; }
   findTurnContainer(el) { return this.verifier ? this.verifier.findTurnContainer(el) : (el?.parentElement || null); }
   hasSuitePromptAfterBlock(item) { return this.verifier ? this.verifier.hasSuitePromptAfterBlock(item) : false; }
+
+  /**
+   * Planifie l'envoi automatique de « Continue » après purge du dernier bloc d'un tour.
+   * Note : le mot « Suite » seul en entrée provoque des plantages / erreurs internes côté serveur IA.
+   */
   maybeAutoSendSuite(item) {
     if (!this.chat || typeof this.chat.insertPrompt !== "function" || this.consecutiveAutoSuiteCount >= this.MAX_CONSECUTIVE_AUTO_SUITE || this.getUnpurgedCount() > 0 || this.isComposerNonEmpty()) return false;
     const turnKey = this.findTurnContainer(item.el) || item.el;
     if (this.autoSentSuiteForTurn === turnKey || !this.hasSuitePromptAfterBlock(item)) return false;
     this.autoSentSuiteForTurn = turnKey; if (this.pendingSuiteTimer) clearTimeout(this.pendingSuiteTimer);
     this.showSuiteBanner(this.AUTO_SUITE_DELAY_MS);
-    this.pendingSuiteTimer = setTimeout(() => { this.pendingSuiteTimer = null; this.hideSuiteBanner(); if (this.consecutiveAutoSuiteCount >= this.MAX_CONSECUTIVE_AUTO_SUITE || this.isComposerNonEmpty()) return; this.consecutiveAutoSuiteCount += 1; this.chat.insertPrompt("Suite", true); }, this.AUTO_SUITE_DELAY_MS);
+    this.pendingSuiteTimer = setTimeout(() => { this.pendingSuiteTimer = null; this.hideSuiteBanner(); if (this.consecutiveAutoSuiteCount >= this.MAX_CONSECUTIVE_AUTO_SUITE || this.isComposerNonEmpty()) return; this.consecutiveAutoSuiteCount += 1; this.chat.insertPrompt("Continue", true); }, this.AUTO_SUITE_DELAY_MS);
     return true;
   }
   hasNextUnpurgedBlock(currentItem) { const idx = this.trackedBlocks.indexOf(currentItem); return idx >= 0 && this.trackedBlocks.slice(idx + 1).some((b) => b?.el && b.el.isConnected !== false && !this.isItemPurged(b)); }
@@ -180,37 +185,37 @@ class CodeBlockManager {
       byTurn.get(turn).push(item);
     }
     for (const [turn, items] of byTurn.entries()) {
-if (items.length <= 1) { const s = items.at(0); if (s) { s.groupItems = null; s.isSecondaryInGroup = false; s.groupLeadRef = null; } continue; }
-const lead = items.at(0); lead.groupItems = items; lead.isSecondaryInGroup = false; lead.groupLeadRef = null;
-for (let i = 1; i < items.length; i += 1) {
-const sec = items.at(i); sec.groupItems = null; sec.isSecondaryInGroup = true; sec.groupLeadRef = lead;
-sec.secondaryCardEl = this.findSecondaryCardRoot(sec.el, lead.el, turn);
-this.setSecondaryCardHidden(sec.secondaryCardEl, sec.el.classList.contains("gmc-collapsed-code"));
-}
-}
-}
-buildFallbackAttachmentName(headerName) { return this.verifier ? this.verifier.buildFallbackAttachmentName(headerName) : (headerName || "bloc.txt") + ".txt"; }
-async verifyWithAi(item) { if (!this.verifier) return; this.resetAutoSuiteQuota(); await this.verifier.verifyWithAi(item, (it) => this.extractSingleItemCode(it)); }
-syncItem(item) { if (item?.el && this.controlsUi) { item._mgrRef = this; this.controlsUi.syncItemVisuals(item, this); } }
-createPurgeBtn(item) { return this.controlsUi ? this.controlsUi.createPurgeBtn(item, (it) => this.copyAndPurge(it)) : document.createElement("button"); }
-createDownloadBtn(item) { return this.controlsUi ? this.controlsUi.createDownloadBtn(item, (it) => this.extractCombinedCode(it)) : document.createElement("button"); }
-attachHeaderControls(pre, item) { this.controlsUi?.attachHeaderControls(pre, item, (it) => this.copyAndPurge(it), (it) => this.extractCombinedCode(it)); }
-detectHeaderName(rawCode) { const m = this.spill.findFirstNonEmptyLine(rawCode).match(this.spill.FILE_TAG_REGEX); return m ? m.at(1) : (this.svgPreview?.hasSvg(rawCode) ? "image.svg" : null); }
-scan(preExisting = false) {
-this.pruneDisconnectedBlocks();
-for (const pre of document.querySelectorAll("pre")) {
-if (pre.getAttribute("data-gmc-processed") === "true") continue;
-const rawCode = this.spill.extractRawCode(pre);
-if (!rawCode.includes("\n") && !preExisting) continue;
-const headerName = this.detectHeaderName(rawCode);
-if (!headerName || !this.controlsUi) continue;
-pre.setAttribute("data-gmc-processed", "true");
-const item = this.controlsUi.buildTrackedBlockItem(pre, headerName, preExisting, this);
-this.trackedBlocks.push(item);
-this.preserveScrollAround(pre.parentElement || pre, () => { pre.parentNode.insertBefore(item.placeholderEl, pre); pre.classList.add("gmc-collapsed-code"); });
-}
-this.groupTurnBlocks(); this.compactExcessDomBlocks(); this.compactOldConversationTurns();
-for (const item of this.trackedBlocks) { this.attachHeaderControls(item.el, item); this.syncItem(item); }
-}
+      if (items.length <= 1) { const s = items.at(0); if (s) { s.groupItems = null; s.isSecondaryInGroup = false; s.groupLeadRef = null; } continue; }
+      const lead = items.at(0); lead.groupItems = items; lead.isSecondaryInGroup = false; lead.groupLeadRef = null;
+      for (let i = 1; i < items.length; i += 1) {
+        const sec = items.at(i); sec.groupItems = null; sec.isSecondaryInGroup = true; sec.groupLeadRef = lead;
+        sec.secondaryCardEl = this.findSecondaryCardRoot(sec.el, lead.el, turn);
+        this.setSecondaryCardHidden(sec.secondaryCardEl, sec.el.classList.contains("gmc-collapsed-code"));
+      }
+    }
+  }
+  buildFallbackAttachmentName(headerName) { return this.verifier ? this.verifier.buildFallbackAttachmentName(headerName) : (headerName || "bloc.txt") + ".txt"; }
+  async verifyWithAi(item) { if (!this.verifier) return; this.resetAutoSuiteQuota(); await this.verifier.verifyWithAi(item, (it) => this.extractSingleItemCode(it)); }
+  syncItem(item) { if (item?.el && this.controlsUi) { item._mgrRef = this; this.controlsUi.syncItemVisuals(item, this); } }
+  createPurgeBtn(item) { return this.controlsUi ? this.controlsUi.createPurgeBtn(item, (it) => this.copyAndPurge(it)) : document.createElement("button"); }
+  createDownloadBtn(item) { return this.controlsUi ? this.controlsUi.createDownloadBtn(item, (it) => this.extractCombinedCode(it)) : document.createElement("button"); }
+  attachHeaderControls(pre, item) { this.controlsUi?.attachHeaderControls(pre, item, (it) => this.copyAndPurge(it), (it) => this.extractCombinedCode(it)); }
+  detectHeaderName(rawCode) { const m = this.spill.findFirstNonEmptyLine(rawCode).match(this.spill.FILE_TAG_REGEX); return m ? m.at(1) : (this.svgPreview?.hasSvg(rawCode) ? "image.svg" : null); }
+  scan(preExisting = false) {
+    this.pruneDisconnectedBlocks();
+    for (const pre of document.querySelectorAll("pre")) {
+      if (pre.getAttribute("data-gmc-processed") === "true") continue;
+      const rawCode = this.spill.extractRawCode(pre);
+      if (!rawCode.includes("\n") && !preExisting) continue;
+      const headerName = this.detectHeaderName(rawCode);
+      if (!headerName || !this.controlsUi) continue;
+      pre.setAttribute("data-gmc-processed", "true");
+      const item = this.controlsUi.buildTrackedBlockItem(pre, headerName, preExisting, this);
+      this.trackedBlocks.push(item);
+      this.preserveScrollAround(pre.parentElement || pre, () => { pre.parentNode.insertBefore(item.placeholderEl, pre); pre.classList.add("gmc-collapsed-code"); });
+    }
+    this.groupTurnBlocks(); this.compactExcessDomBlocks(); this.compactOldConversationTurns();
+    for (const item of this.trackedBlocks) { this.attachHeaderControls(item.el, item); this.syncItem(item); }
+  }
 }
 window.GmcCodeBlockManager = CodeBlockManager;

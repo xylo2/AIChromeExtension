@@ -41,7 +41,7 @@ class TestAssemblerAndGitCompact(unittest.TestCase):
             ok, diff_text, err = git_ops.diff_selected(["app.py", "package-lock.json", "bundle.min.js"])
             self.assertTrue(ok, msg=err)
             self.assertIn("+x = 2", diff_text)
-            diff_cmds = [c for c in recorded_cmds if len(c) > 1 and c[1] == "diff"]
+            diff_cmds = [c for c in recorded_cmds if "diff" in c]
             self.assertEqual(len(diff_cmds), 1)
             self.assertIn("-U2", diff_cmds[0])
             self.assertIn("app.py", diff_cmds[0])

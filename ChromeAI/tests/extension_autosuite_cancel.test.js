@@ -10,7 +10,7 @@ const vm = require("node:vm");
 
 const EXTENSION_DIR = path.resolve(__dirname, "..");
 
-test("CodeBlockManager active auto-Suite même avec débordement récupéré et annule sur saisie", async () => {
+test("CodeBlockManager active auto-Continue même avec débordement récupéré et annule sur saisie", async () => {
   const docListeners = {}, scheduled = [], cleared = [], bodyChildren = [], insertedPrompts = [];
   let draftText = "";
   const makeEl = (tag) => ({
@@ -38,11 +38,11 @@ test("CodeBlockManager active auto-Suite même avec débordement récupéré et 
     getInputText: () => draftText, insertPrompt(txt, auto) { insertedPrompts.push({ txt, auto }); return true; }
   };
   const mgr = new sandbox.window.GmcCodeBlockManager(spill, fakeChat);
-  let promptLabel = "Réponds Suite pour recevoir la suite.";
+  let promptLabel = "Réponds Continue pour recevoir la suite.";
   const turnNode = { querySelectorAll: () => [{ textContent: promptLabel }] };
   const blockEl = { tagName: "PRE", textContent: "x = 1", isConnected: true, attrs: {}, getAttribute(k) { return this.attrs[k] || null; }, setAttribute(k, v) { this.attrs[k] = v; }, querySelector: () => null, classList: { add() {} }, closest: () => turnNode };
   assert.equal(mgr.hasSuitePromptAfterBlock({ el: blockEl }), true);
-  promptLabel = "Dis-moi **Suite** pour recevoir la suite.";
+  promptLabel = "Dis-moi **Continue** pour recevoir la suite.";
   assert.equal(mgr.hasSuitePromptAfterBlock({ el: blockEl }), true);
 
   draftText = "Attends, j'ai une question";
@@ -62,5 +62,5 @@ test("CodeBlockManager active auto-Suite même avec débordement récupéré et 
   mgr.autoSentSuiteForTurn = null;
   assert.equal(mgr.maybeAutoSendSuite({ el: blockEl }), true);
   scheduled.at(-1).fn();
-  assert.deepEqual(insertedPrompts, [{ txt: "Suite", auto: true }]);
+  assert.deepEqual(insertedPrompts, [{ txt: "Continue", auto: true }]);
 });

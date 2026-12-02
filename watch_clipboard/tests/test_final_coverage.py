@@ -50,7 +50,6 @@ class TestFinalCoverage(unittest.TestCase):
             ]
             with patch.object(sys, "argv", argv_watch), patch.object(ClipboardWatcher, "start", return_value=None):
                 watch_cli_mod.main()
-
     def test_installer_and_native_host_remaining_branches(self) -> None:
         with tempfile.TemporaryDirectory() as tmp_dir:
             root = Path(tmp_dir)
@@ -130,7 +129,7 @@ class TestFinalCoverage(unittest.TestCase):
             (fake_exp / "__init__.py").write_text("", encoding="utf-8")
 
             def _fake_export_run(cmd: list[str], **_kw: object) -> object:
-                out_dir = Path(cmd[-4])
+                out_dir = Path(cmd[-5])
                 (out_dir / "proj_export.txt").write_text("EXPORT_OK", encoding="utf-8")
                 return type("R", (), {"returncode": 0, "stdout": "proj_export.txt|1\n", "stderr": ""})()
 

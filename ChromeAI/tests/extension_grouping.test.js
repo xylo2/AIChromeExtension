@@ -133,7 +133,6 @@ test("CodeBlockManager regroupe les blocs d'un tour malgré des data-turn-id ind
   assert.ok(copiedText.includes("def a(): return 1") && copiedText.includes("body { margin: 0; }"));
   assert.equal(mgr.getUnpurgedCount(), 0);
 });
-
 test("BlockVerificationHelper détecte un conteneur générique multi-blocs", async () => {
   const timers = []; const sentPrompts = [];
   const collectByTag = (node, tags) => {
@@ -157,7 +156,7 @@ test("BlockVerificationHelper détecte un conteneur générique multi-blocs", as
   const longCode = Array.from({ length: 85 }, (_, i) => `const line_${i} = ${i};`).join("\n");
   const preA = makeEl("PRE"); preA.textContent = `=== FILE_PART: tools/a.js | 1/2 ===\n${longCode}\n`;
   const preB = makeEl("PRE"); preB.textContent = `=== FILE_PART: tools/b.js | 1/2 ===\nconst b = 2;\n`;
-  const hintP = makeEl("P"); hintP.textContent = "Réponds « Suite » pour la suite.";
+  const hintP = makeEl("P"); hintP.textContent = "Réponds « Continue » pour la suite.";
   genericTurnDiv.append(preA, preB, hintP);
   const sandbox = {
     window: {}, Node: { ELEMENT_NODE: 1, TEXT_NODE: 3 },
@@ -176,5 +175,5 @@ test("BlockVerificationHelper détecte un conteneur générique multi-blocs", as
   await mgr.copyAndPurge(mgr.trackedBlocks.at(0));
   assert.equal(timers.length, 1);
   timers.at(0)();
-  assert.deepEqual(sentPrompts, [{ txt: "Suite", auto: true }]);
+  assert.deepEqual(sentPrompts, [{ txt: "Continue", auto: true }]);
 });
