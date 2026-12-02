@@ -88,7 +88,7 @@ test("SpillDetector, CodeBlockManager, GitPanelManager (sans scroll au commit, 2
     setTimeout: () => 1, clearTimeout() {}, requestAnimationFrame: (fn) => fn()
   };
   vm.createContext(sandbox);
-  for (const mod of ["spill_heuristics.js", "spill_detector.js", "file_attacher.js", "chat_injector.js", "token_budget.js", "git_commit_ui.js", "git_panel.js", "block_verifier.js", "block_controls_ui.js", "block_manager.js", "content_events.js", "popup_view.js", "popup.js"]) {
+  for (const mod of ["spill_heuristics.js", "spill_detector.js", "file_attacher.js", "chat_injector.js", "token_budget.js", "export_menu.js", "git_commit_ui.js", "git_panel.js", "block_verifier.js", "block_controls_ui.js", "block_manager.js", "content_events.js", "popup_view.js", "popup.js"]) {
     vm.runInContext(fs.readFileSync(path.join(EXTENSION_DIR, mod), "utf-8"), sandbox);
   }
   const budget = new sandbox.window.GmcTokenBudgetManager();
@@ -128,7 +128,13 @@ test("SpillDetector, CodeBlockManager, GitPanelManager (sans scroll au commit, 2
   const commitPrompt = gitMgr.buildCommitPrompt(["app.py"], "git_changes.diff.txt");
   assert.ok(commitPrompt.includes("correction"));
   assert.ok(commitPrompt.includes("=== COMMIT_MESSAGE ==="));
+  assert.equal(commitPrompt.includes("75 lignes"), false);
   assert.ok(gitMgr.buildCommitMessageOnlyPrompt().includes("=== COMMIT_MESSAGE ==="));
+  assert.equal(gitMgr.buildCommitMessageOnlyPrompt().includes("FILE ==="), false);
+  const expMenu = new sandbox.window.GmcExportMenuManager(budget);
+  const expPrompt = expMenu.buildExportPrompt("full", "proj_export.txt", 10, 60000);
+  assert.equal(expPrompt.includes("INSTRUCTIONS_IA.md"), false);
+  assert.equal(expPrompt.includes("75 lignes"), false);
   const rawPushErr = "To https:" + "//example" + ".com\n ! [rejected] HEAD -> main (non-fast-forward)\nfatal: failed to push";
   assert.equal(gitMgr.extractPushErrorSummary(rawPushErr), "! [rejected] HEAD -> main (non-fast-forward)");
 });

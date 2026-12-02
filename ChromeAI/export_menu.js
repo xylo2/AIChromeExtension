@@ -91,12 +91,11 @@ class ExportMenuManager {
         : `Réponds simplement « Lot ${chunkInfo.part}/${chunkInfo.totalParts} reçu » en attendant le lot ${chunkInfo.part + 1}/${chunkInfo.totalParts} (ne réponds pas encore sur le fond).`;
       return `Fichier joint (\x60${filename}\x60 — Lot ${chunkInfo.part}/${chunkInfo.totalParts}${countInfo}${tokInfo})${subInfo} :\n${nextStep}`;
     }
-    const budgetWarn = estTokens > 45000 ? "\n⚠️ Contexte volumineux : répondre de façon concise (<= 75 lignes/bloc, max 2 blocs/réponse)." : "";
     const labels = {
       modified: "Export partiel : FICHIERS MODIFIÉS GIT UNIQUEMENT", code: "Export partiel : CODE UNIQUEMENT (sans les fichiers de tests)",
       skeleton: "Export partiel : SQUELETTE / SIGNATURES UNIQUEMENT", tests: "Export partiel : TESTS UNIQUEMENT", full: "Export COMPLET du projet (code + tests)"
     };
-    return `Fichier joint (\x60${filename}\x60${countInfo}${tokInfo})${subInfo} — **${labels[cleanMode]}** :${budgetWarn}\nRappel : appliquer strictement INSTRUCTIONS_IA.md (<= 75 lignes/bloc, max 2 blocs/réponse, tests sans warning).`;
+    return `Fichier joint (\x60${filename}\x60${countInfo}${tokInfo})${subInfo} — **${labels[cleanMode]}** :`;
   }
 
   /** Ferme et détruit le panneau du menu d'export s'il est ouvert. */

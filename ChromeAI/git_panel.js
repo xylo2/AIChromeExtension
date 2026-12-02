@@ -36,19 +36,18 @@ class GitPanelManager {
   /** Construit le prompt demandant à l'IA d'analyser le diff joint puis de proposer un commit. */
   buildVerifyPrompt(selectedFiles, diffFilename) {
     const count = Array.isArray(selectedFiles) ? selectedFiles.length : 0;
-    return "Analyse le diff complet joint dans \x60" + diffFilename + "\x60 (" + count + " fichier(s) sélectionné(s)).\n1. **Vérification du diff** : contrôle qu'il n'y a pas de problème (code supprimé par erreur, régression, troncature, secret ou fichier indésirable).\n2. **Action selon le résultat** :\n   - **S'il y a un problème** : signale l'anomalie et fournis directement la **correction** (blocs \x60=== FILE: ... ===\x60 <= 75 lignes), sans générer de message de commit.\n   - **S'il n'y a pas un problème** : précise en une phrase que **tout va bien** et propose uniquement un bloc de code contenant \x60=== COMMIT_MESSAGE ===\x60 en toute première ligne suivi du message Conventional Commits en français (titre fonctionnel + corps fonctionnel et technique).";
+    return "Analyse le diff complet joint dans \x60" + diffFilename + "\x60 (" + count + " fichier(s) sélectionné(s)).\n1. **Vérification du diff** : contrôle qu'il n'y a pas de problème (code supprimé par erreur, régression, troncature, secret ou fichier indésirable).\n2. **Action selon le résultat** :\n   - **S'il y a un problème** : signale l'anomalie et fournis directement la **correction**, sans générer de message de commit.\n   - **S'il n'y a pas un problème** : précise en une phrase que **tout va bien** et propose uniquement le message de commit (balise \x60=== COMMIT_MESSAGE ===\x60, titre et corps en français).";
   }
 
   /** Construit le prompt demandant uniquement le bloc COMMIT_MESSAGE après validation. */
   buildCommitMessageOnlyPrompt() {
-    return "Génère maintenant uniquement le **message de commit** correspondant aux modifications vérifiées ci-dessus, dans un bloc de code contenant \x60=== COMMIT_MESSAGE ===\x60 en toute première ligne (sans balise \x60=== FILE ===\x60), structuré avec un **Titre** Conventional Commits en français (apport fonctionnel) et un **Corps** décrivant l'apport fonctionnel puis les détails techniques (tests unitaires).";
+    return "Génère maintenant uniquement le **message de commit** correspondant aux modifications vérifiées ci-dessus (balise \x60=== COMMIT_MESSAGE ===\x60, titre et corps en français).";
   }
 
   /** Retourne le prompt unifié de vérification de diff et génération de message de commit. */
   buildCommitPrompt(selectedFiles, diffFilename) {
     return this.buildVerifyPrompt(selectedFiles, diffFilename);
   }
-
   /** Extrait le texte brut du message de commit en retirant les balises d'encadrement. */
   extractCommitMessage(pre) {
     const lines = this.spill.extractRawCode(pre).split("\n");

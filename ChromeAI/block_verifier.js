@@ -85,7 +85,7 @@ class BlockVerificationHelper {
       : `l'ensemble des ${members.length} blocs représentés dans cette carte (\x60${headersList.join("`, `")}\x60)`;
     this.chat.dropFile(bundleName, sections.join("\n\n"), false);
     this.chat.insertPrompt(
-      `Vérification complète de récupération pour ${scopeSummary} : voici exactement l'intégralité du contenu récupéré dans la pièce jointe \x60${bundleName}\x60. Confirme simplement si chaque partie et l'ensemble du contenu correspondent bien à ce que tu voulais produire (sans troncature, perte ou artefact d'affichage). Si jamais il manque du code ou qu'il est altéré, régénère uniquement les blocs concernés découpés en \x60FILE_PART\x60 de moins de 65 lignes chacun.`,
+      `Vérification complète de récupération pour ${scopeSummary} : voici exactement l'intégralité du contenu récupéré dans la pièce jointe \x60${bundleName}\x60. Confirme simplement si chaque partie et l'ensemble du contenu correspondent bien à ce que tu voulais produire (sans troncature, perte ou artefact d'affichage). Si jamais il manque du code ou qu'il est altéré, régénère uniquement les blocs concernés.`,
       { minDelayMs: 900, maxWaitMs: 4500, waitForFile: bundleName }
     );
   }
@@ -104,7 +104,7 @@ class BlockVerificationHelper {
         const { attachName, attachContent } = await this.resolveItemPayload(item, getSingleCodeFn);
         this.chat.dropFile(attachName, attachContent, false);
         this.chat.insertPrompt(
-          `Vérification de récupération pour \x60${item.headerName}\x60 : voici exactement le contenu récupéré dans la pièce jointe \x60${attachName}\x60. Confirme simplement si ce code correspond bien à l'intégralité de ce que tu voulais produire pour ce bloc (sans troncature, perte ou artefact d'affichage). Si jamais il manque du code ou qu'il est altéré, régénère-le découpé en plusieurs blocs \x60FILE_PART\x60 de moins de 65 lignes chacun.`,
+          `Vérification de récupération pour \x60${item.headerName}\x60 : voici exactement le contenu récupéré dans la pièce jointe \x60${attachName}\x60. Confirme simplement si ce code correspond bien à l'intégralité de ce que tu voulais produire pour ce bloc (sans troncature, perte ou artefact d'affichage). Si jamais il manque du code ou qu'il est altéré, régénère-le.`,
           { minDelayMs: 900, maxWaitMs: 4500, waitForFile: attachName }
         );
       }
