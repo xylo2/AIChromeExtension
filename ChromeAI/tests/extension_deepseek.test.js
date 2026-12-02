@@ -17,7 +17,7 @@ test("ChromeAI supporte deepseek.com, chat.deepseek.com et le découpage en lots
   const queriedTabUrls = [];
 
   const makeEl = (tag, attrs = {}) => ({
-    tagName: tag, attrs, textContent: "", value: "", selectionStart: 0, selectionEnd: 0,
+    tagName: tag, attrs, dataset: {}, textContent: "", value: "", selectionStart: 0, selectionEnd: 0,
     isConnected: true, disabled: false, readOnly: false, className: attrs.cls || "",
     parentElement: null, children: [], style: {}, listeners: {},
     classList: { add() {}, remove() {}, toggle() {}, contains() { return false; } },
@@ -54,7 +54,6 @@ test("ChromeAI supporte deepseek.com, chat.deepseek.com et le découpage en lots
   const dsPre = makeEl("PRE");
   dsCodeBlock.appendChild(dsPre);
   dsTurn.appendChild(dsCodeBlock);
-
   const chatInput = makeEl("TEXTAREA", { id: "chat-input" });
   const fileCard = makeEl("DIV", { cls: "ds-file-card" });
   const sendBtn = makeEl("DIV", { cls: "ds-icon-button", role: "button" });

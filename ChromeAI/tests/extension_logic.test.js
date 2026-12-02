@@ -125,13 +125,12 @@ test("SpillDetector, CodeBlockManager, GitPanelManager (sans scroll au commit, 2
   const rawPushErr = "To https:" + "//example" + ".com\n ! [rejected] HEAD -> main (non-fast-forward)\nfatal: failed to push";
   assert.equal(gitMgr.extractPushErrorSummary(rawPushErr), "! [rejected] HEAD -> main (non-fast-forward)");
 });
-
 test("checkPendingFreshExport attend le champ de saisie puis déclenche EXPORT_PROJECT", () => {
   const storageData = { pendingFreshExportAt: Date.now() };
   const sentMsgs = [], timers = [], docListeners = {};
   let chatReady = false;
   const makeEl = () => ({
-    tagName: "DIV", className: "", textContent: "", title: "", type: "", disabled: false, style: {}, children: [], listeners: {},
+    tagName: "DIV", className: "", textContent: "", title: "", type: "", dataset: {}, disabled: false, style: {}, children: [], listeners: {},
     classList: { add() {}, remove() {}, toggle() {}, contains() { return false; } },
     setAttribute() {}, removeAttribute() {}, querySelector: () => null, querySelectorAll: () => [],
     append(...items) { this.children.push(...items); }, appendChild(n) { this.children.push(n); return n; },
