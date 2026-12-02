@@ -1,18 +1,14 @@
-# Environnements virtuels Python
-.venv/
-venv/
-env/
-
-# Cache et fichiers générés localement par watch_clipboard
 .watch_clipboard/
 .native_host/
-
-# Artefacts Python
 __pycache__/
 *.py[cod]
-*.egg-info/
+*$py.class
+.coverage
+htmlcov/
 .pytest_cache/
-.mypy_cache/
-.ruff_cache/
-
+*.egg-info/
+dist/
+build/
+.venv/
+venv/
 TODO.md

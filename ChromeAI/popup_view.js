@@ -1,5 +1,5 @@
 /**
- * Rendu DOM, liste des sous-dossiers workspace et interactions visuelles de la popup ChromeAI.
+ * Rendu DOM et interactions visuelles de la popup ChromeAI.
  */
 class WatcherPopupView {
   /** Mémorise les identifiants des champs de configuration verrouillables de la popup. */
@@ -13,7 +13,7 @@ class WatcherPopupView {
   /** Verrouille ou déverrouille les champs de configuration selon l'état d'exécution. */
   setConfigInputsLocked(locked) {
     const isLocked = Boolean(locked);
-    for (const id of [...this.CONFIG_INPUT_IDS, "targetDirSelect", "reloadFoldersBtn"]) {
+    for (const id of this.CONFIG_INPUT_IDS) {
       const el = this.getEl(id);
       if (el) {
         el.disabled = isLocked;
@@ -24,42 +24,6 @@ class WatcherPopupView {
     if (notice) notice.style.display = isLocked ? "block" : "none";
   }
 
-  /** Peuple le menu déroulant des sous-dossiers projets détectés dans le workspace. */
-  renderWorkspaceFolders(folders, currentTarget = "") {
-    const selectEl = this.getEl("targetDirSelect");
-    if (!selectEl) return;
-    const cleanTarget = String(currentTarget || "").trim().replace(/[\\/]+$/, "");
-    selectEl.innerHTML = "";
-    const placeholderOpt = document.createElement("option");
-    placeholderOpt.value = "";
-    placeholderOpt.textContent = folders.length > 0 ? "-- Choisir un sous-dossier --" : "-- Aucun sous-dossier détecté --";
-    selectEl.appendChild(placeholderOpt);
-
-    const rootOpt = document.createElement("option");
-    rootOpt.value = ".";
-    rootOpt.textContent = ". (Racine complète)";
-    if (cleanTarget === "." || !cleanTarget) rootOpt.selected = true;
-    selectEl.appendChild(rootOpt);
-
-    let hasMatched = cleanTarget === "." || !cleanTarget;
-    for (const name of folders) {
-      const opt = document.createElement("option");
-      opt.value = name;
-      opt.textContent = name;
-      if (cleanTarget && cleanTarget.toLowerCase() === String(name).toLowerCase()) {
-        opt.selected = true;
-        hasMatched = true;
-      }
-      selectEl.appendChild(opt);
-    }
-    if (cleanTarget && !hasMatched) {
-      const customOpt = document.createElement("option");
-      customOpt.value = cleanTarget;
-      customOpt.textContent = cleanTarget;
-      customOpt.selected = true;
-      selectEl.appendChild(customOpt);
-    }
-  }
   /** Attache un gestionnaire de copie dans le presse-papiers sur un bouton de commande. */
   bindCopyButton(btnId, codeId) {
     const btn = this.getEl(btnId);

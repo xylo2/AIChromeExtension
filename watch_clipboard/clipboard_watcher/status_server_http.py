@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright (C) 2026 Utilisateur_A
 # Méthodes bas niveau HTTP (CORS, réponses JSON et exécution des tests en arrière-plan).
 
 import json
@@ -50,28 +52,15 @@ class StatusHttpMixin:
         """Délègue le routage des requêtes HTTP POST."""
         handle_post_request(self)
 
-    def _execute_tests_streaming(
-        self: Any,
-        test_script: str,
-        failed_tests: Optional[List[str]] = None,
-        extra_args: Optional[List[str]] = None,
-    ) -> Tuple[int, str, str]:
-        """Lance l'exécution en streaming d'un script de tests via LiveTestManager."""
-        return self._test_mgr.execute_streaming(
-            test_script, self.target_dir, failed_tests=failed_tests, extra_args=extra_args
-        )
+    def _execute_tests_streaming(self: Any, test_script: str, failed_tests: Optional[List[str]] = None, extra_args: Optional[List[str]] = None, project: str = "") -> Tuple[int, str, str]:
+        """Lance l'exécution en streaming d'un script de tests sur le projet actif."""
+        run_dir: str = self._resolve_project_dir(project)
+        return self._test_mgr.execute_streaming(test_script, run_dir, failed_tests=failed_tests, extra_args=extra_args)
 
-    def _run_tests_background(
-        self: Any,
-        test_script: str,
-        failed_tests: Optional[List[str]] = None,
-        extra_args: Optional[List[str]] = None,
-    ) -> None:
+    def _run_tests_background(self: Any, test_script: str, failed_tests: Optional[List[str]] = None, extra_args: Optional[List[str]] = None, project: str = "") -> None:
         """Exécute les tests dans un thread dédié et met à jour l'état partagé."""
         try:
-            rc, clean_out, uncovered_out = self._execute_tests_streaming(
-                test_script, failed_tests=failed_tests, extra_args=extra_args
-            )
+            rc, clean_out, uncovered_out = self._execute_tests_streaming(test_script, failed_tests=failed_tests, extra_args=extra_args, project=project)
             with self._test_lock:
                 was_stopped: bool = bool(self._live_test_state.get("stopped"))
             if was_stopped:

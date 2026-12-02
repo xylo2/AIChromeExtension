@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright (C) 2026 Utilisateur_A
 # Serveur HTTP local multi-thread exposant statut, tests, export et opérations Git.
 
 import hmac
@@ -11,6 +13,7 @@ from typing import Any, Dict, List, Optional, Tuple
 from clipboard_watcher.export_api import ProjectExportRunner
 from clipboard_watcher.file_reader_api import SavedFileReader
 from clipboard_watcher.git_api import GitOperations
+from clipboard_watcher.project_resolver import resolve_project_dir
 from clipboard_watcher.status_server_http import StatusHttpMixin
 from clipboard_watcher.test_runner_api import LiveTestManager
 
@@ -76,6 +79,10 @@ class _StatusRequestHandler(StatusHttpMixin, BaseHTTPRequestHandler):
                 continue
         return False
 
+    def _resolve_project_dir(self, project: str = "") -> str:
+        """Résout le répertoire du projet actif sous target_dir."""
+        return resolve_project_dir(self.target_dir, project, self._is_within_allowed_roots)
+
     def _file_reader(self) -> SavedFileReader:
         """Instancie le lecteur de fichiers sauvegardés pour le répertoire courant."""
         return SavedFileReader(self.target_dir, self.assembler_ref, self._is_within_allowed_roots)
@@ -88,54 +95,58 @@ class _StatusRequestHandler(StatusHttpMixin, BaseHTTPRequestHandler):
         """Relit le fichier ou fragment désigné par une balise FILE/FILE_PART."""
         return self._file_reader().read_from_header(header)
 
-    def _git_ops(self) -> GitOperations:
-        """Instancie le contrôleur des opérations Git locales."""
-        return GitOperations(self.target_dir, self._is_within_allowed_roots, self._find_git_root, subprocess.run)
+    def _git_ops(self, project: str = "") -> GitOperations:
+        """Instancie le contrôleur des opérations Git locales pour le projet actif."""
+        proj_dir: str = self._resolve_project_dir(project)
+        override_fn = None if project else self._find_git_root
+        return GitOperations(proj_dir, self._is_within_allowed_roots, override_fn, subprocess.run)
 
-    def _find_git_root(self) -> Optional[str]:
-        """Retourne la racine du dépôt Git associé au répertoire cible."""
-        return GitOperations(self.target_dir, self._is_within_allowed_roots, None, subprocess.run).find_git_root()
+    def _find_git_root(self, project: str = "") -> Optional[str]:
+        """Retourne la racine du dépôt Git associé au projet actif."""
+        proj_dir: str = self._resolve_project_dir(project)
+        return GitOperations(proj_dir, self._is_within_allowed_roots, None, subprocess.run).find_git_root()
 
-    def _git_status_entries(self) -> Tuple[bool, List[Dict[str, str]], str]:
-        """Récupère les entrées git status du dépôt cible."""
-        return self._git_ops().status_entries()
+    def _git_status_entries(self, project: str = "") -> Tuple[bool, List[Dict[str, str]], str]:
+        """Récupère les entrées git status du projet actif."""
+        return self._git_ops(project).status_entries()
 
-    def _git_diff_selected(self, files: List[str]) -> Tuple[bool, str, str]:
-        """Construit le diff compact des fichiers sélectionnés."""
-        return self._git_ops().diff_selected(files)
+    def _git_diff_selected(self, files: List[str], project: str = "") -> Tuple[bool, str, str]:
+        """Construit le diff compact des fichiers sélectionnés du projet actif."""
+        return self._git_ops(project).diff_selected(files)
 
     @staticmethod
     def _format_git_push_error(raw_output: str) -> str:
         """Formate le message d'erreur retourné lors d'un échec de git push."""
         return GitOperations.format_push_error(raw_output)
 
-    def _git_commit_and_push(self, action: str, message: str = "", files: Optional[List[str]] = None, remote: str = "origin", branch: str = "") -> Tuple[bool, str]:
-        """Exécute un commit ou un push Git sur le dépôt cible."""
-        return self._git_ops().commit_and_push(action, message, files, remote, branch)
-    def _exporter(self) -> ProjectExportRunner:
-        """Instancie l'exécuteur d'export de projet pour le répertoire courant."""
-        return ProjectExportRunner(self.target_dir, subprocess.run)
+    def _git_commit_and_push(self, action: str, message: str = "", files: Optional[List[str]] = None, remote: str = "origin", branch: str = "", project: str = "") -> Tuple[bool, str]:
+        """Exécute un commit ou un push Git sur le dépôt du projet actif."""
+        return self._git_ops(project).commit_and_push(action, message, files, remote, branch)
 
-    def _resolve_exporter_package_dir(self) -> Optional[str]:
+    def _exporter(self, project: str = "") -> ProjectExportRunner:
+        """Instancie l'exécuteur d'export de projet pour le projet actif."""
+        return ProjectExportRunner(self._resolve_project_dir(project), subprocess.run)
+
+    def _resolve_exporter_package_dir(self, project: str = "") -> Optional[str]:
         """Localise le dossier contenant le package project_exporter."""
-        return self._exporter().resolve_exporter_dir()
+        return self._exporter(project).resolve_exporter_dir()
 
     def _compute_export_project_label(self, target_real: str, exporter_root: str) -> str:
         """Calcule le nom logique du projet utilisé pour nommer l'export."""
         return self._exporter().compute_project_label(target_real, exporter_root)
 
-    def _run_project_export(self, mode: str = "full", subpaths: Optional[List[str]] = None) -> Tuple[bool, str, str, int]:
-        """Exécute l'export consolidé du projet selon le mode et les sous-dossiers."""
-        return self._exporter().run_export(mode=mode, subpaths=subpaths)
+    def _run_project_export(self, mode: str = "full", subpaths: Optional[List[str]] = None, project: str = "") -> Tuple[bool, str, str, int]:
+        """Exécute l'export consolidé du projet actif."""
+        return self._exporter(project).run_export(mode=mode, subpaths=subpaths)
 
-    def _resolve_test_runner_path(self, custom_path: str = "") -> Optional[str]:
+    def _resolve_test_runner_path(self, custom_path: str = "", project: str = "") -> Optional[str]:
         """Résout et valide le chemin sécurisé vers le script lanceur de tests."""
         raw_custom: str = custom_path.strip()
         is_custom: bool = bool(raw_custom) and raw_custom != self.default_test_runner
         rel_path: str = (raw_custom or self.default_test_runner).replace("\\", "/")
         if not rel_path or rel_path.startswith("/") or os.path.isabs(rel_path) or not rel_path.endswith(".py"):
             return None
-        base_real: str = os.path.realpath(self.target_dir)
+        base_real: str = self._resolve_project_dir(project)
         parent_real: str = os.path.dirname(base_real)
         allowed_roots: List[str] = [base_real] + ([parent_real] if parent_real and parent_real != base_real else [])
         direct_candidate: str = os.path.realpath(os.path.join(base_real, rel_path))

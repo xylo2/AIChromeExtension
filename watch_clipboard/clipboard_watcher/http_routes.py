@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright (C) 2026 Utilisateur_A
 # Routage des requêtes HTTP GET et POST du serveur local watch_clipboard.
 
 import os
@@ -10,31 +12,62 @@ from urllib.parse import parse_qs, urlparse
 from clipboard_watcher.build_api import PackageBuildRunner
 from clipboard_watcher.export_api import ProjectExportRunner
 from clipboard_watcher.http_routes_tests import handle_run_tests_route
+from clipboard_watcher.project_resolver import list_workspace_projects
 from clipboard_watcher.script_args_inspector import inspect_python_script_args
 
 
-def _build_runner(handler: Any) -> PackageBuildRunner:
-    """Instancie le gestionnaire de build de package pour la requête courante."""
-    return PackageBuildRunner(handler.target_dir, handler._is_within_allowed_roots)
+def _build_runner(handler: Any, project: str = "") -> PackageBuildRunner:
+    """Instancie le gestionnaire de build pour le projet actif."""
+    proj_dir: str = handler._resolve_project_dir(project)
+    return PackageBuildRunner(proj_dir, handler._is_within_allowed_roots)
 
 
 def _handle_test_runner_args(handler: Any, params: dict) -> None:
-    """Retourne la liste des options CLI découvertes dans le script de tests."""
+    """Retourne les options CLI découvertes dans le script de tests du projet."""
     custom_runner: str = next(iter(params.get("test_runner", [])), "").strip()
-    test_script: Optional[str] = handler._resolve_test_runner_path(custom_runner)
+    project: str = next(iter(params.get("project", [])), "").strip()
+    test_script: Optional[str] = handler._resolve_test_runner_path(custom_runner, project=project)
     if not test_script or not os.path.isfile(test_script):
         handler._send_json(200, {"ok": True, "script": custom_runner, "args": []})
         return
     handler._send_json(200, {"ok": True, "script": os.path.basename(test_script), "args": inspect_python_script_args(test_script)})
 
 
+def _handle_status_get(handler: Any, params: dict) -> None:
+    """Retourne l'état courant du service et des outils du projet sélectionné."""
+    custom_runner: str = next(iter(params.get("test_runner", [])), "")
+    project: str = next(iter(params.get("project", [])), "").strip()
+    proj_dir: str = handler._resolve_project_dir(project)
+    test_script: Optional[str] = handler._resolve_test_runner_path(custom_runner, project=project)
+    has_tests: bool = bool(test_script and os.path.isfile(test_script))
+    syn_err = getattr(handler.assembler_ref, "last_syntax_error", None)
+    handler._send_json(200, {
+        "status": "running", "service": "watch_clipboard", "pid": os.getpid(),
+        "target_dir": os.path.realpath(handler.target_dir),
+        "active_project": os.path.relpath(proj_dir, os.path.realpath(handler.target_dir)).replace("\\", "/") if proj_dir != os.path.realpath(handler.target_dir) else "",
+        "active_project_dir": proj_dir,
+        "command": " ".join(shlex.quote(a) for a in [sys.executable, *sys.argv]),
+        "has_run_tests_clip": has_tests,
+        "has_exporter": handler._resolve_exporter_package_dir(project=project) is not None,
+        "has_build_package": _build_runner(handler, project=project).resolve_build_script() is not None,
+        "has_git": handler._find_git_root(project=project) is not None,
+        "configured_test_runner": custom_runner or handler.default_test_runner,
+        "test_runner_path": test_script if has_tests else None,
+        "last_event": getattr(handler.assembler_ref, "last_event", None),
+        "recent_events": list(getattr(handler.assembler_ref, "recent_events", [])),
+        "has_syntax_error": bool(syn_err),
+    })
 def handle_get_request(handler: Any) -> None:
-    """Traite les routes HTTP GET (statut, relecture, aperçu export, git, flux)."""
+    """Traite les routes HTTP GET (statut, projets, relecture, export, git, flux)."""
     if not handler._is_authorized():
         handler._send_json(401, {"error": "unauthorized"})
         return
     parsed = urlparse(handler.path)
     params = parse_qs(parsed.query)
+    project: str = next(iter(params.get("project", [])), "").strip()
+    if parsed.path == "/workspace-projects":
+        handler._send_json(200, {"ok": True, "root_dir": os.path.realpath(handler.target_dir), "projects": list_workspace_projects(handler.target_dir)})
+        return
     if parsed.path == "/test-runner-args":
         _handle_test_runner_args(handler, params)
         return
@@ -47,16 +80,16 @@ def handle_get_request(handler: Any) -> None:
         handler._send_json(200, {"ok": bool(syn_err), "syntax_error": syn_err})
         return
     if parsed.path == "/export-folders":
-        handler._send_json(200, {"ok": True, "folders": handler._exporter().list_top_folders()})
+        handler._send_json(200, {"ok": True, "folders": handler._exporter(project=project).list_top_folders()})
         return
     if parsed.path == "/export-preview":
         raw_sub: str = next(iter(params.get("subpaths", [])), "").strip()
         subpaths: List[str] = [s.strip() for s in raw_sub.split(",") if s.strip()] if raw_sub else []
-        ok_p, modes_map, err_p = handler._exporter().preview_all_modes(subpaths=subpaths)
+        ok_p, modes_map, err_p = handler._exporter(project=project).preview_all_modes(subpaths=subpaths)
         handler._send_json(200 if ok_p else 500, {"ok": True, "modes": modes_map} if ok_p else {"ok": False, "error": err_p})
         return
     if parsed.path == "/git-status":
-        ok_g, entries, err_g = handler._git_status_entries()
+        ok_g, entries, err_g = handler._git_status_entries(project=project)
         handler._send_json(200 if ok_g else 400, {"ok": ok_g, "entries": entries, "error": err_g})
         return
     if parsed.path == "/test-stream":
@@ -70,23 +103,7 @@ def handle_get_request(handler: Any) -> None:
     if parsed.path not in ("/status", "/health", "/"):
         handler._send_json(404, {"error": "not_found"})
         return
-    custom_runner: str = next(iter(params.get("test_runner", [])), "")
-    test_script: Optional[str] = handler._resolve_test_runner_path(custom_runner)
-    has_tests: bool = bool(test_script and os.path.isfile(test_script))
-    syn_err = getattr(handler.assembler_ref, "last_syntax_error", None)
-    handler._send_json(200, {
-        "status": "running", "service": "watch_clipboard", "pid": os.getpid(),
-        "target_dir": os.path.realpath(handler.target_dir),
-        "command": " ".join(shlex.quote(a) for a in [sys.executable, *sys.argv]),
-        "has_run_tests_clip": has_tests, "has_exporter": handler._resolve_exporter_package_dir() is not None,
-        "has_build_package": _build_runner(handler).resolve_build_script() is not None,
-        "has_git": handler._find_git_root() is not None,
-        "configured_test_runner": custom_runner or handler.default_test_runner,
-        "test_runner_path": test_script if has_tests else None,
-        "last_event": getattr(handler.assembler_ref, "last_event", None),
-        "recent_events": list(getattr(handler.assembler_ref, "recent_events", [])),
-        "has_syntax_error": bool(syn_err),
-    })
+    _handle_status_get(handler, params)
 
 
 def handle_post_request(handler: Any) -> None:
@@ -102,13 +119,13 @@ def handle_post_request(handler: Any) -> None:
         threading.Timer(0.15, lambda: os.kill(os.getpid(), signal.SIGINT)).start()
         return
     if parsed.path == "/build-package":
-        handler._drain_unread_body()
-        ok_b, out_or_err, code_b = _build_runner(handler).run_build()
+        body_b = handler._read_json_body()
+        ok_b, out_or_err, code_b = _build_runner(handler, project=str(body_b.get("project", "")).strip()).run_build()
         handler._send_json(code_b, {"ok": True, "output": out_or_err} if ok_b else {"ok": False, "error": out_or_err})
         return
     if parsed.path == "/build-package-start":
-        handler._drain_unread_body()
-        ok_bs, err_bs, code_bs = _build_runner(handler).start_streaming()
+        body_bs = handler._read_json_body()
+        ok_bs, err_bs, code_bs = _build_runner(handler, project=str(body_bs.get("project", "")).strip()).start_streaming()
         handler._send_json(code_bs, {"ok": True, "started": True} if ok_bs else {"ok": False, "error": err_bs})
         return
     if parsed.path == "/build-package-stop":
@@ -118,27 +135,31 @@ def handle_post_request(handler: Any) -> None:
         return
     if parsed.path == "/export-project":
         body_e = handler._read_json_body()
+        proj_e: str = str(body_e.get("project", "")).strip()
         export_mode: str = ProjectExportRunner.normalize_mode(str(body_e.get("mode", "full")))
         subpaths: List[str] = [str(x) for x in body_e.get("subpaths")] if isinstance(body_e.get("subpaths"), list) else []
-        ok, filename, payload_or_err, count = handler._run_project_export(mode=export_mode, subpaths=subpaths)
+        ok, filename, payload_or_err, count = handler._run_project_export(mode=export_mode, subpaths=subpaths, project=proj_e)
         est_tokens: int = ProjectExportRunner.estimate_tokens(payload_or_err) if ok else 0
         handler._send_json(200 if ok else 500, {"ok": ok, "filename": filename, "content": payload_or_err, "file_count": count, "estimated_tokens": est_tokens, "mode": export_mode} if ok else {"ok": False, "error": payload_or_err})
         return
     if parsed.path == "/git-diff":
         body_g = handler._read_json_body()
+        proj_g: str = str(body_g.get("project", "")).strip()
         selected_files: List[str] = [str(x) for x in body_g.get("files")] if isinstance(body_g.get("files"), list) else []
-        ok_d, diff_txt, err_d = handler._git_diff_selected(selected_files)
+        ok_d, diff_txt, err_d = handler._git_diff_selected(selected_files, project=proj_g)
         handler._send_json(200 if ok_d else 400, {"ok": True, "filename": "git_changes.diff.txt", "content": diff_txt, "diff": diff_txt, "file_count": len(selected_files), "estimated_tokens": ProjectExportRunner.estimate_tokens(diff_txt)} if ok_d else {"ok": False, "error": err_d})
         return
     if parsed.path == "/git-commit":
         body_c = handler._read_json_body()
+        proj_c: str = str(body_c.get("project", "")).strip()
         files_c: List[str] = [str(x) for x in body_c.get("files")] if isinstance(body_c.get("files"), list) else []
-        ok_c, out_c = handler._git_commit_and_push(str(body_c.get("action", "commit")).strip(), str(body_c.get("message", "")), files_c)
+        ok_c, out_c = handler._git_commit_and_push(str(body_c.get("action", "commit")).strip(), str(body_c.get("message", "")), files_c, project=proj_c)
         handler._send_json(200 if ok_c else 400, {"ok": ok_c, "output": out_c} if ok_c else {"ok": False, "error": out_c})
         return
     if parsed.path == "/git-push":
         body_p = handler._read_json_body()
-        ok_p, out_p = handler._git_commit_and_push("push", remote=str(body_p.get("remote", "origin")), branch=str(body_p.get("branch", "")))
+        proj_p: str = str(body_p.get("project", "")).strip()
+        ok_p, out_p = handler._git_commit_and_push("push", remote=str(body_p.get("remote", "origin")), branch=str(body_p.get("branch", "")), project=proj_p)
         handler._send_json(200 if ok_p else 400, {"ok": ok_p, "output": out_p} if ok_p else {"ok": False, "error": out_p})
         return
     if parsed.path == "/run-tests-stop":

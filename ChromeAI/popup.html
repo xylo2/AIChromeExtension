@@ -13,13 +13,13 @@
 
   <div class="card">
     <div id="detailsOnline" style="display: none;">
-      <span class="label">Dossier cible actif :</span>
+      <span class="label">Racine workspace active :</span>
       <div id="activeTargetDir">-</div>
       <span class="label" style="margin-top: 6px;">PID processus :</span>
       <div id="pid">-</div>
     </div>
     <div id="detailsOffline">
-      Le script n'est pas lancé. Configure ton dossier ci-dessous :
+      Le script n'est pas lancé. Configure la racine ci-dessous (le projet se choisit ensuite directement dans la page web) :
     </div>
   </div>
 
@@ -28,16 +28,8 @@
       🔒 Paramètres verrouillés pendant l'exécution (arrêtez le watcher pour modifier).
     </div>
 
-    <label class="label" for="rootDirInput">Racine workspace (contenant tools\watch_clipboard) :</label>
+    <label class="label" for="rootDirInput">Racine workspace (contenant les projets et tools\watch_clipboard) :</label>
     <input id="rootDirInput" type="text" placeholder="Ex: C:\git" />
-
-    <label class="label" for="targetDirSelect">Projet / Dossier cible (sous-dossier de la racine) :</label>
-    <div class="target-row">
-      <select id="targetDirSelect" title="Choisir un sous-dossier de la racine workspace">
-        <option value=".">. (Racine complète)</option>
-      </select>
-      <button id="reloadFoldersBtn" class="btn-copy" type="button" title="Actualiser la liste des sous-dossiers">↻</button>
-    </div>
 
     <label class="label" for="testRunnerInput">Script de tests (défaut : tools/run_tests_clip.py) :</label>
     <input id="testRunnerInput" type="text" placeholder="tools/run_tests_clip.py" />

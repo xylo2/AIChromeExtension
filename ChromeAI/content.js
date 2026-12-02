@@ -28,9 +28,10 @@ if (!window.__gmcInitialized && __gmcSupportedHost) {
   let canRequestCommitMsg = false, scanTimer = null, isStartingWatcher = false;
   let isTriggeringFreshExport = false, guidedActionId = "";
   let exportBadgeTimer = null, eventsCtrl = null, hasLiveWorkerSync = false;
+  let workspaceProjectsCache = [], isFetchingProjects = false;
   let lastBudgetKey = tokenBudget ? tokenBudget.getConversationKey() : "";
   let watcherState = {
-    running: false, targetDir: null, hasRunTestsClip: false, hasExporter: false,
+    running: false, targetDir: null, activeProject: "", hasRunTestsClip: false, hasExporter: false,
     hasBuildPackage: false, hasGit: false, hasSyntaxError: false,
     lastEvent: null, recentEvents: []
   };
@@ -87,8 +88,16 @@ if (!window.__gmcInitialized && __gmcSupportedHost) {
     if (el.parentElement !== parent) parent.appendChild(el);
     return el;
   };
+  let projectSelectEl = floatingBar.querySelector(".gmc-project-select") || serviceRow.querySelector(".gmc-project-select");
+  if (!projectSelectEl) {
+    projectSelectEl = document.createElement("select");
+    projectSelectEl.className = "gmc-project-select";
+    projectSelectEl.title = "Sélectionner le projet actif pour Git, Tests, Build et Export";
+    projectSelectEl.style.display = "none";
+  }
   const els = {
     statusPill: makeBtn("gmc-global-status-pill offline", "🔴 Watcher OFF", "", false, serviceRow),
+    projectSelect: projectSelectEl,
     autoSyntaxBtn: makeBtn("gmc-auto-syntax-btn", "⚡ Auto-fix: ON", "Corriger automatiquement les erreurs de syntaxe", true, serviceRow),
     autoTestBtn: makeBtn("gmc-auto-test-btn", "🧪 Auto-tests: OFF", "Lancer automatiquement les tests après assemblage", true, serviceRow),
     budgetPill: makeBtn("gmc-budget-pill", "📊 0 tok", "", true, projectRow),
@@ -105,66 +114,60 @@ if (!window.__gmcInitialized && __gmcSupportedHost) {
     eventPill: makeBtn("gmc-global-event-pill", "", "Afficher les 10 derniers statuts de fichiers", true, domRow),
     purgeBtn: makeBtn("gmc-purge-all-btn", "🧹 Purger DOM", "Purger tous les blocs de code du DOM", true, domRow)
   };
+  if (els.projectSelect.parentElement !== serviceRow) serviceRow.insertBefore(els.projectSelect, els.autoSyntaxBtn);
+
   const composerUi = new window.GmcComposerQuickButtonsManager(chatInjector, projectRow, els.exportBtn);
-  const mkQuickBtn = (cls, text, title = "") => {
-    const b = document.createElement("button");
-    b.type = "button";
-    b.className = ("gmc-composer-btn " + cls).trim();
-    b.textContent = text;
-    if (title) b.title = title;
-    composerUi.groupEl.appendChild(b);
-    return b;
-  };
-  els.guidedBtn = mkQuickBtn("gmc-composer-primary", "", "");
-  els.guidedBtn.style.display = "none";
-  els.nextChunkBtn = mkQuickBtn("gmc-composer-primary", "", "Envoyer le lot suivant de l'export découpé");
-  els.nextChunkBtn.style.display = "none";
-  els.yesBtn = mkQuickBtn("", "Oui", "Envoyer « Oui »");
-  els.nextBtn = mkQuickBtn("", "Suite", "Envoyer « Suite »");
+  const mkQuickBtn = (cls, text, title = "") => { const b = document.createElement("button"); b.type = "button"; b.className = ("gmc-composer-btn " + cls).trim(); b.textContent = text; if (title) b.title = title; composerUi.groupEl.appendChild(b); return b; };
+  els.guidedBtn = mkQuickBtn("gmc-composer-primary", "", ""); els.guidedBtn.style.display = "none";
+  els.nextChunkBtn = mkQuickBtn("gmc-composer-primary", "", "Envoyer le lot suivant de l'export découpé"); els.nextChunkBtn.style.display = "none";
+  els.yesBtn = mkQuickBtn("", "Oui", "Envoyer « Oui »"); els.nextBtn = mkQuickBtn("", "Suite", "Envoyer « Suite »");
   els.composerCommitBtn = mkQuickBtn("", "💬 Commit", "Vérifier le diff et générer le message de commit");
   els.excuseBtn = mkQuickBtn("gmc-composer-muted", "🎲 Excuse", "Insérer une excuse de développeur");
   let pendingExportChunks = [], lastAckedChunkPart = 0, autoChunkTimer = null;
-
+  const renderProjectOptions = (projects, activeProj) => {
+    const cleanActive = String(activeProj || "").trim();
+    const list = Array.isArray(projects) ? projects : [];
+    const sig = cleanActive + "|" + list.join(",");
+    if (els.projectSelect.dataset.sig === sig) { els.projectSelect.value = cleanActive; return; }
+    els.projectSelect.dataset.sig = sig;
+    while (els.projectSelect.firstChild) els.projectSelect.removeChild(els.projectSelect.firstChild);
+    const rootOpt = document.createElement("option"); rootOpt.value = ""; rootOpt.textContent = "📁 . (Racine)"; els.projectSelect.appendChild(rootOpt);
+    const allNames = cleanActive && !list.includes(cleanActive) ? [cleanActive, ...list] : list;
+    for (const pName of allNames) { const opt = document.createElement("option"); opt.value = pName; opt.textContent = "📂 " + pName; els.projectSelect.appendChild(opt); }
+    els.projectSelect.value = cleanActive;
+  };
+  const syncWorkspaceProjects = (force = false) => {
+    if (!__gmcRuntimeAlive() || !watcherState?.running || isFetchingProjects) return;
+    if (!force && workspaceProjectsCache.length > 0) { renderProjectOptions(workspaceProjectsCache, watcherState.activeProject); return; }
+    isFetchingProjects = true;
+    sendBgMessage({ type: "LIST_WORKSPACE_PROJECTS" }, (res) => {
+      isFetchingProjects = false;
+      if (res?.ok && Array.isArray(res.projects)) { workspaceProjectsCache = res.projects; renderProjectOptions(workspaceProjectsCache, watcherState.activeProject); }
+    });
+  };
   const sendNextExportChunk = () => {
     if (autoChunkTimer) { clearTimeout(autoChunkTimer); autoChunkTimer = null; }
     if (!__gmcRuntimeAlive() || pendingExportChunks.length === 0) return false;
     const item = pendingExportChunks.shift();
-    const prompt = exportMenu
-      ? exportMenu.buildExportPrompt(item.mode, item.filename, item.fileCount, item.tokens, item.subpaths, item)
-      : "Fichier joint (" + item.filename + ") :";
+    const prompt = exportMenu ? exportMenu.buildExportPrompt(item.mode, item.filename, item.fileCount, item.tokens, item.subpaths, item) : "Fichier joint (" + item.filename + ") :";
     tokenBudget?.recordPayload(item.content + "\n" + prompt, Number(item.tokens || 0));
     chatInjector.dropFile(item.filename, item.content, false);
     chatInjector.insertPrompt(prompt, { minDelayMs: 1600, maxWaitMs: 7000, waitForFile: item.filename });
-    updateIndicators();
-    return true;
+    updateIndicators(); return true;
   };
   els.nextChunkBtn.addEventListener("click", (e) => { e.preventDefault(); e.stopPropagation(); sendNextExportChunk(); });
-
   const checkAutoNextExportChunk = () => {
     if (!__gmcRuntimeAlive() || pendingExportChunks.length === 0 || autoChunkTimer) return;
-    const nextItem = pendingExportChunks.at(0);
-    const expectedAckPart = nextItem.part - 1;
+    const nextItem = pendingExportChunks.at(0), expectedAckPart = nextItem.part - 1;
     if (expectedAckPart < 1 || lastAckedChunkPart >= expectedAckPart) return;
-    const ackRe = new RegExp(`Lot\\s+${expectedAckPart}\\s*/\\s*${nextItem.totalParts}\\s+re[çc]u`, "i");
-    const turns = Array.from(document.querySelectorAll(".ds-markdown, .ds-message, model-response, message-content"));
-    const hasAck = turns.slice(-3).some((node) => { const txt = String(node.textContent || ""); return ackRe.test(txt) && !txt.includes("Réponds simplement"); });
+    const ackRe = new RegExp("Lot\\s+" + expectedAckPart + "\\s*/\\s*" + nextItem.totalParts + "\\s+re[çc]u", "i");
+    const hasAck = Array.from(document.querySelectorAll(".ds-markdown, .ds-message, model-response, message-content")).slice(-3).some((n) => { const t = String(n.textContent || ""); return ackRe.test(t) && !t.includes("Réponds simplement"); });
     if (!hasAck) return;
-    lastAckedChunkPart = expectedAckPart;
-    autoChunkTimer = setTimeout(() => { autoChunkTimer = null; sendNextExportChunk(); }, 900);
+    lastAckedChunkPart = expectedAckPart; autoChunkTimer = setTimeout(() => { autoChunkTimer = null; sendNextExportChunk(); }, 900);
   };
-  const testActions = new window.GmcTestActionsController(
-    chatInjector, sendBgMessage, setBtnState,
-    { testsBtn: els.testsBtn, rerunFailedBtn: els.rerunFailedBtn, coverageBtn: els.coverageBtn },
-    () => watcherState, () => updateIndicators(), tokenBudget
-  );
-  const blockManager = new window.GmcCodeBlockManager(
-    spillDetector, chatInjector,
-    () => { updateIndicators(); setTimeout(() => { if (__gmcRuntimeAlive() && watcherState?.running) composerUi.mount(); }, 80); },
-    svgPreview
-  );
-  const eventHistoryPanel = window.GmcEventHistoryPanelManager
-    ? new window.GmcEventHistoryPanelManager(chatInjector, sendBgMessage, tokenBudget, () => blockManager.resetAutoSuiteQuota())
-    : null;
+  const testActions = new window.GmcTestActionsController(chatInjector, sendBgMessage, setBtnState, { testsBtn: els.testsBtn, rerunFailedBtn: els.rerunFailedBtn, coverageBtn: els.coverageBtn }, () => watcherState, () => updateIndicators(), tokenBudget);
+  const blockManager = new window.GmcCodeBlockManager(spillDetector, chatInjector, () => { updateIndicators(); setTimeout(() => { if (__gmcRuntimeAlive() && watcherState?.running) composerUi.mount(); }, 80); }, svgPreview);
+  const eventHistoryPanel = window.GmcEventHistoryPanelManager ? new window.GmcEventHistoryPanelManager(chatInjector, sendBgMessage, tokenBudget, () => blockManager.resetAutoSuiteQuota()) : null;
   const triggerProjectExport = (mode = "full", subpaths = []) => {
     if (!__gmcRuntimeAlive() || !els.exportBtn || els.exportBtn.disabled) return;
     els.exportBtn.disabled = true; setBtnState(els.exportBtn, "running", "⏳ Export...");
@@ -177,24 +180,17 @@ if (!window.__gmcInitialized && __gmcSupportedHost) {
       const fname = res.filename || "project_export.txt";
       const chunks = (exportMenu && exportMenu.isDeepSeekHost()) ? exportMenu.splitExportIntoChunks(res.content, fname) : [{ filename: fname, content: res.content, tokens: Number(res.estimated_tokens || 0), fileCount: res.file_count, part: 1, totalParts: 1 }];
       lastAckedChunkPart = 0; pendingExportChunks = chunks.map((c) => ({ ...c, mode, subpaths })); sendNextExportChunk();
-      setBtnState(els.exportBtn, "pass", chunks.length > 1 ? `✅ Lot 1/${chunks.length}` : "✅ Exporté");
-      exportBadgeTimer = setTimeout(() => { exportBadgeTimer = null; setBtnState(els.exportBtn, null, "📦 Exporter"); }, 2400);
-      updateIndicators();
+      setBtnState(els.exportBtn, "pass", chunks.length > 1 ? "✅ Lot 1/" + chunks.length : "✅ Exporté");
+      exportBadgeTimer = setTimeout(() => { exportBadgeTimer = null; setBtnState(els.exportBtn, null, "📦 Exporter"); }, 2400); updateIndicators();
     });
   };
   const checkPendingFreshExport = () => {
     if (!__gmcRuntimeAlive() || isTriggeringFreshExport || !watcherState?.running || !watcherState?.hasExporter || !chrome.storage?.local?.get) return;
-    try {
-      chrome.storage.local.get("pendingFreshExportAt", (res) => {
-        if (!__gmcRuntimeAlive() || chrome.runtime?.lastError) return;
-        const ts = Number(res?.pendingFreshExportAt || 0);
-        if (!ts || (Date.now() - ts) > 120000 || !chatInjector.findChatInputElement()) return;
-        isTriggeringFreshExport = true; chrome.storage.local.remove?.("pendingFreshExportAt");
-        setTimeout(() => { isTriggeringFreshExport = false; triggerProjectExport("full", []); }, 450);
-      });
-    } catch (_err) {}
+    try { chrome.storage.local.get("pendingFreshExportAt", (res) => { if (!__gmcRuntimeAlive() || chrome.runtime?.lastError) return; const ts = Number(res?.pendingFreshExportAt || 0); if (!ts || (Date.now() - ts) > 120000 || !chatInjector.findChatInputElement()) return; isTriggeringFreshExport = true; chrome.storage.local.remove?.("pendingFreshExportAt"); setTimeout(() => { isTriggeringFreshExport = false; triggerProjectExport("full", []); }, 450); }); } catch (_err) {}
   };
-  const toggleRowVisibility = (rowEl, btnList) => { rowEl.style.display = btnList.some((b) => b && b.style.display !== "none") ? "flex" : "none"; };
+  const toggleRowVisibility = (rowEl, btnList) => {
+    rowEl.style.display = btnList.some((b) => b && b.style.display !== "none") ? "flex" : "none";
+  };
   updateIndicators = () => {
     const running = Boolean(watcherState?.running);
     if (running) { isStartingWatcher = false; testActions.invalidateOnNewFiles(); }
@@ -203,7 +199,16 @@ if (!window.__gmcInitialized && __gmcSupportedHost) {
     const folder = watcherState.targetDir ? watcherState.targetDir.split(/[\\/]/).filter(Boolean).pop() : "";
     if (running) els.statusPill.textContent = "🟢 Watcher ON" + (folder ? " (" + folder + ")" : "");
     else if (!isStartingWatcher) els.statusPill.textContent = "🔴 Watcher OFF";
-    if (els.budgetPill) { els.budgetPill.style.display = running ? "inline-flex" : "none"; if (running && tokenBudget) { const b = tokenBudget.formatBadgeState(); setBtnState(els.budgetPill, b.level, b.label); els.budgetPill.title = b.title + "\n(Cliquer pour remettre à zéro)"; } }
+    if (els.projectSelect?.style) els.projectSelect.style.display = running ? "inline-flex" : "none";
+    if (running) syncWorkspaceProjects(false); else workspaceProjectsCache = [];
+    if (els.budgetPill) {
+      els.budgetPill.style.display = running ? "inline-flex" : "none";
+      if (running && tokenBudget) {
+        const b = tokenBudget.formatBadgeState();
+        setBtnState(els.budgetPill, b.level, b.label);
+        els.budgetPill.title = b.title + "\n(Cliquer pour remettre à zéro)";
+      }
+    }
     const unpurgedCount = running ? blockManager.getUnpurgedCount() : 0;
     els.purgeBtn.style.display = running && unpurgedCount > 0 ? "inline-flex" : "none";
     els.autoSyntaxBtn.style.display = running ? "inline-flex" : "none";
@@ -216,12 +221,15 @@ if (!window.__gmcInitialized && __gmcSupportedHost) {
     els.exportBtn.style.display = running && watcherState.hasExporter ? "inline-flex" : "none";
     els.testsBtn.style.display = running && watcherState.hasRunTestsClip ? "inline-flex" : "none";
     els.testsBtn.disabled = Boolean(testActions.panel.isRunning);
-    els.testLogBtn.style.display = running && watcherState.hasRunTestsClip && (testActions.panel.fullReport || testActions.panel.isRunning) ? "inline-flex" : "none";
-    els.buildLogBtn.style.display = running && watcherState.hasBuildPackage && (eventsCtrl?.buildPanel?.fullReport || eventsCtrl?.buildPanel?.isRunning) ? "inline-flex" : "none";
+    const hasTestOut = testActions.panel.fullReport || testActions.panel.isRunning;
+    els.testLogBtn.style.display = running && watcherState.hasRunTestsClip && hasTestOut ? "inline-flex" : "none";
+    const hasBldOut = eventsCtrl?.buildPanel?.fullReport || eventsCtrl?.buildPanel?.isRunning;
+    els.buildLogBtn.style.display = running && watcherState.hasBuildPackage && hasBldOut ? "inline-flex" : "none";
     testActions.renderCoverageIndicator();
     els.eventPill.style.display = running && watcherState.lastEvent ? "inline-flex" : "none";
     if (running && watcherState.lastEvent) {
-      const evStr = String(watcherState.lastEvent), isNonFunc = Boolean(watcherState.hasSyntaxError || /^\[(?:SYNTAXE|ATTENTE|BLOQU[EÉ])\]/i.test(evStr));
+      const evStr = String(watcherState.lastEvent);
+      const isNonFunc = Boolean(watcherState.hasSyntaxError || /^\[(?:SYNTAXE|ATTENTE|BLOQU[EÉ])\]/i.test(evStr));
       els.eventPill.classList.toggle("state-fail", isNonFunc);
       els.eventPill.textContent = isNonFunc ? "⚠️ " + evStr : evStr;
       els.eventPill.title = "Cliquer pour afficher les 10 derniers statuts de fichiers";
@@ -232,22 +240,36 @@ if (!window.__gmcInitialized && __gmcSupportedHost) {
     toggleRowVisibility(domRow, [els.eventPill, els.purgeBtn]);
     const nextChunk = running && pendingExportChunks.length > 0 ? pendingExportChunks.at(0) : null;
     els.nextChunkBtn.style.display = nextChunk ? "inline-flex" : "none";
-    if (nextChunk) { els.nextChunkBtn.textContent = `📤 Lot ${nextChunk.part}/${nextChunk.totalParts}`; els.nextChunkBtn.title = `Envoyer le lot suivant (${nextChunk.filename}, ~${Math.round(nextChunk.tokens / 1000)}k tok)`; }
+    if (nextChunk) {
+      els.nextChunkBtn.textContent = "📤 Lot " + nextChunk.part + "/" + nextChunk.totalParts;
+      els.nextChunkBtn.title = "Envoyer le lot suivant (" + nextChunk.filename + ")";
+    }
     const failedTestsCount = typeof testActions.getFailedTests === "function" ? testActions.getFailedTests().length : 0;
-    const guided = running ? composerUi.resolveGuidedAction({ watcherState, unpurgedCount, hasTestFailure: testActions.hasPendingFailure(), canCommitMsg: canRequestCommitMsg, testsPassedForCurrentEvent: Boolean(testActions.lastTestsPassed || testActions.panel.isRunning), autoFixActive: Boolean(eventsCtrl?.isAutoFixHandlingCurrentError?.()), failedTestsCount }) : null;
-    guidedActionId = guided ? guided.id : ""; els.guidedBtn.style.display = guided ? "inline-flex" : "none";
+    const guided = running ? composerUi.resolveGuidedAction({
+      watcherState, unpurgedCount, hasTestFailure: testActions.hasPendingFailure(),
+      canCommitMsg: canRequestCommitMsg,
+      testsPassedForCurrentEvent: Boolean(testActions.lastTestsPassed || testActions.panel.isRunning),
+      autoFixActive: Boolean(eventsCtrl?.isAutoFixHandlingCurrentError?.()), failedTestsCount
+    }) : null;
+    guidedActionId = guided ? guided.id : "";
+    els.guidedBtn.style.display = guided ? "inline-flex" : "none";
     if (guided) { els.guidedBtn.textContent = guided.label; els.guidedBtn.title = guided.title; }
-    if (running) { composerUi.mount(); checkPendingFreshExport(); checkAutoNextExportChunk(); } else if (composerUi.groupEl.parentElement) composerUi.groupEl.remove();
+    if (running) { composerUi.mount(); checkPendingFreshExport(); checkAutoNextExportChunk(); }
+    else if (composerUi.groupEl.parentElement) composerUi.groupEl.remove();
   };
   const scanAll = (preExisting = false) => {
     if (!__gmcRuntimeAlive() || !watcherState?.running) { updateIndicators(); return; }
-    composerUi.mount(); gitManager.scanCommitBlocks(); blockManager.scan(preExisting); svgPreview.scanStandaloneBlocks(); updateIndicators();
+    composerUi.mount(); gitManager.scanCommitBlocks(); blockManager.scan(preExisting);
+    svgPreview.scanStandaloneBlocks(); updateIndicators();
   };
   eventsCtrl = new window.GmcContentEventsController({
     els, blockManager, chatInjector, gitManager, exportMenu, testActions, composerUi,
     eventHistoryPanel, tokenBudget, sendBgMessage, setBtnState, triggerProjectExport, updateIndicators,
     getWatcherState: () => watcherState,
-    setWatcherState: (s) => { const wasOff = !watcherState?.running; watcherState = s; if (wasOff && s?.running) { scanAll(true); setTimeout(() => scanAll(true), 800); } },
+    setWatcherState: (s) => {
+      const wasOff = !watcherState?.running; watcherState = s;
+      if (wasOff && s?.running) { syncWorkspaceProjects(true); scanAll(true); setTimeout(() => scanAll(true), 800); }
+    },
     isStarting: () => isStartingWatcher, setStarting: (v) => { isStartingWatcher = v; },
     canRequestCommitMsg: () => canRequestCommitMsg,
     clearCommitMsgFlag: () => { canRequestCommitMsg = false; updateIndicators(); },
@@ -261,13 +283,13 @@ if (!window.__gmcInitialized && __gmcSupportedHost) {
         item.origParent.insertBefore(item.el, item.origNextSibling || null);
       }
     }
-    const injectedSel = [".gmc-floating-bar", ".gmc-composer-quick-group", ".gmc-placeholder", ".gmc-purge-btn", ".gmc-verify-btn", ".gmc-batch-purge-btn", ".gmc-git-panel", ".gmc-commit-action-bar", ".gmc-svg-preview-tooltip", ".gmc-autosuite-banner"].join(", ");
-    document.querySelectorAll(injectedSel).forEach((node) => node.remove());
+    const sel = [".gmc-floating-bar", ".gmc-composer-quick-group", ".gmc-placeholder", ".gmc-purge-btn", ".gmc-verify-btn", ".gmc-batch-purge-btn", ".gmc-git-panel", ".gmc-commit-action-bar", ".gmc-svg-preview-tooltip", ".gmc-autosuite-banner"].join(", ");
+    document.querySelectorAll(sel).forEach((node) => node.remove());
     const hiddenCls = ["gmc-collapsed-code", "gmc-spilled-hidden", "gmc-collapsed-turn", "gmc-grouped-secondary-block", "gmc-hidden-native-copy", "gmc-hidden-native-footer", "gmc-code-header-compact", "gmc-purged-code"];
     document.querySelectorAll("." + hiddenCls.join(", .")).forEach((el) => el.classList?.remove(...hiddenCls));
     document.querySelectorAll("[data-gmc-orig-lang]").forEach((el) => { if (el.dataset?.gmcOrigLang) el.textContent = el.dataset.gmcOrigLang; delete el.dataset.gmcOrigLang; });
-    const dataAttrs = ["data-gmc-processed", "data-gmc-commit-processed", "data-gmc-svg-bound", "data-gmc-hidden-card", "data-gmc-turn-state", "data-gmc-purged", "data-gmc-has-purge", "data-gmc-copy-watched"];
-    document.querySelectorAll(dataAttrs.map((a) => `[${a}]`).join(", ")).forEach((el) => { dataAttrs.forEach((a) => el.removeAttribute(a)); });
+    const attrs = ["data-gmc-processed", "data-gmc-commit-processed", "data-gmc-svg-bound", "data-gmc-hidden-card", "data-gmc-turn-state", "data-gmc-purged", "data-gmc-has-purge", "data-gmc-copy-watched"];
+    document.querySelectorAll(attrs.map((a) => "[" + a + "]").join(", ")).forEach((el) => { attrs.forEach((a) => el.removeAttribute(a)); });
   };
   const stopOrphanedInstance = () => { clearInterval(ownStatusTimer); clearTimeout(autoChunkTimer); clearTimeout(scanTimer); try { ownObserver.disconnect(); } catch (_e) {} cleanupExtensionDom(); };
   floatingBar.setAttribute("data-gmc-live", "true");
@@ -281,31 +303,15 @@ if (!window.__gmcInitialized && __gmcSupportedHost) {
   if (__gmcRuntimeAlive()) {
     try {
       chrome.storage?.onChanged?.addListener((changes, area) => { if (__gmcRuntimeAlive() && area === "local" && changes.watchClipboardState?.newValue) { hasLiveWorkerSync = true; eventsCtrl.handleStateUpdate(changes.watchClipboardState.newValue); } });
-      chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
-        if (!__gmcRuntimeAlive()) return;
-        if (msg?.type === "WATCHER_STATE_CHANGED" && msg.state) { hasLiveWorkerSync = true; eventsCtrl.handleStateUpdate(msg.state); }
-        if (msg?.type === "INSERT_TEST_RESULT" && msg.output) sendResponse({ inserted: chatInjector.insertTestResults(msg.output, false) });
-      });
+      chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => { if (!__gmcRuntimeAlive()) return; if (msg?.type === "WATCHER_STATE_CHANGED" && msg.state) { hasLiveWorkerSync = true; eventsCtrl.handleStateUpdate(msg.state); } if (msg?.type === "INSERT_TEST_RESULT" && msg.output) sendResponse({ inserted: chatInjector.insertTestResults(msg.output, false) }); });
     } catch (_err) {}
   }
   document.addEventListener("visibilitychange", () => { if (__gmcRuntimeAlive() && !document.hidden) { refreshState(); if (watcherState?.running) scanAll(true); } });
   window.addEventListener("focus", () => { if (__gmcRuntimeAlive()) { refreshState(); if (watcherState?.running) scanAll(true); } });
-  const isExternalMutation = (records) => records.some((r) => {
-    const t = r.target, ownSel = ".gmc-floating-bar, .gmc-composer-quick-group, .gmc-placeholder, .gmc-git-panel, .gmc-svg-preview-tooltip, .gmc-autosuite-banner";
-    if (t && t.nodeType === 1 && (String(t.className || "").includes("gmc-") || t.closest?.(ownSel))) return false;
-    const nodes = [...(r.addedNodes || []), ...(r.removedNodes || [])];
-    return nodes.length === 0 || nodes.some((n) => n.nodeType !== 1 || !String(n.className || "").includes("gmc-"));
-  });
+  const isExternalMutation = (records) => records.some((r) => { const t = r.target, ownSel = ".gmc-floating-bar, .gmc-composer-quick-group, .gmc-placeholder, .gmc-git-panel, .gmc-svg-preview-tooltip, .gmc-autosuite-banner"; if (t && t.nodeType === 1 && (String(t.className || "").includes("gmc-") || t.closest?.(ownSel))) return false; const nodes = [...(r.addedNodes || []), ...(r.removedNodes || [])]; return nodes.length === 0 || nodes.some((n) => n.nodeType !== 1 || !String(n.className || "").includes("gmc-")); });
   const ownObserver = new MutationObserver((records) => { if (!__gmcRuntimeAlive()) { stopOrphanedInstance(); return; } if (!watcherState?.running || !isExternalMutation(records)) return; clearTimeout(scanTimer); scanTimer = setTimeout(() => scanAll(false), 300); });
-  window.__gmcObserver = ownObserver;
-  ownObserver.observe(document.body, { childList: true, subtree: true });
+  window.__gmcObserver = ownObserver; ownObserver.observe(document.body, { childList: true, subtree: true });
   tokenBudget?.syncFromStorage(() => updateIndicators()); updateIndicators(); refreshState();
-  const ownStatusTimer = setInterval(() => {
-    if (!__gmcRuntimeAlive()) { floatingBar.removeAttribute("data-gmc-live"); stopOrphanedInstance(); return; }
-    const currentKey = tokenBudget ? tokenBudget.getConversationKey() : "";
-    if (currentKey !== lastBudgetKey) { lastBudgetKey = currentKey; tokenBudget?.syncFromStorage(() => updateIndicators()); scanAll(true); checkPendingFreshExport(); }
-    if (watcherState?.running) { composerUi.mount(); checkAutoNextExportChunk(); }
-    refreshState();
-  }, 2000);
+  const ownStatusTimer = setInterval(() => { if (!__gmcRuntimeAlive()) { floatingBar.removeAttribute("data-gmc-live"); stopOrphanedInstance(); return; } const currentKey = tokenBudget ? tokenBudget.getConversationKey() : ""; if (currentKey !== lastBudgetKey) { lastBudgetKey = currentKey; tokenBudget?.syncFromStorage(() => updateIndicators()); scanAll(true); checkPendingFreshExport(); } if (watcherState?.running) { composerUi.mount(); checkAutoNextExportChunk(); } refreshState(); }, 2000);
   window.__gmcStatusTimer = ownStatusTimer;
 }
