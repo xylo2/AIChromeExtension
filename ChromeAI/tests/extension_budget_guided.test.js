@@ -101,6 +101,9 @@ test("ExportMenuManager (confirm export lourd), TestActionsController (brouillon
   confirmReply = true;
   fullBtn.listeners.click({ stopPropagation() {} });
   assert.equal(selectedMode, "full");
+  assert.notEqual(menu.menuEl, null);
+  menu.menuEl.children.at(2).children.at(0).listeners.click();
+  assert.equal(menu.menuEl, null);
 
   const fakeChat = {
     findChatInputElement: () => ({}),
@@ -133,7 +136,8 @@ test("ExportMenuManager (confirm export lourd), TestActionsController (brouillon
   assert.equal(rerunBtn.textContent, "🎯 Relancer KO (2)");
   assert.ok(prompts.at(1).t.includes("caractères tronqués"));
   assert.notEqual(prompts.at(1).auto, false);
-  assert.equal(testCtrl.panel.panelEl, null);
+  assert.notEqual(testCtrl.panel.panelEl, null);
+  testCtrl.panel.close();
 
   rerunBtn.listeners.click({ isTrusted: true });
   const lastBg = bgMsgs.at(-1);
@@ -142,13 +146,12 @@ test("ExportMenuManager (confirm export lourd), TestActionsController (brouillon
   await testCtrl.finalizeTestRun({ ok: true, passed: true, output: "OK" });
   assert.equal(testCtrl.getFailedTests().length, 0);
   assert.equal(rerunBtn.style.display, "none");
-  timers.at(-1).fn();
 
   const composerUi = new sandbox.window.GmcComposerQuickButtonsManager(fakeChat, makeNode(), makeNode());
   assert.equal(composerUi.resolveGuidedAction({ watcherState: { running: true, hasSyntaxError: true }, canCommitMsg: true }).id, "fix_syntax");
   assert.equal(composerUi.resolveGuidedAction({ watcherState: { running: true, hasSyntaxError: false }, canCommitMsg: false }), null);
   assert.equal(composerUi.resolveGuidedAction({ watcherState: { running: true, hasSyntaxError: false }, canCommitMsg: true }).id, "commit_msg");
-assert.equal(composerUi.resolveGuidedAction({ watcherState: { running: true, hasSyntaxError: false, hasRunTestsClip: true, lastEvent: "[OK] app.py" }, canCommitMsg: false, failedTestsCount: 2 }).id, "rerun_failed");
-assert.equal(composerUi.resolveGuidedAction({ watcherState: { running: true, hasSyntaxError: false, hasRunTestsClip: true, lastEvent: "[OK] app.py" }, canCommitMsg: false }).id, "run_tests");
-assert.equal(composerUi.resolveGuidedAction({ watcherState: { running: true, hasSyntaxError: false, hasRunTestsClip: true, lastEvent: "[OK] app.py" }, canCommitMsg: false, testsPassedForCurrentEvent: true }), null);
+  assert.equal(composerUi.resolveGuidedAction({ watcherState: { running: true, hasSyntaxError: false, hasRunTestsClip: true, lastEvent: "[OK] app.py" }, canCommitMsg: false, failedTestsCount: 2 }).id, "rerun_failed");
+  assert.equal(composerUi.resolveGuidedAction({ watcherState: { running: true, hasSyntaxError: false, hasRunTestsClip: true, lastEvent: "[OK] app.py" }, canCommitMsg: false }).id, "run_tests");
+  assert.equal(composerUi.resolveGuidedAction({ watcherState: { running: true, hasSyntaxError: false, hasRunTestsClip: true, lastEvent: "[OK] app.py" }, canCommitMsg: false, testsPassedForCurrentEvent: true }), null);
 });

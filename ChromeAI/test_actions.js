@@ -11,7 +11,7 @@ class TestActionsController {
     this.testsBtn = buttons.testsBtn; this.rerunFailedBtn = buttons.rerunFailedBtn || null;
     this.coverageBtn = buttons.coverageBtn;
     this.getWatcherState = getWatcherState; this.onRefreshUi = onRefreshUi; this.budget = budgetManager;
-    this.MAX_PROMPT_REPORT_CHARS = 6500; this.autoClosePanelTimer = null;
+    this.MAX_PROMPT_REPORT_CHARS = 6500;
     this.lastUncoveredReport = ""; this.lastCoveragePercent = null;
     this.lastTestsPassed = false; this.lastPassedEventSnapshot = null;
     this.lastSentFailureSig = ""; this.lastFailureEventSnapshot = null; this.lastFailureReport = "";
@@ -167,10 +167,9 @@ class TestActionsController {
     });
   }
 
-  /** Traite le résultat final des tests (succès, arrêt ou insertion des échecs dans le chat). */
+  /** Traite le résultat final des tests sans fermer automatiquement la popin de sortie. */
   async finalizeTestRun(res) {
     this.testsBtn.disabled = false; if (this.rerunFailedBtn) this.rerunFailedBtn.disabled = false;
-    if (this.autoClosePanelTimer) { clearTimeout(this.autoClosePanelTimer); this.autoClosePanelTimer = null; }
     if (!res?.ok && !res?.stopped) { this.setBtnState(this.testsBtn, "fail", "❌ Erreur"); this.panel.finish(false, res?.error || "Erreur d'exécution des tests.", false); this.onRefreshUi(); return; }
     if (res?.stopped) { this.setBtnState(this.testsBtn, "fail", "⏹️ Tests arrêtés"); this.panel.finish(false, this.panel.fullReport || "Exécution arrêtée.", true); this.onRefreshUi(); return; }
     const finalReport = String(res.output ?? this.panel.fullReport ?? "").trim();
@@ -181,7 +180,6 @@ class TestActionsController {
       this.lastTestsPassed = !wasTargeted; this.lastPassedEventSnapshot = !wasTargeted ? (this.getWatcherState()?.lastEvent ?? null) : null;
       this.lastSentFailureSig = ""; this.lastFailureEventSnapshot = null; this.lastFailureReport = "";
       this.lastUncoveredReport = wasTargeted ? "" : String(res.uncovered || "").trim(); this.lastCoveragePercent = this.parseCoveragePercent(this.lastUncoveredReport);
-      this.autoClosePanelTimer = setTimeout(() => { this.autoClosePanelTimer = null; if (this.lastTestsPassed || !this.lastFailedTests.length) this.panel.close(); }, 3500);
       this.onRefreshUi(); return;
     }
     this.isTargetedRun = false; this.lastFailureReport = finalReport;
@@ -191,7 +189,7 @@ class TestActionsController {
     if (finalReport) {
       const sig = this.computeFailureSignature(finalReport), curEv = this.getWatcherState()?.lastEvent ?? null, compactPayload = this.truncateReportForPrompt(finalReport), shouldAutoSubmit = !this.hasUserDraftInComposer();
       if (sig && sig === this.lastSentFailureSig && curEv === this.lastFailureEventSnapshot) { try { await navigator.clipboard.writeText(finalReport); } catch (_err) {} this.setBtnState(this.testsBtn, "fail", "⚠️ Échec déjà envoyé"); }
-      else if (this.chat.insertTestResults(compactPayload, shouldAutoSubmit ? { minDelayMs: 900, maxWaitMs: 5500 } : false)) { this.budget?.recordPayload(compactPayload); this.lastSentFailureSig = sig; this.lastFailureEventSnapshot = curEv; this.resetTestsButton(); this.panel.close(); if (!shouldAutoSubmit) this.setBtnState(this.testsBtn, "fail", "📝 Échecs ajoutés (brouillon)"); }
+      else if (this.chat.insertTestResults(compactPayload, shouldAutoSubmit ? { minDelayMs: 900, maxWaitMs: 5500 } : false)) { this.budget?.recordPayload(compactPayload); this.lastSentFailureSig = sig; this.lastFailureEventSnapshot = curEv; this.resetTestsButton(); if (!shouldAutoSubmit) this.setBtnState(this.testsBtn, "fail", "📝 Échecs ajoutés (brouillon)"); }
       else { try { await navigator.clipboard.writeText(finalReport); } catch (_err) {} this.setBtnState(this.testsBtn, "fail", "⚠️ Échecs copiés"); }
     } else this.setBtnState(this.testsBtn, "fail", "⚠️ Échecs (vide)");
     this.onRefreshUi();

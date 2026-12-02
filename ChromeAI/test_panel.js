@@ -36,6 +36,10 @@ class TestOutputPanelManager {
 
   /** Rend le panneau déplaçable par glisser-déposer depuis sa barre d'en-tête. */
   makeDraggable(panel, handle) {
+    if (window.GmcPanelDragHelper?.attach) {
+      window.GmcPanelDragHelper.attach(panel, handle, "test_output_panel");
+      return;
+    }
     if (!panel || !handle || typeof handle.addEventListener !== "function") return;
     if (this.savedPosition) {
       panel.style.left = `${this.savedPosition.left}px`;
@@ -70,7 +74,7 @@ class TestOutputPanelManager {
       document.addEventListener?.("mouseup", onUp);
     });
   }
-  /** Construit et affiche le panneau flottant avec boutons Arrêter, Copier, Envoyer et Fermer. */
+  /** Construit et affiche le panneau flottant sans fermeture automatique. */
   open(titleText = "⏳ Exécution des tests en cours...", initialText = "", running = false, runLabel = null) {
     this.close();
     this.isRunning = Boolean(running);
@@ -121,8 +125,9 @@ class TestOutputPanelManager {
       if (txt) {
         this.chat.insertTestResults(txt, true);
         if (typeof this.onSend === "function") this.onSend();
+        sendBtn.textContent = "✅ Envoyé";
+        setTimeout(() => { sendBtn.textContent = "→ Envoyer à l'IA"; }, 1400);
       }
-      this.close();
     });
     const closeBtn = document.createElement("button");
     closeBtn.type = "button";

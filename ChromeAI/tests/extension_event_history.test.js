@@ -10,7 +10,7 @@ const vm = require("node:vm");
 
 const EXTENSION_DIR = path.resolve(__dirname, "..");
 
-test("EventHistoryPanelManager affiche le dernier statut par fichier (max 10), envoie les KO à l'IA et bloque les tests si KO", () => {
+test("EventHistoryPanelManager affiche le dernier statut par fichier (max 10), envoie les KO à l'IA et reste ouvert jusqu'au clic Fermer", () => {
   const prompts = [];
   const bgSent = [];
   const bodyChildren = [];
@@ -87,6 +87,8 @@ test("EventHistoryPanelManager affiche le dernier statut par fichier (max 10), e
   assert.ok(prompts.at(0).txt.includes("[ATTENTE] part.py"));
   assert.ok(prompts.at(0).txt.includes("[SYNTAXE] bad.py"));
   assert.equal(prompts.at(0).txt.includes("a.py"), false);
+  assert.equal(bodyChildren.length, 1);
+  historyPanel.panelEl.children.at(2).children.at(1).listeners.click({ stopPropagation() {} });
   assert.equal(bodyChildren.length, 0);
 
   const testCtrl = new sandbox.window.GmcTestActionsController(

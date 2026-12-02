@@ -2,8 +2,8 @@
 // Copyright (C) 2026 Utilisateur_A
 
 /**
- * Fenêtre flottante affichant le dernier statut de chacun des 10 derniers fichiers
- * et permettant d'envoyer à l'IA uniquement ceux dont le dernier statut est KO.
+ * Popin mobile affichant le dernier statut de chacun des 10 derniers fichiers
+ * et permettant d'envoyer à l'IA ceux dont le dernier statut est KO.
  */
 class EventHistoryPanelManager {
   /** Initialise les dépendances d'injection, de budget et d'envoi au service worker. */
@@ -51,7 +51,7 @@ class EventHistoryPanelManager {
     const list = Array.isArray(events) ? events : [];
     return list.map((e) => String(e || "").trim()).filter((e) => this.isNonFunctionalStatus(e));
   }
-  /** Ferme et détruit la fenêtre d'historique si elle est ouverte. */
+  /** Ferme et détruit la fenêtre d'historique sur clic du bouton Fermer. */
   close() {
     if (this.panelEl) {
       this.panelEl.remove();
@@ -91,7 +91,7 @@ class EventHistoryPanelManager {
     }
   }
 
-  /** Transmet à l'IA les fichiers dont le dernier statut est non fonctionnel. */
+  /** Transmet à l'IA les fichiers non fonctionnels sans fermer automatiquement la popin. */
   sendNonFunctionalToAi(watcherState) {
     const broken = this.extractNonFunctionalStatuses(this.getLatestByFile(watcherState));
     if (broken.length === 0) return;
@@ -116,7 +116,6 @@ class EventHistoryPanelManager {
       const prompt = lines.join("\n");
       this.budget?.recordPayload?.(prompt);
       this.chat?.insertPrompt?.(prompt, { minDelayMs: 650, maxWaitMs: 5500 });
-      this.close();
     };
     if (watcherState?.hasSyntaxError && typeof this.sendBgMessage === "function") {
       this.sendBgMessage({ type: "GET_SYNTAX_ERROR" }, (res) => dispatchPrompt(res?.ok ? res.syntax_error : null));
@@ -125,7 +124,7 @@ class EventHistoryPanelManager {
     }
   }
 
-  /** Ouvre ou ferme la fenêtre des derniers statuts par fichier. */
+  /** Ouvre ou ferme la fenêtre déplaçable des derniers statuts par fichier. */
   toggle(getWatcherState) {
     if (this.panelEl) { this.close(); return; }
     const panel = document.createElement("div");
@@ -153,6 +152,7 @@ class EventHistoryPanelManager {
     actions.append(sendBtn, closeBtn);
     panel.append(header, list, actions);
     document.body.appendChild(panel);
+    window.GmcPanelDragHelper?.attach?.(panel, header, "event_history_panel");
     this.panelEl = panel;
     this.listEl = list;
     this.sendBtnEl = sendBtn;

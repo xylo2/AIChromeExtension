@@ -71,7 +71,7 @@ class GitPanelManager {
   /** Ouvre ou ferme le panneau de sélection Git selon son état courant. */
   toggle(entries) { if (this.panelEl) { this.close(); return; } this.open(entries); }
 
-  /** Affiche la liste des fichiers modifiés avec cases à cocher et bouton d'envoi. */
+  /** Affiche la liste déplaçable des fichiers modifiés sans fermeture automatique. */
   open(entries) {
     this.close();
     this.armHostMicGuard(2500);
@@ -93,20 +93,25 @@ class GitPanelManager {
     closeBtn.addEventListener("click", (e) => { e.preventDefault(); e.stopPropagation(); closeBtn.blur?.(); this.close(); });
     const sendBtn = document.createElement("button"); sendBtn.type = "button"; sendBtn.className = "gmc-git-btn-validate"; sendBtn.textContent = "📤 Transmettre à l'IA";
     sendBtn.addEventListener("click", (e) => { e.preventDefault(); e.stopPropagation(); sendBtn.blur?.(); this.submitSelection(checkboxes, sendBtn, [sendBtn], "commit"); });
-    actions.append(closeBtn, sendBtn); panel.append(header, list, actions); document.body.appendChild(panel); this.panelEl = panel;
+    actions.append(closeBtn, sendBtn); panel.append(header, list, actions); document.body.appendChild(panel);
+    window.GmcPanelDragHelper?.attach?.(panel, header, "git_panel");
+    this.panelEl = panel;
   }
 
-  /** Génère le diff des fichiers cochés, le joint au chat et insère la consigne d'analyse. */
+  /** Génère le diff des fichiers cochés, le joint au chat et garde la popin ouverte. */
   submitSelection(checkboxes, triggerBtn, actionBtns, mode) {
     const selected = checkboxes.filter((c) => c.checked).map((c) => c.dataset.path); if (selected.length === 0) return;
     this.lastValidatedFiles = [...selected]; if (chrome.storage?.local?.set) chrome.storage.local.set({ savedGitSelectedFiles: this.lastValidatedFiles });
     const origLabels = actionBtns.map((b) => b.textContent); actionBtns.forEach((b) => { b.disabled = true; }); triggerBtn.textContent = "⏳ Diff en cours...";
     chrome.runtime.sendMessage({ type: "GIT_DIFF_SELECTED", files: selected }, (res) => {
-      if (!res?.ok) { actionBtns.forEach((b, i) => { b.disabled = false; b.textContent = origLabels.at(i); }); triggerBtn.textContent = "❌ Erreur diff"; return; }
+      actionBtns.forEach((b, i) => { b.disabled = false; b.textContent = origLabels.at(i); });
+      if (!res?.ok) { triggerBtn.textContent = "❌ Erreur diff"; return; }
       const diffName = res.filename || "git_changes.diff.txt", diffContent = String(res.content || res.diff || "");
       if (diffContent) this.chat.dropFile(diffName, diffContent, false);
       this.chat.insertPrompt(mode === "verify" ? this.buildVerifyPrompt(selected, diffName) : this.buildCommitPrompt(selected, diffName), { minDelayMs: 1800, maxWaitMs: 7500, waitForFile: diffContent ? diffName : "" });
-      if (typeof this.onVerifySubmitted === "function") this.onVerifySubmitted(mode === "verify"); this.close();
+      triggerBtn.textContent = "✅ Diff envoyé";
+      setTimeout(() => { triggerBtn.textContent = origLabels.at(0) || "📤 Transmettre à l'IA"; }, 1600);
+      if (typeof this.onVerifySubmitted === "function") this.onVerifySubmitted(mode === "verify");
     });
   }
 

@@ -128,7 +128,7 @@ class WatcherBackgroundService {
     const state = {
       running: false, targetDir: null, activeProject, pid: null, command: null,
       hasRunTestsClip: false, hasExporter: false, hasBuildPackage: false,
-      hasGit: false, hasSyntaxError: false, testRunnerPath: null,
+      hasGit: false, hasTodo: false, hasSyntaxError: false, testRunnerPath: null,
       lastEvent: null, recentEvents: [],
       configuredTestRunner: customRunner || this.DEFAULT_TEST_RUNNER,
       checkedAt: new Date().toLocaleTimeString()
@@ -153,6 +153,7 @@ class WatcherBackgroundService {
             hasExporter: Boolean(data.has_exporter),
             hasBuildPackage: Boolean(data.has_build_package),
             hasGit: Boolean(data.has_git),
+            hasTodo: Boolean(data.has_todo),
             hasSyntaxError: Boolean(data.has_syntax_error),
             testRunnerPath: data.test_runner_path || null,
             lastEvent: data.last_event || null,
@@ -169,7 +170,7 @@ class WatcherBackgroundService {
     const sig = [
       state.running, state.targetDir, state.activeProject, state.pid,
       state.hasRunTestsClip, state.hasExporter, state.hasBuildPackage,
-      state.hasGit, state.hasSyntaxError, state.lastEvent,
+      state.hasGit, state.hasTodo, state.hasSyntaxError, state.lastEvent,
       state.recentEvents.join(";")
     ].join("|");
     await chrome.storage.local.set({ watchClipboardState: state });
@@ -239,7 +240,6 @@ class WatcherBackgroundService {
     const q = params.length ? "?" + params.join("&") : "";
     return this.router ? this.router.getJson("/test-runner-args" + q, 6000) : { ok: false };
   }
-
   /** Démarre les tests unitaires en streaming sur le projet actif. */
   async startProjectTests(failedTests, extraArgs) {
     const stored = await chrome.storage.local.get(["savedTestRunner", "activeWorkspaceProject"]);

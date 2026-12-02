@@ -333,7 +333,7 @@ class ContentEventsController {
 
   /** Bascule le projet actif et réinitialise l'état des tests et du commit. */
   switchActiveProject(nextProject) {
-    const { testActions, gitManager, exportMenu, sendBgMessage, clearCommitMsgFlag, updateIndicators } = this.ctx;
+    const { testActions, gitManager, exportMenu, todoPanel, sendBgMessage, clearCommitMsgFlag, updateIndicators } = this.ctx;
     if (testActions) {
       testActions.lastFailedTests = [];
       testActions.lastTestsPassed = false;
@@ -342,12 +342,33 @@ class ContentEventsController {
       testActions.lastCoveragePercent = null;
       if (typeof testActions.resetTestsButton === "function") testActions.resetTestsButton();
     }
-    if (gitManager && typeof gitManager.close === "function") gitManager.close();
-    if (exportMenu && typeof exportMenu.close === "function") exportMenu.close();
+    gitManager?.close?.();
+    exportMenu?.close?.();
+    todoPanel?.close?.();
     if (typeof clearCommitMsgFlag === "function") clearCommitMsgFlag();
     sendBgMessage({ type: "SET_ACTIVE_PROJECT", project: String(nextProject || "").trim() }, (st) => {
       if (st) this.handleStateUpdate(st);
       else if (typeof updateIndicators === "function") updateIndicators();
+    });
+  }
+
+  /** Ouvre ou ferme la popin TODO.md pour le projet sélectionné. */
+  toggleTodoPanel() {
+    const { els, todoPanel, sendBgMessage, setBtnState } = this.ctx;
+    if (!todoPanel) return;
+    if (todoPanel.panelEl) { todoPanel.close(); return; }
+    const proj = this.getSelectedProject();
+    if (els.todoBtn) els.todoBtn.disabled = true;
+    sendBgMessage({ type: "GET_TODO_FILE", project: proj }, (res) => {
+      if (els.todoBtn) els.todoBtn.disabled = false;
+      if (!res?.ok) {
+        if (els.todoBtn) {
+          setBtnState(els.todoBtn, "fail", "❌ TODO introuvable");
+          setTimeout(() => setBtnState(els.todoBtn, null, "📝 TODO"), 2000);
+        }
+        return;
+      }
+      todoPanel.open(res.filename || "TODO.md", res.content || "");
     });
   }
 
@@ -371,6 +392,7 @@ class ContentEventsController {
     els.nextBtn?.addEventListener("click", () => { blockManager.resetAutoSuiteQuota(); chatInjector.insertPrompt("Continue", true); });
     els.excuseBtn?.addEventListener("click", () => chatInjector.insertPrompt(this.ctx.composerUi.pickExcuse(), false));
     els.gitBtn?.addEventListener("click", (e) => { e?.preventDefault?.(); e?.stopPropagation?.(); e?.stopImmediatePropagation?.(); els.gitBtn?.blur?.(); gitManager.armHostMicGuard?.(900); if (gitManager.panelEl) { gitManager.close(); return; } setBtnState(els.gitBtn, "running", "⏳ Git..."); sendBgMessage({ type: "GIT_STATUS", project: this.getSelectedProject() }, (res) => { if (!res?.ok) return setBtnState(els.gitBtn, "fail", "❌ Erreur Git"); const entries = res.entries || []; if (entries.length === 0) { setBtnState(els.gitBtn, "pass", "✅ Aucun changement"); setTimeout(() => setBtnState(els.gitBtn, null, "🔀 Git status"), 2200); return; } setBtnState(els.gitBtn, null, "🔀 Git status"); gitManager.open(entries); }); });
+    els.todoBtn?.addEventListener("click", (e) => { e?.preventDefault?.(); e?.stopPropagation?.(); this.toggleTodoPanel(); });
     els.buildBtn?.addEventListener("click", () => this.triggerBuildPackage());
     els.buildLogBtn?.addEventListener("click", () => this.ensureBuildPanel()?.toggle());
     els.exportBtn?.addEventListener("click", () => { if (!exportMenu) { triggerProjectExport("full", []); return; } if (exportMenu.menuEl) { exportMenu.close(); return; } sendBgMessage({ type: "EXPORT_FOLDERS" }, (res) => exportMenu.toggle((m, sub) => triggerProjectExport(m, sub), res?.folders || [])); });

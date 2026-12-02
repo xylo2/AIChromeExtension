@@ -2,7 +2,7 @@
 // Copyright (C) 2026 Utilisateur_A
 
 /**
- * Fenêtre flottante affichant les arguments CLI découverts du script de tests
+ * Fenêtre flottante déplaçable affichant les arguments CLI découverts du script de tests
  * (cases à cocher pour les booléens, champs texte pour les options à valeur).
  */
 class TestArgsMenuManager {
@@ -12,7 +12,7 @@ class TestArgsMenuManager {
     this.controls = [];
   }
 
-  /** Ferme et détruit la fenêtre d'arguments si elle est ouverte. */
+  /** Ferme et détruit la fenêtre d'arguments sur action explicite de l'utilisateur. */
   close() {
     if (this.menuEl) {
       this.menuEl.remove();
@@ -87,7 +87,7 @@ class TestArgsMenuManager {
     return row;
   }
 
-  /** Affiche la liste des options du script et déclenche onStart(extraArgs) au clic. */
+  /** Affiche la liste déplaçable des options du script sans fermeture automatique. */
   open(scriptName, argSpecs, savedMap, onStart) {
     this.close();
     const panel = document.createElement("div");
@@ -108,11 +108,11 @@ class TestArgsMenuManager {
     }
     const actions = document.createElement("div");
     actions.className = "gmc-git-panel-actions";
-    const cancelBtn = document.createElement("button");
-    cancelBtn.type = "button";
-    cancelBtn.className = "gmc-git-btn-close";
-    cancelBtn.textContent = "Annuler";
-    cancelBtn.addEventListener("click", (e) => { e.stopPropagation(); this.close(); });
+    const closeBtn = document.createElement("button");
+    closeBtn.type = "button";
+    closeBtn.className = "gmc-git-btn-close";
+    closeBtn.textContent = "Fermer";
+    closeBtn.addEventListener("click", (e) => { e.stopPropagation(); this.close(); });
     const startBtn = document.createElement("button");
     startBtn.type = "button";
     startBtn.className = "gmc-git-btn-validate";
@@ -121,12 +121,12 @@ class TestArgsMenuManager {
       e.stopPropagation();
       const chosen = this.collectSelectedArgs();
       this.saveChoices(scriptName);
-      this.close();
       onStart(chosen);
     });
-    actions.append(cancelBtn, startBtn);
+    actions.append(closeBtn, startBtn);
     panel.append(header, list, actions);
     document.body.appendChild(panel);
+    window.GmcPanelDragHelper?.attach?.(panel, header, "test_args_menu");
     this.menuEl = panel;
   }
 }

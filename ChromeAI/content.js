@@ -68,6 +68,7 @@ if (!window.__gmcInitialized && __gmcSupportedHost) {
     hasExporter: false,
     hasBuildPackage: false,
     hasGit: false,
+    hasTodo: false,
     hasSyntaxError: false,
     lastEvent: null,
     recentEvents: []
@@ -165,6 +166,7 @@ if (!window.__gmcInitialized && __gmcSupportedHost) {
     autoTestBtn: makeBtn("gmc-auto-test-btn", "🧪 Auto-tests: OFF", "Lancer automatiquement les tests après assemblage", true, serviceRow),
     budgetPill: makeBtn("gmc-budget-pill", "📊 0 tok", "", true, projectRow),
     newChatBtn: makeBtn("gmc-new-chat-btn", "🆕 Nouveau chat", "Ouvrir une nouvelle conversation AI vierge", true, projectRow),
+    todoBtn: makeBtn("gmc-todo-btn", "📝 TODO", "Afficher le fichier TODO.md du projet actif", true, projectRow),
     exportBtn: makeBtn("gmc-export-btn", "📦 Exporter", "Exporter le projet vers le chat", true, projectRow),
     buildBtn: makeBtn("gmc-build-btn", "🔨 Build", "Générer le package (tools/build_package.py)", true, projectRow),
     buildLogBtn: makeBtn("gmc-build-log-btn", "📄 Sortie build", "Afficher le journal de build", true, projectRow),
@@ -310,6 +312,9 @@ if (!window.__gmcInitialized && __gmcSupportedHost) {
   const eventHistoryPanel = window.GmcEventHistoryPanelManager
     ? new window.GmcEventHistoryPanelManager(chatInjector, sendBgMessage, tokenBudget, () => blockManager.resetAutoSuiteQuota())
     : null;
+  const todoPanel = window.GmcTodoPanelManager
+    ? new window.GmcTodoPanelManager(chatInjector, tokenBudget, () => blockManager.resetAutoSuiteQuota())
+    : null;
   const triggerProjectExport = (mode = "full", subpaths = []) => {
     if (!__gmcRuntimeAlive() || !els.exportBtn || els.exportBtn.disabled) return;
     els.exportBtn.disabled = true;
@@ -373,6 +378,8 @@ if (!window.__gmcInitialized && __gmcSupportedHost) {
     els.gitBtn.style.display = running && watcherState.hasGit ? "inline-flex" : "none";
     els.buildBtn.style.display = running && watcherState.hasBuildPackage ? "inline-flex" : "none";
     els.newChatBtn.style.display = running ? "inline-flex" : "none";
+    els.todoBtn.style.display = running && watcherState.hasTodo ? "inline-flex" : "none";
+    if (!running || !watcherState.hasTodo) todoPanel?.close();
     els.exportBtn.style.display = running && watcherState.hasExporter ? "inline-flex" : "none";
     els.testsBtn.style.display = running && watcherState.hasRunTestsClip ? "inline-flex" : "none";
     els.testsBtn.disabled = Boolean(testActions.panel.isRunning);
@@ -390,7 +397,7 @@ if (!window.__gmcInitialized && __gmcSupportedHost) {
       els.eventPill.title = "Cliquer pour afficher les 10 derniers statuts de fichiers";
       eventHistoryPanel?.refresh(watcherState);
     } else eventHistoryPanel?.close();
-    toggleRowVisibility(projectRow, [els.budgetPill, els.newChatBtn, els.exportBtn, els.buildBtn, els.buildLogBtn, els.gitBtn, els.commitMsgBtn]);
+    toggleRowVisibility(projectRow, [els.budgetPill, els.newChatBtn, els.todoBtn, els.exportBtn, els.buildBtn, els.buildLogBtn, els.gitBtn, els.commitMsgBtn]);
     toggleRowVisibility(testsRow, [els.testsBtn, els.rerunFailedBtn, els.testLogBtn, els.coverageBtn]);
     toggleRowVisibility(domRow, [els.eventPill, els.purgeBtn]);
     const nextChunk = running && pendingExportChunks.length > 0 ? pendingExportChunks.at(0) : null;
@@ -416,7 +423,7 @@ if (!window.__gmcInitialized && __gmcSupportedHost) {
     updateIndicators();
   };
   eventsCtrl = new window.GmcContentEventsController({
-    els, blockManager, chatInjector, gitManager, exportMenu,
+    els, blockManager, chatInjector, gitManager, exportMenu, todoPanel,
     testActions, composerUi, eventHistoryPanel, tokenBudget,
     sendBgMessage, setBtnState, triggerProjectExport, updateIndicators,
     getWatcherState: () => watcherState,
@@ -436,7 +443,6 @@ if (!window.__gmcInitialized && __gmcSupportedHost) {
     getGuidedActionId: () => guidedActionId
   });
   eventsCtrl.bindAll();
-
   const cleanupExtensionDom = () => {
     window.__gmcInitialized = false;
     for (const item of blockManager.trackedBlocks) {

@@ -14,6 +14,7 @@ from clipboard_watcher.export_api import ProjectExportRunner
 from clipboard_watcher.http_routes_tests import handle_run_tests_route
 from clipboard_watcher.project_resolver import list_workspace_projects
 from clipboard_watcher.script_args_inspector import inspect_python_script_args
+from clipboard_watcher.todo_api import find_project_todo_path, read_project_todo
 
 
 def _build_runner(handler: Any, project: str = "") -> PackageBuildRunner:
@@ -41,6 +42,7 @@ def _handle_status_get(handler: Any, params: dict) -> None:
     test_script: Optional[str] = handler._resolve_test_runner_path(custom_runner, project=project)
     has_tests: bool = bool(test_script and os.path.isfile(test_script))
     syn_err = getattr(handler.assembler_ref, "last_syntax_error", None)
+    has_todo: bool = find_project_todo_path(proj_dir, handler._is_within_allowed_roots) is not None
     handler._send_json(200, {
         "status": "running", "service": "watch_clipboard", "pid": os.getpid(),
         "target_dir": os.path.realpath(handler.target_dir),
@@ -51,6 +53,7 @@ def _handle_status_get(handler: Any, params: dict) -> None:
         "has_exporter": handler._resolve_exporter_package_dir(project=project) is not None,
         "has_build_package": _build_runner(handler, project=project).resolve_build_script() is not None,
         "has_git": handler._find_git_root(project=project) is not None,
+        "has_todo": has_todo,
         "configured_test_runner": custom_runner or handler.default_test_runner,
         "test_runner_path": test_script if has_tests else None,
         "last_event": getattr(handler.assembler_ref, "last_event", None),
@@ -58,7 +61,7 @@ def _handle_status_get(handler: Any, params: dict) -> None:
         "has_syntax_error": bool(syn_err),
     })
 def handle_get_request(handler: Any) -> None:
-    """Traite les routes HTTP GET (statut, projets, relecture, export, git, flux)."""
+    """Traite les routes HTTP GET (statut, projets, relecture, export, git, todo, flux)."""
     if not handler._is_authorized():
         handler._send_json(401, {"error": "unauthorized"})
         return
@@ -67,6 +70,11 @@ def handle_get_request(handler: Any) -> None:
     project: str = next(iter(params.get("project", [])), "").strip()
     if parsed.path == "/workspace-projects":
         handler._send_json(200, {"ok": True, "root_dir": os.path.realpath(handler.target_dir), "projects": list_workspace_projects(handler.target_dir)})
+        return
+    if parsed.path == "/todo-file":
+        proj_dir: str = handler._resolve_project_dir(project)
+        ok_td, td_name, td_content = read_project_todo(proj_dir, handler._is_within_allowed_roots)
+        handler._send_json(200 if ok_td else 404, {"ok": True, "filename": td_name, "content": td_content} if ok_td else {"ok": False, "error": td_content})
         return
     if parsed.path == "/test-runner-args":
         _handle_test_runner_args(handler, params)
@@ -104,8 +112,6 @@ def handle_get_request(handler: Any) -> None:
         handler._send_json(404, {"error": "not_found"})
         return
     _handle_status_get(handler, params)
-
-
 def handle_post_request(handler: Any) -> None:
     """Traite les routes HTTP POST (arrêt, build, export, git et exécution de tests)."""
     if not handler._is_authorized():

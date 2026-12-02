@@ -119,7 +119,7 @@ class ExportMenuManager {
     } catch (_err) {}
   }
 
-  /** Ouvre ou ferme le panneau de choix du périmètre et du mode d'export. */
+  /** Ouvre ou ferme le panneau déplaçable de choix du périmètre et du mode d'export. */
   toggle(onSelectMode, folders = []) {
     if (this.menuEl) { this.close(); return; }
     const panel = document.createElement("div"); panel.className = "gmc-git-panel gmc-export-menu-panel";
@@ -146,14 +146,16 @@ class ExportMenuManager {
         if (this.budget?.shouldConfirmHeavyExport(est) && typeof window.confirm === "function" && !window.confirm(`Cet export pèse ~${(est / 1000).toFixed(1)}k tokens et risque de saturer la conversation.\nContinuer quand même ?`)) return;
         const checked = folderCheckboxes.filter((c) => c.checked).map((c) => c.dataset.folder);
         const subpaths = folderCheckboxes.length > 0 && checked.length < folderCheckboxes.length ? checked : [];
-        this.close(); onSelectMode(item.id, subpaths);
+        onSelectMode(item.id, subpaths);
       });
       list.appendChild(btn);
     }
     const actions = document.createElement("div"); actions.className = "gmc-git-panel-actions";
     const closeBtn = document.createElement("button"); closeBtn.type = "button"; closeBtn.className = "gmc-git-btn-close"; closeBtn.textContent = "Fermer"; closeBtn.addEventListener("click", () => this.close());
     actions.appendChild(closeBtn); panel.append(header, ...(folderCheckboxes.length > 0 ? [folderBox] : []), list, actions);
-    document.body.appendChild(panel); this.menuEl = panel; this.refreshDynamicEstimates(modeBtnsById, folderCheckboxes);
+    document.body.appendChild(panel);
+    window.GmcPanelDragHelper?.attach?.(panel, header, "export_menu");
+    this.menuEl = panel; this.refreshDynamicEstimates(modeBtnsById, folderCheckboxes);
   }
 }
 window.GmcExportMenuManager = ExportMenuManager;

@@ -60,8 +60,11 @@ test("TestActionsController ouvre le menu d'options CLI et transmet les cases co
   assert.equal(ctrl.argsMenu.controls.length, 3);
   assert.equal(ctrl.argsMenu.controls.at(0).inputEl.checked, true);
   ctrl.argsMenu.controls.at(1).inputEl.checked = true;
+  const closeBtn = bodyChildren.at(0).children.at(2).children.at(0);
   const startBtn = bodyChildren.at(0).children.at(2).children.at(1);
   startBtn.listeners.click({ stopPropagation() {} });
+  assert.notEqual(ctrl.argsMenu.menuEl, null);
+  closeBtn.listeners.click({ stopPropagation() {} });
   assert.equal(ctrl.argsMenu.menuEl, null);
   const startMsg = bgMsgs.find((m) => m.type === "START_PROJECT_TESTS");
   assert.deepEqual(Array.from(startMsg.extraArgs), ["--verbose", "--fast", "--tag", "smoke"]);
