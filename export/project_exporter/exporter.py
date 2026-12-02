@@ -63,7 +63,7 @@ class ProjectExporter:
         )
     def _format_display_rel(self, rel_posix: str) -> str:
         """Préfixe un chemin relatif avec path_prefix si configuré."""
-        if not self.path_prefix or rel_posix.startswith("../"):
+        if not self.path_prefix:
             return rel_posix
         return f"{self.path_prefix}/{rel_posix}"
 
@@ -200,7 +200,7 @@ class ProjectExporter:
                 for md_file in sorted(doc_dir.iterdir(), key=lambda p: p.name.lower()):
                     if not md_file.is_file() or not md_file.name.lower().endswith("_interface.md"):
                         continue
-                    rel_label: str = f"../{sibling.name}/{doc_folder_name}/{md_file.name}"
+                    rel_label: str = self._format_display_rel(f"../{sibling.name}/{doc_folder_name}/{md_file.name}")
                     raw_txt: str = self._read_file_content(md_file, raw_mode=True)
                     normalized: str = raw_txt.rstrip() + "\n"
                     collected.append((rel_label, normalized, len(normalized.splitlines())))

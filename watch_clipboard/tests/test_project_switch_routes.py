@@ -111,7 +111,7 @@ class TestProjectSwitchRoutes(unittest.TestCase):
                 h_exp = _ProjectHandler("POST", "/export-project", body=b'{"mode":"full","project":"ProjA"}', target_dir=str(ws)); h_exp.do_POST()
                 exp_content = h_exp.json_body()["content"]
                 self.assertIn("--- ProjA/app.py ---", exp_content)
-                self.assertIn("--- ../ProjB/docs/PROJB_INTERFACE.md ---", exp_content)
+                self.assertIn("--- ProjA/../ProjB/docs/PROJB_INTERFACE.md ---", exp_content)
             asm = FileAssembler(base_dir=str(ws), config=WatcherConfig(config_path="missing.ini"))
             asm.process_text("=== FILE_PART: ProjA/src/mod.py | 1/2 ===\na = 1\n")
             asm.process_text("=== FILE_PART: ProjB/src/mod.py | 1/2 ===\nb = 2\n")

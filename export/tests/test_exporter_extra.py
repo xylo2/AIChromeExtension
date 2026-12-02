@@ -45,12 +45,16 @@ class TestExporterExtra(unittest.TestCase):
 
             cfg = ExporterConfig(config_path=ws / "missing.ini", logger=self.logger)
             out_file = ws / "export.txt"
-            cnt = ProjectExporter(proj_a, cfg, out_file, ws / "export_project.py", self.logger, export_mode="skeleton").export()
+            cnt = ProjectExporter(
+                proj_a, cfg, out_file, ws / "export_project.py", self.logger,
+                export_mode="skeleton", path_prefix="AnonVault",
+            ).export()
             txt = out_file.read_text(encoding="utf-8")
             self.assertEqual(cnt, 3)
-            self.assertIn("--- ../ContactsNormalizer/docs/CONTACTS_NORMALIZER_INTERFACE.md ---", txt)
+            self.assertIn("--- AnonVault/main.py ---", txt)
+            self.assertIn("--- AnonVault/../ContactsNormalizer/docs/CONTACTS_NORMALIZER_INTERFACE.md ---", txt)
             self.assertIn("# Contrat Contacts", txt)
-            self.assertIn("--- ../AudioTranscriber/doc/audio_interface.md ---", txt)
+            self.assertIn("--- AnonVault/../AudioTranscriber/doc/audio_interface.md ---", txt)
             self.assertNotIn("OTHER.md", txt)
     def test_export_modes_code_tests_skeleton_and_subpaths(self) -> None:
         with tempfile.TemporaryDirectory() as tmp_dir:
