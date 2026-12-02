@@ -7,6 +7,7 @@ import re
 from typing import Dict, List, Optional
 from clipboard_watcher.config import WatcherConfig
 from clipboard_watcher.part_assembler import assemble_partial_file, cleanup_excess_parts
+from clipboard_watcher.project_resolver import list_workspace_projects
 from clipboard_watcher.syntax_checker import SyntaxChecker
 
 
@@ -29,10 +30,26 @@ class FileAssembler:
         if not temp_sub or temp_sub in (".", ".."):
             temp_sub = ".watch_clipboard"
         self.temp_dir: str = os.path.realpath(os.path.join(self.base_dir, temp_sub))
+        self.active_project: str = ""
         self.last_event: Optional[str] = None
         self.recent_events: List[str] = []
         self.last_syntax_error: Optional[Dict[str, object]] = None
 
+    def set_active_project(self, project: str) -> None:
+        """Mémorise le sous-projet actif du workspace multi-projets."""
+        sep_back: str = chr(92)
+        clean: str = (project or "").strip().replace(sep_back, "/").strip("/")
+        if not clean or clean == "." or clean.startswith("/") or os.path.isabs(clean):
+            self.active_project = ""
+            return
+        candidate: str = os.path.realpath(os.path.join(self.base_dir, clean))
+        try:
+            if os.path.commonpath([self.base_dir, candidate]) == self.base_dir and os.path.isdir(candidate):
+                self.active_project = os.path.relpath(candidate, self.base_dir).replace(sep_back, "/")
+                return
+        except ValueError:
+            pass
+        self.active_project = ""
     def _strip_redundant_base_prefix(self, rel_clean: str) -> str:
         """Retire le préfixe redondant du dossier racine en tête de chemin relatif."""
         base_name: str = os.path.basename(self.base_dir)
@@ -43,6 +60,18 @@ class FileAssembler:
                 return stripped
         return rel_clean
 
+    def _apply_active_project_prefix(self, rel_clean: str) -> str:
+        """Préfixe un chemin orphelin avec active_project en mode multi-projet."""
+        if not self.active_project:
+            return rel_clean
+        first_seg: str = next(iter(rel_clean.split("/", 1)), "")
+        if not first_seg or first_seg == "..":
+            return rel_clean
+        known_projects = {p.lower() for p in list_workspace_projects(self.base_dir)}
+        if first_seg.lower() in known_projects:
+            return rel_clean
+        return f"{self.active_project}/{rel_clean}"
+
     def _safe_join(self, root_dir: str, rel_path: str) -> str:
         """Résout un chemin relatif en interdisant toute traversée hors de root_dir."""
         sep_back: str = chr(92)
@@ -50,6 +79,7 @@ class FileAssembler:
         if not raw_clean or raw_clean.startswith("/") or os.path.isabs(raw_clean):
             raise UnsafePathError(f"Chemin interdit (absolu ou vide) : '{rel_path}'")
         raw_clean = self._strip_redundant_base_prefix(raw_clean)
+        raw_clean = self._apply_active_project_prefix(raw_clean)
         candidate: str = os.path.realpath(os.path.join(root_dir, raw_clean))
         try:
             common: str = os.path.commonpath([root_dir, candidate])
@@ -102,7 +132,6 @@ class FileAssembler:
         filtered: List[str] = [ev for ev in self.recent_events if self._extract_event_subject(ev) != subject]
         filtered.append(event_text)
         self.recent_events = filtered[-10:]
-
     def _record_event(self, tag: str, target_path: str, detail: str = "") -> None:
         """Formate et mémorise un événement horodaté pour un fichier cible."""
         sep_back: str = chr(92)

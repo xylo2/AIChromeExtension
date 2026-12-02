@@ -38,6 +38,8 @@ def _handle_status_get(handler: Any, params: dict) -> None:
     """Retourne l'état courant du service et des outils du projet sélectionné."""
     custom_runner: str = next(iter(params.get("test_runner", [])), "")
     project: str = next(iter(params.get("project", [])), "").strip()
+    if handler.assembler_ref is not None and hasattr(handler.assembler_ref, "set_active_project"):
+        handler.assembler_ref.set_active_project(project)
     proj_dir: str = handler._resolve_project_dir(project)
     test_script: Optional[str] = handler._resolve_test_runner_path(custom_runner, project=project)
     has_tests: bool = bool(test_script and os.path.isfile(test_script))
@@ -112,6 +114,8 @@ def handle_get_request(handler: Any) -> None:
         handler._send_json(404, {"error": "not_found"})
         return
     _handle_status_get(handler, params)
+
+
 def handle_post_request(handler: Any) -> None:
     """Traite les routes HTTP POST (arrêt, build, export, git et exécution de tests)."""
     if not handler._is_authorized():
