@@ -1,24 +1,25 @@
-# Commandes pip à exécuter : Aucune dépendance externe requise (lancer avec : python -m unittest discover tests)
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright (C) 2026 Utilisateur_A
+"""Tests de couverture des routes HTTP et de la génération d'icônes."""
 
 import io
 import json
 from pathlib import Path
 import subprocess
-import sys
 import tempfile
 import unittest
-from unittest.mock import MagicMock, patch
+from unittest.mock import patch
 
 from clipboard_watcher.assembler import FileAssembler
 from clipboard_watcher.config import WatcherConfig
 from clipboard_watcher.export_api import ProjectExportRunner
 from clipboard_watcher.status_server import _StatusRequestHandler
-import tools.fix_urls as fix_urls_mod
 import tools.generate_icons as gen_icons_mod
-from tools.run_tests_clip import ClipboardTestRunner
 
 
 class _MemHandler(_StatusRequestHandler):
+    """Gestionnaire HTTP en mémoire sans socket réseau."""
+
     def __init__(self, method: str, path: str, body: bytes = b"", target_dir: str = ".", api_token: str = "", assembler_ref: object = None) -> None:
         self.command, self.path, self.request_version = method, path, "HTTP/1.1"
         self.rfile, self.wfile = io.BytesIO(body), io.BytesIO()
@@ -41,7 +42,10 @@ class _MemHandler(_StatusRequestHandler):
 
 
 class TestHttpAndTools(unittest.TestCase):
+    """Vérifie les routes HTTP Git/Tests/Export et generate_icons."""
+
     def test_mem_handler_git_and_http_routes(self) -> None:
+        """Teste les endpoints OPTIONS, GET et POST en mémoire."""
         with tempfile.TemporaryDirectory() as tmp_dir:
             root = Path(tmp_dir)
             remote_d, work_d = root / "remote.git", root / "work"
@@ -97,24 +101,5 @@ class TestHttpAndTools(unittest.TestCase):
                 ht.do_POST()
                 self.assertEqual(ht.status_code, 504)
 
-    def test_fix_urls_icons_and_runner_failures(self) -> None:
-        with tempfile.TemporaryDirectory() as tmp_dir:
-            root = Path(tmp_dir)
-            js_f = root / "u.js"
-            js_f.write_text('const u = "' + "https" + "://www." + "github" + '.com";\n', encoding="utf-8")
-            self.assertEqual(fix_urls_mod.repair_tools_urls(root).get("u.js"), 1)
             gen_icons_mod.generate_all_icons(tmp_dir)
             self.assertTrue((root / "ChromeAI" / "icons" / "icon48.png").is_file())
-
-            tdir = root / "tests"
-            tdir.mkdir()
-            (tdir / "__init__.py").write_text("", encoding="utf-8")
-            (tdir / "test_fail.py").write_text("import unittest\nclass F(unittest.TestCase):\n    def test_bad(self): self.assertEqual(1, 2)\n", encoding="utf-8")
-            runner = ClipboardTestRunner(project_root=tmp_dir, use_clipboard=True)
-            with patch.dict(sys.modules, {"tkinter": MagicMock()}), patch("shutil.which", return_value="/usr/bin/node"):
-                self.assertEqual(ClipboardTestRunner.find_node_binary(root), "/usr/bin/node")
-                self.assertEqual(runner.run(), 1)
-
-
-if __name__ == "__main__":
-    unittest.main()

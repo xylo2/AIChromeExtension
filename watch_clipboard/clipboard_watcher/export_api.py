@@ -2,6 +2,7 @@
 # Copyright (C) 2026 Utilisateur_A
 # Exécution et prévisualisation des exports de projet via project_exporter.
 
+"""Module export_api.py."""
 import json
 import logging
 import os

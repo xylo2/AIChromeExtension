@@ -2,6 +2,7 @@
 # Copyright (C) 2026 Utilisateur_A
 # Découverte statique (AST) des arguments CLI d'un script Python.
 
+"""Module script_args_inspector.py."""
 import ast
 import os
 from typing import Any, Dict, List, Set

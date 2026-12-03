@@ -1,5 +1,6 @@
 # Relecture sécurisée des fichiers cibles ou des fragments mis en cache.
 
+"""Module file_reader_api.py."""
 import os
 from typing import Any, Callable, List, Tuple
 

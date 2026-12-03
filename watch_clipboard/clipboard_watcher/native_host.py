@@ -1,5 +1,6 @@
 # Hôte Native Messaging stdio pilotant watch_clipboard depuis l'extension navigateur.
 
+"""Module native_host.py."""
 import json
 import os
 import shlex

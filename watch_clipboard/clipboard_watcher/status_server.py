@@ -2,6 +2,7 @@
 # Copyright (C) 2026 Utilisateur_A
 # Serveur HTTP local multi-thread exposant statut, tests, export et opérations Git.
 
+"""Module status_server.py."""
 import hmac
 import json
 import os

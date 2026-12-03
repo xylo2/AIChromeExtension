@@ -1,4 +1,6 @@
-# Commandes pip à exécuter : Aucune dépendance externe requise (lancer avec : python -m unittest discover tests)
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright (C) 2026 Utilisateur_A
+"""Tests complémentaires pour watcher, native_host, install_native_host et run_tests_clip."""
 
 import io
 import os
@@ -15,11 +17,13 @@ from clipboard_watcher.config import WatcherConfig
 from clipboard_watcher.native_host import NativeMessagingHost
 from clipboard_watcher.watcher import ClipboardWatcher
 from install_native_host import NativeHostInstaller
-from tools.run_tests_clip import ClipboardTestRunner
 
 
 class TestHostsAndWatcherExtra(unittest.TestCase):
+    """Couvre les branches secondaires du watcher, de l'hôte natif et du point d'entrée CLI."""
+
     def test_watcher_and_hosts_branches(self) -> None:
+        """Vérifie le nettoyage presse-papiers, winreg et le wrapper run_tests_clip."""
         with tempfile.TemporaryDirectory() as tmp_dir:
             root = Path(tmp_dir)
             cfg = WatcherConfig(config_path="missing.ini")
@@ -45,12 +49,8 @@ class TestHostsAndWatcherExtra(unittest.TestCase):
                 inst.install()
 
             fake_winreg = types.SimpleNamespace(
-                HKEY_CURRENT_USER=1,
-                HKEY_LOCAL_MACHINE=2,
-                KEY_WRITE=1,
-                KEY_WOW64_64KEY=2,
-                KEY_WOW64_32KEY=4,
-                REG_SZ=1,
+                HKEY_CURRENT_USER=1, HKEY_LOCAL_MACHINE=2, KEY_WRITE=1,
+                KEY_WOW64_64KEY=2, KEY_WOW64_32KEY=4, REG_SZ=1,
                 CreateKeyEx=lambda *a, **kw: MagicMock(__enter__=lambda s: s, __exit__=lambda *e: None),
                 SetValueEx=lambda *a, **kw: None,
             )
@@ -61,16 +61,7 @@ class TestHostsAndWatcherExtra(unittest.TestCase):
                 res_py = NativeHostInstaller.find_real_windows_python(r"C:\Microsoft\WindowsApps\python.exe", project_dir=root)
                 self.assertTrue(res_py)
 
-            tdir = root / "tests"
-            tdir.mkdir()
-            (tdir / "__init__.py").write_text("", encoding="utf-8")
-            (tdir / "test_ok.py").write_text("import unittest\nclass C(unittest.TestCase):\n    def test_a(self): self.assertEqual(1, 1)\n", encoding="utf-8")
-            runner = ClipboardTestRunner(project_root=tmp_dir, use_clipboard=False)
-            rep, cov = root / "rep.txt", root / "cov.txt"
-            self.assertEqual(runner.run(report_file=str(rep), coverage_file=str(cov)), 0)
-            self.assertTrue(rep.is_file() and cov.is_file())
-
-            with patch.object(ClipboardTestRunner, "run", return_value=0) as m_run, patch.object(sys, "argv", ["run_tests_clip.py", "--no-clipboard"]):
-                from tools import run_tests_clip as rtc
+            from tools import run_tests_clip as rtc
+            with patch.object(rtc, "run_cli", return_value=0) as m_cli, patch.object(sys, "argv", ["run_tests_clip.py", "--no-clipboard"]):
                 self.assertEqual(rtc.main(), 0)
-                m_run.assert_called_once()
+                m_cli.assert_called_once()

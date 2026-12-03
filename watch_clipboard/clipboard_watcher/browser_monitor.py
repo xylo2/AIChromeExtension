@@ -1,5 +1,6 @@
 # Vérification de l'activité du processus navigateur parent (Windows et Unix).
 
+"""Module browser_monitor.py."""
 import ctypes
 from ctypes import wintypes
 import os

@@ -2,6 +2,7 @@
 # Copyright (C) 2026 Utilisateur_A
 # Routage des requêtes HTTP GET et POST du serveur local watch_clipboard.
 
+"""Module http_routes.py."""
 import os
 import shlex
 import signal

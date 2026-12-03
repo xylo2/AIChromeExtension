@@ -2,6 +2,7 @@
 # Copyright (C) 2026 Utilisateur_A
 # Sauvegarde des fragments .partN et assemblage sécurisé des fichiers multi-parties.
 
+"""Module part_assembler.py."""
 import os
 from typing import Any, List, Optional, Tuple
 

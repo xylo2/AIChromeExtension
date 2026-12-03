@@ -1,5 +1,6 @@
 # Exécution synchrone ou en streaming et arrêt de tools/build_package.py.
 
+"""Module build_api.py."""
 import os
 import subprocess
 import sys

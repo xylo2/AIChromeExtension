@@ -1,5 +1,6 @@
 # Validation syntaxique automatique des fichiers Python, JSON et JavaScript assemblés.
 
+"""Module syntax_checker.py."""
 import json
 import os
 from pathlib import Path

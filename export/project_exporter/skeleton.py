@@ -2,6 +2,7 @@
 # Copyright (C) 2026 Utilisateur_A
 # Extraction des signatures, fichiers Git modifiés et contrats d'interface frères.
 
+"""Module skeleton.py."""
 import ast
 from pathlib import Path
 import re

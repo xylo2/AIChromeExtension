@@ -1,4 +1,6 @@
-# Commandes pip à exécuter : Aucune dépendance externe requise (lancer avec : python -m unittest discover tests)
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright (C) 2026 Utilisateur_A
+"""Tests complémentaires pour watch_clipboard, StatusServer, NativeHost et FileAssembler."""
 
 import os
 from pathlib import Path
@@ -19,12 +21,10 @@ import watch_clipboard as wc_main
 
 
 class TestCoverageBoost(unittest.TestCase):
-    """
-    Tests complémentaires couvrant les branches secondaires de watch_clipboard,
-    StatusServer, NativeHostInstaller, ClipboardWatcher et FileAssembler.
-    """
+    """Couvre les branches secondaires de watch_clipboard et StatusServer."""
 
     def test_application_runner_and_main(self) -> None:
+        """Vérifie le démarrage et l'arrêt d'ApplicationRunner et main."""
         with tempfile.TemporaryDirectory() as tmp_dir:
             with patch.object(ClipboardWatcher, "start") as mock_start, patch.object(
                 StatusServer, "start", return_value=True
@@ -42,6 +42,7 @@ class TestCoverageBoost(unittest.TestCase):
                 mock_run.assert_called_once()
 
     def test_native_host_installer_wrapper_manifest_and_cli(self) -> None:
+        """Vérifie la génération du wrapper et du manifeste Native Messaging."""
         with tempfile.TemporaryDirectory() as tmp_dir:
             inst = NativeHostInstaller(extension_id="abcdefghijklmnopabcdefghijklmnop")
             inst.project_dir = Path(tmp_dir)
@@ -64,8 +65,8 @@ class TestCoverageBoost(unittest.TestCase):
             with patch.object(sys, "argv", ["install_native_host.py"]), self.assertRaises(SystemExit):
                 import install_native_host
                 install_native_host.main()
-
     def test_native_messaging_host_actions(self) -> None:
+        """Vérifie ping, unknown et start dans NativeMessagingHost."""
         with tempfile.TemporaryDirectory() as tmp_dir:
             script_p = os.path.join(tmp_dir, "watch_clipboard.py")
             with open(script_p, "w", encoding="utf-8") as f_s:
@@ -92,7 +93,8 @@ class TestCoverageBoost(unittest.TestCase):
                 host.run_once()
             self.assertEqual(next(iter(sent))["pid"], 4321)
 
-    def test_watcher_loop_and_assembler_edge_cases(self) -> None:
+    def test_watcher_loop_and_status_server_404(self) -> None:
+        """Vérifie la boucle ClipboardWatcher et la réponse 404 de StatusServer."""
         with tempfile.TemporaryDirectory() as tmp_dir:
             cfg = WatcherConfig(config_path="missing.ini")
             cfg.poll_interval = 0.001
@@ -116,9 +118,6 @@ class TestCoverageBoost(unittest.TestCase):
                 watcher.start()
             self.assertTrue(os.path.isfile(os.path.join(tmp_dir, "loop.py")))
 
-    def test_status_server_404_and_runner_helpers(self) -> None:
-        from tools.run_tests_clip import ClipboardTestRunner
-        with tempfile.TemporaryDirectory() as tmp_dir:
             srv = StatusServer(host="127.0.0.1", port=0, target_dir=tmp_dir)
             self.assertTrue(srv.start())
             assert srv._httpd is not None
@@ -130,7 +129,3 @@ class TestCoverageBoost(unittest.TestCase):
                 self.assertEqual(ctx.exception.code, 404)
             finally:
                 srv.stop()
-
-            runner = ClipboardTestRunner(project_root=tmp_dir, use_clipboard=False)
-            self.assertEqual(runner.run(), 1)
-            self.assertFalse(runner.copy_to_clipboard(""))

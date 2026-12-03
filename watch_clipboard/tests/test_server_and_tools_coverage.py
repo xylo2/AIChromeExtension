@@ -1,11 +1,12 @@
-# Commandes pip à exécuter : Aucune dépendance externe requise (lancer avec : python -m unittest discover tests)
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright (C) 2026 Utilisateur_A
+"""Couverture HTTP de _StatusRequestHandler, generate_icons, watcher et native_host."""
 
 import io
 import json
 import os
 from pathlib import Path
 import subprocess
-import sys
 import tempfile
 import unittest
 from unittest.mock import MagicMock, patch
@@ -15,15 +16,14 @@ from clipboard_watcher.config import WatcherConfig
 from clipboard_watcher.export_api import ProjectExportRunner
 from clipboard_watcher.native_host import NativeMessagingHost
 from clipboard_watcher.status_server import _StatusRequestHandler
+from clipboard_watcher.test_runner import find_node_binary, run_node_tests
 from clipboard_watcher.watcher import ClipboardWatcher
 from install_native_host import NativeHostInstaller
-import tools.fix_urls as fix_urls_mod
 import tools.generate_icons as gen_icons_mod
-from tools.run_tests_clip import ClipboardTestRunner
 
 
 class _FakeHandler(_StatusRequestHandler):
-    """Instancie _StatusRequestHandler en mémoire sans socket réseau pour tracer chaque branche."""
+    """Instancie _StatusRequestHandler en mémoire sans socket réseau."""
 
     def __init__(
         self,
@@ -65,9 +65,10 @@ class _FakeHandler(_StatusRequestHandler):
         raw = self.wfile.getvalue().decode("utf-8")
         return json.loads(raw) if raw else {}
 class TestServerAndToolsCoverage(unittest.TestCase):
-    """Couvre les branches HTTP de _StatusRequestHandler, fix_urls, generate_icons et watcher."""
+    """Couvre les branches HTTP de _StatusRequestHandler, generate_icons et watcher."""
 
     def test_status_handler_routes_git_and_streaming_tests(self) -> None:
+        """Vérifie les réponses HTTP des routes GET/POST et le timeout d'exécution."""
         with tempfile.TemporaryDirectory() as tmp_dir:
             cfg = WatcherConfig(config_path="missing.ini")
             asm = FileAssembler(base_dir=tmp_dir, config=cfg)
@@ -131,15 +132,11 @@ class TestServerAndToolsCoverage(unittest.TestCase):
                 h_to = _FakeHandler("POST", "/run-tests", body=b'{"test_runner": "ok_runner.py"}', target_dir=tmp_dir)
                 h_to.do_POST()
                 self.assertEqual(h_to.status_code, 504)
-    def test_fix_urls_generate_icons_runner_and_hosts_coverage(self) -> None:
+
+    def test_generate_icons_node_runner_and_hosts_coverage(self) -> None:
+        """Vérifie generate_icons, run_node_tests sans Node et les gardes watcher/host."""
         with tempfile.TemporaryDirectory() as tmp_dir:
             root = Path(tmp_dir)
-            bad_js = root / "app.js"
-            bad_js.write_text('const u = "' + "https" + "://www." + "github" + '.com";\n', encoding="utf-8")
-            res = fix_urls_mod.repair_tools_urls(root)
-            self.assertEqual(res.get("app.js"), 1)
-            self.assertIn("https" + "://" + "github" + ".com", bad_js.read_text(encoding="utf-8"))
-
             gen_icons_mod.generate_all_icons(tmp_dir)
             for sz in (16, 48, 128):
                 self.assertTrue((root / "ChromeAI" / "icons" / f"icon{sz}.png").is_file())
@@ -147,27 +144,8 @@ class TestServerAndToolsCoverage(unittest.TestCase):
             fake_chrome = root / "ChromeAI" / "tests"
             fake_chrome.mkdir(parents=True, exist_ok=True)
             (fake_chrome / "sample.test.js").write_text("// stub\n", encoding="utf-8")
-            runner = ClipboardTestRunner(project_root=tmp_dir, use_clipboard=True)
-            with patch.object(ClipboardTestRunner, "find_node_binary", return_value=None):
-                rc_js, msg_js = runner._run_node_suite(root / "ChromeAI")
-                self.assertEqual(rc_js, 0)
-                self.assertIn("ignorés", msg_js)
-
-            mock_tk = MagicMock()
-            with patch.dict(sys.modules, {"tkinter": mock_tk}):
-                self.assertTrue(runner.copy_to_clipboard("rapport erreur"))
-
-            tests_dir = root / "tests"
-            tests_dir.mkdir()
-            (tests_dir / "__init__.py").write_text("", encoding="utf-8")
-            (tests_dir / "test_mini.py").write_text(
-                "import unittest\nclass M(unittest.TestCase):\n    def test_ok(self):\n        self.assertEqual(1, 1)\n",
-                encoding="utf-8",
-            )
-            rep_f = root / "rep.txt"
-            cov_f = root / "cov.txt"
-            self.assertEqual(runner.run(report_file=str(rep_f), coverage_file=str(cov_f)), 0)
-            self.assertTrue(rep_f.is_file() and cov_f.is_file())
+            with patch("clipboard_watcher.test_runner.find_node_binary", return_value=None):
+                self.assertEqual(run_node_tests(str(fake_chrome), "ChromeAI"), (0, 0, ""))
 
             cfg = WatcherConfig(config_path="missing.ini")
             asm = FileAssembler(base_dir=tmp_dir, config=cfg)
@@ -183,7 +161,3 @@ class TestServerAndToolsCoverage(unittest.TestCase):
             host = NativeMessagingHost(script_path=str(root / "missing_watch.py"))
             self.assertFalse(host._start_watcher_process({"action": "start"})["ok"])
             self.assertTrue(NativeHostInstaller._is_windowsapps_path(r"C:\Users\U\AppData\Local\Microsoft\WindowsApps\python.exe"))
-
-
-if __name__ == "__main__":
-    unittest.main()

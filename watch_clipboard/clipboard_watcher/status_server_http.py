@@ -2,6 +2,7 @@
 # Copyright (C) 2026 Utilisateur_A
 # Méthodes bas niveau HTTP (CORS, réponses JSON et exécution des tests en arrière-plan).
 
+"""Module status_server_http.py."""
 import json
 import subprocess
 from typing import Any, List, Optional, Tuple

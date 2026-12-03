@@ -2,6 +2,7 @@
 # Copyright (C) 2026 Utilisateur_A
 # Résolution sécurisée du projet actif et listage des projets du workspace.
 
+"""Module project_resolver.py."""
 import os
 from typing import Callable, List, Set
 

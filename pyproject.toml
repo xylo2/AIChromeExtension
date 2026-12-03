@@ -7,9 +7,16 @@ name = "workspace-tools"
 version = "0.1.0"
 description = "Outils de développement et extension ChromeAI"
 requires-python = ">=3.10"
-dependencies = ["nodeenv>=1.9.1"]
+dependencies = [
+    "nodeenv>=1.9.1",
+    "tests-runner @ git+https://github.com/xylo2/TestsRunner.git",
+]
+
+[tool.setuptools]
+packages = []
 
 [tool.tests-runner]
+repo_name = "AIChromeExtension"
 source_dirs = [
     "watch_clipboard/clipboard_watcher",
     "export/project_exporter",

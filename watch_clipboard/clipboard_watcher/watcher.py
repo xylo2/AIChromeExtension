@@ -1,5 +1,6 @@
 # Surveillance continue du presse-papiers système sans verrouillage.
 
+"""Module watcher.py."""
 import ctypes
 import os
 import time

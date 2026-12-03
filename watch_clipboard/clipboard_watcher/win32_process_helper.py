@@ -1,5 +1,6 @@
 # Utilitaires Win32 pour résoudre Python réel et détecter le navigateur parent.
 
+"""Module win32_process_helper.py."""
 import ctypes
 from ctypes import wintypes
 import glob

@@ -1,3 +1,4 @@
+"""Module config.py."""
 import configparser
 import logging
 import re

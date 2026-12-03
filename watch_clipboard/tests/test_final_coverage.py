@@ -1,4 +1,7 @@
-import importlib.util
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright (C) 2026 Utilisateur_A
+"""Couverture finale de install_native_host, native_host, status_server, watcher et watch_clipboard."""
+
 import io
 import json
 import os
@@ -17,28 +20,16 @@ import clipboard_watcher.native_host as native_host_mod
 from clipboard_watcher.status_server import StatusServer, _StatusRequestHandler
 from clipboard_watcher.watcher import ClipboardWatcher
 from install_native_host import NativeHostInstaller
-import tools.fix_urls as fix_urls_mod
 import watch_clipboard as watch_cli_mod
 
 
 class TestFinalCoverage(unittest.TestCase):
-    """Couvre les dernières branches de fix_urls, install_native_host, native_host, status_server, watcher et watch_clipboard."""
+    """Couvre les branches restantes de install_native_host, native_host, status_server et watcher."""
 
-    def test_fix_urls_and_watch_clipboard_cli_branches(self) -> None:
+    def test_watch_clipboard_cli_and_installer_branches(self) -> None:
+        """Vérifie le parsing CLI de watch_clipboard et la recherche Python sous Windows."""
         with tempfile.TemporaryDirectory() as tmp_dir:
             root = Path(tmp_dir)
-            (root / "binary.py").write_bytes(b"\xff\xfe\xfd")
-            (root / "skip.bin").write_text("ignored", encoding="utf-8")
-            bad_js = root / "web.js"
-            bad_js.write_text('const u = "' + "https" + "://www." + "github" + '.com";\n', encoding="utf-8")
-
-            spec = importlib.util.spec_from_file_location("__main__", str(fix_urls_mod.__file__))
-            assert spec and spec.loader
-            mod = importlib.util.module_from_spec(spec)
-            with patch.object(Path, "resolve", return_value=root / "watch_clipboard" / "tools" / "fix_urls.py"):
-                spec.loader.exec_module(mod)
-            self.assertIn("https" + "://" + "github" + ".com", bad_js.read_text(encoding="utf-8"))
-
             argv_watch = [
                 "watch_clipboard.py",
                 "--dir", tmp_dir,
@@ -50,9 +41,7 @@ class TestFinalCoverage(unittest.TestCase):
             ]
             with patch.object(sys, "argv", argv_watch), patch.object(ClipboardWatcher, "start", return_value=None):
                 watch_cli_mod.main()
-    def test_installer_and_native_host_remaining_branches(self) -> None:
-        with tempfile.TemporaryDirectory() as tmp_dir:
-            root = Path(tmp_dir)
+
             py_dir = root / "py"
             py_dir.mkdir()
             (py_dir / "pythonw.exe").write_text("w", encoding="utf-8")
@@ -84,8 +73,13 @@ class TestFinalCoverage(unittest.TestCase):
             )
             with patch.dict(sys.modules, {"winreg": fake_winreg}), patch("platform.system", return_value="Windows"):
                 inst.install()
-
-            host = NativeMessagingHost(script_path=str(inst.host_script))
+    def test_native_host_status_server_and_watcher_remaining_branches(self) -> None:
+        """Vérifie les actions stdio, les erreurs HTTP et le polling du presse-papiers."""
+        with tempfile.TemporaryDirectory() as tmp_dir:
+            root = Path(tmp_dir)
+            host_script = root / "host.py"
+            host_script.write_text("# stub\n", encoding="utf-8")
+            host = NativeMessagingHost(script_path=str(host_script))
             with patch("os.name", "posix"):
                 self.assertEqual(host._resolve_python_executable(), sys.executable)
 
@@ -102,9 +96,7 @@ class TestFinalCoverage(unittest.TestCase):
             with patch.object(NativeMessagingHost, "run_once") as m_once:
                 native_host_mod.main()
                 m_once.assert_called_once()
-    def test_status_server_and_watcher_remaining_branches(self) -> None:
-        with tempfile.TemporaryDirectory() as tmp_dir:
-            root = Path(tmp_dir)
+
             handler = object.__new__(_StatusRequestHandler)
             handler.target_dir = tmp_dir
             handler.assembler_ref = None
@@ -124,21 +116,6 @@ class TestFinalCoverage(unittest.TestCase):
             self.assertFalse(ok_abs1)
             self.assertFalse(ok_abs2)
 
-            fake_exp = root / "export" / "project_exporter"
-            fake_exp.mkdir(parents=True)
-            (fake_exp / "__init__.py").write_text("", encoding="utf-8")
-
-            def _fake_export_run(cmd: list[str], **_kw: object) -> object:
-                out_dir = Path(cmd[-5])
-                (out_dir / "proj_export.txt").write_text("EXPORT_OK", encoding="utf-8")
-                return type("R", (), {"returncode": 0, "stdout": "proj_export.txt|1\n", "stderr": ""})()
-
-            with patch("subprocess.run", side_effect=_fake_export_run):
-                handler.path = "/export-project"
-                handler.wfile = io.BytesIO()
-                handler.do_POST()
-                self.assertIn(b"EXPORT_OK", handler.wfile.getvalue())
-
             with patch("subprocess.run", return_value=type("R", (), {"returncode": 0, "stdout": "missing.txt|0\n", "stderr": ""})()):
                 ok_miss, _, _, _ = handler._run_project_export()
                 self.assertFalse(ok_miss)
@@ -148,16 +125,6 @@ class TestFinalCoverage(unittest.TestCase):
                 handler.wfile = io.BytesIO()
                 handler.do_POST()
                 m_timer.assert_called_once()
-
-            (root / "boom_runner.py").write_text("print('ok')\n", encoding="utf-8")
-            body_run = b'{"test_runner":"boom_runner.py"}'
-            handler.path = "/run-tests"
-            handler.headers = {"Content-Length": str(len(body_run))}  # type: ignore[assignment]
-            handler.rfile = io.BytesIO(body_run)
-            handler.wfile = io.BytesIO()
-            with patch.object(handler, "_execute_tests_streaming", side_effect=RuntimeError("crash")):
-                handler.do_POST()
-                self.assertIn(b"crash", handler.wfile.getvalue())
 
             srv = StatusServer(host="127.0.0.1", port=18765, target_dir=tmp_dir)
             with patch("clipboard_watcher.status_server._QuietThreadingHTTPServer", side_effect=OSError("in use")):

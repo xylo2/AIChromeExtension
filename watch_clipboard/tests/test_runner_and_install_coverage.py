@@ -1,3 +1,7 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright (C) 2026 Utilisateur_A
+"""Tests complémentaires pour test_runner, native_host, install_native_host et watcher."""
+
 import io
 import os
 from pathlib import Path
@@ -11,46 +15,41 @@ from clipboard_watcher.assembler import FileAssembler
 from clipboard_watcher.config import WatcherConfig
 from clipboard_watcher.native_host import NativeMessagingHost
 from clipboard_watcher.status_server import _StatusRequestHandler
+from clipboard_watcher.test_runner import parse_v8_coverage_dir, run_node_tests
 from clipboard_watcher.watcher import ClipboardWatcher
 from install_native_host import NativeHostInstaller
-from tools.run_tests_clip import ClipboardTestRunner
 
 
 class TestRunnerAndInstallCoverage(unittest.TestCase):
-    """Couvre les branches restantes de run_tests_clip.py, native_host.py, watcher.py et status_server.py."""
+    """Couvre les branches restantes de test_runner, native_host, watcher et status_server."""
 
-    def test_runner_edge_cases_and_cli_flags(self) -> None:
+    def test_node_runner_and_v8_coverage_edge_cases(self) -> None:
+        """Vérifie run_node_tests et parse_v8_coverage_dir sur cas limites."""
         with tempfile.TemporaryDirectory() as tmp_dir:
             root = Path(tmp_dir)
-            runner = ClipboardTestRunner(project_root=tmp_dir, use_clipboard=False)
-
-            self.assertEqual(runner._executable_lines(str(root / "absent.py")), set())
-            rc_miss, msg_miss, rows_miss = runner._run_single_suite("miss", str(root / "no_tests"), tmp_dir)
-            self.assertEqual((rc_miss, rows_miss), (1, []))
-            self.assertIn("introuvable", msg_miss)
-
-            empty_chrome = root / "EmptyChrome"
-            (empty_chrome / "tests").mkdir(parents=True)
-            self.assertEqual(runner._run_node_suite(empty_chrome), (0, ""))
+            empty_chrome = root / "EmptyChrome" / "tests"
+            empty_chrome.mkdir(parents=True)
+            self.assertEqual(run_node_tests(str(empty_chrome), "Empty"), (0, 0, ""))
 
             tests_js = root / "ChromeAI" / "tests"
             tests_js.mkdir(parents=True)
             (tests_js / "unit.test.js").write_text("// ok\n", encoding="utf-8")
-            self.assertEqual(runner._format_line_ranges([]), "")
-            self.assertEqual(runner.format_coverage_report([])[0], 100.0)
+            self.assertEqual(parse_v8_coverage_dir(str(root / "no_cov"), tmp_dir), ([], 0, 0))
 
-            with patch.object(ClipboardTestRunner, "find_node_binary", return_value="node"):
-                with patch("subprocess.run", return_value=type("P", (), {"returncode": 0, "stdout": "ok", "stderr": ""})()):
-                    self.assertEqual(runner._run_node_suite(root / "ChromeAI")[0], 0)
-                with patch("subprocess.run", return_value=type("P", (), {"returncode": 1, "stdout": "fail", "stderr": "err"})()):
-                    self.assertEqual(runner._run_node_suite(root / "ChromeAI")[0], 1)
+            with patch("clipboard_watcher.test_runner.find_node_binary", return_value="node"):
+                ok_res = run_node_tests(
+                    str(tests_js), "ChromeAI",
+                    runner_fn=lambda *_a, **_kw: type("P", (), {"returncode": 0, "stdout": "ok", "stderr": ""})(),
+                )
+                self.assertEqual(ok_res, (1, 0, ""))
+                ko_res = run_node_tests(
+                    str(tests_js), "ChromeAI",
+                    runner_fn=lambda *_a, **_kw: type("P", (), {"returncode": 1, "stdout": "fail", "stderr": "err"})(),
+                )
+                self.assertEqual(ko_res[1], 1)
 
-            argv_clip = ["run_tests_clip.py", "--no-clipboard", "--report-file", "r.txt", "--coverage-file", "c.txt"]
-            with patch.object(ClipboardTestRunner, "run", return_value=0) as m_run, patch.object(sys, "argv", argv_clip):
-                from tools import run_tests_clip as rtc
-                self.assertEqual(rtc.main(), 0)
-                m_run.assert_called_once_with(report_file="r.txt", coverage_file="c.txt", strict_size=False)
     def test_native_host_installer_watcher_and_server_export_branches(self) -> None:
+        """Vérifie les branches secondaires de NativeMessagingHost, Installer et Watcher."""
         auto_host = NativeMessagingHost()
         self.assertTrue(auto_host.script_path.endswith("watch_clipboard.py"))
 
@@ -112,10 +111,6 @@ class TestRunnerAndInstallCoverage(unittest.TestCase):
             with patch("tkinter.Tk", return_value=mock_root), patch.object(watcher, "_should_exit_with_browser", return_value=True):
                 watcher.start()
 
-            fake_exp = root / "export" / "project_exporter"
-            fake_exp.mkdir(parents=True)
-            (fake_exp / "__init__.py").write_text("", encoding="utf-8")
-            (fake_exp / "config.ini").write_text("[export]\n", encoding="utf-8")
             handler = object.__new__(_StatusRequestHandler)
             handler.target_dir = str(root / "proj")
             os.makedirs(handler.target_dir, exist_ok=True)

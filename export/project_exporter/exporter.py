@@ -2,6 +2,7 @@
 # Copyright (C) 2026 Utilisateur_A
 # Consolidation de fichiers d'un projet selon différents modes d'export.
 
+"""Module exporter.py."""
 import fnmatch
 import logging
 import os

@@ -1,4 +1,6 @@
-# Commandes pip à exécuter : Aucune dépendance externe requise (lancer avec : python -m unittest discover tests)
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright (C) 2026 Utilisateur_A
+"""Tests complémentaires pour native_host.py, status_server.py et find_node_binary."""
 
 import io
 import os
@@ -6,65 +8,21 @@ from pathlib import Path
 import struct
 import sys
 import tempfile
-import trace
 import unittest
-from unittest.mock import MagicMock, patch
+from unittest.mock import patch
 
 from clipboard_watcher.native_host import NativeMessagingHost
 from clipboard_watcher.status_server import _StatusRequestHandler
-from tools.run_tests_clip import ClipboardTestRunner
+from clipboard_watcher.test_runner import find_node_binary
 
 
 class TestExtraBranches(unittest.TestCase):
-    """Couvre les dernières branches de run_tests_clip.py, native_host.py et status_server.py."""
+    """Couvre les branches secondaires de native_host, status_server et test_runner."""
 
-    def test_runner_executable_lines_collect_and_suite_counts(self) -> None:
+    def test_find_node_binary_adjacent_to_python_executable(self) -> None:
+        """Vérifie la détection de node.exe à côté de sys.executable."""
         with tempfile.TemporaryDirectory() as tmp_dir:
             root = Path(tmp_dir)
-            sample_py = root / "module_a.py"
-            sample_py.write_text(
-                '"""Docstring module."""\n'
-                "def alpha(v):\n"
-                '    """Docstring fonction."""\n'
-                "    if v:\n"
-                "        return 1\n"
-                "    return 2\n",
-                encoding="utf-8",
-            )
-            bad_py = root / "broken.py"
-            bad_py.write_text("def broken(:\n    pass\n", encoding="utf-8")
-            (root / "__init__.py").write_text("", encoding="utf-8")
-            (root / "test_skip.py").write_text("x = 1\n", encoding="utf-8")
-            (root / "__pycache__").mkdir()
-            (root / "__pycache__" / "cached.py").write_text("y = 2\n", encoding="utf-8")
-
-            runner = ClipboardTestRunner(project_root=tmp_dir, use_clipboard=False)
-            exec_lns = runner._executable_lines(str(sample_py))
-            self.assertEqual(exec_lns, {4, 5, 6})
-            self.assertEqual(runner._executable_lines(str(bad_py)), set())
-            self.assertEqual(runner.compact_error_report("Sortie brute sans section"), "Sortie brute sans section")
-
-            collected = runner._collect_source_files(tmp_dir)
-            self.assertIn(os.path.realpath(str(sample_py)), collected)
-            self.assertFalse(any("cached.py" in p or "test_skip.py" in p for p in collected))
-
-            tests_dir = root / "tests"
-            tests_dir.mkdir()
-            (tests_dir / "__init__.py").write_text("", encoding="utf-8")
-            (tests_dir / "test_mini.py").write_text(
-                "import unittest\nclass T(unittest.TestCase):\n    def test_ok(self): self.assertTrue(True)\n",
-                encoding="utf-8",
-            )
-            fake_counts = {(os.path.realpath(str(sample_py)), 4): 1, (os.path.realpath(str(sample_py)), 5): 1}
-            fake_tracer = MagicMock()
-            fake_tracer.runfunc.side_effect = lambda fn, *a, **kw: fn(*a, **kw)
-            fake_tracer.results.return_value = type("Res", (), {"counts": fake_counts})()
-            with patch.object(trace, "Trace", return_value=fake_tracer):
-                rc, summary, rows = runner._run_single_suite("mini", str(tests_dir), tmp_dir)
-            self.assertEqual(rc, 0)
-            self.assertIn("OK", summary)
-            self.assertTrue(any(rel_f == "module_a.py" and missing_lns == list((6,)) for rel_f, _, _, missing_lns in rows))
-
             fake_py_dir = root / "py_install"
             fake_py_dir.mkdir()
             fake_py = fake_py_dir / "python.exe"
@@ -72,9 +30,10 @@ class TestExtraBranches(unittest.TestCase):
             fake_py.write_text("py", encoding="utf-8")
             fake_node.write_text("node", encoding="utf-8")
             with patch.object(sys, "executable", str(fake_py)):
-                self.assertEqual(ClipboardTestRunner.find_node_binary(root / "sub"), str(fake_node))
+                self.assertEqual(find_node_binary(root / "sub"), str(fake_node))
 
     def test_native_host_glob_which_and_truncated_body(self) -> None:
+        """Vérifie le repli glob/which et la lecture tronquée dans native_host."""
         with tempfile.TemporaryDirectory() as tmp_dir:
             root = Path(tmp_dir)
             host = NativeMessagingHost(script_path=str(root / "watch_clipboard.py"))
@@ -94,6 +53,7 @@ class TestExtraBranches(unittest.TestCase):
                 self.assertIsNone(host.read_message())
 
     def test_status_server_misc_error_branches(self) -> None:
+        """Vérifie les erreurs de lecture d'en-tête et d'action Git inconnue."""
         with tempfile.TemporaryDirectory() as tmp_dir:
             handler = object.__new__(_StatusRequestHandler)
             handler.target_dir = tmp_dir

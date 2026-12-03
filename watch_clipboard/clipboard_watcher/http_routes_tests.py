@@ -2,6 +2,7 @@
 # Copyright (C) 2026 Utilisateur_A
 # Gestion des routes HTTP POST déclenchant l'exécution synchrone ou asynchrone des tests.
 
+"""Module http_routes_tests.py."""
 import os
 import re
 import subprocess

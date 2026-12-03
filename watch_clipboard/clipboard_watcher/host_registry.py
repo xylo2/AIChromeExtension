@@ -1,5 +1,6 @@
 # Enregistrement du manifeste Native Messaging dans le registre Windows ou sur Unix.
 
+"""Module host_registry.py."""
 from pathlib import Path
 from typing import List
 

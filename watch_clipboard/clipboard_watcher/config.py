@@ -1,5 +1,6 @@
 # Commandes pip à exécuter : Aucune dépendance externe requise (bibliothèque standard uniquement)
 
+"""Module config.py."""
 import configparser
 import os
 from typing import List

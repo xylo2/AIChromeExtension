@@ -30,28 +30,28 @@ TEXT_CLEANUP_EXTS: Tuple[str, ...] = (
 
 
 def repair_urls_before_commit(root_cand: Path) -> None:
-    """Répare les URLs/SVG via tests_runner ou le script local de repli."""
+    """Répare les URLs/SVG via tests_runner en lisant pyproject.toml."""
     try:
+        from tests_runner.config_loader import load_project_config
         from tests_runner.url_fixer import repair_project_urls
-        repair_project_urls(root_cand)
-        return
     except ModuleNotFoundError:
         sibling_src: Path = root_cand.parent / "TestsRunner" / "src"
         if sibling_src.is_dir() and str(sibling_src) not in sys.path:
             sys.path.insert(0, str(sibling_src))
-            try:
-                from tests_runner.url_fixer import repair_project_urls
-                repair_project_urls(root_cand)
-                return
-            except Exception:
-                pass
-    try:
-        from tools.fix_urls import repair_tools_urls
-        repair_tools_urls(root_dir=root_cand)
-    except Exception:
-        pass
-
-
+        try:
+            from tests_runner.config_loader import load_project_config
+            from tests_runner.url_fixer import repair_project_urls
+        except Exception:
+            return
+    cfg = load_project_config(str(root_cand))
+    repair_project_urls(
+        root_cand,
+        extra_excluded_dirs=cfg.get("extra_excluded_dirs", []),
+        extra_artifacts=cfg.get("temp_artifacts", []),
+        extra_domains=cfg.get("canonical_domains", {}),
+        url_replacements=cfg.get("url_replacements", {}),
+        repo_name=str(cfg.get("repo_name", "")),
+    )
 def filter_valid_git_paths(
     git_root: str,
     files: List[str],
@@ -67,6 +67,8 @@ def filter_valid_git_paths(
         if is_within_roots_fn(resolved, [git_root]):
             valid.append(clean)
     return valid
+
+
 def is_noisy_diff_file(rel: str) -> bool:
     """Indique si un fichier binaire ou verrou doit être exclu du diff."""
     bname: str = os.path.basename(rel).lower()

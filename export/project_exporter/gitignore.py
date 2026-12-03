@@ -1,5 +1,6 @@
 # Gestionnaire de filtrage hiérarchique des règles .gitignore sans dépendance externe.
 
+"""Module gitignore.py."""
 import logging
 import re
 from pathlib import Path

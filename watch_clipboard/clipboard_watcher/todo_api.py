@@ -2,6 +2,7 @@
 # Copyright (C) 2026 Utilisateur_A
 # Détection et lecture sécurisée du fichier TODO.md à la racine d'un projet.
 
+"""Module todo_api.py."""
 import os
 from typing import Callable, List, Optional, Tuple
 

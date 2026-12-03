@@ -2,6 +2,7 @@
 # Copyright (C) 2026 Utilisateur_A
 # Analyse syntaxique des balises FILE, FILE_PART, END_FILE et COMMIT_MESSAGE.
 
+"""Module parser.py."""
 import re
 from typing import List, Optional, Tuple
 

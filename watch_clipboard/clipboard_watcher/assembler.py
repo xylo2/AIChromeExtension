@@ -2,6 +2,7 @@
 # Copyright (C) 2026 Utilisateur_A
 # Analyse, validation des chemins, nettoyage et assemblage des blocs du presse-papiers.
 
+"""Module assembler.py."""
 import os
 import re
 from typing import Dict, List, Optional
