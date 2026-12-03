@@ -49,6 +49,7 @@ class WatcherBackgroundService {
     const stored = await chrome.storage.local.get("activeWorkspaceProject");
     return (stored.activeWorkspaceProject || "").trim();
   }
+
   /** Ajoute le paramètre ?project=... à une URL HTTP locale si un projet est actif. */
   appendProjectQuery(endpoint, project) {
     const clean = (project || "").trim();
@@ -56,7 +57,6 @@ class WatcherBackgroundService {
     const sep = endpoint.includes("?") ? "&" : "?";
     return endpoint + sep + "project=" + encodeURIComponent(clean);
   }
-
   /** Diffuse le nouvel état du watcher à tous les onglets ouverts du navigateur. */
   async broadcastStateToTabs(state) {
     try {
@@ -95,6 +95,7 @@ class WatcherBackgroundService {
       hasRunTestsClip: Boolean(data.has_run_tests_clip), hasExporter: Boolean(data.has_exporter),
       hasBuildPackage: Boolean(data.has_build_package), hasGit: Boolean(data.has_git),
       hasTodo: Boolean(data.has_todo), hasSyntaxError: Boolean(data.has_syntax_error),
+      hasPathError: Boolean(data.has_path_error),
       testRunnerPath: data.test_runner_path || null, lastEvent: data.last_event || null,
       recentEvents: Array.isArray(data.recent_events) ? data.recent_events : []
     });
@@ -114,8 +115,8 @@ class WatcherBackgroundService {
     const state = {
       running: false, targetDir: null, activeProject, pid: null, command: null,
       hasRunTestsClip: false, hasExporter: false, hasBuildPackage: false,
-      hasGit: false, hasTodo: false, hasSyntaxError: false, testRunnerPath: null,
-      lastEvent: null, recentEvents: [],
+      hasGit: false, hasTodo: false, hasSyntaxError: false, hasPathError: false,
+      testRunnerPath: null, lastEvent: null, recentEvents: [],
       configuredTestRunner: customRunner || this.DEFAULT_TEST_RUNNER,
       checkedAt: new Date().toLocaleTimeString()
     };
@@ -130,7 +131,7 @@ class WatcherBackgroundService {
         if (data?.status === "running") await this.applyRemoteStatusData(state, data, activeProject);
       }
     } catch (_err) { state.running = false; } finally { this.isChecking = false; }
-    const sig = [state.running, state.targetDir, state.activeProject, state.pid, state.hasRunTestsClip, state.hasExporter, state.hasBuildPackage, state.hasGit, state.hasTodo, state.hasSyntaxError, state.lastEvent, state.recentEvents.join(";")].join("|");
+    const sig = [state.running, state.targetDir, state.activeProject, state.pid, state.hasRunTestsClip, state.hasExporter, state.hasBuildPackage, state.hasGit, state.hasTodo, state.hasSyntaxError, state.hasPathError, state.lastEvent, state.recentEvents.join(";")].join("|");
     await chrome.storage.local.set({ watchClipboardState: state });
     this.updateBadge(state.running);
     if (forceBroadcast || this.lastKnownSignature !== sig) { this.lastKnownSignature = sig; await this.broadcastStateToTabs(state); }

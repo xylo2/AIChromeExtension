@@ -50,7 +50,7 @@ if (!window.__gmcInitialized && __gmcSupportedHost) {
   let watcherState = {
     running: false, targetDir: null, activeProject: "",
     hasRunTestsClip: false, hasExporter: false, hasBuildPackage: false,
-    hasGit: false, hasTodo: false, hasSyntaxError: false,
+    hasGit: false, hasTodo: false, hasSyntaxError: false, hasPathError: false,
     lastEvent: null, recentEvents: []
   };
   let updateIndicators = () => {};
@@ -109,7 +109,6 @@ if (!window.__gmcInitialized && __gmcSupportedHost) {
   const { floatingBar, projectRow, domRow, els } = barLayout;
   const composerUi = new window.GmcComposerQuickButtonsManager(chatInjector, projectRow, els.exportBtn);
   if (uiHelper) uiHelper.attachQuickButtons(composerUi, els);
-
   const setSelectValue = (list, activeProj) => {
     if (uiHelper) { uiHelper.renderProjectOptions(els.projectSelect, list, activeProj); return; }
     while (els.projectSelect.firstChild) els.projectSelect.removeChild(els.projectSelect.firstChild);

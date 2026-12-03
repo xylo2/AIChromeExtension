@@ -2,7 +2,7 @@
 // Copyright (C) 2026 Utilisateur_A
 
 /**
- * Automatisation des corrections syntaxiques, auto-tests et exécution de build_package.py.
+ * Automatisation des corrections syntaxiques, emplacements, auto-tests et build_package.py.
  */
 class ContentAutomationHelper {
   /** Initialise les compteurs d'auto-fix, d'auto-tests et le panneau de build. */
@@ -11,6 +11,7 @@ class ContentAutomationHelper {
     this.autoFixEnabled = true;
     this.autoTestEnabled = false;
     this.lastAutoSyntaxSig = "";
+    this.lastAutoPathSig = "";
     this.autoSyntaxAttemptsByFile = new Map();
     this.MAX_AUTO_SYNTAX_PER_FILE = 2;
     this.lastAutoTestEventSig = "";
@@ -25,6 +26,7 @@ class ContentAutomationHelper {
     this.autoFixEnabled = true;
     this.autoSyntaxAttemptsByFile.clear();
     this.lastAutoSyntaxSig = "";
+    this.lastAutoPathSig = "";
     this.clearAutoFixNotice();
     chrome.storage?.local?.set?.({ gmcAutoFix: true });
     this.syncToggleButtons();
@@ -98,16 +100,17 @@ class ContentAutomationHelper {
     this.syncToggleButtons();
   }
 
-  /** Récupère l'erreur de syntaxe auprès du watcher et l'insère dans le chat. */
+  /** Récupère l'erreur de syntaxe auprès du watcher et demande la réémission intégrale. */
   sendSyntaxErrorToAi(fallbackText = "", onSent = null) {
     const { blockManager, sendBgMessage, chatInjector, tokenBudget, updateIndicators } = this.ctx;
     blockManager.resetAutoSuiteQuota();
     sendBgMessage({ type: "GET_SYNTAX_ERROR" }, (res) => {
       const err = res?.syntax_error;
       const ticks = String.fromCharCode(96).repeat(3);
+      const guidance = "Il faut mieux découper les blocs (<= 65 lignes par bloc Markdown) pour éviter les blocs rouges de débordement et les erreurs de syntaxe. Le cache partiel a été purgé : redonne le contenu intégral du fichier cassé (toutes les parties de 1/N à N/N).";
       const prompt = (res?.ok && err?.file)
-        ? `Erreur de syntaxe détectée dans \x60${err.file}\x60 (${err.message}) :\n${ticks}text\n${err.snippet || ""}\n${ticks}\nPeux-tu corriger ce fichier ?`
-        : fallbackText;
+        ? `Erreur de syntaxe détectée dans \x60${err.file}\x60 (${err.message}) :\n${ticks}text\n${err.snippet || ""}\n${ticks}\n${guidance}`
+        : (fallbackText ? `${fallbackText}\n${guidance}` : "");
       if (!prompt) return;
       tokenBudget?.recordPayload(prompt);
       const sent = chatInjector.insertPrompt(prompt, { minDelayMs: 650, maxWaitMs: 5500 });
@@ -116,11 +119,36 @@ class ContentAutomationHelper {
     });
   }
 
-  /** Évalue les événements entrants pour déclencher auto-fix ou auto-tests. */
+  /** Signale à l'IA que les emplacements de fichiers fournis sont hors workspace. */
+  sendPathErrorToAi(fallbackText = "") {
+    const { blockManager, sendBgMessage, chatInjector, tokenBudget, updateIndicators } = this.ctx;
+    blockManager.resetAutoSuiteQuota();
+    sendBgMessage({ type: "GET_PATH_ERROR" }, (res) => {
+      const err = res?.path_error;
+      const headers = Array.isArray(err?.headers) ? err.headers : [];
+      const projects = Array.isArray(err?.allowed_projects) ? err.allowed_projects : [];
+      const allowedStr = projects.length > 0 ? projects.map((p) => "\x60" + p + "\x60").join(", ") : "les répertoires existants du workspace";
+      const badList = headers.length > 0 ? headers.map((h) => "- \x60" + h + "\x60").join("\n") : fallbackText;
+      if (!badList) return;
+      const prompt = `Emplacement(s) de fichier(s) incorrect(s) — aucun fichier n'a été écrit :\n${badList}\nChaque chemin doit obligatoirement commencer par un répertoire racine présent sous la racine du workspace (${allowedStr}). Peux-tu renvoyer ces blocs avec le bon chemin préfixé par le projet cible ?`;
+      tokenBudget?.recordPayload(prompt);
+      chatInjector.insertPrompt(prompt, { minDelayMs: 650, maxWaitMs: 5500 });
+      updateIndicators?.();
+    });
+  }
+  /** Évalue les événements entrants pour déclencher auto-fix, alerte chemin ou auto-tests. */
   evaluateState(nextState) {
     const evSig = String(nextState?.lastEvent || "");
     const okMatch = evSig.match(/^\[(?:OK|COMPLET)\]\s+([^\s(]+)/);
     if (okMatch) this.autoSyntaxAttemptsByFile.delete(okMatch.at(1));
+    if (nextState?.hasPathError && /^\[BLOQU[EÉ]\]/.test(evSig)) {
+      if (evSig !== this.lastAutoPathSig) {
+        this.lastAutoPathSig = evSig;
+        this.sendPathErrorToAi(evSig);
+      }
+      return;
+    }
+    if (!nextState?.hasPathError) this.lastAutoPathSig = "";
     if (this.autoFixEnabled && nextState?.hasSyntaxError && evSig) {
       if (evSig !== this.lastAutoSyntaxSig) {
         this.lastAutoSyntaxSig = evSig;

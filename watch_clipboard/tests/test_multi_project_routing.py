@@ -1,19 +1,19 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Copyright (C) 2026 Utilisateur_A
-"""Tests unitaires du routage automatique vers le sous-projet actif."""
+"""Tests unitaires de validation des chemins projets dans le workspace."""
 
 import os
 import tempfile
 import unittest
-from clipboard_watcher.assembler import FileAssembler
+from clipboard_watcher.assembler import FileAssembler, UnsafePathError
 from clipboard_watcher.config import WatcherConfig
 
 
 class TestMultiProjectRouting(unittest.TestCase):
-    """Vérifie la résolution des chemins avec et sans préfixe projet."""
+    """Vérifie la résolution et le rejet des chemins selon les projets du workspace."""
 
     def test_unprefixed_path_routed_to_active_project(self) -> None:
-        """Un chemin sans préfixe est routé vers active_project sans double préfixe."""
+        """Un chemin préfixé par un projet valide est accepté et un chemin inconnu est rejeté."""
         with tempfile.TemporaryDirectory() as tmp:
             anon_dir: str = os.path.join(tmp, "AnonVault")
             tools_dir: str = os.path.join(tmp, "tools")
@@ -24,14 +24,14 @@ class TestMultiProjectRouting(unittest.TestCase):
             assembler.set_active_project("AnonVault")
             self.assertEqual(assembler.active_project, "AnonVault")
 
-            unprefixed: str = assembler.resolve_target_path("doc_anonymizer/demo.py")
+            with self.assertRaises(UnsafePathError):
+                assembler.resolve_target_path("doc_anonymizer/demo.py")
+
+            prefixed: str = assembler.resolve_target_path("AnonVault/doc_anonymizer/demo.py")
             self.assertEqual(
-                unprefixed,
+                prefixed,
                 os.path.realpath(os.path.join(anon_dir, "doc_anonymizer", "demo.py")),
             )
-
-            already_prefixed: str = assembler.resolve_target_path("AnonVault/doc_anonymizer/demo.py")
-            self.assertEqual(already_prefixed, unprefixed)
 
             other_proj: str = assembler.resolve_target_path("tools/run_all_tests.py")
             self.assertEqual(

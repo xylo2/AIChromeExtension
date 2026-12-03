@@ -1,0 +1,120 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 Utilisateur_A
+
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const path = require("node:path");
+const vm = require("node:vm");
+
+function loadAutomationHelper(sandboxOverrides = {}) {
+  const code = fs.readFileSync(path.join(__dirname, "..", "content_automation.js"), "utf8");
+  const sandbox = {
+    window: {},
+    chrome: { storage: { local: { set: () => {}, get: (_k, cb) => cb({}) } } },
+    setTimeout,
+    clearTimeout,
+    setInterval,
+    clearInterval,
+    ...sandboxOverrides,
+  };
+  vm.createContext(sandbox);
+  vm.runInContext(code, sandbox);
+  return sandbox.window.GmcContentAutomationHelper;
+}
+
+test("ContentAutomationHelper signale automatiquement à l'IA les emplacements hors workspace", () => {
+  const Helper = loadAutomationHelper();
+  const sentPrompts = [];
+  const bgRequests = [];
+  let resetQuotaCalls = 0;
+
+  const helper = new Helper({
+    els: {},
+    blockManager: { resetAutoSuiteQuota: () => { resetQuotaCalls += 1; } },
+    chatInjector: {
+      insertPrompt: (prompt, opts) => {
+        sentPrompts.push({ prompt, opts });
+        return true;
+      },
+    },
+    sendBgMessage: (msg, cb) => {
+      bgRequests.push(msg);
+      if (msg.type === "GET_PATH_ERROR") {
+        cb({
+          ok: true,
+          path_error: {
+            headers: ["MauvaisProjet/src/main.py"],
+            allowed_projects: ["AudioTranscriber", "tools"],
+          },
+        });
+      }
+    },
+    tokenBudget: { recordPayload: () => {} },
+    updateIndicators: () => {},
+    getWatcherState: () => ({ running: true, hasPathError: true }),
+  });
+
+  const state = {
+    running: true,
+    hasPathError: true,
+    hasSyntaxError: false,
+    lastEvent: "[BLOQUÉ] Répertoire racine 'MauvaisProjet' absent du workspace",
+  };
+
+  helper.evaluateState(state);
+  helper.evaluateState(state);
+
+  assert.equal(bgRequests.length, 1);
+  assert.equal(bgRequests.at(0).type, "GET_PATH_ERROR");
+  assert.equal(resetQuotaCalls, 1);
+  assert.equal(sentPrompts.length, 1);
+  assert.match(sentPrompts.at(0).prompt, /MauvaisProjet\/src\/main\.py/);
+  assert.match(sentPrompts.at(0).prompt, /AudioTranscriber/);
+  assert.match(sentPrompts.at(0).prompt, /tools/);
+});
+
+test("ContentAutomationHelper demande un meilleur découpage et le fichier intégral sur erreur de syntaxe", () => {
+  const Helper = loadAutomationHelper();
+  const sentPrompts = [];
+
+  const helper = new Helper({
+    els: {},
+    blockManager: { resetAutoSuiteQuota: () => {} },
+    chatInjector: {
+      insertPrompt: (prompt) => {
+        sentPrompts.push(prompt);
+        return true;
+      },
+    },
+    sendBgMessage: (msg, cb) => {
+      if (msg.type === "GET_SYNTAX_ERROR") {
+        cb({
+          ok: true,
+          syntax_error: {
+            file: "ProjetA/broken.py",
+            line: 2,
+            message: "invalid syntax (ligne 2)",
+            snippet: "> 2: def broken_fn(:",
+          },
+        });
+      }
+    },
+    tokenBudget: { recordPayload: () => {} },
+    updateIndicators: () => {},
+    getWatcherState: () => ({ running: true, hasSyntaxError: true }),
+  });
+
+  helper.evaluateState({
+    running: true,
+    hasPathError: false,
+    hasSyntaxError: true,
+    lastEvent: "[SYNTAXE] ProjetA/broken.py (ligne 2)",
+  });
+
+  assert.equal(sentPrompts.length, 1);
+  assert.match(sentPrompts.at(0), /ProjetA\/broken\.py/);
+  assert.match(sentPrompts.at(0), /mieux découper les blocs/);
+  assert.match(sentPrompts.at(0), /blocs rouges/);
+  assert.match(sentPrompts.at(0), /contenu intégral du fichier cassé/);
+});

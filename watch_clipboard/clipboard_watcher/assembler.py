@@ -36,7 +36,7 @@ class FileAssembler:
         self.last_event: Optional[str] = None
         self.recent_events: List[str] = []
         self.last_syntax_error: Optional[Dict[str, object]] = None
-
+        self.last_path_error: Optional[Dict[str, object]] = None
     def set_active_project(self, project: str) -> None:
         """Mémorise le sous-projet actif du workspace multi-projets."""
         sep_back: str = chr(92)
@@ -52,6 +52,7 @@ class FileAssembler:
         except ValueError:
             pass
         self.active_project = ""
+
     def _strip_redundant_base_prefix(self, rel_clean: str) -> str:
         """Retire le préfixe redondant du dossier racine en tête de chemin relatif."""
         base_name: str = os.path.basename(self.base_dir)
@@ -62,26 +63,29 @@ class FileAssembler:
                 return stripped
         return rel_clean
 
-    def _apply_active_project_prefix(self, rel_clean: str) -> str:
-        """Préfixe un chemin orphelin avec active_project en mode multi-projet."""
-        if not self.active_project:
+    def _route_and_validate_workspace_path(self, rel_clean: str) -> str:
+        """Valide que le chemin débute par un dossier projet existant du workspace."""
+        parts: List[str] = [p for p in rel_clean.split("/") if p]
+        known_projects: List[str] = list_workspace_projects(self.base_dir)
+        if not known_projects or os.path.basename(self.base_dir).lower() == "tools":
             return rel_clean
-        first_seg: str = next(iter(rel_clean.split("/", 1)), "")
-        if not first_seg or first_seg == "..":
+        known_low: set[str] = {p.lower() for p in known_projects}
+        if len(parts) >= 2 and parts[0].lower() in known_low:
             return rel_clean
-        known_projects = {p.lower() for p in list_workspace_projects(self.base_dir)}
-        if first_seg.lower() in known_projects:
-            return rel_clean
-        return f"{self.active_project}/{rel_clean}"
-
+        if len(parts) >= 2 and parts[0] not in (".", ".."):
+            allowed_str: str = ", ".join(known_projects)
+            raise UnsafePathError(
+                f"Répertoire racine '{parts[0]}' absent du workspace (attendus : {allowed_str}) pour '{rel_clean}'"
+            )
+        raise UnsafePathError(f"Chemin sans dossier projet racine du workspace : '{rel_clean}'")
     def _safe_join(self, root_dir: str, rel_path: str) -> str:
-        """Résout un chemin relatif en interdisant toute traversée hors de root_dir."""
+        """Résout un chemin relatif sous root_dir après validation du projet cible."""
         sep_back: str = chr(92)
         raw_clean: str = rel_path.strip().replace(sep_back, "/")
         if not raw_clean or raw_clean.startswith("/") or os.path.isabs(raw_clean):
             raise UnsafePathError(f"Chemin interdit (absolu ou vide) : '{rel_path}'")
         raw_clean = self._strip_redundant_base_prefix(raw_clean)
-        raw_clean = self._apply_active_project_prefix(raw_clean)
+        raw_clean = self._route_and_validate_workspace_path(raw_clean)
         candidate: str = os.path.realpath(os.path.join(root_dir, raw_clean))
         try:
             common: str = os.path.commonpath([root_dir, candidate])
@@ -127,7 +131,6 @@ class FileAssembler:
         """Extrait le chemin de fichier d'un événement pour dédupliquer son statut."""
         m = re.match(r"^\[[^\]]+\]\s+([^\s(]+)", event_text.strip())
         return m.group(1) if m else event_text.strip()
-
     def _push_history(self, event_text: str) -> None:
         """Conserve uniquement le dernier statut de chacun des 10 derniers fichiers."""
         self.last_event = event_text
@@ -158,12 +161,21 @@ class FileAssembler:
         except OSError:
             return None
 
+    def _purge_file_cache(self, rel_display: str) -> None:
+        """Supprime tous les fragments et métadonnées du fichier dans .watch_clipboard."""
+        try:
+            temp_base: str = self.resolve_temp_path(rel_display)
+            cleanup_excess_parts(temp_base, 1, self.config.max_parts)
+        except (UnsafePathError, ValueError, OSError):
+            pass
+
     def _verify_written_syntax(self, target_path: str, ok_tag: str = "OK", ok_detail: str = "") -> None:
         """Contrôle la syntaxe et la taille du fichier écrit puis met à jour l'historique."""
         sep_back: str = chr(92)
         rel_display: str = os.path.relpath(target_path, self.base_dir).replace(sep_back, "/")
         err = SyntaxChecker.check_file(target_path, rel_display, encoding=self.config.encoding)
         if err is not None:
+            self._purge_file_cache(rel_display)
             self.last_syntax_error = err
             self._record_event("SYNTAXE", target_path, f"ligne {err['line']}")
             print(f"[SYNTAXE] {rel_display}:{err['line']} -> {err['message']}")
@@ -179,13 +191,22 @@ class FileAssembler:
         suffix: str = f" ({ok_detail})" if ok_detail else ""
         print(f"[{ok_tag}] {target_path}{suffix}")
 
+    def _write_single_file(self, header: str, clean_code: str) -> None:
+        """Écrit un fichier complet sur disque et vérifie sa syntaxe."""
+        target_path: str = self.resolve_target_path(header)
+        cleanup_excess_parts(self.resolve_temp_path(header), 1, self.config.max_parts)
+        os.makedirs(os.path.dirname(target_path) or ".", exist_ok=True)
+        with open(target_path, "w", encoding=self.config.encoding, newline="\n") as f_out:
+            f_out.write(clean_code + "\n")
+        self._verify_written_syntax(target_path, ok_tag="OK")
+
     def process_text(self, raw: str) -> int:
         """Découpe le texte du presse-papiers en blocs FILE/FILE_PART et écrit les fichiers."""
         clean_raw: str = raw.replace("\u00a0", " ").replace("\r\n", "\n").replace("\r", "\n")
         parts: List[str] = re.split(self.FILE_HEADER_PATTERN, clean_raw)
         if len(parts) < 3:
             return 0
-        updated, blocked_event = 0, None
+        updated, blocked_event, invalid_headers = 0, None, []
         for idx in range(1, len(parts), 2):
             header: str = parts[idx].strip()
             clean_code: str = self._clean_block_lines(parts[idx + 1])
@@ -193,17 +214,17 @@ class FileAssembler:
                 if "|" in header:
                     assemble_partial_file(self, header, clean_code)
                 else:
-                    target_path: str = self.resolve_target_path(header)
-                    cleanup_excess_parts(self.resolve_temp_path(header), 1, self.config.max_parts)
-                    os.makedirs(os.path.dirname(target_path) or ".", exist_ok=True)
-                    with open(target_path, "w", encoding=self.config.encoding, newline="\n") as f:
-                        f.write(clean_code + "\n")
-                    self._verify_written_syntax(target_path, ok_tag="OK")
+                    self._write_single_file(header, clean_code)
                 updated += 1
             except (UnsafePathError, ValueError) as exc:
                 blocked_event = f"[BLOQUÉ] {exc}"
+                invalid_headers.append(header)
                 self._push_history(blocked_event)
                 print(blocked_event)
+        if invalid_headers:
+            self.last_path_error = {"headers": invalid_headers, "allowed_projects": list_workspace_projects(self.base_dir), "message": blocked_event or ""}
+        elif updated > 0:
+            self.last_path_error = None
         if blocked_event is not None:
             self.last_event = blocked_event
         elif updated > 1 and self.last_event:

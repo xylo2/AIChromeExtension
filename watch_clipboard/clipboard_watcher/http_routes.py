@@ -42,6 +42,7 @@ def _handle_status_get(handler: Any, params: dict) -> None:
     test_script: Optional[str] = handler._resolve_test_runner_path(custom_runner, project=project)
     has_tests: bool = bool(test_script and os.path.isfile(test_script))
     syn_err = getattr(handler.assembler_ref, "last_syntax_error", None)
+    path_err = getattr(handler.assembler_ref, "last_path_error", None)
     has_todo: bool = find_project_todo_path(proj_dir, handler._is_within_allowed_roots) is not None
     handler._send_json(200, {
         "status": "running", "service": "watch_clipboard", "pid": os.getpid(),
@@ -59,6 +60,7 @@ def _handle_status_get(handler: Any, params: dict) -> None:
         "last_event": getattr(handler.assembler_ref, "last_event", None),
         "recent_events": list(getattr(handler.assembler_ref, "recent_events", [])),
         "has_syntax_error": bool(syn_err),
+        "has_path_error": bool(path_err),
     })
 
 
@@ -109,6 +111,10 @@ def _dispatch_get_endpoint(handler: Any, path: str, params: dict, project: str) 
     if path == "/last-syntax-error":
         syn_err = getattr(handler.assembler_ref, "last_syntax_error", None)
         handler._send_json(200, {"ok": bool(syn_err), "syntax_error": syn_err})
+        return True
+    if path == "/last-path-error":
+        path_err = getattr(handler.assembler_ref, "last_path_error", None)
+        handler._send_json(200, {"ok": bool(path_err), "path_error": path_err})
         return True
     return _dispatch_export_or_git_get(handler, path, params, project)
 

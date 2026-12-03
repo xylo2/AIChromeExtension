@@ -57,7 +57,6 @@ class BgMessageRouter {
       return { ok: false, error: errFallback + " (" + (err?.message || "réseau") + ")" };
     }
   }
-
   /** Exécute une requête GET JSON authentifiée vers le serveur local. */
   async getJson(endpoint, timeoutMs = 10000, errFallback = "Erreur lecture.") {
     try {
@@ -69,6 +68,7 @@ class BgMessageRouter {
       return { ok: false, error: errFallback };
     }
   }
+
   /** Exécute une requête GET avec le paramètre ?project= du projet actif. */
   async getWithProject(path, explicitProject = null) {
     const proj = await this.svc.getActiveProject(explicitProject);
@@ -104,6 +104,7 @@ class BgMessageRouter {
       POLL_BUILD_STREAM: () => this.getJson("/build-stream?offset=" + Number(message.offset || 0), 5000, "Flux KO."),
       STOP_BUILD_PACKAGE: () => this.postJson("/build-package-stop", {}, 8000, "Arrêt build KO."),
       GET_SYNTAX_ERROR: () => this.getJson("/last-syntax-error", 5000, "Erreur syntaxe indisponible."),
+      GET_PATH_ERROR: () => this.getJson("/last-path-error", 5000, "Erreur emplacement indisponible."),
       READ_SAVED_FILE: () => this.getJson("/read-file?header=" + enc(message.header || ""), 5000, "Lecture KO."),
       EXPORT_FOLDERS: () => this.getWithProject("/export-folders", msgProj),
       EXPORT_PREVIEW: () => this.getWithProject("/export-preview" + subQuery, msgProj),
