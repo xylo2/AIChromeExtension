@@ -50,6 +50,8 @@ def repair_urls_before_commit(root_cand: Path) -> None:
         repair_tools_urls(root_dir=root_cand)
     except Exception:
         pass
+
+
 def filter_valid_git_paths(
     git_root: str,
     files: List[str],
@@ -65,8 +67,6 @@ def filter_valid_git_paths(
         if is_within_roots_fn(resolved, [git_root]):
             valid.append(clean)
     return valid
-
-
 def is_noisy_diff_file(rel: str) -> bool:
     """Indique si un fichier binaire ou verrou doit être exclu du diff."""
     bname: str = os.path.basename(rel).lower()
@@ -84,7 +84,7 @@ def summarize_untracked_test(rel: str, content: str) -> str:
         or os.path.basename(low).startswith("test_")
         or low.endswith((".test.js", ".spec.js"))
     )
-    if is_test or len(content) <= 3500:
+    if not is_test or len(content) <= 3500:
         return content[:12000]
     test_defs: List[str] = []
     for ln in content.splitlines():
@@ -93,6 +93,8 @@ def summarize_untracked_test(rel: str, content: str) -> str:
     summary: str = "\n".join(test_defs[:40]) or content[:2500]
     total_ln: int = len(content.splitlines())
     return f"[Résumé nouveau fichier de tests ({total_ln} lignes)]\n{summary}"
+
+
 def collect_tracked_diff(
     git_root: str, diffable: List[str], run_fn: Callable[..., Any]
 ) -> List[str]:
@@ -124,6 +126,19 @@ def collect_tracked_diff(
     return chunks
 
 
+def _list_untracked_or_modified(git_root: str, run_fn: Callable[..., Any]) -> List[str]:
+    """Retourne les chemins relatifs non supprimés de git status --porcelain."""
+    st_p = run_fn(
+        ["git", "-c", "safe.directory=*", "-c", "core.quotePath=false", "status", "--porcelain", "-uall"],
+        cwd=git_root, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=15, check=False,
+    )
+    paths: List[str] = []
+    for raw_ln in getattr(st_p, "stdout", "").splitlines():
+        if len(raw_ln) >= 4 and "D" not in raw_ln[:2]:
+            paths.append(raw_ln[3:].strip().strip('"').split(" -> ")[-1].replace("\\", "/"))
+    return paths
+
+
 def normalize_modified_text_files(
     git_root: str,
     run_fn: Callable[..., Any],
@@ -131,15 +146,7 @@ def normalize_modified_text_files(
     target_files: Optional[List[str]] = None,
 ) -> int:
     """Normalise les fins de ligne LF et supprime les espaces traînants."""
-    candidates: List[str] = list(target_files) if target_files else []
-    if not candidates:
-        st_p = run_fn(
-            ["git", "-c", "safe.directory=*", "-c", "core.quotePath=false", "status", "--porcelain", "-uall"],
-            cwd=git_root, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=15, check=False,
-        )
-        for raw_ln in getattr(st_p, "stdout", "").splitlines():
-            if len(raw_ln) >= 4 and "D" not in raw_ln[:2]:
-                candidates.append(raw_ln[3:].strip().strip('"').split(" -> ")[-1].replace("\\", "/"))
+    candidates: List[str] = list(target_files) if target_files else _list_untracked_or_modified(git_root, run_fn)
     cleaned_count: int = 0
     for rel in candidates:
         if Path(rel).suffix.lower() not in TEXT_CLEANUP_EXTS:

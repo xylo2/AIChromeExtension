@@ -155,13 +155,13 @@ class ProjectExportRunner:
         clean_subpaths: List[str] = [str(s).strip() for s in (subpaths or []) if str(s).strip()]
         target_real: str = os.path.realpath(self.target_dir)
         env = {**os.environ, "PYTHONUTF8": "1", "PYTHONIOENCODING": "utf-8", "PYTHONPATH": exporter_root}
-        proc = self._run(
-            [sys.executable, "-c", self.PREVIEW_SCRIPT, exporter_root, target_real, json.dumps(clean_subpaths)],
-            cwd=target_real, env=env, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=20, check=False,
-        )
-        if proc.returncode != 0:
-            return False, {}, (proc.stderr or proc.stdout or "Erreur aperçu export").strip()
         try:
+            proc = self._run(
+                [sys.executable, "-c", self.PREVIEW_SCRIPT, exporter_root, target_real, json.dumps(clean_subpaths)],
+                cwd=target_real, env=env, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=20, check=False,
+            )
+            if proc.returncode != 0:
+                return False, {}, (proc.stderr or proc.stdout or "Erreur aperçu export").strip()
             raw_line: str = next((ln for ln in reversed((proc.stdout or "").splitlines()) if ln.strip()), "{}")
             parsed = json.loads(raw_line)
             return (True, parsed, "") if isinstance(parsed, dict) else (False, {}, "Réponse preview invalide.")
