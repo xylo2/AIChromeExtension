@@ -13,6 +13,7 @@ class EventHistoryPanelManager {
     this.budget = tokenBudget;
     this.onBeforeSend = onBeforeSend;
     this.panelEl = null;
+    this.headerEl = null;
     this.listEl = null;
     this.sendBtnEl = null;
   }
@@ -51,19 +52,25 @@ class EventHistoryPanelManager {
     const list = Array.isArray(events) ? events : [];
     return list.map((e) => String(e || "").trim()).filter((e) => this.isNonFunctionalStatus(e));
   }
+
   /** Ferme et détruit la fenêtre d'historique sur clic du bouton Fermer. */
   close() {
     if (this.panelEl) {
       this.panelEl.remove();
       this.panelEl = null;
+      this.headerEl = null;
       this.listEl = null;
       this.sendBtnEl = null;
     }
   }
-
-  /** Met à jour dynamiquement le contenu de la fenêtre si elle est déjà ouverte. */
+  /** Met à jour dynamiquement le contenu et le projet de la fenêtre ouverte. */
   refresh(watcherState) {
     if (!this.panelEl || !this.listEl) return;
+    if (this.headerEl) {
+      const proj = String(watcherState?.activeProject || "").trim();
+      const badge = window.GmcPanelDragHelper?.formatProjectBadge ? window.GmcPanelDragHelper.formatProjectBadge(proj) : ` [${proj || "."}]`;
+      this.headerEl.textContent = `📋 Derniers statuts par fichier${badge} (max 10)`;
+    }
     const items = this.getLatestByFile(watcherState);
     const broken = this.extractNonFunctionalStatuses(items);
     while (this.listEl.firstChild) this.listEl.removeChild(this.listEl.firstChild);
@@ -98,19 +105,9 @@ class EventHistoryPanelManager {
     if (typeof this.onBeforeSend === "function") this.onBeforeSend(broken);
     const ticks = String.fromCharCode(96).repeat(3);
     const dispatchPrompt = (syntaxErr) => {
-      const lines = [
-        "Statuts non fonctionnels détectés lors de la copie des fichiers :",
-        ticks + "text",
-        broken.join("\n"),
-        ticks
-      ];
+      const lines = ["Statuts non fonctionnels détectés lors de la copie des fichiers :", ticks + "text", broken.join("\n"), ticks];
       if (syntaxErr?.file) {
-        lines.push(
-          `Détail de l'erreur de syntaxe dans \x60${syntaxErr.file}\x60 (${syntaxErr.message || ""}) :`,
-          ticks + "text",
-          String(syntaxErr.snippet || ""),
-          ticks
-        );
+        lines.push(`Détail de l'erreur de syntaxe dans \x60${syntaxErr.file}\x60 (${syntaxErr.message || ""}) :`, ticks + "text", String(syntaxErr.snippet || ""), ticks);
       }
       lines.push("Peux-tu corriger ou compléter les fichiers concernés ?");
       const prompt = lines.join("\n");
@@ -119,19 +116,17 @@ class EventHistoryPanelManager {
     };
     if (watcherState?.hasSyntaxError && typeof this.sendBgMessage === "function") {
       this.sendBgMessage({ type: "GET_SYNTAX_ERROR" }, (res) => dispatchPrompt(res?.ok ? res.syntax_error : null));
-    } else {
-      dispatchPrompt(null);
-    }
+    } else dispatchPrompt(null);
   }
 
   /** Ouvre ou ferme la fenêtre déplaçable des derniers statuts par fichier. */
   toggle(getWatcherState) {
     if (this.panelEl) { this.close(); return; }
+    const st = typeof getWatcherState === "function" ? getWatcherState() : null;
     const panel = document.createElement("div");
     panel.className = "gmc-git-panel gmc-event-history-panel";
     const header = document.createElement("div");
     header.className = "gmc-git-panel-header";
-    header.textContent = "📋 Derniers statuts par fichier (max 10)";
     const list = document.createElement("div");
     list.className = "gmc-git-panel-list";
     const actions = document.createElement("div");
@@ -154,9 +149,10 @@ class EventHistoryPanelManager {
     document.body.appendChild(panel);
     window.GmcPanelDragHelper?.attach?.(panel, header, "event_history_panel");
     this.panelEl = panel;
+    this.headerEl = header;
     this.listEl = list;
     this.sendBtnEl = sendBtn;
-    this.refresh(typeof getWatcherState === "function" ? getWatcherState() : null);
+    this.refresh(st);
   }
 }
 window.GmcEventHistoryPanelManager = EventHistoryPanelManager;

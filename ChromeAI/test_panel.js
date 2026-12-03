@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 Utilisateur_A
+
 /**
  * Panneau d'affichage en direct et complet des sorties (tests et build) déplaçable à la souris.
  */
@@ -13,8 +16,10 @@ class TestOutputPanelManager {
     this.stopBtnEl = null;
     this.fullReport = "";
     this.passed = false;
+    this.hasFinished = false;
     this.isRunning = false;
     this.runLabel = "";
+    this.projectName = "";
     this.savedPosition = null;
   }
 
@@ -29,11 +34,22 @@ class TestOutputPanelManager {
     }
   }
 
-  /** Construit le titre complet de l'en-tête incluant le type de lancement. */
+  /** Construit le titre complet de l'en-tête incluant le projet actif et le type de lancement. */
   formatHeaderTitle(baseTitle) {
-    return this.runLabel ? `${baseTitle} [${this.runLabel}]` : baseTitle;
+    const projBadge = window.GmcPanelDragHelper?.formatProjectBadge
+      ? window.GmcPanelDragHelper.formatProjectBadge(this.projectName)
+      : ` [${String(this.projectName || "").trim() || "."}]`;
+    const runSuffix = this.runLabel ? ` [${this.runLabel}]` : "";
+    return `${baseTitle}${projBadge}${runSuffix}`;
   }
 
+  /** Applique la coloration verte (succès) ou rouge (échec/arrêt) sur la fenêtre de sortie. */
+  applyStatusTheme() {
+    if (!this.panelEl || !this.panelEl.classList) return;
+    this.panelEl.classList.remove("gmc-panel-pass", "gmc-panel-fail");
+    if (this.isRunning || !this.hasFinished) return;
+    this.panelEl.classList.add(this.passed ? "gmc-panel-pass" : "gmc-panel-fail");
+  }
   /** Rend le panneau déplaçable par glisser-déposer depuis sa barre d'en-tête. */
   makeDraggable(panel, handle) {
     if (window.GmcPanelDragHelper?.attach) {
@@ -75,13 +91,15 @@ class TestOutputPanelManager {
     });
   }
   /** Construit et affiche le panneau flottant sans fermeture automatique. */
-  open(titleText = "⏳ Exécution des tests en cours...", initialText = "", running = false, runLabel = null) {
+  open(titleText = "⏳ Exécution des tests en cours...", initialText = "", running = false, runLabel = null, projectName = null) {
     this.close();
     this.isRunning = Boolean(running);
     if (typeof runLabel === "string") this.runLabel = runLabel;
+    if (typeof projectName === "string") this.projectName = projectName;
     if (this.isRunning) {
       this.fullReport = String(initialText || "");
       this.passed = false;
+      this.hasFinished = false;
     }
     const panel = document.createElement("div");
     panel.className = "gmc-git-panel gmc-test-output-panel";
@@ -141,8 +159,10 @@ class TestOutputPanelManager {
     this.headerEl = header;
     this.preEl = pre;
     this.stopBtnEl = stopBtn;
+    this.applyStatusTheme();
     this.makeDraggable(panel, header);
   }
+
   /** Ajoute un segment de log en direct et fait défiler la sortie vers le bas. */
   appendChunk(chunk) {
     if (!chunk) return;
@@ -156,6 +176,7 @@ class TestOutputPanelManager {
   /** Clôture l'affichage de l'exécution avec le statut final (succès, échec ou arrêt). */
   finish(passed, finalText, stopped = false) {
     this.isRunning = false;
+    this.hasFinished = true;
     this.passed = Boolean(passed) && !stopped;
     if (finalText) this.fullReport = finalText;
     if (this.stopBtnEl) this.stopBtnEl.style.display = "none";
@@ -167,6 +188,7 @@ class TestOutputPanelManager {
       this.preEl.textContent = finalText;
       this.preEl.scrollTop = this.preEl.scrollHeight;
     }
+    this.applyStatusTheme();
   }
 
   /** Ouvre ou ferme le panneau de sortie si un rapport ou une exécution existe. */

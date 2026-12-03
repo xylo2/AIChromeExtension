@@ -88,13 +88,14 @@ class TestArgsMenuManager {
   }
 
   /** Affiche la liste déplaçable des options du script sans fermeture automatique. */
-  open(scriptName, argSpecs, savedMap, onStart) {
+  open(scriptName, argSpecs, savedMap, onStart, projectName = "") {
     this.close();
     const panel = document.createElement("div");
     panel.className = "gmc-git-panel gmc-test-args-panel";
     const header = document.createElement("div");
     header.className = "gmc-git-panel-header";
-    header.textContent = `🧪 Options de ${scriptName || "tests"}`;
+    const projBadge = window.GmcPanelDragHelper?.formatProjectBadge ? window.GmcPanelDragHelper.formatProjectBadge(projectName) : ` [${String(projectName || "").trim() || "."}]`;
+    header.textContent = `🧪 Options de ${scriptName || "tests"}${projBadge}`;
     const list = document.createElement("div");
     list.className = "gmc-git-panel-list";
     const specs = Array.isArray(argSpecs) ? argSpecs : [];

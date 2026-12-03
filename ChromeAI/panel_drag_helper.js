@@ -8,6 +8,12 @@
 class PanelDragHelper {
   static positions = new Map();
 
+  /** Formate le badge de projet actif pour les en-têtes de popins. */
+  static formatProjectBadge(projectName = "") {
+    const clean = String(projectName || "").trim();
+    return clean ? ` [${clean}]` : " [.]";
+  }
+
   /** Restaure la position sauvegardée et rend panel déplaçable via handle. */
   static attach(panel, handle, storageKey = "default") {
     if (!panel || !handle || typeof handle.addEventListener !== "function") return;

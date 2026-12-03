@@ -3,6 +3,7 @@
 
 /**
  * Vérification IA des blocs (unitaire ou groupée), bannière auto-Continue et fin de tour.
+ * Note : le mot « Suite » seul en entrée provoque des plantages / erreurs internes côté serveur IA.
  */
 class BlockVerificationHelper {
   /** Initialise l'injecteur de chat et le détecteur de débordement. */
@@ -16,7 +17,8 @@ class BlockVerificationHelper {
   /** Construit l'icône SVG de validation sans HTML brut. */
   createDoneSvg() {
     const ns = ["http://www", "w3", "org/2000/svg"].join(".");
-    const mk = (t) => (typeof document.createElementNS === "function" ? document.createElementNS(ns, t) : document.createElement(t));
+    const mk = (t) => (typeof document.createElementNS === "function"
+      ? document.createElementNS(ns, t) : document.createElement(t));
     const svg = mk("svg");
     svg.setAttribute("width", "16");
     svg.setAttribute("height", "16");
@@ -36,25 +38,6 @@ class BlockVerificationHelper {
     const baseName = parts.at(0).trim().split(/[\\/]/).filter(Boolean).pop() || "bloc.txt";
     const partIdx = parts.length > 1 ? parts.at(1).split("/").at(0).trim() : "";
     return partIdx ? `${baseName}.part${partIdx}.txt` : `${baseName}.txt`;
-  }
-
-  /** Interroge le serveur local pour relire le fichier ou fragment réellement écrit sur disque. */
-  requestSavedFile(headerName, maxWaitMs = 1400) {
-    return new Promise((resolve) => {
-      const deadline = Date.now() + maxWaitMs;
-      const attempt = () => {
-        if (typeof chrome === "undefined" || !chrome.runtime?.id) {
-          resolve({ ok: false });
-          return;
-        }
-        chrome.runtime.sendMessage({ type: "READ_SAVED_FILE", header: headerName }, (res) => {
-          if (res?.ok && typeof res.content === "string") resolve(res);
-          else if (Date.now() < deadline) setTimeout(attempt, 350);
-          else resolve({ ok: false });
-        });
-      };
-      attempt();
-    });
   }
   /** Résout le nom et le contenu à vérifier (priorité au disque, repli sur le DOM). */
   async resolveItemPayload(item, getSingleCodeFn) {
@@ -123,9 +106,7 @@ class BlockVerificationHelper {
     if (!el) return null;
     const directTurn = el.closest?.('.mZJni, .pWvJNd, [data-scope-id="turn"], [data-aim-turn], model-response, .ds-markdown, .ds-message');
     if (directTurn && typeof directTurn.querySelectorAll === "function") {
-      if (directTurn.querySelectorAll('[data-scope-id="turn"], .mZJni, .ds-markdown').length <= 1) {
-        return directTurn;
-      }
+      if (directTurn.querySelectorAll('[data-scope-id="turn"], .mZJni, .ds-markdown').length <= 1) return directTurn;
     }
     let curr = el, bestTurn = null, bestMultiPre = null;
     const msgTurnSel = '.mZJni, .pWvJNd, [data-container-id="main-col"], model-response, .conversation-container, .ds-markdown, .ds-message';
@@ -153,10 +134,7 @@ class BlockVerificationHelper {
     return bestTurn || bestMultiPre || el?.parentElement || null;
   }
 
-  /**
-   * Détecte si le texte suivant un bloc de code invite l'utilisateur à répondre Continue.
-   * Note : le mot « Suite » seul en entrée provoque des plantages / erreurs internes côté serveur IA.
-   */
+  /** Détecte si le texte suivant un bloc de code invite l'utilisateur à répondre Continue. */
   hasSuitePromptAfterBlock(item) {
     if (!item?.el) return false;
     const tailParts = [], turnRoot = this.findTurnContainer(item.el);
@@ -182,8 +160,9 @@ class BlockVerificationHelper {
       anc = anc.parentElement;
     }
     const combinedTail = tailParts.join("\n").replace(/[*_`]+/g, "");
-    return Boolean(combinedTail) && /(?:partie\s+suivante\s+attendue|attends\s*[«"']?\s*(?:continue|suite)\s*[»"']?|r[eé]pond(?:s|re)\s*[«"']?\s*(?:continue|suite)\s*[»"']?|(?:dire|dis|écris|ecris|tape|envoie|envoyer|indique|demande|saisis)(?:-moi)?\s*[«"']?\s*(?:continue|suite)\s*[»"']?|^\s*(?:continue|suite)\s*\?\s*$)/im.test(combinedTail);
+    return Boolean(combinedTail) && /(?:partie\s+suivante\s+attendue|attends\s*[«"']?\s*(?:continue|suite)\s*[»"']?|r[eé]pond(?:s|re)\s*[«"']?\s*(?:continue|suite)\s*[»"']?|(?:dire|dis|dites|écris|ecris|écrivez|ecrivez|tape|tapez|envoie|envoyer|envoyez|indique|indiquez|demande|demandez|saisis|saisissez)(?:-(?:moi|nous))?\s*[«"']?\s*(?:continue|suite)\s*[»"']?|^\s*(?:continue|suite)\s*\?\s*$)/im.test(combinedTail);
   }
+
   /** Arrête le compte à rebours et supprime la bannière flottante d'auto-Continue. */
   hideSuiteBanner() {
     if (this.suiteCountdownTimer) { clearInterval(this.suiteCountdownTimer); this.suiteCountdownTimer = null; }
@@ -218,10 +197,7 @@ class BlockVerificationHelper {
     return true;
   }
 
-  /**
-   * Affiche un compte à rebours annulable avant l'envoi automatique de « Continue ».
-   * Note : le mot « Suite » seul en entrée provoque des plantages / erreurs internes côté serveur IA.
-   */
+  /** Affiche un compte à rebours annulable avant l'envoi automatique de « Continue ». */
   showSuiteBanner(delayMs, onCancel) {
     this.hideSuiteBanner();
     if (typeof document === "undefined" || !document.createElement) return;

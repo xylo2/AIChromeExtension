@@ -5,17 +5,31 @@
  * Gestion du cycle d'exécution des tests unitaires, relance des tests KO et couverture.
  */
 class TestActionsController {
-  /** Initialise les contrôles de tests, le panneau de logs et les écouteurs d'événements. */
+  /** Initialise les contrôles de tests, le panneau de logs et les écouteurs. */
   constructor(chatInjector, sendBgMessage, setBtnState, buttons, getWatcherState, onRefreshUi, budgetManager = null) {
-    this.chat = chatInjector; this.sendBgMessage = sendBgMessage; this.setBtnState = setBtnState;
-    this.testsBtn = buttons.testsBtn; this.rerunFailedBtn = buttons.rerunFailedBtn || null;
+    this.chat = chatInjector;
+    this.sendBgMessage = sendBgMessage;
+    this.setBtnState = setBtnState;
+    this.testsBtn = buttons.testsBtn;
+    this.rerunFailedBtn = buttons.rerunFailedBtn || null;
     this.coverageBtn = buttons.coverageBtn;
-    this.getWatcherState = getWatcherState; this.onRefreshUi = onRefreshUi; this.budget = budgetManager;
+    this.getWatcherState = getWatcherState;
+    this.onRefreshUi = onRefreshUi;
+    this.budget = budgetManager;
     this.MAX_PROMPT_REPORT_CHARS = 6500;
-    this.lastUncoveredReport = ""; this.lastCoveragePercent = null;
-    this.lastTestsPassed = false; this.lastPassedEventSnapshot = null;
-    this.lastSentFailureSig = ""; this.lastFailureEventSnapshot = null; this.lastFailureReport = "";
-    this.lastFailedTests = []; this.isTargetedRun = false; this.lastExtraArgs = [];
+    this.NON_CODE_EXT_RE = /\.(?:md|markdown|txt|rst)$/i;
+    this.lastUncoveredReport = "";
+    this.lastCoveragePercent = null;
+    this.lastTestsPassed = false;
+    this.lastPassedEventSnapshot = null;
+    this.lastSentFailureSig = "";
+    this.lastFailureEventSnapshot = null;
+    this.lastFailureReport = "";
+    this.lastRunEventSnapshot = null;
+    this.lastObservedFileEvent = null;
+    this.lastFailedTests = [];
+    this.isTargetedRun = false;
+    this.lastExtraArgs = [];
     this.argsMenu = window.GmcTestArgsMenuManager ? new window.GmcTestArgsMenuManager() : null;
     this.panel = new window.GmcTestOutputPanelManager(
       chatInjector,
@@ -42,13 +56,21 @@ class TestActionsController {
       this.setBtnState(this.rerunFailedBtn, null, `🎯 Relancer KO (${this.lastFailedTests.length})`);
     }
   }
-
   /** Calcule une empreinte normalisée d'un rapport d'échec pour éviter les doublons. */
-  computeFailureSignature(reportText) { return String(reportText || "").replace(/\s+/g, " ").trim().slice(0, 400); }
+  computeFailureSignature(reportText) {
+    return String(reportText || "").replace(/\s+/g, " ").trim().slice(0, 400);
+  }
+
   /** Indique si un échec de tests non encore résolu est mémorisé. */
-  hasPendingFailure() { return Boolean(this.lastFailureReport && !this.lastTestsPassed); }
+  hasPendingFailure() {
+    return Boolean(this.lastFailureReport && !this.lastTestsPassed);
+  }
+
   /** Retourne la liste des tests KO mémorisés lors de la dernière exécution. */
-  getFailedTests() { return [...this.lastFailedTests]; }
+  getFailedTests() {
+    return [...this.lastFailedTests];
+  }
+
   /** Indique si l'utilisateur est en train de rédiger un brouillon dans le compositeur. */
   hasUserDraftInComposer() {
     const inputEl = typeof this.chat?.findChatInputElement === "function" ? this.chat.findChatInputElement() : null;
@@ -57,7 +79,8 @@ class TestActionsController {
 
   /** Extrait les identifiants des tests en échec depuis un rapport Python ou Node.js. */
   extractFailedTestNames(reportText) {
-    const names = [], seen = new Set();
+    const names = [];
+    const seen = new Set();
     const pushName = (raw) => {
       const clean = String(raw || "").replace(/\s*\([0-9.]+m?s\)\s*$/, "").trim();
       if (clean && !seen.has(clean)) { seen.add(clean); names.push(clean); }
@@ -80,16 +103,37 @@ class TestActionsController {
     return `${clean.slice(0, this.MAX_PROMPT_REPORT_CHARS).trim()}\n[... ${omitted} caractères tronqués — voir panneau Sortie tests ...]`;
   }
 
-  /** Réinitialise les statuts de tests et couverture lorsqu'un nouveau fichier est assemblé. */
+  /** Indique si l'événement concerne un fichier de code (exclut .md, .markdown, .txt, .rst). */
+  isCodeFileEvent(eventStr) {
+    const clean = String(eventStr || "").trim();
+    if (!clean || /^\[(?:ATTENTE|BLOQU[EÉ])\]/i.test(clean)) return false;
+    const m = clean.match(/^\[[^\]]+\]\s+([^\s(]+)/);
+    const filePath = m ? m.at(1) : "";
+    if (!filePath) return false;
+    return !this.NON_CODE_EXT_RE.test(filePath);
+  }
+  /** Invalide les derniers résultats de tests uniquement lorsqu'un nouveau code est copié. */
   invalidateOnNewFiles() {
     const curEv = this.getWatcherState()?.lastEvent ?? null;
-    if (this.lastTestsPassed && curEv !== this.lastPassedEventSnapshot) {
-      this.lastTestsPassed = false; this.lastPassedEventSnapshot = null;
-      this.lastUncoveredReport = ""; this.lastCoveragePercent = null; this.resetTestsButton();
-    }
-    if (this.lastSentFailureSig && curEv !== this.lastFailureEventSnapshot) {
-      this.lastSentFailureSig = ""; this.lastFailureEventSnapshot = null; this.lastFailureReport = "";
-    }
+    if (!curEv || curEv === this.lastObservedFileEvent) return;
+    this.lastObservedFileEvent = curEv;
+    if (!this.isCodeFileEvent(curEv)) return;
+    const hasCompletedRun = Boolean(this.lastTestsPassed || this.lastFailureReport || this.panel.fullReport);
+    if (!hasCompletedRun || this.panel.isRunning) return;
+    if (curEv === this.lastRunEventSnapshot) return;
+    this.lastTestsPassed = false;
+    this.lastPassedEventSnapshot = null;
+    this.lastUncoveredReport = "";
+    this.lastCoveragePercent = null;
+    this.lastSentFailureSig = "";
+    this.lastFailureEventSnapshot = null;
+    this.lastFailureReport = "";
+    this.lastFailedTests = [];
+    this.panel.fullReport = "";
+    this.panel.passed = false;
+    this.panel.hasFinished = false;
+    this.panel.close();
+    this.resetTestsButton();
   }
 
   /** Extrait le pourcentage numérique global depuis le rapport de couverture. */
@@ -100,21 +144,31 @@ class TestActionsController {
 
   /** Met à jour l'affichage des boutons de couverture et de relance KO. */
   renderCoverageIndicator() {
-    const st = this.getWatcherState(), active = Boolean(st?.running && st.hasRunTestsClip), blockingReason = this.getBlockingStatusReason();
-    if (!this.panel.isRunning && this.testsBtn) this.testsBtn.title = blockingReason ? `Exécution bloquée — problème détecté : ${blockingReason}` : "Exécuter la suite de tests";
+    const st = this.getWatcherState();
+    const active = Boolean(st?.running && st.hasRunTestsClip);
+    const blockingReason = this.getBlockingStatusReason();
+    if (!this.panel.isRunning && this.testsBtn) {
+      this.testsBtn.title = blockingReason ? `Exécution bloquée — problème détecté : ${blockingReason}` : "Exécuter la suite de tests";
+    }
     if (this.rerunFailedBtn) {
       const hasFailed = active && this.lastFailedTests.length > 0;
       this.rerunFailedBtn.style.display = hasFailed ? "inline-flex" : "none";
       this.rerunFailedBtn.disabled = Boolean(this.panel.isRunning);
-      if (hasFailed && !this.panel.isRunning) { this.rerunFailedBtn.textContent = `🎯 Relancer KO (${this.lastFailedTests.length})`; this.rerunFailedBtn.title = blockingReason ? `Exécution bloquée — problème détecté : ${blockingReason}` : "Relancer uniquement les tests KO"; }
+      if (hasFailed && !this.panel.isRunning) {
+        this.rerunFailedBtn.textContent = `🎯 Relancer KO (${this.lastFailedTests.length})`;
+        this.rerunFailedBtn.title = blockingReason ? `Exécution bloquée — problème détecté : ${blockingReason}` : "Relancer uniquement les tests KO";
+      }
     }
     if (!active || !this.lastTestsPassed || !this.lastUncoveredReport) { this.coverageBtn.style.display = "none"; return; }
     this.coverageBtn.style.display = "inline-flex";
-    const pct = this.lastCoveragePercent ?? this.parseCoveragePercent(this.lastUncoveredReport), isFull = pct !== null && pct >= 100;
-    this.coverageBtn.classList.toggle("state-pass", isFull); this.coverageBtn.classList.toggle("state-fail", pct !== null && pct < 70);
+    const pct = this.lastCoveragePercent ?? this.parseCoveragePercent(this.lastUncoveredReport);
+    const isFull = pct !== null && pct >= 100;
+    this.coverageBtn.classList.toggle("state-pass", isFull);
+    this.coverageBtn.classList.toggle("state-fail", pct !== null && pct < 70);
     this.coverageBtn.textContent = isFull ? "✅ Couv. 100.0%" : `📊 Couverture${pct !== null ? ` (${pct.toFixed(1)}%)` : ""}`;
     this.coverageBtn.title = isFull ? "Toutes les lignes exécutables mesurées sont couvertes par les tests" : "Envoyer à l'IA le bilan de couverture";
   }
+
   /** Met à jour en direct le compteur d'avancement des tests. */
   updateLiveProgress(progress) {
     if (!progress || typeof progress !== "object") return;
@@ -124,19 +178,18 @@ class TestActionsController {
     this.setBtnState(this.isTargetedRun ? (this.rerunFailedBtn || this.testsBtn) : this.testsBtn, "running", `${this.isTargetedRun ? "⏳ KO" : "⏳ Tests"} (${countLabel})...`);
     if (this.panel.headerEl) this.panel.headerEl.textContent = this.panel.formatHeaderTitle(`⏳ Tests (${countLabel})${cur ? ` — ${cur}` : ""}`);
   }
-
   /** Interroge les options CLI du script et ouvre la fenêtre de sélection avant lancement. */
   openTestArgsOrStart(isTrustedClick = true) {
     if (this.testsBtn.disabled || this.panel.isRunning) { if (this.panel.isRunning && !this.panel.panelEl) this.panel.toggle(); return; }
     const blockingReason = this.getBlockingStatusReason();
-    if (blockingReason) { this.startTestExecution(false, isTrustedClick, []); return; }
-    if (!this.argsMenu) { this.startTestExecution(false, isTrustedClick, []); return; }
+    if (blockingReason || !this.argsMenu) { this.startTestExecution(false, isTrustedClick, []); return; }
     if (this.argsMenu.menuEl) { this.argsMenu.close(); return; }
+    const activeProj = String(this.getWatcherState?.()?.activeProject || "").trim();
     this.sendBgMessage({ type: "GET_TEST_RUNNER_ARGS" }, (res) => {
       const specs = Array.isArray(res?.args) ? res.args : [];
       if (!res?.ok || specs.length === 0) { this.startTestExecution(false, isTrustedClick, []); return; }
       const sName = res.script || "tests";
-      const launch = (savedMap) => this.argsMenu.open(sName, specs, savedMap, (chosen) => this.startTestExecution(false, isTrustedClick, chosen));
+      const launch = (savedMap) => this.argsMenu.open(sName, specs, savedMap, (chosen) => this.startTestExecution(false, isTrustedClick, chosen), activeProj);
       if (typeof chrome !== "undefined" && chrome.storage?.local?.get) {
         chrome.storage.local.get("gmcTestRunnerArgValues", (st) => launch(st?.gmcTestRunnerArgValues?.[sName] || {}));
       } else launch({});
@@ -154,10 +207,13 @@ class TestActionsController {
     const activeExtra = Array.isArray(extraArgs) ? extraArgs : this.lastExtraArgs;
     if (isTrustedClick) { this.lastSentFailureSig = ""; this.lastFailureEventSnapshot = null; }
     this.lastFailureReport = ""; this.isTargetedRun = targetFailed.length > 0;
+    const curEv = this.getWatcherState()?.lastEvent ?? null;
+    this.lastRunEventSnapshot = curEv; this.lastObservedFileEvent = curEv;
+    const activeProj = String(this.getWatcherState?.()?.activeProject || "").trim();
     this.testsBtn.disabled = true; if (this.rerunFailedBtn) this.rerunFailedBtn.disabled = true;
     this.setBtnState(this.isTargetedRun ? (this.rerunFailedBtn || this.testsBtn) : this.testsBtn, "running", this.isTargetedRun ? `⏳ KO (${targetFailed.length})...` : "⏳ Tests...");
     this.lastTestsPassed = false; this.lastPassedEventSnapshot = null; this.lastUncoveredReport = ""; this.lastCoveragePercent = null;
-    this.panel.open(this.isTargetedRun ? `⏳ Relance des ${targetFailed.length} test(s) KO...` : "⏳ Exécution des tests en cours...", "", true, this.isTargetedRun ? `Relance ciblée — ${targetFailed.length} test(s) KO` : "Suite complète");
+    this.panel.open(this.isTargetedRun ? `⏳ Relance des ${targetFailed.length} test(s) KO...` : "⏳ Exécution des tests en cours...", "", true, this.isTargetedRun ? `Relance ciblée — ${targetFailed.length} test(s) KO` : "Suite complète", activeProj);
     this.onRefreshUi();
     this.sendBgMessage({ type: "START_PROJECT_TESTS", failedTests: targetFailed, extraArgs: activeExtra }, (startRes) => {
       const errTxt = String(startRes?.error || "");
@@ -170,6 +226,8 @@ class TestActionsController {
   /** Traite le résultat final des tests sans fermer automatiquement la popin de sortie. */
   async finalizeTestRun(res) {
     this.testsBtn.disabled = false; if (this.rerunFailedBtn) this.rerunFailedBtn.disabled = false;
+    const curEv = this.getWatcherState()?.lastEvent ?? null;
+    this.lastRunEventSnapshot = curEv; this.lastObservedFileEvent = curEv;
     if (!res?.ok && !res?.stopped) { this.setBtnState(this.testsBtn, "fail", "❌ Erreur"); this.panel.finish(false, res?.error || "Erreur d'exécution des tests.", false); this.onRefreshUi(); return; }
     if (res?.stopped) { this.setBtnState(this.testsBtn, "fail", "⏹️ Tests arrêtés"); this.panel.finish(false, this.panel.fullReport || "Exécution arrêtée.", true); this.onRefreshUi(); return; }
     const finalReport = String(res.output ?? this.panel.fullReport ?? "").trim();
@@ -177,7 +235,7 @@ class TestActionsController {
     if (res.passed) {
       const wasTargeted = this.isTargetedRun; this.isTargetedRun = false; this.lastFailedTests = []; this.resetTestsButton();
       this.setBtnState(this.testsBtn, "pass", wasTargeted ? "✅ Tests KO OK" : "✅ Tests OK");
-      this.lastTestsPassed = !wasTargeted; this.lastPassedEventSnapshot = !wasTargeted ? (this.getWatcherState()?.lastEvent ?? null) : null;
+      this.lastTestsPassed = !wasTargeted; this.lastPassedEventSnapshot = !wasTargeted ? curEv : null;
       this.lastSentFailureSig = ""; this.lastFailureEventSnapshot = null; this.lastFailureReport = "";
       this.lastUncoveredReport = wasTargeted ? "" : String(res.uncovered || "").trim(); this.lastCoveragePercent = this.parseCoveragePercent(this.lastUncoveredReport);
       this.onRefreshUi(); return;
@@ -187,7 +245,7 @@ class TestActionsController {
     if (parsedFailed.length > 0) this.lastFailedTests = parsedFailed;
     this.resetTestsButton();
     if (finalReport) {
-      const sig = this.computeFailureSignature(finalReport), curEv = this.getWatcherState()?.lastEvent ?? null, compactPayload = this.truncateReportForPrompt(finalReport), shouldAutoSubmit = !this.hasUserDraftInComposer();
+      const sig = this.computeFailureSignature(finalReport), compactPayload = this.truncateReportForPrompt(finalReport), shouldAutoSubmit = !this.hasUserDraftInComposer();
       if (sig && sig === this.lastSentFailureSig && curEv === this.lastFailureEventSnapshot) { try { await navigator.clipboard.writeText(finalReport); } catch (_err) {} this.setBtnState(this.testsBtn, "fail", "⚠️ Échec déjà envoyé"); }
       else if (this.chat.insertTestResults(compactPayload, shouldAutoSubmit ? { minDelayMs: 900, maxWaitMs: 5500 } : false)) { this.budget?.recordPayload(compactPayload); this.lastSentFailureSig = sig; this.lastFailureEventSnapshot = curEv; this.resetTestsButton(); if (!shouldAutoSubmit) this.setBtnState(this.testsBtn, "fail", "📝 Échecs ajoutés (brouillon)"); }
       else { try { await navigator.clipboard.writeText(finalReport); } catch (_err) {} this.setBtnState(this.testsBtn, "fail", "⚠️ Échecs copiés"); }

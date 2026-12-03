@@ -63,6 +63,7 @@ class ContentEventsController {
       this.syncToggleButtons();
     }, 6500);
   }
+
   /** Retourne le nom du sous-dossier projet actif dans l'interface web. */
   getSelectedProject() {
     const selVal = this.ctx.els?.projectSelect?.value;
@@ -78,7 +79,6 @@ class ContentEventsController {
     const tries = this.autoSyntaxAttemptsByFile.get(fk) || 0;
     return tries < this.MAX_AUTO_SYNTAX_PER_FILE || Boolean(this.autoFixNoticeLabel);
   }
-
   /** Synchronise le texte et les classes CSS des boutons Auto-fix/tests. */
   syncToggleButtons() {
     const { els } = this.ctx;
@@ -94,6 +94,7 @@ class ContentEventsController {
       els.autoTestBtn.classList.toggle("state-pass", this.autoTestEnabled);
     }
   }
+
   /** Extrait le nom de fichier depuis un événement de type [SYNTAXE]. */
   extractSyntaxEventFile(evSig) {
     const m = String(evSig || "").match(/^\[SYNTAXE\]\s+([^\s(]+)/);
@@ -129,14 +130,18 @@ class ContentEventsController {
   }
   /** Exécute l'action contextuelle prioritaire affichée près du compositeur. */
   executeGuidedAction() {
-    const actionId = typeof this.ctx.getGuidedActionId === "function" ? this.ctx.getGuidedActionId() : "";
+    const actionId = typeof this.ctx.getGuidedActionId === "function"
+      ? this.ctx.getGuidedActionId() : "";
     const { els, blockManager, chatInjector, gitManager, tokenBudget, testActions } = this.ctx;
     if (actionId === "fix_syntax") {
       this.resetSyntaxAttemptsForEvent(this.ctx.getWatcherState()?.lastEvent || "");
       this.sendSyntaxErrorToAi();
       return;
     }
-    if (actionId === "copy_suite") { blockManager.copyAndPurgeAll(); return; }
+    if (actionId === "copy_suite") {
+      blockManager.copyAndPurgeAll();
+      return;
+    }
     if (actionId === "commit_msg") {
       const msgPrompt = gitManager.buildCommitMessageOnlyPrompt();
       blockManager.resetAutoSuiteQuota();
@@ -145,7 +150,10 @@ class ContentEventsController {
       this.ctx.clearCommitMsgFlag();
       return;
     }
-    if (actionId === "rerun_failed") { testActions?.startTestExecution?.(true, true); return; }
+    if (actionId === "rerun_failed") {
+      testActions?.startTestExecution?.(true, true);
+      return;
+    }
     if (actionId === "run_tests") {
       if (typeof testActions?.startTestExecution === "function") {
         testActions.startTestExecution(false, false);
@@ -154,6 +162,7 @@ class ContentEventsController {
       }
     }
   }
+
   /** Crée ou retourne le panneau de sortie dédié au script build_package.py. */
   ensureBuildPanel() {
     if (!this.buildPanel && window.GmcTestOutputPanelManager) {
@@ -165,7 +174,6 @@ class ContentEventsController {
     }
     return this.buildPanel;
   }
-
   /** Finalise l'affichage de build_package.py (succès, arrêt ou erreur). */
   finalizeBuildPackage(res) {
     const { els, setBtnState, chatInjector, tokenBudget, updateIndicators } = this.ctx;
@@ -213,7 +221,7 @@ class ContentEventsController {
     }
     els.buildBtn.disabled = true;
     setBtnState(els.buildBtn, "running", "⏳ Build...");
-    panel?.open("⏳ Exécution de build_package.py en cours...", "", true, "Build package");
+    panel?.open("⏳ Exécution de build_package.py en cours...", "", true, "Build package", this.getSelectedProject());
     updateIndicators?.();
     sendBgMessage({ type: "START_BUILD_PACKAGE" }, (startRes) => {
       const errTxt = String(startRes?.error || "");
@@ -322,6 +330,7 @@ class ContentEventsController {
       }
     }
   }
+
   /** Ouvre une nouvelle conversation vierge après confirmation. */
   openFreshChat() {
     if (typeof window.confirm === "function" && !window.confirm("Ouvrir un nouveau chat ?\nLa discussion actuelle sera perdue.")) return;
@@ -330,25 +339,20 @@ class ContentEventsController {
     chrome.storage?.local?.remove?.("pendingFreshExportAt");
     window.location.href = gitManager?.uiHelper?.buildFreshChatUrl ? gitManager.uiHelper.buildFreshChatUrl(window.location.href) : "/search?udm=50";
   }
-
   /** Bascule le projet actif et réinitialise l'état des tests et du commit. */
   switchActiveProject(nextProject) {
     const { testActions, gitManager, exportMenu, todoPanel, sendBgMessage, clearCommitMsgFlag, updateIndicators } = this.ctx;
     if (testActions) {
-      testActions.lastFailedTests = [];
-      testActions.lastTestsPassed = false;
-      testActions.lastPassedEventSnapshot = null;
-      testActions.lastUncoveredReport = "";
-      testActions.lastCoveragePercent = null;
+      testActions.lastFailedTests = []; testActions.lastTestsPassed = false;
+      testActions.lastPassedEventSnapshot = null; testActions.lastUncoveredReport = "";
+      testActions.lastCoveragePercent = null; testActions.lastFailureReport = "";
+      testActions.panel?.close?.(); testActions.argsMenu?.close?.();
       if (typeof testActions.resetTestsButton === "function") testActions.resetTestsButton();
     }
-    gitManager?.close?.();
-    exportMenu?.close?.();
-    todoPanel?.close?.();
+    gitManager?.close?.(); exportMenu?.close?.(); todoPanel?.close?.();
     if (typeof clearCommitMsgFlag === "function") clearCommitMsgFlag();
     sendBgMessage({ type: "SET_ACTIVE_PROJECT", project: String(nextProject || "").trim() }, (st) => {
-      if (st) this.handleStateUpdate(st);
-      else if (typeof updateIndicators === "function") updateIndicators();
+      if (st) this.handleStateUpdate(st); else if (typeof updateIndicators === "function") updateIndicators();
     });
   }
 
@@ -362,21 +366,47 @@ class ContentEventsController {
     sendBgMessage({ type: "GET_TODO_FILE", project: proj }, (res) => {
       if (els.todoBtn) els.todoBtn.disabled = false;
       if (!res?.ok) {
-        if (els.todoBtn) {
-          setBtnState(els.todoBtn, "fail", "❌ TODO introuvable");
-          setTimeout(() => setBtnState(els.todoBtn, null, "📝 TODO"), 2000);
-        }
+        if (els.todoBtn) { setBtnState(els.todoBtn, "fail", "❌ TODO introuvable"); setTimeout(() => setBtnState(els.todoBtn, null, "📝 TODO"), 2000); }
         return;
       }
-      todoPanel.open(res.filename || "TODO.md", res.content || "");
+      todoPanel.open(res.filename || "TODO.md", res.content || "", proj);
+    });
+  }
+  /** Ouvre la popin Git status du projet sélectionné. */
+  openGitStatusPanel(ev) {
+    ev?.preventDefault?.(); ev?.stopPropagation?.(); ev?.stopImmediatePropagation?.();
+    const { els, gitManager, sendBgMessage, setBtnState } = this.ctx;
+    els.gitBtn?.blur?.();
+    gitManager.armHostMicGuard?.(900);
+    if (gitManager.panelEl) { gitManager.close(); return; }
+    const proj = this.getSelectedProject();
+    setBtnState(els.gitBtn, "running", "⏳ Git...");
+    sendBgMessage({ type: "GIT_STATUS", project: proj }, (res) => {
+      if (!res?.ok) return setBtnState(els.gitBtn, "fail", "❌ Erreur Git");
+      const entries = res.entries || [];
+      if (entries.length === 0) {
+        setBtnState(els.gitBtn, "pass", "✅ Aucun changement");
+        setTimeout(() => setBtnState(els.gitBtn, null, "🔀 Git status"), 2200);
+        return;
+      }
+      setBtnState(els.gitBtn, null, "🔀 Git status");
+      gitManager.open(entries, proj);
     });
   }
 
+  /** Ouvre ou ferme le menu d'export du projet sélectionné. */
+  openExportMenu() {
+    const { exportMenu, sendBgMessage, triggerProjectExport } = this.ctx;
+    if (!exportMenu) { triggerProjectExport("full", []); return; }
+    if (exportMenu.menuEl) { exportMenu.close(); return; }
+    const proj = this.getSelectedProject();
+    sendBgMessage({ type: "EXPORT_FOLDERS" }, (res) => exportMenu.toggle((m, sub) => triggerProjectExport(m, sub), res?.folders || [], proj));
+  }
   /** Attache tous les écouteurs de clics de la barre flottante et Alt+P/S/T. */
   bindAll() {
-    const { els, blockManager, chatInjector, gitManager, exportMenu, testActions, eventHistoryPanel, sendBgMessage, setBtnState, triggerProjectExport, tokenBudget, updateIndicators } = this.ctx;
+    const { els, blockManager, chatInjector, gitManager, testActions, eventHistoryPanel, sendBgMessage, tokenBudget, updateIndicators } = this.ctx;
     this.loadPrefs();
-    if (els.projectSelect) els.projectSelect.addEventListener("change", () => this.switchActiveProject(els.projectSelect.value));
+    els.projectSelect?.addEventListener("change", () => this.switchActiveProject(els.projectSelect.value));
     els.budgetPill?.addEventListener("click", () => { tokenBudget?.reset(); updateIndicators?.(); });
     els.newChatBtn?.addEventListener("click", () => this.openFreshChat());
     els.guidedBtn?.addEventListener("click", () => this.executeGuidedAction());
@@ -391,11 +421,11 @@ class ContentEventsController {
     // Note : le mot « Suite » seul en entrée provoque des plantages / erreurs internes côté serveur IA.
     els.nextBtn?.addEventListener("click", () => { blockManager.resetAutoSuiteQuota(); chatInjector.insertPrompt("Continue", true); });
     els.excuseBtn?.addEventListener("click", () => chatInjector.insertPrompt(this.ctx.composerUi.pickExcuse(), false));
-    els.gitBtn?.addEventListener("click", (e) => { e?.preventDefault?.(); e?.stopPropagation?.(); e?.stopImmediatePropagation?.(); els.gitBtn?.blur?.(); gitManager.armHostMicGuard?.(900); if (gitManager.panelEl) { gitManager.close(); return; } setBtnState(els.gitBtn, "running", "⏳ Git..."); sendBgMessage({ type: "GIT_STATUS", project: this.getSelectedProject() }, (res) => { if (!res?.ok) return setBtnState(els.gitBtn, "fail", "❌ Erreur Git"); const entries = res.entries || []; if (entries.length === 0) { setBtnState(els.gitBtn, "pass", "✅ Aucun changement"); setTimeout(() => setBtnState(els.gitBtn, null, "🔀 Git status"), 2200); return; } setBtnState(els.gitBtn, null, "🔀 Git status"); gitManager.open(entries); }); });
+    els.gitBtn?.addEventListener("click", (e) => this.openGitStatusPanel(e));
     els.todoBtn?.addEventListener("click", (e) => { e?.preventDefault?.(); e?.stopPropagation?.(); this.toggleTodoPanel(); });
     els.buildBtn?.addEventListener("click", () => this.triggerBuildPackage());
     els.buildLogBtn?.addEventListener("click", () => this.ensureBuildPanel()?.toggle());
-    els.exportBtn?.addEventListener("click", () => { if (!exportMenu) { triggerProjectExport("full", []); return; } if (exportMenu.menuEl) { exportMenu.close(); return; } sendBgMessage({ type: "EXPORT_FOLDERS" }, (res) => exportMenu.toggle((m, sub) => triggerProjectExport(m, sub), res?.folders || [])); });
+    els.exportBtn?.addEventListener("click", () => this.openExportMenu());
     els.testLogBtn?.addEventListener("click", () => testActions.panel.toggle());
     els.purgeBtn?.addEventListener("click", () => blockManager.purgeAll());
     document.addEventListener("keydown", (e) => { if (!e.altKey || e.ctrlKey || e.metaKey) return; const k = e.key.toLowerCase(); if (k === "p") { e.preventDefault(); blockManager.copyAndPurgeAll(); } else if (k === "s") { e.preventDefault(); blockManager.resetAutoSuiteQuota(); /* « Suite » seul fait planter le serveur IA */ chatInjector.insertPrompt("Continue", true); } else if (k === "t" && !els.testsBtn?.disabled) { e.preventDefault(); els.testsBtn?.click(); } });

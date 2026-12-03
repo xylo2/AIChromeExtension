@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 Utilisateur_A
+
 /**
  * Menu de sélection du type d'export, filtrage par dossiers et garde-fou de tokens.
  */
@@ -120,10 +123,12 @@ class ExportMenuManager {
   }
 
   /** Ouvre ou ferme le panneau déplaçable de choix du périmètre et du mode d'export. */
-  toggle(onSelectMode, folders = []) {
+  toggle(onSelectMode, folders = [], projectName = "") {
     if (this.menuEl) { this.close(); return; }
     const panel = document.createElement("div"); panel.className = "gmc-git-panel gmc-export-menu-panel";
-    const header = document.createElement("div"); header.className = "gmc-git-panel-header"; header.textContent = "📦 Périmètre d'export (⭐ = recommandé pour ce chat)";
+    const header = document.createElement("div"); header.className = "gmc-git-panel-header";
+    const projBadge = window.GmcPanelDragHelper?.formatProjectBadge ? window.GmcPanelDragHelper.formatProjectBadge(projectName) : ` [${String(projectName || "").trim() || "."}]`;
+    header.textContent = `📦 Périmètre d'export${projBadge} (⭐ = recommandé)`;
     const folderCheckboxes = [], modeBtnsById = {}, folderBox = document.createElement("div"); folderBox.className = "gmc-export-folders-box";
     if (Array.isArray(folders) && folders.length > 0) {
       const fTitle = document.createElement("div"); fTitle.className = "gmc-export-sublabel"; fTitle.textContent = "Dossiers à inclure :"; folderBox.appendChild(fTitle);
@@ -146,6 +151,7 @@ class ExportMenuManager {
         if (this.budget?.shouldConfirmHeavyExport(est) && typeof window.confirm === "function" && !window.confirm(`Cet export pèse ~${(est / 1000).toFixed(1)}k tokens et risque de saturer la conversation.\nContinuer quand même ?`)) return;
         const checked = folderCheckboxes.filter((c) => c.checked).map((c) => c.dataset.folder);
         const subpaths = folderCheckboxes.length > 0 && checked.length < folderCheckboxes.length ? checked : [];
+        this.close();
         onSelectMode(item.id, subpaths);
       });
       list.appendChild(btn);

@@ -23,7 +23,6 @@ test("manifest.json déclare les permissions et tous les modules modulaires dans
   assert.deepEqual(manifest.content_scripts.at(0).js, JS_MODULES);
   assert.equal(fs.existsSync(path.join(EXTENSION_DIR, "break_guard.js")), false);
 });
-
 test("chaque module est sans triple backtick littéral ni scroll auto", () => {
   for (const mod of [...JS_MODULES, "bg_native_helper.js", "background.js", "popup_view.js", "popup.js"]) {
     const code = fs.readFileSync(path.join(EXTENSION_DIR, mod), "utf-8");
@@ -125,7 +124,7 @@ test("SpillDetector, CodeBlockManager, GitPanelManager (sans scroll au commit, 2
 
   gitMgr.open([{ status: "M", path: "app.py" }]);
   const actionBtns = gitMgr.panelEl.children.at(2).children;
-  assert.deepEqual(Array.from(actionBtns).map((b) => b.textContent), ["Fermer", "📤 Transmettre à l'IA"]);
+  assert.deepEqual(Array.from(actionBtns).map((b) => b.textContent), ["Fermer", "📤 Transmettre à l'IA et fermer"]);
   gitMgr.close();
   const commitPrompt = gitMgr.buildCommitPrompt(["app.py"], "git_changes.diff.txt");
   assert.ok(commitPrompt.includes("correction"));
@@ -140,6 +139,7 @@ test("SpillDetector, CodeBlockManager, GitPanelManager (sans scroll au commit, 2
   const rawPushErr = "To https:" + "//example" + ".com\n ! [rejected] HEAD -> main (non-fast-forward)\nfatal: failed to push";
   assert.equal(gitMgr.extractPushErrorSummary(rawPushErr), "! [rejected] HEAD -> main (non-fast-forward)");
 });
+
 test("checkPendingFreshExport attend le champ de saisie puis déclenche EXPORT_PROJECT", () => {
   const storageData = { pendingFreshExportAt: Date.now() };
   const sentMsgs = [], timers = [], docListeners = {};
@@ -183,7 +183,7 @@ test("checkPendingFreshExport attend le champ de saisie puis déclenche EXPORT_P
   sandbox.window.GmcSvgPreviewManager = class { scanStandaloneBlocks() {} };
   sandbox.window.GmcTestActionsController = class { constructor() { this.panel = { isRunning: false }; } invalidateOnNewFiles() {} renderCoverageIndicator() {} hasPendingFailure() { return false; } getFailedTests() { return []; } };
   sandbox.window.GmcCodeBlockManager = class { getUnpurgedCount() { return 0; } scan() {} };
-  sandbox.window.GmcComposerQuickButtonsManager = class { constructor() { this.groupEl = makeEl(); } resolveGuidedAction() { return null; } mount() {} };
+  sandbox.window.GmcComposerQuickButtonsManager = class { constructor() { this.groupEl = makeNode(); } resolveGuidedAction() { return null; } mount() {} };
   sandbox.window.GmcContentEventsController = class { constructor(ctx) { this.ctx = ctx; } bindAll() {} handleStateUpdate(s) { this.ctx.setWatcherState(s); this.ctx.updateIndicators(); } };
   vm.runInContext(fs.readFileSync(path.join(EXTENSION_DIR, "content.js"), "utf-8"), sandbox);
   assert.equal(Boolean(storageData.pendingFreshExportAt), true);

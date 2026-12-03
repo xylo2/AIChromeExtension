@@ -42,9 +42,8 @@ class TodoPanelManager {
       setTimeout(() => { if (sendBtn) sendBtn.textContent = "→ Envoyer à l'IA"; }, 1800);
     }
   }
-
   /** Ouvre la popin déplaçable affichant TODO.md avec boutons Envoyer et Fermer. */
-  open(filename, content) {
+  open(filename, content, projectName = "") {
     this.close();
     this.filename = String(filename || "TODO.md");
     this.content = String(content || "");
@@ -52,7 +51,10 @@ class TodoPanelManager {
     panel.className = "gmc-git-panel gmc-test-output-panel gmc-todo-panel";
     const header = document.createElement("div");
     header.className = "gmc-git-panel-header";
-    header.textContent = `📝 ${this.filename}`;
+    const projBadge = window.GmcPanelDragHelper?.formatProjectBadge
+      ? window.GmcPanelDragHelper.formatProjectBadge(projectName)
+      : ` [${String(projectName || "").trim() || "."}]`;
+    header.textContent = `📝 ${this.filename}${projBadge}`;
     const pre = document.createElement("pre");
     pre.className = "gmc-test-output-pre";
     pre.textContent = this.content || "(Fichier vide)";

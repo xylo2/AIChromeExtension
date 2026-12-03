@@ -101,8 +101,6 @@ test("ExportMenuManager (confirm export lourd), TestActionsController (brouillon
   confirmReply = true;
   fullBtn.listeners.click({ stopPropagation() {} });
   assert.equal(selectedMode, "full");
-  assert.notEqual(menu.menuEl, null);
-  menu.menuEl.children.at(2).children.at(0).listeners.click();
   assert.equal(menu.menuEl, null);
 
   const fakeChat = {

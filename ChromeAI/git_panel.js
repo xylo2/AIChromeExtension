@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 Utilisateur_A
+
 /** Panneau de sélection Git status, génération du diff, commit et push origin HEAD. */
 class GitPanelManager {
   /** Initialise le détecteur de balises, l'injecteur de chat et l'assistant UI commit. */
@@ -48,6 +51,7 @@ class GitPanelManager {
   buildCommitPrompt(selectedFiles, diffFilename) {
     return this.buildVerifyPrompt(selectedFiles, diffFilename);
   }
+
   /** Extrait le texte brut du message de commit en retirant les balises d'encadrement. */
   extractCommitMessage(pre) {
     const lines = this.spill.extractRawCode(pre).split("\n");
@@ -69,17 +73,19 @@ class GitPanelManager {
   }
 
   /** Ouvre ou ferme le panneau de sélection Git selon son état courant. */
-  toggle(entries) { if (this.panelEl) { this.close(); return; } this.open(entries); }
+  toggle(entries, projectName = "") { if (this.panelEl) { this.close(); return; } this.open(entries, projectName); }
 
-  /** Affiche la liste déplaçable des fichiers modifiés sans fermeture automatique. */
-  open(entries) {
+  /** Affiche la liste déplaçable des fichiers modifiés et ferme à l'envoi. */
+  open(entries, projectName = "") {
     this.close();
     this.armHostMicGuard(2500);
     const panel = document.createElement("div"); panel.className = "gmc-git-panel";
     for (const evtName of ["pointerdown", "mousedown", "click", "keydown", "keyup"]) {
       panel.addEventListener(evtName, (e) => e.stopPropagation());
     }
-    const header = document.createElement("div"); header.className = "gmc-git-panel-header"; header.textContent = "🔀 Fichiers modifiés (" + entries.length + ")";
+    const header = document.createElement("div"); header.className = "gmc-git-panel-header";
+    const projBadge = window.GmcPanelDragHelper?.formatProjectBadge ? window.GmcPanelDragHelper.formatProjectBadge(projectName) : ` [${String(projectName || "").trim() || "."}]`;
+    header.textContent = `🔀 Fichiers modifiés${projBadge} (${entries.length})`;
     const list = document.createElement("div"); list.className = "gmc-git-panel-list";
     const checkboxes = entries.map((entry) => {
       const row = document.createElement("label"); row.className = "gmc-git-item-row";
@@ -91,14 +97,14 @@ class GitPanelManager {
     const actions = document.createElement("div"); actions.className = "gmc-git-panel-actions";
     const closeBtn = document.createElement("button"); closeBtn.type = "button"; closeBtn.className = "gmc-git-btn-close"; closeBtn.textContent = "Fermer";
     closeBtn.addEventListener("click", (e) => { e.preventDefault(); e.stopPropagation(); closeBtn.blur?.(); this.close(); });
-    const sendBtn = document.createElement("button"); sendBtn.type = "button"; sendBtn.className = "gmc-git-btn-validate"; sendBtn.textContent = "📤 Transmettre à l'IA";
+    const sendBtn = document.createElement("button"); sendBtn.type = "button"; sendBtn.className = "gmc-git-btn-validate"; sendBtn.textContent = "📤 Transmettre à l'IA et fermer";
     sendBtn.addEventListener("click", (e) => { e.preventDefault(); e.stopPropagation(); sendBtn.blur?.(); this.submitSelection(checkboxes, sendBtn, [sendBtn], "commit"); });
     actions.append(closeBtn, sendBtn); panel.append(header, list, actions); document.body.appendChild(panel);
     window.GmcPanelDragHelper?.attach?.(panel, header, "git_panel");
     this.panelEl = panel;
   }
 
-  /** Génère le diff des fichiers cochés, le joint au chat et garde la popin ouverte. */
+  /** Génère le diff des fichiers cochés, le joint au chat et ferme la popin. */
   submitSelection(checkboxes, triggerBtn, actionBtns, mode) {
     const selected = checkboxes.filter((c) => c.checked).map((c) => c.dataset.path); if (selected.length === 0) return;
     this.lastValidatedFiles = [...selected]; if (chrome.storage?.local?.set) chrome.storage.local.set({ savedGitSelectedFiles: this.lastValidatedFiles });
@@ -109,8 +115,7 @@ class GitPanelManager {
       const diffName = res.filename || "git_changes.diff.txt", diffContent = String(res.content || res.diff || "");
       if (diffContent) this.chat.dropFile(diffName, diffContent, false);
       this.chat.insertPrompt(mode === "verify" ? this.buildVerifyPrompt(selected, diffName) : this.buildCommitPrompt(selected, diffName), { minDelayMs: 1800, maxWaitMs: 7500, waitForFile: diffContent ? diffName : "" });
-      triggerBtn.textContent = "✅ Diff envoyé";
-      setTimeout(() => { triggerBtn.textContent = origLabels.at(0) || "📤 Transmettre à l'IA"; }, 1600);
+      this.close();
       if (typeof this.onVerifySubmitted === "function") this.onVerifySubmitted(mode === "verify");
     });
   }

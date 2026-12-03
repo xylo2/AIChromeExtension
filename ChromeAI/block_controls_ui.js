@@ -2,10 +2,10 @@
 // Copyright (C) 2026 Utilisateur_A
 
 /**
- * Création des placeholders, boutons d'en-tête et synchronisation visuelle des groupes.
+ * Création des placeholders, boutons d'en-tête et synchronisation visuelle.
  */
 class BlockControlsUiHelper {
-  /** Initialise l'assistant UI avec le détecteur de débordement et l'aperçu SVG. */
+  /** Initialise l'assistant UI avec le détecteur et l'aperçu SVG. */
   constructor(spillDetector, svgPreview = null) {
     this.spill = spillDetector;
     this.svgPreview = svgPreview;
@@ -33,7 +33,6 @@ class BlockControlsUiHelper {
     btn.addEventListener("click", (e) => { e?.stopPropagation?.(); onClickFn(); });
     return btn;
   }
-
   /** Localise le bouton Copier natif dans la carte englobante. */
   findNativeCopyButton(wrapper) {
     if (!wrapper || typeof wrapper.querySelectorAll !== "function") return null;
@@ -62,6 +61,7 @@ class BlockControlsUiHelper {
     if (u.length === 2) return `${u.at(0)} et ${u.at(1)}`;
     return `${u.slice(0, -1).join(", ")} et ${u.at(-1)}`;
   }
+
   /** Localise le nœud texte affichant le nom du langage dans l'en-tête natif. */
   findHeaderLanguageNode(wrapper) {
     if (!wrapper) return null;
@@ -78,7 +78,6 @@ class BlockControlsUiHelper {
     }
     return null;
   }
-
   /** Remplace le libellé de langage natif par la synthèse des types du tour. */
   updateHeaderLanguageLabel(wrapper, labelText) {
     const n = this.findHeaderLanguageNode(wrapper);
@@ -102,12 +101,19 @@ class BlockControlsUiHelper {
         box.classList?.add("gmc-hidden-native-footer");
       }
     }
-    const edge = pre ? this.spill.findEdgeSibling(pre, "next") : null;
-    if (edge?.nodeType === 1) {
-      const txt = String(edge.textContent || "").trim();
-      if (this.spill.END_FILE_REGEX.test(txt)) {
-        edge.classList?.add("gmc-spilled-hidden");
+    let sib = pre ? this.spill.findEdgeSibling(pre, "next") : null;
+    for (let steps = 0; sib && steps < 6; steps += 1) {
+      const nextSib = sib.nextSibling;
+      if (sib.nodeType === 1) {
+        const txt = String(sib.textContent || "").trim();
+        if (!txt) { sib = nextSib; continue; }
+        if (this.spill.END_FILE_REGEX.test(txt)) {
+          sib.classList?.add("gmc-spilled-hidden");
+        } else {
+          break;
+        }
       }
+      sib = nextSib;
     }
   }
 
@@ -130,70 +136,45 @@ class BlockControlsUiHelper {
   /** Construit une icône SVG standardisée (copie, téléchargement, validation, vérification). */
   createIconSvg(kind) {
     const ns = ["http://www", "w3", "org/2000/svg"].join(".");
-    const mk = (t) => (typeof document.createElementNS === "function"
-      ? document.createElementNS(ns, t) : document.createElement(t));
-    const svg = mk("svg");
-    svg.setAttribute("width", "16");
-    svg.setAttribute("height", "16");
-    svg.setAttribute("viewBox", "0 0 24 24");
-    svg.setAttribute("fill", "none");
-    svg.setAttribute("stroke", "currentColor");
-    svg.setAttribute("stroke-width", kind === "done" ? "2.2" : "2");
+    const mk = (t) => (typeof document.createElementNS === "function" ? document.createElementNS(ns, t) : document.createElement(t));
+    const svg = mk("svg"); svg.setAttribute("width", "16"); svg.setAttribute("height", "16");
+    svg.setAttribute("viewBox", "0 0 24 24"); svg.setAttribute("fill", "none");
+    svg.setAttribute("stroke", "currentColor"); svg.setAttribute("stroke-width", kind === "done" ? "2.2" : "2");
     if (kind === "done") {
-      const poly = mk("polyline");
-      poly.setAttribute("points", "20 6 9 17 4 12");
-      svg.appendChild(poly);
+      const poly = mk("polyline"); poly.setAttribute("points", "20 6 9 17 4 12"); svg.appendChild(poly);
     } else if (kind === "download") {
-      const p = mk("path");
-      p.setAttribute("d", "M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4");
-      const poly = mk("polyline");
-      poly.setAttribute("points", "7 10 12 15 17 10");
-      const ln = mk("line");
-      ln.setAttribute("x1", "12"); ln.setAttribute("y1", "15");
-      ln.setAttribute("x2", "12"); ln.setAttribute("y2", "3");
+      const p = mk("path"); p.setAttribute("d", "M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4");
+      const poly = mk("polyline"); poly.setAttribute("points", "7 10 12 15 17 10");
+      const ln = mk("line"); ln.setAttribute("x1", "12"); ln.setAttribute("y1", "15"); ln.setAttribute("x2", "12"); ln.setAttribute("y2", "3");
       svg.append(p, poly, ln);
     } else if (kind === "verify") {
       const p1 = mk("path"); p1.setAttribute("d", "M22 2L11 13");
       const p2 = mk("path"); p2.setAttribute("d", "M22 2L15 22l-4-9-9-4 20-7z");
       svg.append(p1, p2);
     } else {
-      const r = mk("rect");
-      r.setAttribute("x", "9"); r.setAttribute("y", "9");
-      r.setAttribute("width", "13"); r.setAttribute("height", "13"); r.setAttribute("rx", "2");
-      const p = mk("path");
-      p.setAttribute("d", "M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1");
+      const r = mk("rect"); r.setAttribute("x", "9"); r.setAttribute("y", "9"); r.setAttribute("width", "13"); r.setAttribute("height", "13"); r.setAttribute("rx", "2");
+      const p = mk("path"); p.setAttribute("d", "M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1");
       svg.append(r, p);
     }
     return svg;
   }
 
-  /** Crée un bouton de téléchargement .svg et un bouton de purge DOM. */
+  /** Crée un bouton de téléchargement .svg. */
   createDownloadBtn(item, getCodeFn) {
-    const btn = this.createCardActionBtn(
-      "gmc-verify-btn gmc-svg-download-btn", "", "Télécharger l'image SVG (.svg)",
-      () => {
-        if (this.svgPreview?.downloadSvg(getCodeFn(item), item.headerName)) {
-          btn.textContent = "";
-          btn.appendChild?.(this.createIconSvg("done"));
-          btn.classList.add("gmc-verified-btn");
-          setTimeout(() => {
-            btn.textContent = "";
-            btn.appendChild?.(this.createIconSvg("download"));
-            btn.classList.remove("gmc-verified-btn");
-          }, 1400);
-        }
+    const btn = this.createCardActionBtn("gmc-verify-btn gmc-svg-download-btn", "", "Télécharger l'image SVG (.svg)", () => {
+      if (this.svgPreview?.downloadSvg(getCodeFn(item), item.headerName)) {
+        btn.textContent = ""; btn.appendChild?.(this.createIconSvg("done")); btn.classList.add("gmc-verified-btn");
+        setTimeout(() => { btn.textContent = ""; btn.appendChild?.(this.createIconSvg("download")); btn.classList.remove("gmc-verified-btn"); }, 1400);
       }
-    );
-    btn.style.display = "none";
-    btn.appendChild?.(this.createIconSvg("download"));
-    return btn;
+    });
+    btn.style.display = "none"; btn.appendChild?.(this.createIconSvg("download")); return btn;
   }
+
   /** Crée un bouton d'action "Copier & purger" rattaché à l'élément suivi. */
   createPurgeBtn(item, onPurgeFn) {
     const btn = this.createCardActionBtn("gmc-purge-btn", "", "Copier dans watch_clipboard et purger du DOM", () => onPurgeFn(item));
     btn.appendChild?.(this.createIconSvg("copy")); item.purgeButtons.push(btn); return btn;
   }
-
   /** Instancie l'objet de suivi d'un <pre> et sa carte placeholder associée. */
   buildTrackedBlockItem(pre, headerName, preExisting, mgr) {
     const placeholderEl = document.createElement("div"); placeholderEl.className = "gmc-placeholder";
