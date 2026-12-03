@@ -13,6 +13,6 @@
 - [x] Ajouter le marqueur `[>250l ⚠️]` dans `ProjectExporter.build_manifest()` (`tools/export/project_exporter/exporter.py`).
 
 ## 3. Allègement de la barre rapide du compositeur de conversation (`ChromeAI`)
-- [ ] Retirer le bouton `💬 Commit` (`els.composerCommitBtn`) de la barre rapide près du champ de saisie (`tools/ChromeAI/floating_bar_ui.js`, `content.js`, `content_events.js`).
-- [ ] Retirer les actions de lancement de tests (`run_tests`, `rerun_failed` — `🧪 Vérifier tests` / `🎯 Relancer KO`) de l'action guidée dans la barre de conversation (`tools/ChromeAI/composer_ui.js` et `content_events.js`), tout en conservant les boutons dédiés dans la barre flottante principale.
-- [ ] Mettre à jour les tests unitaires impactés (`extension_automation.test.js`, `extension_budget_guided.test.js`).
+- [x] Retirer le bouton `💬 Commit` (`els.composerCommitBtn`) de la barre rapide près du champ de saisie (`tools/ChromeAI/floating_bar_ui.js`, `content.js`, `content_events.js`).
+- [x] Retirer les actions de lancement de tests (`run_tests`, `rerun_failed` — `🧪 Vérifier tests` / `🎯 Relancer KO`) de l'action guidée dans la barre de conversation (`tools/ChromeAI/composer_ui.js` et `content_events.js`), tout en conservant les boutons dédiés dans la barre flottante principale.
+- [x] Mettre à jour les tests unitaires impactés (`extension_automation.test.js`, `extension_budget_guided.test.js`).

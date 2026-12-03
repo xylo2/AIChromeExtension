@@ -2,14 +2,61 @@
 // Copyright (C) 2026 Utilisateur_A
 
 /**
- * Extraction, assainissement (avec animations autorisées) et téléchargement SVG.
+ * Extraction, assainissement (avec animations autorisées), icônes UI et téléchargement SVG.
  */
 class SvgSanitizerHelper {
+  /** Construit une icône SVG vectorielle standardisée pour les boutons de l'interface. */
+  static buildIconSvg(kind) {
+    const ns = ["http://www", "w3", "org/2000/svg"].join(".");
+    const mk = (t) => (typeof document.createElementNS === "function"
+      ? document.createElementNS(ns, t)
+      : document.createElement(t));
+    const svg = mk("svg");
+    svg.setAttribute("width", "16");
+    svg.setAttribute("height", "16");
+    svg.setAttribute("viewBox", "0 0 24 24");
+    svg.setAttribute("fill", "none");
+    svg.setAttribute("stroke", "currentColor");
+    svg.setAttribute("stroke-width", kind === "done" ? "2.2" : "2");
+    if (kind === "done") {
+      const poly = mk("polyline");
+      poly.setAttribute("points", "20 6 9 17 4 12");
+      svg.appendChild(poly);
+    } else if (kind === "download") {
+      const p = mk("path");
+      p.setAttribute("d", "M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4");
+      const poly = mk("polyline");
+      poly.setAttribute("points", "7 10 12 15 17 10");
+      const ln = mk("line");
+      ln.setAttribute("x1", "12");
+      ln.setAttribute("y1", "15");
+      ln.setAttribute("x2", "12");
+      ln.setAttribute("y2", "3");
+      svg.append(p, poly, ln);
+    } else if (kind === "verify") {
+      const p1 = mk("path");
+      p1.setAttribute("d", "M22 2L11 13");
+      const p2 = mk("path");
+      p2.setAttribute("d", "M22 2L15 22l-4-9-9-4 20-7z");
+      svg.append(p1, p2);
+    } else {
+      const r = mk("rect");
+      r.setAttribute("x", "9");
+      r.setAttribute("y", "9");
+      r.setAttribute("width", "13");
+      r.setAttribute("height", "13");
+      r.setAttribute("rx", "2");
+      const p = mk("path");
+      p.setAttribute("d", "M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1");
+      svg.append(r, p);
+    }
+    return svg;
+  }
+
   /** Construit l'URI canonique de l'espace de noms XML SVG. */
   getCanonicalSvgNamespace() {
     return ["http://www", "w3", "org/2000/svg"].join(".");
   }
-
   /** Nettoie un bloc CSS interne en conservant keyframes/animations sans import externe. */
   sanitizeCssBlock(cssText) {
     return String(cssText || "")

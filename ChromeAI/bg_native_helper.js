@@ -53,7 +53,6 @@ class BgNativeHelper {
       } catch (err) { resolve({ ok: false, folders: [], error: err?.message || "Erreur lecture dossiers." }); }
     });
   }
-
   /** Envoie la commande de démarrage de watch_clipboard à l'hôte natif. */
   sendStartNativeMessage(targetDir, extraArgs, apiToken, onDone) {
     chrome.runtime.sendNativeMessage(
@@ -78,14 +77,39 @@ class BgNativeHelper {
     const dsApex = ["*://deepseek", "com/*"].join(".");
     const dsSub = ["*://*", "deepseek", "com/*"].join(".");
     const urls = [...["com/*", "fr/*"].map((tld) => `*://*.google.${tld}`), dsApex, dsSub];
+    const scripts = [
+      "spill_heuristics.js", "spill_detector.js", "file_attacher.js", "chat_injector.js",
+      "token_budget.js", "panel_drag_helper.js", "composer_ui.js", "export_menu.js",
+      "export_chunk_sender.js", "git_commit_ui.js", "git_panel.js", "event_history_panel.js",
+      "todo_panel.js", "test_panel.js", "test_args_menu.js", "test_actions.js",
+      "svg_sanitizer.js", "svg_preview.js", "block_verifier.js", "block_controls_ui.js",
+      "block_manager.js", "floating_bar_ui.js", "content_automation.js",
+      "content_events.js", "content.js"
+    ];
     try {
       const tabs = await chrome.tabs.query({ url: urls });
       for (const tab of tabs) {
         if (!tab.id) continue;
         try {
-          await chrome.scripting.executeScript({ target: { tabId: tab.id }, func: () => { window.__gmcInitialized = false; document.querySelectorAll(".gmc-floating-bar, .gmc-composer-quick-group, .gmc-placeholder, .gmc-purge-btn, .gmc-git-panel, .gmc-commit-action-bar, .gmc-svg-preview-tooltip, .gmc-autosuite-banner").forEach((n) => n.remove()); document.querySelectorAll("[data-gmc-processed], [data-gmc-commit-processed], [data-gmc-svg-bound]").forEach((el) => { el.removeAttribute("data-gmc-processed"); el.removeAttribute("data-gmc-commit-processed"); el.removeAttribute("data-gmc-svg-bound"); el.classList.remove("gmc-collapsed-code"); }); document.querySelectorAll("[data-gmc-has-purge], [data-gmc-copy-watched]").forEach((el) => { el.removeAttribute("data-gmc-has-purge"); el.removeAttribute("data-gmc-copy-watched"); }); } });
+          await chrome.scripting.executeScript({
+            target: { tabId: tab.id },
+            func: () => {
+              window.__gmcInitialized = false;
+              document.querySelectorAll(".gmc-floating-bar, .gmc-composer-quick-group, .gmc-placeholder, .gmc-purge-btn, .gmc-git-panel, .gmc-commit-action-bar, .gmc-svg-preview-tooltip, .gmc-autosuite-banner").forEach((n) => n.remove());
+              document.querySelectorAll("[data-gmc-processed], [data-gmc-commit-processed], [data-gmc-svg-bound]").forEach((el) => {
+                el.removeAttribute("data-gmc-processed");
+                el.removeAttribute("data-gmc-commit-processed");
+                el.removeAttribute("data-gmc-svg-bound");
+                el.classList.remove("gmc-collapsed-code");
+              });
+              document.querySelectorAll("[data-gmc-has-purge], [data-gmc-copy-watched]").forEach((el) => {
+                el.removeAttribute("data-gmc-has-purge");
+                el.removeAttribute("data-gmc-copy-watched");
+              });
+            }
+          });
           await chrome.scripting.insertCSS({ target: { tabId: tab.id }, files: ["styles.css"] });
-          await chrome.scripting.executeScript({ target: { tabId: tab.id }, files: ["spill_heuristics.js", "spill_detector.js", "file_attacher.js", "chat_injector.js", "token_budget.js", "panel_drag_helper.js", "composer_ui.js", "export_menu.js", "git_commit_ui.js", "git_panel.js", "event_history_panel.js", "todo_panel.js", "test_panel.js", "test_args_menu.js", "test_actions.js", "svg_sanitizer.js", "svg_preview.js", "block_verifier.js", "block_controls_ui.js", "block_manager.js", "floating_bar_ui.js", "content_automation.js", "content_events.js", "content.js"] });
+          await chrome.scripting.executeScript({ target: { tabId: tab.id }, files: scripts });
         } catch (_tabErr) {}
       }
     } catch (_err) {}

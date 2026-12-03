@@ -6,10 +6,10 @@ import fnmatch
 import logging
 import os
 from pathlib import Path
-import subprocess
 from typing import List, Optional, Set, Tuple
 from .config import ExporterConfig
 from .gitignore import GitignoreManager
+from .skeleton import collect_sibling_interface_docs, detect_git_modified_files, extract_skeleton
 
 
 class ProjectExporter:
@@ -41,9 +41,7 @@ class ProjectExporter:
         self.script_path: Path = script_path.resolve()
         self.logger: logging.Logger = logger
         clean_mode: str = (export_mode or "full").strip().lower()
-        self.export_mode: str = (
-            clean_mode if clean_mode in self.MODE_LABELS else "full"
-        )
+        self.export_mode: str = clean_mode if clean_mode in self.MODE_LABELS else "full"
         sep_back: str = chr(92)
         self.path_prefix: str = (path_prefix or "").strip().replace(sep_back, "/").strip("/")
         self.include_subpaths: List[str] = [
@@ -52,9 +50,7 @@ class ProjectExporter:
             if p.strip()
         ]
         self._git_modified_rel: Optional[Set[str]] = (
-            self._detect_git_modified_files()
-            if self.export_mode == "modified"
-            else None
+            detect_git_modified_files(self.root_dir) if self.export_mode == "modified" else None
         )
         self.gitignore_mgr: GitignoreManager = GitignoreManager(
             root_dir=self.root_dir,
@@ -66,36 +62,6 @@ class ProjectExporter:
         if not self.path_prefix:
             return rel_posix
         return f"{self.path_prefix}/{rel_posix}"
-
-    def _detect_git_modified_files(self) -> Set[str]:
-        """Retourne les chemins relatifs des fichiers modifiés ou non suivis."""
-        try:
-            top_p = subprocess.run(
-                ["git", "rev-parse", "--show-toplevel"],
-                cwd=str(self.root_dir), capture_output=True, text=True,
-                encoding="utf-8", errors="replace", timeout=10, check=False,
-            )
-            if top_p.returncode != 0 or not top_p.stdout.strip():
-                return set()
-            git_root = Path(top_p.stdout.strip()).resolve()
-            st_p = subprocess.run(
-                ["git", "-c", "core.quotePath=false", "status", "--porcelain", "-uall"],
-                cwd=str(git_root), capture_output=True, text=True,
-                encoding="utf-8", errors="replace", timeout=15, check=False,
-            )
-            sep_back: str = chr(92)
-            modified: Set[str] = set()
-            for raw_ln in st_p.stdout.splitlines():
-                if len(raw_ln) >= 4:
-                    rel_raw = raw_ln[3:].strip().strip('"').split(" -> ")[-1]
-                    full_p = (git_root / rel_raw.replace(sep_back, "/")).resolve()
-                    try:
-                        modified.add(full_p.relative_to(self.root_dir).as_posix().lower())
-                    except ValueError:
-                        continue
-            return modified
-        except Exception:
-            return set()
 
     @staticmethod
     def is_test_rel_path(rel_posix: str) -> bool:
@@ -117,6 +83,7 @@ class ProjectExporter:
         if self.export_mode == "code" and dir_name.lower() in ("tests", "test", "__tests__"):
             return True
         return self.gitignore_mgr.is_ignored(dir_path, is_dir=True)
+
     def _matches_exclusion(self, file_path: Path) -> bool:
         """Vérifie si le fichier correspond aux motifs d'exclusion configurés."""
         rel_posix: str = file_path.relative_to(self.root_dir).as_posix().lower()
@@ -126,7 +93,6 @@ class ProjectExporter:
             if (pat_low.startswith(".") and not pat_low.startswith("*") and suf_low == pat_low) or fnmatch.fnmatch(name_low, pat_low) or fnmatch.fnmatch(rel_posix, pat_low):
                 return True
         return False
-
     def is_target_file(self, file_path: Path) -> bool:
         """Valide qu'un fichier est éligible à l'export selon le mode et les filtres."""
         try:
@@ -146,27 +112,6 @@ class ProjectExporter:
             return False
         return file_path.name in self.config.included_exact_names or file_path.suffix.lower() in self.config.included_extensions
 
-    @staticmethod
-    def _fallback_skeleton(ext: str, raw: str) -> str:
-        """Extrait imports, classes et méthodes en repli autonome si skeleton.py est absent."""
-        if ext == ".py":
-            import ast
-            tree = ast.parse(raw)
-            lns: List[str] = raw.splitlines()
-            out: List[str] = []
-            for node in tree.body:
-                if isinstance(node, (ast.Import, ast.ImportFrom)):
-                    out.append(lns[node.lineno - 1])
-                elif isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
-                    out.append(lns[node.lineno - 1] + " ...")
-                elif isinstance(node, ast.ClassDef):
-                    out.append(lns[node.lineno - 1])
-                    for sub in node.body:
-                        if isinstance(sub, (ast.FunctionDef, ast.AsyncFunctionDef)):
-                            out.append(lns[sub.lineno - 1] + " ...")
-            return "\n".join(out) or raw
-        return raw
-
     def _read_file_content(self, file_path: Path, raw_mode: bool = False) -> str:
         """Lit un fichier avec repli d'encodage et extrait son squelette si requis."""
         try:
@@ -176,43 +121,14 @@ class ProjectExporter:
         except Exception as exc:
             return f"[ERREUR DE LECTURE : {exc}]"
         if self.export_mode == "skeleton" and not raw_mode:
-            try:
-                from .skeleton import extract_skeleton
-                return extract_skeleton(file_path.suffix.lower(), raw)
-            except Exception:
-                return self._fallback_skeleton(file_path.suffix.lower(), raw)
+            return extract_skeleton(file_path.suffix.lower(), raw)
         return raw
-
-    def _collect_sibling_interface_docs(self) -> List[Tuple[str, str, int]]:
-        """Collecte les contrats doc(s)/*_interface.md des projets frères de la racine."""
-        parent_root: Path = self.root_dir.parent
-        if not parent_root.is_dir() or parent_root == self.root_dir:
-            return []
-        collected: List[Tuple[str, str, int]] = []
-        for sibling in sorted(parent_root.iterdir(), key=lambda p: p.name.lower()):
-            if not sibling.is_dir() or sibling.resolve() == self.root_dir:
-                continue
-            if sibling.name in self.config.excluded_dirs or sibling.name.startswith("."):
-                continue
-            for doc_folder_name in ("doc", "docs"):
-                doc_dir: Path = sibling / doc_folder_name
-                if not doc_dir.is_dir():
-                    continue
-                for md_file in sorted(doc_dir.iterdir(), key=lambda p: p.name.lower()):
-                    if not md_file.is_file() or not md_file.name.lower().endswith("_interface.md"):
-                        continue
-                    rel_label: str = self._format_display_rel(f"../{sibling.name}/{doc_folder_name}/{md_file.name}")
-                    raw_txt: str = self._read_file_content(md_file, raw_mode=True)
-                    normalized: str = raw_txt.rstrip() + "\n"
-                    collected.append((rel_label, normalized, len(normalized.splitlines())))
-        return collected
 
     def _prepare_output_file(self) -> None:
         """Crée le répertoire parent et supprime un éventuel ancien export."""
         self.output_file.parent.mkdir(parents=True, exist_ok=True)
         if self.output_file.exists():
             self.output_file.unlink()
-
     @staticmethod
     def estimate_tokens(text: str) -> int:
         """Estime le volume en tokens d'un texte (~4 caractères par token)."""
@@ -255,7 +171,10 @@ class ProjectExporter:
                 cleaned = [ln for ln in content.splitlines() if not ln.startswith("# Commandes pip à exécuter :")]
                 normalized: str = "\n".join(cleaned).rstrip() + "\n"
                 entries.append((rel, normalized, len(normalized.splitlines())))
-        entries.extend(self._collect_sibling_interface_docs())
+        entries.extend(collect_sibling_interface_docs(
+            self.root_dir, self.config.excluded_dirs, self._format_display_rel,
+            lambda p: self._read_file_content(p, raw_mode=True),
+        ))
         with self.output_file.open("w", encoding="utf-8") as out:
             out.write(self.build_manifest(entries, export_mode=self.export_mode, all_files=all_files))
             for rel, normalized, _ in entries:

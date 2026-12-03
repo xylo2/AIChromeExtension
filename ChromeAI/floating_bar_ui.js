@@ -2,7 +2,7 @@
 // Copyright (C) 2026 Utilisateur_A
 
 /**
- * Construction et nettoyage DOM de la barre flottante ChromeAI et du sélecteur de projets.
+ * Construction, mise à jour d'état et nettoyage DOM de la barre flottante ChromeAI.
  */
 class FloatingBarUiHelper {
   /** Crée un bouton standardisé dans une rangée de la barre flottante. */
@@ -110,6 +110,94 @@ class FloatingBarUiHelper {
       selectEl.appendChild(opt);
     }
     selectEl.value = cleanActive;
+  }
+
+  /** Synchronise la visibilité des boutons, badges et rangées de la barre flottante. */
+  static syncBarVisibility(ctx) {
+    const { floatingBar, projectRow, domRow, els, watcherState, isStartingWatcher, tokenBudget, setBtnState, blockManager, canRequestCommitMsg, todoPanel, testActions, eventsCtrl, eventHistoryPanel } = ctx;
+    const running = Boolean(watcherState?.running);
+    floatingBar.classList.toggle("gmc-offline-bar", !running);
+    els.statusPill.className = "gmc-global-status-pill " + (running ? "online" : "offline");
+    const folder = watcherState.targetDir ? watcherState.targetDir.split(/[\\/]/).filter(Boolean).pop() : "";
+    if (running) {
+      els.statusPill.textContent = "🟢 Watcher" + (folder ? " (" + folder + ")" : " ON");
+      els.statusPill.setAttribute?.("aria-label", "Watch Clipboard actif" + (folder ? " sur " + folder : ""));
+    } else if (!isStartingWatcher) {
+      els.statusPill.textContent = "🔴 Watcher OFF";
+      els.statusPill.setAttribute?.("aria-label", "Watch Clipboard hors ligne (cliquer pour démarrer)");
+    }
+    if (els.projectSelect?.style) els.projectSelect.style.display = running ? "inline-block" : "none";
+    if (els.budgetPill) {
+      els.budgetPill.style.display = running ? "inline-flex" : "none";
+      if (running && tokenBudget) { const b = tokenBudget.formatBadgeState(); setBtnState(els.budgetPill, b.level, b.label); els.budgetPill.title = b.title + "\n(Cliquer pour remettre à zéro)"; }
+    }
+    const unpurgedCount = running ? blockManager.getUnpurgedCount() : 0;
+    els.purgeBtn.style.display = running && unpurgedCount > 0 ? "inline-flex" : "none";
+    els.autoSyntaxBtn.style.display = running ? "inline-flex" : "none";
+    els.autoTestBtn.style.display = running && watcherState.hasRunTestsClip ? "inline-flex" : "none";
+    els.commitMsgBtn.style.display = running && watcherState.hasGit && canRequestCommitMsg ? "inline-flex" : "none";
+    els.gitBtn.style.display = running && watcherState.hasGit ? "inline-flex" : "none";
+    els.buildBtn.style.display = running && watcherState.hasBuildPackage ? "inline-flex" : "none";
+    els.newChatBtn.style.display = running ? "inline-flex" : "none";
+    els.todoBtn.style.display = running && watcherState.hasTodo ? "inline-flex" : "none";
+    if (!running || !watcherState.hasTodo) todoPanel?.close();
+    els.exportBtn.style.display = running && watcherState.hasExporter ? "inline-flex" : "none";
+    els.testsBtn.style.display = running && watcherState.hasRunTestsClip ? "inline-flex" : "none";
+    els.testsBtn.disabled = Boolean(testActions.panel.isRunning);
+    els.testLogBtn.style.display = running && watcherState.hasRunTestsClip && (testActions.panel.fullReport || testActions.panel.isRunning) ? "inline-flex" : "none";
+    els.buildLogBtn.style.display = running && watcherState.hasBuildPackage && (eventsCtrl?.buildPanel?.fullReport || eventsCtrl?.buildPanel?.isRunning) ? "inline-flex" : "none";
+    testActions.renderCoverageIndicator();
+    els.eventPill.style.display = running && watcherState.lastEvent ? "inline-flex" : "none";
+    if (running && watcherState.lastEvent) {
+      const evStr = String(watcherState.lastEvent);
+      const isNonFunc = Boolean(watcherState.hasSyntaxError || /^\[(?:SYNTAXE|ATTENTE|BLOQU[EÉ]|TAILLE)\]/i.test(evStr));
+      els.eventPill.classList.toggle("state-fail", isNonFunc);
+      els.eventPill.textContent = isNonFunc ? "⚠️ " + evStr : evStr;
+      els.eventPill.title = "Cliquer pour afficher les 10 derniers statuts de fichiers";
+      eventHistoryPanel?.refresh(watcherState);
+    } else eventHistoryPanel?.close();
+    const toggleRow = (row, list) => { row.style.display = list.some((b) => b && b.style.display !== "none") ? "flex" : "none"; };
+    toggleRow(projectRow, [els.newChatBtn, els.todoBtn, els.exportBtn, els.buildBtn, els.buildLogBtn, els.gitBtn, els.commitMsgBtn, els.testsBtn, els.rerunFailedBtn, els.testLogBtn, els.coverageBtn]);
+    toggleRow(domRow, [els.eventPill, els.purgeBtn]);
+  }
+  /** Attache les écouteurs Chrome/DOM de cycle de vie et la boucle de scrutin. */
+  static bindPageLifecycle(opts) {
+    const { isAlive, eventsCtrl, chatInjector, getWatcherState, refreshState, scanAll, floatingBar, stopOrphanedInstance, tokenBudget, updateIndicators, composerUi, chunkSender } = opts;
+    if (isAlive()) {
+      try {
+        chrome.storage?.onChanged?.addListener((changes, area) => {
+          if (isAlive() && area === "local" && changes.watchClipboardState?.newValue) eventsCtrl.handleStateUpdate(changes.watchClipboardState.newValue);
+        });
+        chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
+          if (!isAlive()) return;
+          if (msg?.type === "WATCHER_STATE_CHANGED" && msg.state) eventsCtrl.handleStateUpdate(msg.state);
+          if (msg?.type === "INSERT_TEST_RESULT" && msg.output) sendResponse({ inserted: chatInjector.insertTestResults(msg.output, false) });
+        });
+      } catch (_err) {}
+    }
+    document.addEventListener("visibilitychange", () => { if (isAlive() && !document.hidden) { refreshState(); if (getWatcherState()?.running) scanAll(true); } });
+    window.addEventListener("focus", () => { if (isAlive()) { refreshState(); if (getWatcherState()?.running) scanAll(true); } });
+    let lastKey = tokenBudget ? tokenBudget.getConversationKey() : "";
+    const timer = setInterval(() => {
+      if (!isAlive()) { floatingBar.removeAttribute("data-gmc-live"); stopOrphanedInstance(); return; }
+      const curKey = tokenBudget ? tokenBudget.getConversationKey() : "";
+      if (curKey !== lastKey) { lastKey = curKey; tokenBudget?.syncFromStorage(() => updateIndicators()); scanAll(true); chunkSender?.checkPendingFreshExport(); }
+      if (getWatcherState()?.running) { composerUi.mount(); chunkSender?.checkAutoNextChunk(); }
+      refreshState();
+    }, 2000);
+    window.__gmcStatusTimer = timer;
+    return timer;
+  }
+
+  /** Indique si une liste de MutationRecords provient hors de l'extension. */
+  static isExternalMutation(records) {
+    const ownSel = ".gmc-floating-bar, .gmc-composer-quick-group, .gmc-placeholder, .gmc-git-panel, .gmc-svg-preview-tooltip, .gmc-autosuite-banner";
+    return records.some((r) => {
+      const t = r.target;
+      if (t && t.nodeType === 1 && (String(t.className || "").includes("gmc-") || t.closest?.(ownSel))) return false;
+      const nodes = [...(r.addedNodes || []), ...(r.removedNodes || [])];
+      return nodes.length === 0 || nodes.some((n) => n.nodeType !== 1 || !String(n.className || "").includes("gmc-"));
+    });
   }
 
   /** Nettoie intégralement les éléments et attributs injectés par l'extension dans le DOM. */
