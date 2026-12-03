@@ -1,0 +1,24 @@
+[build-system]
+requires = ["setuptools>=61.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "workspace-tools"
+version = "0.1.0"
+description = "Outils de développement et extension ChromeAI"
+requires-python = ">=3.10"
+dependencies = ["nodeenv>=1.9.1"]
+
+[tool.tests-runner]
+source_dirs = [
+    "watch_clipboard/clipboard_watcher",
+    "export/project_exporter",
+    "ChromeAI",
+]
+suites = ["watch_clipboard", "export", "ChromeAI"]
+require_spdx = false
+fail_on_warnings = false
+max_file_lines = 250
+warn_function_lines = 35
+max_function_lines = 50
+extra_excluded_dirs = ["TestsRunner", "icons", ".native_host"]

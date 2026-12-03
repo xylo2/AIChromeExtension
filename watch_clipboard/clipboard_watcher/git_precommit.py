@@ -1,0 +1,162 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright (C) 2026 Utilisateur_A
+"""Nettoyage pré-commit et génération de diff compact pour GitOperations."""
+
+import fnmatch
+import os
+from pathlib import Path
+import re
+import sys
+from typing import Any, Callable, List, Optional, Tuple
+
+NOISY_DIFF_PATTERNS: Tuple[str, ...] = (
+    "package-lock.json",
+    "yarn.lock",
+    "pnpm-lock.yaml",
+    "poetry.lock",
+    "*.min.js",
+    "*.min.css",
+    "*.map",
+    "*.png",
+    "*.jpg",
+    "*.jpeg",
+    "*.ico",
+    "*.woff2",
+)
+TEXT_CLEANUP_EXTS: Tuple[str, ...] = (
+    ".py", ".js", ".ts", ".json", ".html", ".css", ".md",
+    ".ini", ".toml", ".txt", ".yml", ".yaml", ".xml", ".sh",
+)
+
+
+def repair_urls_before_commit(root_cand: Path) -> None:
+    """Répare les URLs/SVG via tests_runner ou le script local de repli."""
+    try:
+        from tests_runner.url_fixer import repair_project_urls
+        repair_project_urls(root_cand)
+        return
+    except ModuleNotFoundError:
+        sibling_src: Path = root_cand.parent / "TestsRunner" / "src"
+        if sibling_src.is_dir() and str(sibling_src) not in sys.path:
+            sys.path.insert(0, str(sibling_src))
+            try:
+                from tests_runner.url_fixer import repair_project_urls
+                repair_project_urls(root_cand)
+                return
+            except Exception:
+                pass
+    try:
+        from tools.fix_urls import repair_tools_urls
+        repair_tools_urls(root_dir=root_cand)
+    except Exception:
+        pass
+def filter_valid_git_paths(
+    git_root: str,
+    files: List[str],
+    is_within_roots_fn: Callable[[str, List[str]], bool],
+) -> List[str]:
+    """Valide et normalise les chemins relatifs sélectionnés sous git_root."""
+    valid: List[str] = []
+    for item in files:
+        clean: str = str(item).strip().replace("\\", "/")
+        if not clean or clean.startswith("/") or os.path.isabs(clean):
+            continue
+        resolved: str = os.path.realpath(os.path.join(git_root, clean))
+        if is_within_roots_fn(resolved, [git_root]):
+            valid.append(clean)
+    return valid
+
+
+def is_noisy_diff_file(rel: str) -> bool:
+    """Indique si un fichier binaire ou verrou doit être exclu du diff."""
+    bname: str = os.path.basename(rel).lower()
+    for pat in NOISY_DIFF_PATTERNS:
+        if fnmatch.fnmatch(bname, pat):
+            return True
+    return False
+
+
+def summarize_untracked_test(rel: str, content: str) -> str:
+    """Condense les nouveaux fichiers de tests volumineux en signatures."""
+    low: str = rel.lower()
+    is_test: bool = (
+        "/tests/" in f"/{low}"
+        or os.path.basename(low).startswith("test_")
+        or low.endswith((".test.js", ".spec.js"))
+    )
+    if is_test or len(content) <= 3500:
+        return content[:12000]
+    test_defs: List[str] = []
+    for ln in content.splitlines():
+        if re.match(r"^\s*(?:async\s+)?(?:def\s+test_|test\(|it\()", ln):
+            test_defs.append(ln.strip())
+    summary: str = "\n".join(test_defs[:40]) or content[:2500]
+    total_ln: int = len(content.splitlines())
+    return f"[Résumé nouveau fichier de tests ({total_ln} lignes)]\n{summary}"
+def collect_tracked_diff(
+    git_root: str, diffable: List[str], run_fn: Callable[..., Any]
+) -> List[str]:
+    """Exécute git diff -U2 sur HEAD ou l'index et l'arbre de travail."""
+    chunks: List[str] = []
+    head_proc = run_fn(
+        ["git", "-c", "safe.directory=*", "rev-parse", "--verify", "HEAD"],
+        cwd=git_root, capture_output=True, check=False,
+    )
+    has_head: bool = head_proc.returncode == 0
+    diff_target: str = "HEAD" if has_head else "--cached"
+    diff_cmd: List[str] = [
+        "git", "-c", "safe.directory=*", "diff", "-U2", diff_target, "--", *diffable,
+    ]
+    diff_proc = run_fn(
+        diff_cmd, cwd=git_root, capture_output=True, text=True,
+        encoding="utf-8", errors="replace", timeout=20, check=False,
+    )
+    if diff_proc.stdout.strip():
+        chunks.append("=== GIT DIFF ===\n" + diff_proc.stdout.strip())
+    if not has_head:
+        wt_proc = run_fn(
+            ["git", "-c", "safe.directory=*", "diff", "-U2", "--", *diffable],
+            cwd=git_root, capture_output=True, text=True,
+            encoding="utf-8", errors="replace", timeout=20, check=False,
+        )
+        if wt_proc.stdout.strip():
+            chunks.append("=== GIT DIFF (WORKING TREE) ===\n" + wt_proc.stdout.strip())
+    return chunks
+
+
+def normalize_modified_text_files(
+    git_root: str,
+    run_fn: Callable[..., Any],
+    is_within_roots_fn: Callable[[str, List[str]], bool],
+    target_files: Optional[List[str]] = None,
+) -> int:
+    """Normalise les fins de ligne LF et supprime les espaces traînants."""
+    candidates: List[str] = list(target_files) if target_files else []
+    if not candidates:
+        st_p = run_fn(
+            ["git", "-c", "safe.directory=*", "-c", "core.quotePath=false", "status", "--porcelain", "-uall"],
+            cwd=git_root, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=15, check=False,
+        )
+        for raw_ln in getattr(st_p, "stdout", "").splitlines():
+            if len(raw_ln) >= 4 and "D" not in raw_ln[:2]:
+                candidates.append(raw_ln[3:].strip().strip('"').split(" -> ")[-1].replace("\\", "/"))
+    cleaned_count: int = 0
+    for rel in candidates:
+        if Path(rel).suffix.lower() not in TEXT_CLEANUP_EXTS:
+            continue
+        full_p: Path = (Path(git_root) / rel).resolve()
+        if not full_p.is_file() or not is_within_roots_fn(str(full_p), [git_root]):
+            continue
+        try:
+            raw_bytes: bytes = full_p.read_bytes()
+            raw_txt: str = raw_bytes.decode("utf-8")
+        except (OSError, UnicodeDecodeError):
+            continue
+        clean_txt: str = "\n".join(ln.rstrip(" \t") for ln in raw_txt.replace("\r\n", "\n").replace("\r", "\n").split("\n"))
+        if clean_txt and not clean_txt.endswith("\n"):
+            clean_txt += "\n"
+        clean_bytes: bytes = clean_txt.encode("utf-8")
+        if clean_bytes != raw_bytes:
+            full_p.write_bytes(clean_bytes)
+            cleaned_count += 1
+    return cleaned_count
