@@ -39,7 +39,6 @@ test("TestOutputPanelManager streame, réinitialise fullReport au redémarrage, 
   assert.equal(mgr.panelEl.style.top, "100px");
   assert.equal(mgr.savedPosition.left, 400);
   assert.equal(mgr.savedPosition.top, 100);
-
   assert.equal(mgr.stopBtnEl.style.display, "inline-flex");
   mgr.stopBtnEl.listeners.click();
   assert.equal(stopCalls, 1);
@@ -64,6 +63,7 @@ test("TestOutputPanelManager streame, réinitialise fullReport au redémarrage, 
   assert.equal(mgr.panelEl.style.left, "400px");
   assert.equal(mgr.panelEl.style.top, "100px");
 });
+
 test("ChatInjector.insertPrompt utilise focus({ preventScroll: true }) sans scrollTo", () => {
   const scrollHistory = [];
   let focusOpts = null;
@@ -91,7 +91,6 @@ test("ChatInjector.insertPrompt utilise focus({ preventScroll: true }) sans scro
   assert.equal(focusOpts?.preventScroll, true);
   assert.equal(scrollHistory.length, 0);
 });
-
 test("SvgPreviewManager préserve les animations SVG/CSS tout en bloquant scripts et onclick", () => {
   const appended = []; const downloaded = [];
   const makeNode = (tag) => ({
@@ -169,7 +168,7 @@ test("CodeBlockManager garde un bouton Copier le reste après copie partielle d'
     }
   };
   vm.createContext(sandbox);
-  for (const mod of ["spill_heuristics.js", "spill_detector.js", "file_attacher.js", "chat_injector.js", "git_commit_ui.js", "git_panel.js", "svg_sanitizer.js", "svg_preview.js", "block_verifier.js", "block_controls_ui.js", "block_manager.js", "bg_native_helper.js", "background.js"]) {
+  for (const mod of ["spill_heuristics.js", "spill_detector.js", "file_attacher.js", "chat_injector.js", "git_commit_ui.js", "git_panel.js", "svg_sanitizer.js", "svg_preview.js", "block_verifier.js", "block_controls_ui.js", "block_manager.js", "bg_native_helper.js", "bg_routes.js", "background.js"]) {
     vm.runInContext(fs.readFileSync(path.join(EXTENSION_DIR, mod), "utf-8"), sandbox);
   }
   const spill = new sandbox.window.GmcSpillDetector();

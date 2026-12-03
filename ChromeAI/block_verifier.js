@@ -39,6 +39,28 @@ class BlockVerificationHelper {
     const partIdx = parts.length > 1 ? parts.at(1).split("/").at(0).trim() : "";
     return partIdx ? `${baseName}.part${partIdx}.txt` : `${baseName}.txt`;
   }
+  /** Demande au service worker le contenu exact déjà assemblé sur disque. */
+  requestSavedFile(headerName, timeoutMs = 1400) {
+    return new Promise((resolve) => {
+      if (typeof chrome === "undefined" || !chrome.runtime?.id || typeof chrome.runtime.sendMessage !== "function") {
+        resolve(null);
+        return;
+      }
+      let settled = false;
+      const timer = setTimeout(() => { if (!settled) { settled = true; resolve(null); } }, timeoutMs);
+      try {
+        chrome.runtime.sendMessage({ type: "READ_SAVED_FILE", header: headerName }, (res) => {
+          if (settled) return;
+          settled = true;
+          clearTimeout(timer);
+          resolve(chrome.runtime.lastError ? null : (res || null));
+        });
+      } catch (_err) {
+        if (!settled) { settled = true; clearTimeout(timer); resolve(null); }
+      }
+    });
+  }
+
   /** Résout le nom et le contenu à vérifier (priorité au disque, repli sur le DOM). */
   async resolveItemPayload(item, getSingleCodeFn) {
     const combinedText = getSingleCodeFn(item);
@@ -72,7 +94,6 @@ class BlockVerificationHelper {
       { minDelayMs: 900, maxWaitMs: 4500, waitForFile: bundleName }
     );
   }
-
   /** Transmet un bloc unique ou l'ensemble d'un bloc regroupé à l'IA pour contrôler son intégrité. */
   async verifyWithAi(item, getSingleCodeFn) {
     if (!item || !item.headerName || item.isVerifyingSpill) return;
@@ -101,6 +122,7 @@ class BlockVerificationHelper {
       item.isVerifyingSpill = false;
     }
   }
+
   /** Remonte le DOM pour identifier l'élément conteneur englobant toute la réponse du tour. */
   findTurnContainer(el) {
     if (!el) return null;
@@ -133,7 +155,6 @@ class BlockVerificationHelper {
     }
     return bestTurn || bestMultiPre || el?.parentElement || null;
   }
-
   /** Détecte si le texte suivant un bloc de code invite l'utilisateur à répondre Continue. */
   hasSuitePromptAfterBlock(item) {
     if (!item?.el) return false;
@@ -160,7 +181,8 @@ class BlockVerificationHelper {
       anc = anc.parentElement;
     }
     const combinedTail = tailParts.join("\n").replace(/[*_`]+/g, "");
-    return Boolean(combinedTail) && /(?:partie\s+suivante\s+attendue|attends\s*[«"']?\s*(?:continue|suite)\s*[»"']?|r[eé]pond(?:s|re)\s*[«"']?\s*(?:continue|suite)\s*[»"']?|(?:dire|dis|dites|écris|ecris|écrivez|ecrivez|tape|tapez|envoie|envoyer|envoyez|indique|indiquez|demande|demandez|saisis|saisissez)(?:-(?:moi|nous))?\s*[«"']?\s*(?:continue|suite)\s*[»"']?|^\s*(?:continue|suite)\s*\?\s*$)/im.test(combinedTail);
+    const suiteRe = /(?:partie\s+suivante\s+attendue|attends\s*[«"']?\s*(?:continue|suite)\s*[»"']?|r[eé]pond(?:s|re)\s*[«"']?\s*(?:continue|suite)\s*[»"']?|(?:dire|dis|dites|écris|ecris|écrivez|ecrivez|tape|tapez|envoie|envoyer|envoyez|indique|indiquez|demande|demandez|saisis|saisissez)(?:-(?:moi|nous))?\s*[«"']?\s*(?:continue|suite)\s*[»"']?|pour\s+recevoir\s+(?:la\s+suite|les\s+(?:fragments?|parties?))|^\s*(?:continue|suite)\s*\?\s*$)/im;
+    return Boolean(combinedTail) && suiteRe.test(combinedTail);
   }
 
   /** Arrête le compte à rebours et supprime la bannière flottante d'auto-Continue. */

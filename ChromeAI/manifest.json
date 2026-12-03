@@ -43,6 +43,7 @@
         "panel_drag_helper.js",
         "composer_ui.js",
         "export_menu.js",
+        "export_chunk_sender.js",
         "git_commit_ui.js",
         "git_panel.js",
         "event_history_panel.js",
@@ -55,6 +56,8 @@
         "block_verifier.js",
         "block_controls_ui.js",
         "block_manager.js",
+        "floating_bar_ui.js",
+        "content_automation.js",
         "content_events.js",
         "content.js"
       ],

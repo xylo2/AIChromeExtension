@@ -36,9 +36,9 @@ test("ContentEventsController streame les logs de build_package.py en direct, ar
   };
   vm.createContext(sandbox);
   vm.runInContext(fs.readFileSync(path.join(EXTENSION_DIR, "test_panel.js"), "utf-8"), sandbox);
+  vm.runInContext(fs.readFileSync(path.join(EXTENSION_DIR, "content_automation.js"), "utf-8"), sandbox);
   vm.runInContext(fs.readFileSync(path.join(EXTENSION_DIR, "content_events.js"), "utf-8"), sandbox);
   vm.runInContext(fs.readFileSync(path.join(EXTENSION_DIR, "background.js"), "utf-8"), sandbox);
-
   const els = {
     statusPill: makeNode(), autoSyntaxBtn: makeNode(), autoTestBtn: makeNode(),
     buildBtn: makeNode(), buildLogBtn: makeNode(), purgeBtn: makeNode(), eventPill: makeNode(),

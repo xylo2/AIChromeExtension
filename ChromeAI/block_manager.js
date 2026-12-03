@@ -29,18 +29,19 @@ class CodeBlockManager {
     this.bindUserTypingCancelsAutoSuite();
   }
 
-  /** Annule le compte à rebours auto-Continue dès que l'utilisateur saisit du texte. */
+  /** Réinitialise le quota auto-Continue dès que l'utilisateur interagit ou saisit du texte. */
   bindUserTypingCancelsAutoSuite() {
     if (typeof document === "undefined" || typeof document.addEventListener !== "function") return;
     const cancel = (ev) => {
       const modKey = ev?.type === "keydown" && (ev.ctrlKey || ev.metaKey || ev.altKey);
-      if (ev?.isTrusted !== false && !modKey && this.pendingSuiteTimer) this.resetAutoSuiteQuota();
+      if (ev?.isTrusted !== false && !modKey) {
+        this.resetAutoSuiteQuota();
+      }
     };
     ["keydown", "beforeinput", "input", "paste"].forEach((evtName) => {
       document.addEventListener(evtName, cancel, true);
     });
   }
-
   /** Indique si la zone de saisie du compositeur contient déjà un brouillon non vide. */
   isComposerNonEmpty() {
     const inputEl = this.chat?.findChatInputElement?.();

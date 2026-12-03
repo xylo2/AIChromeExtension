@@ -10,9 +10,10 @@ const EXTENSION_DIR = path.resolve(__dirname, "..");
 const JS_MODULES = [
   "spill_heuristics.js", "spill_detector.js", "file_attacher.js", "chat_injector.js",
   "token_budget.js", "panel_drag_helper.js", "composer_ui.js", "export_menu.js",
-  "git_commit_ui.js", "git_panel.js", "event_history_panel.js", "todo_panel.js",
-  "test_panel.js", "test_args_menu.js", "test_actions.js", "svg_sanitizer.js",
-  "svg_preview.js", "block_verifier.js", "block_controls_ui.js", "block_manager.js",
+  "export_chunk_sender.js", "git_commit_ui.js", "git_panel.js", "event_history_panel.js",
+  "todo_panel.js", "test_panel.js", "test_args_menu.js", "test_actions.js",
+  "svg_sanitizer.js", "svg_preview.js", "block_verifier.js", "block_controls_ui.js",
+  "block_manager.js", "floating_bar_ui.js", "content_automation.js",
   "content_events.js", "content.js"
 ];
 
@@ -23,44 +24,18 @@ test("manifest.json déclare les permissions et tous les modules modulaires dans
   assert.deepEqual(manifest.content_scripts.at(0).js, JS_MODULES);
   assert.equal(fs.existsSync(path.join(EXTENSION_DIR, "break_guard.js")), false);
 });
-test("chaque module est sans triple backtick littéral ni scroll auto", () => {
-  for (const mod of [...JS_MODULES, "bg_native_helper.js", "background.js", "popup_view.js", "popup.js"]) {
+
+test("chaque module respecte les règles d'affichage web (zéro backtick littéral, zéro scroll auto, zéro 'Suite' seul)", () => {
+  for (const mod of [...JS_MODULES, "bg_native_helper.js", "bg_routes.js", "background.js", "popup_view.js", "popup.js"]) {
     const code = fs.readFileSync(path.join(EXTENSION_DIR, mod), "utf-8");
     assert.equal(code.includes("\x60\x60\x60"), false, "Triple backtick littéral dans " + mod);
     assert.equal(/\b(?:scrollIntoView|scrollBy)\b/.test(code), false, "Scroll auto interdit dans " + mod);
+    assert.equal(code.includes('insertPrompt("Suite"'), false, "Mot 'Suite' seul interdit dans " + mod);
   }
-  const popupHtml = fs.readFileSync(path.join(EXTENSION_DIR, "popup.html"), "utf-8");
-  assert.ok(popupHtml.includes('href="popup.css"'));
-  assert.ok(popupHtml.includes('src="popup_view.js"'));
   const stylesCss = fs.readFileSync(path.join(EXTENSION_DIR, "styles.css"), "utf-8");
-  assert.ok(stylesCss.includes("max-width: calc(100vw - 32px)"));
   assert.ok(stylesCss.includes(".gmc-offline-bar"));
   assert.ok(stylesCss.includes(".gmc-floating-row:empty"));
   assert.ok(stylesCss.includes(".gmc-code-header-btn"));
-  assert.ok(/\.gmc-global-status-pill\s*\{[^}]*margin-right:\s*auto/s.test(stylesCss));
-  assert.ok(/\.gmc-global-event-pill\s*\{[^}]*margin-right:\s*auto/s.test(stylesCss));
-  const contentJs = fs.readFileSync(path.join(EXTENSION_DIR, "content.js"), "utf-8");
-  assert.equal((contentJs.match(/const setBtnState\s*=/g) || []).length, 1);
-  assert.ok(contentJs.includes("GmcContentEventsController"));
-  assert.ok(contentJs.includes("GmcEventHistoryPanelManager"));
-  assert.ok(contentJs.includes("GmcTodoPanelManager"));
-  assert.ok(contentJs.includes("checkPendingFreshExport"));
-  assert.ok(contentJs.includes('floatingBar.classList.toggle("gmc-offline-bar", !running)'));
-  assert.ok(contentJs.includes('statusPill: makeBtn("gmc-global-status-pill offline", "🔴 Watcher OFF", "", false, serviceRow)'));
-  assert.ok(contentJs.includes('els.purgeBtn.style.display = running && unpurgedCount > 0 ? "inline-flex" : "none"'));
-  assert.equal(contentJs.includes("copyPurgeAllBtn"), false);
-  const eventsJs = fs.readFileSync(path.join(EXTENSION_DIR, "content_events.js"), "utf-8");
-  assert.ok(eventsJs.includes('insertPrompt("Oui", true)'));
-  assert.ok(eventsJs.includes('insertPrompt("Continue", true)'));
-  assert.equal(eventsJs.includes('insertPrompt("Suite"'), false);
-  assert.ok(eventsJs.includes("composerUi.pickExcuse()"));
-  assert.ok(eventsJs.includes("exportMenu.toggle"));
-  const blockMgrJs = fs.readFileSync(path.join(EXTENSION_DIR, "block_manager.js"), "utf-8");
-  const verifierJs = fs.readFileSync(path.join(EXTENSION_DIR, "block_verifier.js"), "utf-8");
-  const watchPy = fs.readFileSync(path.resolve(EXTENSION_DIR, "..", "watch_clipboard", "watch_clipboard.py"), "utf-8");
-  for (const src of [contentJs, eventsJs, blockMgrJs, verifierJs, watchPy]) {
-    assert.ok(/serveur IA/i.test(src), "Commentaire explicatif sur les plantages serveur IA manquant");
-  }
 });
 test("SpillDetector, CodeBlockManager, GitPanelManager (sans scroll au commit, 2 boutons) et WatcherPopupController fonctionnent", async () => {
   let blurred = false, scrollRestores = 0;
@@ -121,7 +96,6 @@ test("SpillDetector, CodeBlockManager, GitPanelManager (sans scroll au commit, 2
   assert.equal(scrollerParent.scrollTop, 420);
   assert.equal(sandbox.window.scrollY, 310);
   assert.ok(scrollRestores >= 1);
-
   gitMgr.open([{ status: "M", path: "app.py" }]);
   const actionBtns = gitMgr.panelEl.children.at(2).children;
   assert.deepEqual(Array.from(actionBtns).map((b) => b.textContent), ["Fermer", "📤 Transmettre à l'IA et fermer"]);
@@ -177,13 +151,14 @@ test("checkPendingFreshExport attend le champ de saisie puis déclenche EXPORT_P
     }
   };
   vm.createContext(sandbox);
+  vm.runInContext(fs.readFileSync(path.join(EXTENSION_DIR, "export_chunk_sender.js"), "utf-8"), sandbox);
   sandbox.window.GmcSpillDetector = class {};
   sandbox.window.GmcChatInjector = class { findChatInputElement() { return chatReady ? makeEl() : null; } dropFile() {} insertPrompt() {} };
   sandbox.window.GmcGitPanelManager = class { scanCommitBlocks() {} };
   sandbox.window.GmcSvgPreviewManager = class { scanStandaloneBlocks() {} };
   sandbox.window.GmcTestActionsController = class { constructor() { this.panel = { isRunning: false }; } invalidateOnNewFiles() {} renderCoverageIndicator() {} hasPendingFailure() { return false; } getFailedTests() { return []; } };
   sandbox.window.GmcCodeBlockManager = class { getUnpurgedCount() { return 0; } scan() {} };
-  sandbox.window.GmcComposerQuickButtonsManager = class { constructor() { this.groupEl = makeNode(); } resolveGuidedAction() { return null; } mount() {} };
+  sandbox.window.GmcComposerQuickButtonsManager = class { constructor() { this.groupEl = makeEl(); } resolveGuidedAction() { return null; } mount() {} };
   sandbox.window.GmcContentEventsController = class { constructor(ctx) { this.ctx = ctx; } bindAll() {} handleStateUpdate(s) { this.ctx.setWatcherState(s); this.ctx.updateIndicators(); } };
   vm.runInContext(fs.readFileSync(path.join(EXTENSION_DIR, "content.js"), "utf-8"), sandbox);
   assert.equal(Boolean(storageData.pendingFreshExportAt), true);

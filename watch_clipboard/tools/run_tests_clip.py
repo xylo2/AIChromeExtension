@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright (C) 2026 Utilisateur_A
 # Orchestrateur d'exécution des suites Python et Node.js avec couverture et presse-papiers.
 
 import json
@@ -14,6 +16,7 @@ _WATCH_CLIP_ROOT: str = os.path.dirname(_TOOLS_PKG_DIR)
 if _WATCH_CLIP_ROOT not in sys.path:
     sys.path.insert(0, _WATCH_CLIP_ROOT)
 
+from tools.code_size_checker import check_directory_sizes  # noqa: E402
 from tools.coverage_report import CoverageReporter, CoverageRow  # noqa: E402
 from tools.fix_urls import repair_tools_urls  # noqa: E402
 from tools.suite_executor import (  # noqa: E402
@@ -65,7 +68,6 @@ class ClipboardTestRunner:
             if cand.is_file():
                 return str(cand)
         return shutil.which("node.exe") or shutil.which("node")
-
     @classmethod
     def extract_warnings_and_console_errors(cls, raw_output: str) -> str:
         """Délègue l'extraction des avertissements Python de la sortie de test."""
@@ -84,6 +86,7 @@ class ClipboardTestRunner:
     def _collect_source_files(self, top_dir: str) -> List[str]:
         """Collecte les fichiers sources Python éligibles à la couverture."""
         return CoverageReporter.collect_source_files(top_dir)
+
     def format_coverage_report(self, rows: List[CoverageRow], total_tests: int = 0) -> Tuple[float, str]:
         """Calcule la couverture globale et formate le tableau récapitulatif."""
         return CoverageReporter.format_report(rows, total_tests=total_tests)
@@ -136,7 +139,7 @@ class ClipboardTestRunner:
             return 0, "[ChromeAI] OK (tests KO JS relancés)"
         return 0, f"[ChromeAI] OK ({len(test_files)} fichier(s) de test)"
 
-    def run(self, report_file: str = "", coverage_file: str = "", failed_tests: Optional[List[str]] = None) -> int:
+    def run(self, report_file: str = "", coverage_file: str = "", failed_tests: Optional[List[str]] = None, strict_size: bool = False) -> int:
         """Exécute toutes les suites Python/JS, écrit les rapports et copie les échecs."""
         root_p: Path = Path(self.project_root).resolve()
         tools_parent: Path = root_p.parent if root_p.name == "watch_clipboard" else root_p
@@ -164,6 +167,13 @@ class ClipboardTestRunner:
                 summaries.append(js_summary)
             if js_rc != 0:
                 overall_rc = 1
+        audit_root: Path = tools_parent if tools_parent.name == "tools" else root_p
+        f_oversized, fn_oversized = check_directory_sizes(str(audit_root))
+        if f_oversized or fn_oversized:
+            size_lines: List[str] = ["[TAILLE] Dépassements détectés (INSTRUCTIONS_IA.md) :"] + f_oversized + fn_oversized
+            summaries.append("\n".join(size_lines))
+            if strict_size:
+                overall_rc = 1
         final_report: str = "\n".join(summaries).strip() or "Aucun test correspondant exécuté."
         _, cov_report = ("", "") if failed_tests else self.format_coverage_report(all_rows, total_tests=total_tests)
         print(final_report)
@@ -181,6 +191,7 @@ class ClipboardTestRunner:
 def main() -> int:
     """Analyse les arguments CLI et lance ClipboardTestRunner."""
     use_clip: bool = "--no-clipboard" not in sys.argv
+    strict_size: bool = "--strict-size" in sys.argv
     report_file: str = ""
     coverage_file: str = ""
     if "--report-file" in sys.argv:
@@ -195,8 +206,8 @@ def main() -> int:
     watch_root: str = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
     runner = ClipboardTestRunner(project_root=watch_root, use_clipboard=use_clip)
     if failed_list:
-        return runner.run(report_file=report_file, coverage_file=coverage_file, failed_tests=failed_list)
-    return runner.run(report_file=report_file, coverage_file=coverage_file)
+        return runner.run(report_file=report_file, coverage_file=coverage_file, failed_tests=failed_list, strict_size=strict_size)
+    return runner.run(report_file=report_file, coverage_file=coverage_file, strict_size=strict_size)
 
 
 if __name__ == "__main__":

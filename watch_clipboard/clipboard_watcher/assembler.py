@@ -20,6 +20,8 @@ class FileAssembler:
 
     FILE_HEADER_PATTERN: str = r"(?m)^[ \t]*(?:#\s*)?=== FILE(?:_PART)?:\s*(.+?)\s*===[ \t]*"
     END_FILE_PATTERN: str = r"(?m)^[ \t]*(?:#\s*)?=== END_FILE ===[ \t]*$"
+    MAX_SOURCE_LINES: int = 250
+    SIZE_CHECK_EXTS: tuple[str, ...] = (".py", ".js", ".css", ".html")
 
     def __init__(self, base_dir: str, config: WatcherConfig) -> None:
         """Initialise les répertoires racine et cache miroir de l'assembleur."""
@@ -88,6 +90,7 @@ class FileAssembler:
         if common != root_dir or candidate == root_dir:
             raise UnsafePathError(f"Tentative de traversée de répertoire bloquée : '{rel_path}'")
         return candidate
+
     def has_file_tags(self, raw: str) -> bool:
         """Indique si le texte brut contient au moins une balise FILE ou FILE_PART."""
         clean_raw: str = raw.replace("\u00a0", " ").replace("\r\n", "\n").replace("\r", "\n")
@@ -132,6 +135,7 @@ class FileAssembler:
         filtered: List[str] = [ev for ev in self.recent_events if self._extract_event_subject(ev) != subject]
         filtered.append(event_text)
         self.recent_events = filtered[-10:]
+
     def _record_event(self, tag: str, target_path: str, detail: str = "") -> None:
         """Formate et mémorise un événement horodaté pour un fichier cible."""
         sep_back: str = chr(92)
@@ -139,8 +143,23 @@ class FileAssembler:
         suffix: str = f" ({detail})" if detail else ""
         self._push_history(f"[{tag}] {rel_display}{suffix}")
 
+    def _check_source_line_limit(self, target_path: str, rel_display: str) -> Optional[int]:
+        """Retourne le nombre de lignes si un fichier applicatif dépasse MAX_SOURCE_LINES."""
+        parts = [p.lower() for p in rel_display.split("/")]
+        fname = parts[-1] if parts else ""
+        if "tests" in parts or fname.startswith("test_") or fname.endswith(".test.js"):
+            return None
+        if os.path.splitext(fname)[1].lower() not in self.SIZE_CHECK_EXTS:
+            return None
+        try:
+            with open(target_path, "r", encoding=self.config.encoding, errors="replace") as f_in:
+                count = len(f_in.read().splitlines())
+            return count if count > self.MAX_SOURCE_LINES else None
+        except OSError:
+            return None
+
     def _verify_written_syntax(self, target_path: str, ok_tag: str = "OK", ok_detail: str = "") -> None:
-        """Contrôle la syntaxe du fichier écrit et met à jour l'état d'alerte."""
+        """Contrôle la syntaxe et la taille du fichier écrit puis met à jour l'historique."""
         sep_back: str = chr(92)
         rel_display: str = os.path.relpath(target_path, self.base_dir).replace(sep_back, "/")
         err = SyntaxChecker.check_file(target_path, rel_display, encoding=self.config.encoding)
@@ -148,12 +167,17 @@ class FileAssembler:
             self.last_syntax_error = err
             self._record_event("SYNTAXE", target_path, f"ligne {err['line']}")
             print(f"[SYNTAXE] {rel_display}:{err['line']} -> {err['message']}")
-        else:
-            if self.last_syntax_error and self.last_syntax_error.get("file") == rel_display:
-                self.last_syntax_error = None
-            self._record_event(ok_tag, target_path, ok_detail)
-            suffix: str = f" ({ok_detail})" if ok_detail else ""
-            print(f"[{ok_tag}] {target_path}{suffix}")
+            return
+        if self.last_syntax_error and self.last_syntax_error.get("file") == rel_display:
+            self.last_syntax_error = None
+        over_lines = self._check_source_line_limit(target_path, rel_display)
+        if over_lines is not None:
+            self._record_event("TAILLE", target_path, f"{over_lines} lignes > {self.MAX_SOURCE_LINES}")
+            print(f"[TAILLE] {target_path} ({over_lines} lignes > {self.MAX_SOURCE_LINES})")
+            return
+        self._record_event(ok_tag, target_path, ok_detail)
+        suffix: str = f" ({ok_detail})" if ok_detail else ""
+        print(f"[{ok_tag}] {target_path}{suffix}")
 
     def process_text(self, raw: str) -> int:
         """Découpe le texte du presse-papiers en blocs FILE/FILE_PART et écrit les fichiers."""

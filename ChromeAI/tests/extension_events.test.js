@@ -28,6 +28,7 @@ test("ContentEventsController active Auto-fix par défaut, gère Alt+P/S/T, Nouv
   };
   vm.createContext(sandbox);
   vm.runInContext(fs.readFileSync(path.join(EXTENSION_DIR, "git_commit_ui.js"), "utf-8"), sandbox);
+  vm.runInContext(fs.readFileSync(path.join(EXTENSION_DIR, "content_automation.js"), "utf-8"), sandbox);
   vm.runInContext(fs.readFileSync(path.join(EXTENSION_DIR, "content_events.js"), "utf-8"), sandbox);
   const els = {
     statusPill: makeBtn(), autoSyntaxBtn: makeBtn(), copyPurgeAllBtn: makeBtn(), purgeBtn: makeBtn(), eventPill: makeBtn(), commitMsgBtn: makeBtn(),
@@ -48,11 +49,11 @@ test("ContentEventsController active Auto-fix par défaut, gère Alt+P/S/T, Nouv
     getWatcherState: () => state, setWatcherState: (s) => { state = s; }, isStarting: () => false, setStarting: () => {}, clearCommitMsgFlag: () => {}
   });
   ctrl.bindAll();
-  assert.equal(ctrl.autoFixEnabled, true);
+  assert.equal(ctrl.auto.autoFixEnabled, true);
   ctrl.handleStateUpdate({ running: true, hasSyntaxError: true, lastEvent: "[SYNTAXE] app.py (ligne 1)" });
   assert.equal(prompts.length, 1);
   els.autoSyntaxBtn.listeners.click();
-  assert.equal(ctrl.autoFixEnabled, false);
+  assert.equal(ctrl.auto.autoFixEnabled, false);
   els.exportBtn.listeners.click();
   assert.deepEqual(exportArgs, { m: "modified", sub: ["ChromeAI"] });
   els.nextBtn.listeners.click();

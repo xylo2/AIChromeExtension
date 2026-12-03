@@ -21,11 +21,9 @@ class WatcherBackgroundService {
     this.DEFAULT_ROOT_DIR = "C:\\git";
     this.DEFAULT_TEST_RUNNER = "tools/run_tests_clip.py";
     this.nativeHelper = globalThis.GmcBgNativeHelper
-      ? new globalThis.GmcBgNativeHelper(this.NATIVE_HOST_NAME, this.DEFAULT_ROOT_DIR)
-      : null;
+      ? new globalThis.GmcBgNativeHelper(this.NATIVE_HOST_NAME, this.DEFAULT_ROOT_DIR) : null;
     this.router = globalThis.GmcBgMessageRouter
-      ? new globalThis.GmcBgMessageRouter(this)
-      : null;
+      ? new globalThis.GmcBgMessageRouter(this) : null;
     this.lastKnownSignature = "";
     this.isChecking = false;
     this.activeStartPromise = null;
@@ -59,45 +57,20 @@ class WatcherBackgroundService {
     const sep = endpoint.includes("?") ? "&" : "?";
     return endpoint + sep + "project=" + encodeURIComponent(clean);
   }
+
   /** Diffuse le nouvel état du watcher à tous les onglets ouverts du navigateur. */
   async broadcastStateToTabs(state) {
     try {
       for (const tab of await chrome.tabs.query({})) {
-        if (tab.id) {
-          chrome.tabs.sendMessage(tab.id, { type: "WATCHER_STATE_CHANGED", state }).catch(() => {});
-        }
+        if (tab.id) chrome.tabs.sendMessage(tab.id, { type: "WATCHER_STATE_CHANGED", state }).catch(() => {});
       }
     } catch (_err) {}
   }
 
-  /** Resynchronise le jeton API depuis l'hôte natif lorsqu'un décalage est détecté. */
-  async resyncApiToken(currentToken) {
-    if (!this.nativeHelper || typeof this.nativeHelper.fetchSessionToken !== "function") return null;
-    const nativeTok = await this.nativeHelper.fetchSessionToken();
-    if (nativeTok === null || nativeTok === currentToken) return null;
-    if (nativeTok) await chrome.storage.local.set({ watcherApiToken: nativeTok });
-    else await chrome.storage.local.remove("watcherApiToken");
-    return nativeTok;
-  }
-
-  /** Exécute une requête HTTP locale avec resynchronisation du jeton sur HTTP 401. */
+  /** Délègue l'appel HTTP avec resynchronisation du jeton au routeur dédié. */
   async fetchWithTokenFallback(url, options, apiToken) {
-    const sendWith = (tok) => fetch(url, {
-      ...options,
-      headers: { ...(options.headers || {}), ...(tok ? { "X-Watcher-Token": tok } : {}) }
-    });
-    let response = await sendWith(apiToken);
-    if (response.status !== 401) return response;
-    const syncedToken = await this.resyncApiToken(apiToken);
-    if (syncedToken !== null) {
-      response = await sendWith(syncedToken);
-      if (response.status !== 401) return response;
-    }
-    if (apiToken) {
-      response = await sendWith("");
-      if (response.ok) await chrome.storage.local.remove("watcherApiToken");
-    }
-    return response;
+    if (this.router) return this.router.fetchWithTokenFallback(url, options, apiToken);
+    return fetch(url, { ...options, headers: { ...(options.headers || {}), ...(apiToken ? { "X-Watcher-Token": apiToken } : {}) } });
   }
 
   /** Met à jour le texte (ON/OFF) et la couleur du badge de l'icône d'extension. */
@@ -121,8 +94,7 @@ class WatcherBackgroundService {
       return cached.watchClipboardState || { running: false };
     }
     this.isChecking = true;
-    const keys = ["savedTestRunner", "watcherApiToken", "activeWorkspaceProject"];
-    const prefs = await chrome.storage.local.get(keys);
+    const prefs = await chrome.storage.local.get(["savedTestRunner", "watcherApiToken", "activeWorkspaceProject"]);
     const customRunner = (prefs.savedTestRunner || "").trim();
     const activeProject = (prefs.activeWorkspaceProject || "").trim();
     const state = {
@@ -138,49 +110,32 @@ class WatcherBackgroundService {
       if (customRunner) params.push("test_runner=" + encodeURIComponent(customRunner));
       if (activeProject) params.push("project=" + encodeURIComponent(activeProject));
       const q = params.length > 0 ? "?" + params.join("&") : "";
-      const opts = { signal: AbortSignal.timeout(4500), cache: "no-store" };
-      const res = await this.fetchWithTokenFallback(
-        this.BASE_URL + "/status" + q, opts, prefs.watcherApiToken || ""
-      );
+      const res = await this.fetchWithTokenFallback(this.BASE_URL + "/status" + q, { signal: AbortSignal.timeout(4500), cache: "no-store" }, prefs.watcherApiToken || "");
       if (res.ok) {
         const data = await res.json();
         if (data?.status === "running") {
           Object.assign(state, {
-            running: true, targetDir: data.target_dir || "",
-            activeProject: data.active_project ?? activeProject,
+            running: true, targetDir: data.target_dir || "", activeProject: data.active_project ?? activeProject,
             pid: data.pid || null, command: data.command || null,
-            hasRunTestsClip: Boolean(data.has_run_tests_clip),
-            hasExporter: Boolean(data.has_exporter),
-            hasBuildPackage: Boolean(data.has_build_package),
-            hasGit: Boolean(data.has_git),
-            hasTodo: Boolean(data.has_todo),
-            hasSyntaxError: Boolean(data.has_syntax_error),
-            testRunnerPath: data.test_runner_path || null,
-            lastEvent: data.last_event || null,
+            hasRunTestsClip: Boolean(data.has_run_tests_clip), hasExporter: Boolean(data.has_exporter),
+            hasBuildPackage: Boolean(data.has_build_package), hasGit: Boolean(data.has_git),
+            hasTodo: Boolean(data.has_todo), hasSyntaxError: Boolean(data.has_syntax_error),
+            testRunnerPath: data.test_runner_path || null, lastEvent: data.last_event || null,
             recentEvents: Array.isArray(data.recent_events) ? data.recent_events : []
           });
-          if (data.configured_test_runner) {
-            state.configuredTestRunner = data.configured_test_runner;
-          }
+          if (data.configured_test_runner) state.configuredTestRunner = data.configured_test_runner;
           const root = this.extractWorkspaceRoot(state.targetDir);
           if (root) await chrome.storage.local.set({ savedRootDir: root });
         }
       }
     } catch (_err) { state.running = false; } finally { this.isChecking = false; }
-    const sig = [
-      state.running, state.targetDir, state.activeProject, state.pid,
-      state.hasRunTestsClip, state.hasExporter, state.hasBuildPackage,
-      state.hasGit, state.hasTodo, state.hasSyntaxError, state.lastEvent,
-      state.recentEvents.join(";")
-    ].join("|");
+    const sig = [state.running, state.targetDir, state.activeProject, state.pid, state.hasRunTestsClip, state.hasExporter, state.hasBuildPackage, state.hasGit, state.hasTodo, state.hasSyntaxError, state.lastEvent, state.recentEvents.join(";")].join("|");
     await chrome.storage.local.set({ watchClipboardState: state });
     this.updateBadge(state.running);
-    if (forceBroadcast || this.lastKnownSignature !== sig) {
-      this.lastKnownSignature = sig;
-      await this.broadcastStateToTabs(state);
-    }
+    if (forceBroadcast || this.lastKnownSignature !== sig) { this.lastKnownSignature = sig; await this.broadcastStateToTabs(state); }
     return state;
   }
+
   /** Attend que le watcher atteigne l'état attendu (ON ou OFF). */
   async waitForExpectedState(expectedRunning, maxWaitMs = 8500) {
     const deadline = Date.now() + maxWaitMs;
@@ -203,11 +158,7 @@ class WatcherBackgroundService {
         await chrome.storage.local.set({ watcherApiToken: apiToken });
         return await new Promise((resolve) => {
           this.nativeHelper.sendStartNativeMessage(".", extraArgs, apiToken, async (res) => {
-            if (!res.ok) {
-              await chrome.storage.local.remove("watcherApiToken");
-              resolve(res);
-              return;
-            }
+            if (!res.ok) { await chrome.storage.local.remove("watcherApiToken"); resolve(res); return; }
             const finalState = await this.waitForExpectedState(true, 8500);
             if (finalState?.running) await chrome.storage.local.set({ watcherApiToken: apiToken });
             resolve({ ok: true, response: res.response, state: finalState });
@@ -222,8 +173,7 @@ class WatcherBackgroundService {
   async stopWatcher() {
     try {
       const tok = await this.getApiToken();
-      const opts = { method: "POST", signal: AbortSignal.timeout(1500) };
-      await this.fetchWithTokenFallback(this.BASE_URL + "/shutdown", opts, tok);
+      await this.fetchWithTokenFallback(this.BASE_URL + "/shutdown", { method: "POST", signal: AbortSignal.timeout(1500) }, tok);
     } catch (_err) {}
     await chrome.storage.local.remove("watcherApiToken");
     return this.waitForExpectedState(false, 2000);
@@ -232,21 +182,17 @@ class WatcherBackgroundService {
   /** Récupère les arguments CLI du script de tests actif. */
   async getTestRunnerArgs() {
     const stored = await chrome.storage.local.get(["savedTestRunner", "activeWorkspaceProject"]);
-    const runner = (stored.savedTestRunner || "").trim();
-    const project = (stored.activeWorkspaceProject || "").trim();
     const params = [];
-    if (runner) params.push("test_runner=" + encodeURIComponent(runner));
-    if (project) params.push("project=" + encodeURIComponent(project));
+    if ((stored.savedTestRunner || "").trim()) params.push("test_runner=" + encodeURIComponent(stored.savedTestRunner.trim()));
+    if ((stored.activeWorkspaceProject || "").trim()) params.push("project=" + encodeURIComponent(stored.activeWorkspaceProject.trim()));
     const q = params.length ? "?" + params.join("&") : "";
     return this.router ? this.router.getJson("/test-runner-args" + q, 6000) : { ok: false };
   }
+
   /** Démarre les tests unitaires en streaming sur le projet actif. */
   async startProjectTests(failedTests, extraArgs) {
     const stored = await chrome.storage.local.get(["savedTestRunner", "activeWorkspaceProject"]);
-    const body = {
-      test_runner: (stored.savedTestRunner || "").trim(),
-      project: (stored.activeWorkspaceProject || "").trim()
-    };
+    const body = { test_runner: (stored.savedTestRunner || "").trim(), project: (stored.activeWorkspaceProject || "").trim() };
     if (Array.isArray(failedTests) && failedTests.length > 0) body.failed_tests = failedTests;
     if (Array.isArray(extraArgs) && extraArgs.length > 0) body.extra_args = extraArgs;
     return this.router ? this.router.postJson("/run-tests-start", body, 10000) : { ok: false };
@@ -255,10 +201,7 @@ class WatcherBackgroundService {
   /** Exécute les tests de manière synchrone et insère le rapport dans l'onglet actif. */
   async runTests(injectIntoActiveTab = true, failedTests = [], extraArgs = []) {
     const stored = await chrome.storage.local.get(["savedTestRunner", "activeWorkspaceProject"]);
-    const body = {
-      test_runner: (stored.savedTestRunner || "").trim(),
-      project: (stored.activeWorkspaceProject || "").trim()
-    };
+    const body = { test_runner: (stored.savedTestRunner || "").trim(), project: (stored.activeWorkspaceProject || "").trim() };
     if (Array.isArray(failedTests) && failedTests.length > 0) body.failed_tests = failedTests;
     if (Array.isArray(extraArgs) && extraArgs.length > 0) body.extra_args = extraArgs;
     const result = this.router ? await this.router.postJson("/run-tests", body, 185000) : { ok: false };
@@ -275,29 +218,18 @@ class WatcherBackgroundService {
   }
 
   /** Délègue le routage des messages au routeur dédié. */
-  handleMessage(message, sendResponse) {
-    return this.router ? this.router.handleMessage(message, sendResponse) : false;
-  }
+  handleMessage(message, sendResponse) { return this.router ? this.router.handleMessage(message, sendResponse) : false; }
 
   /** Démarre les boucles de scrutin et écouteurs d'événements du Service Worker. */
   start() {
     setInterval(() => this.checkStatus(), this.FAST_POLL_INTERVAL_MS);
     this.resetColdStartState().then(() => this.checkStatus(true));
-    chrome.runtime.onInstalled.addListener(() => {
-      this.resetColdStartState().then(() => this.checkStatus(true));
-      chrome.alarms.create(this.ALARM_NAME, { periodInMinutes: 0.5 });
-      this.nativeHelper?.reinjectContentScripts();
-    });
-    chrome.runtime.onStartup.addListener(() => {
-      this.resetColdStartState().then(() => this.checkStatus(true));
-      chrome.alarms.create(this.ALARM_NAME, { periodInMinutes: 0.5 });
-    });
+    chrome.runtime.onInstalled.addListener(() => { this.resetColdStartState().then(() => this.checkStatus(true)); chrome.alarms.create(this.ALARM_NAME, { periodInMinutes: 0.5 }); this.nativeHelper?.reinjectContentScripts(); });
+    chrome.runtime.onStartup.addListener(() => { this.resetColdStartState().then(() => this.checkStatus(true)); chrome.alarms.create(this.ALARM_NAME, { periodInMinutes: 0.5 }); });
     chrome.alarms.onAlarm.addListener((alarm) => { if (alarm.name === this.ALARM_NAME) this.checkStatus(true); });
     chrome.tabs.onActivated.addListener(() => this.checkStatus(true));
     chrome.tabs.onUpdated?.addListener((_tabId, info) => { if (info.status === "complete") this.checkStatus(true); });
-    chrome.windows.onFocusChanged.addListener((windowId) => {
-      if (windowId !== chrome.windows.WINDOW_ID_NONE) this.checkStatus(true);
-    });
+    chrome.windows.onFocusChanged.addListener((windowId) => { if (windowId !== chrome.windows.WINDOW_ID_NONE) this.checkStatus(true); });
     chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => this.handleMessage(msg, sendResponse));
   }
 }

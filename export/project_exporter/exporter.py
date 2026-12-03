@@ -182,6 +182,7 @@ class ProjectExporter:
             except Exception:
                 return self._fallback_skeleton(file_path.suffix.lower(), raw)
         return raw
+
     def _collect_sibling_interface_docs(self) -> List[Tuple[str, str, int]]:
         """Collecte les contrats doc(s)/*_interface.md des projets frères de la racine."""
         parent_root: Path = self.root_dir.parent
@@ -225,7 +226,8 @@ class ProjectExporter:
         total_tokens: int = sum(cls.estimate_tokens(body) for _, body, _ in entries)
         header_lines: List[str] = [f"=== EXPORT : {mode_label} | {len(entries)} fichier(s) | {total_lines} lignes | ~{total_tokens:,} tok ===".replace(",", " ")]
         for rel, body, ln_cnt in entries:
-            header_lines.append(f"- {rel} ({ln_cnt}l, ~{cls.estimate_tokens(body)}t){' [>75l]' if ln_cnt > 75 else ''}")
+            size_tag: str = " [>250l ⚠️]" if ln_cnt > 250 else (" [>75l]" if ln_cnt > 75 else "")
+            header_lines.append(f"- {rel} ({ln_cnt}l, ~{cls.estimate_tokens(body)}t){size_tag}")
         if all_files and len(all_files) > len(entries):
             included_set = {rel for rel, _, _ in entries}
             omitted = [f for f in all_files if f not in included_set]

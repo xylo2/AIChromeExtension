@@ -33,20 +33,17 @@ class BlockControlsUiHelper {
     btn.addEventListener("click", (e) => { e?.stopPropagation?.(); onClickFn(); });
     return btn;
   }
+
   /** Localise le bouton Copier natif dans la carte englobante. */
   findNativeCopyButton(wrapper) {
     if (!wrapper || typeof wrapper.querySelectorAll !== "function") return null;
     for (const btn of wrapper.querySelectorAll("button, [role='button']")) {
-      if (btn.closest?.(".gmc-placeholder")) continue;
-      if (String(btn.className || "").includes("gmc-")) continue;
-      const aria = btn.getAttribute?.("aria-label") || "";
-      const title = btn.getAttribute?.("title") || "";
-      const meta = `${aria} ${title} ${btn.textContent || ""}`.toLowerCase();
+      if (btn.closest?.(".gmc-placeholder") || String(btn.className || "").includes("gmc-")) continue;
+      const meta = `${btn.getAttribute?.("aria-label") || ""} ${btn.getAttribute?.("title") || ""} ${btn.textContent || ""}`.toLowerCase();
       if (meta.includes("copier") || meta.includes("copy")) return btn;
     }
     return null;
   }
-
   /** Déduit le badge d'extension en majuscules depuis l'en-tête FILE. */
   detectFileTypeBadge(headerName) {
     const p = String(headerName || "").split("|").at(0).trim();
@@ -65,9 +62,7 @@ class BlockControlsUiHelper {
   /** Localise le nœud texte affichant le nom du langage dans l'en-tête natif. */
   findHeaderLanguageNode(wrapper) {
     if (!wrapper) return null;
-    const roots = [wrapper, wrapper.parentElement].filter(
-      (r) => r && typeof r.querySelectorAll === "function"
-    );
+    const roots = [wrapper, wrapper.parentElement].filter((r) => r && typeof r.querySelectorAll === "function");
     const langRe = /^(?:javascript|jsx|typescript|tsx|python|css|html|json|markdown|ini|toml|yaml|xml|bash|sh|sql|text|txt|svg|code|[a-z0-9_-]{1,12})(?:\s*(?:,|et)\s*[a-z0-9_-]+)*$/i;
     for (const root of roots) {
       for (const node of Array.from(root.querySelectorAll("span, div"))) {
@@ -78,13 +73,12 @@ class BlockControlsUiHelper {
     }
     return null;
   }
+
   /** Remplace le libellé de langage natif par la synthèse des types du tour. */
   updateHeaderLanguageLabel(wrapper, labelText) {
     const n = this.findHeaderLanguageNode(wrapper);
     if (n && labelText) {
-      if (n.dataset && !n.dataset.gmcOrigLang) {
-        n.dataset.gmcOrigLang = String(n.textContent || "").trim();
-      }
+      if (n.dataset && !n.dataset.gmcOrigLang) n.dataset.gmcOrigLang = String(n.textContent || "").trim();
       n.textContent = labelText;
     }
   }
@@ -94,11 +88,9 @@ class BlockControlsUiHelper {
     const cautionRe = /^(?:Utilisez le code avec pr[eé]caution\.?|Use code with caution\.?)$/i;
     if (wrapper && typeof wrapper.querySelectorAll === "function") {
       for (const node of Array.from(wrapper.querySelectorAll("div, p, span"))) {
-        if (node.closest?.(".gmc-placeholder, pre, code")) continue;
-        if (!cautionRe.test(String(node.textContent || "").trim())) continue;
+        if (node.closest?.(".gmc-placeholder, pre, code") || !cautionRe.test(String(node.textContent || "").trim())) continue;
         const p = node.parentElement;
-        const box = p && p !== wrapper && !p.querySelector?.("pre") ? p : node;
-        box.classList?.add("gmc-hidden-native-footer");
+        (p && p !== wrapper && !p.querySelector?.("pre") ? p : node).classList?.add("gmc-hidden-native-footer");
       }
     }
     let sib = pre ? this.spill.findEdgeSibling(pre, "next") : null;
@@ -107,32 +99,23 @@ class BlockControlsUiHelper {
       if (sib.nodeType === 1) {
         const txt = String(sib.textContent || "").trim();
         if (!txt) { sib = nextSib; continue; }
-        if (this.spill.END_FILE_REGEX.test(txt)) {
-          sib.classList?.add("gmc-spilled-hidden");
-        } else {
-          break;
-        }
+        if (this.spill.END_FILE_REGEX.test(txt)) sib.classList?.add("gmc-spilled-hidden");
+        else break;
       }
       sib = nextSib;
     }
   }
-
   /** Rapatrie le code débordé dans le <pre> et masque les nœuds débordés hors carte. */
   reintegrateSpilledIntoPre(item, combinedCode) {
-    if (!item?.el || !Array.isArray(item.spilledNodes) || item.spilledNodes.length === 0) {
-      return;
-    }
-    for (const node of item.spilledNodes) {
-      node.classList?.add("gmc-spilled-hidden");
-    }
+    if (!item?.el || !Array.isArray(item.spilledNodes) || item.spilledNodes.length === 0) return;
+    for (const node of item.spilledNodes) node.classList?.add("gmc-spilled-hidden");
     if (combinedCode && !item.spilledMerged) {
-      const codeNode = item.el.tagName === "CODE"
-        ? item.el
-        : (item.el.querySelector?.("code") || item.el);
+      const codeNode = item.el.tagName === "CODE" ? item.el : (item.el.querySelector?.("code") || item.el);
       codeNode.textContent = combinedCode;
       item.spilledMerged = true;
     }
   }
+
   /** Construit une icône SVG standardisée (copie, téléchargement, validation, vérification). */
   createIconSvg(kind) {
     const ns = ["http://www", "w3", "org/2000/svg"].join(".");
@@ -177,11 +160,22 @@ class BlockControlsUiHelper {
   }
   /** Instancie l'objet de suivi d'un <pre> et sa carte placeholder associée. */
   buildTrackedBlockItem(pre, headerName, preExisting, mgr) {
-    const placeholderEl = document.createElement("div"); placeholderEl.className = "gmc-placeholder";
-    const mainRow = document.createElement("div"); mainRow.className = "gmc-placeholder-main";
-    const labelEl = document.createElement("span"), actionsEl = document.createElement("div"); actionsEl.className = "gmc-placeholder-actions";
-    const groupListEl = document.createElement("div"); groupListEl.className = "gmc-group-list"; groupListEl.style.display = "none";
-    const item = { el: pre, headerName, placeholderEl, mainRow, groupListEl, labelEl, toggleBtn: null, verifyBtn: null, batchBtn: null, downloadBtn: null, purgeButtons: [], spilledNodes: [], purged: false, preExisting, cardEl: placeholderEl, _groupPurgeBtn: null };
+    const placeholderEl = document.createElement("div");
+    placeholderEl.className = "gmc-placeholder";
+    const mainRow = document.createElement("div");
+    mainRow.className = "gmc-placeholder-main";
+    const labelEl = document.createElement("span");
+    const actionsEl = document.createElement("div");
+    actionsEl.className = "gmc-placeholder-actions";
+    const groupListEl = document.createElement("div");
+    groupListEl.className = "gmc-group-list";
+    groupListEl.style.display = "none";
+    const item = {
+      el: pre, headerName, placeholderEl, mainRow, groupListEl, labelEl,
+      toggleBtn: null, verifyBtn: null, batchBtn: null, downloadBtn: null,
+      purgeButtons: [], spilledNodes: [], purged: false, preExisting,
+      cardEl: placeholderEl, _groupPurgeBtn: null
+    };
     item.toggleBtn = this.createCardActionBtn("gmc-toggle-btn", "Afficher", "Afficher ou masquer le code", () => mgr.toggleBlockDisplay(item));
     item.verifyBtn = this.createCardActionBtn("gmc-verify-btn", "", "Vérifier ce bloc avec l'IA", () => mgr.verifyWithAi(item));
     item.verifyBtn.appendChild?.(this.createIconSvg("verify"));
@@ -189,7 +183,8 @@ class BlockControlsUiHelper {
     item.placeholderPurgeBtn = this.createPurgeBtn(item, (it) => mgr.copyAndPurge(it));
     item.batchBtn = this.createCardActionBtn("gmc-batch-purge-btn gmc-header-batch-btn", "📋 Copier & purger", "Copier et purger ce bloc et les suivants", () => mgr.copyAndPurgeFrom(item));
     actionsEl.append(item.toggleBtn, item.downloadBtn, item.verifyBtn, item.placeholderPurgeBtn);
-    mainRow.append(labelEl, actionsEl); placeholderEl.append(mainRow, groupListEl);
+    mainRow.append(labelEl, actionsEl);
+    placeholderEl.append(mainRow, groupListEl);
     return item;
   }
 
@@ -201,15 +196,22 @@ class BlockControlsUiHelper {
     this.hideNativeFooterCaution(wrapper, pre);
     const nativeCopy = this.findNativeCopyButton(wrapper);
     if (nativeCopy) nativeCopy.classList?.add("gmc-hidden-native-copy");
-    const langNode = this.findHeaderLanguageNode(wrapper), anchorParent = langNode?.parentElement || nativeCopy?.parentElement || wrapper;
+    const langNode = this.findHeaderLanguageNode(wrapper);
+    const anchorParent = langNode?.parentElement || nativeCopy?.parentElement || wrapper;
     anchorParent.classList?.add("gmc-code-header-compact");
     if (item.placeholderPurgeBtn) item.placeholderPurgeBtn.style.display = "none";
-    const insertAfter = (node, afterNode) => { if (node && typeof document !== "undefined" && node.parentElement !== anchorParent) anchorParent.insertBefore(node, (afterNode ? afterNode.nextSibling : anchorParent.firstChild) || null); };
+    const insertAfter = (node, afterNode) => {
+      if (node && typeof document !== "undefined" && node.parentElement !== anchorParent) {
+        anchorParent.insertBefore(node, (afterNode ? afterNode.nextSibling : anchorParent.firstChild) || null);
+      }
+    };
     let cursor = langNode?.parentElement === anchorParent ? langNode : (nativeCopy?.parentElement === anchorParent ? nativeCopy : null);
     if (item.batchBtn) { item.batchBtn.classList.add("gmc-header-batch-btn"); insertAfter(item.batchBtn, cursor); cursor = item.batchBtn; }
     if (item.verifyBtn) { item.verifyBtn.classList.add("gmc-code-header-btn"); insertAfter(item.verifyBtn, cursor); }
     for (const child of Array.from(anchorParent.children || [])) {
-      if (child !== langNode && !child.contains?.(langNode) && !child.classList?.contains("gmc-batch-purge-btn") && !child.classList?.contains("gmc-code-header-btn") && !child.querySelector?.(".gmc-batch-purge-btn, .gmc-code-header-btn")) child.classList?.add("gmc-hidden-native-copy");
+      if (child !== langNode && !child.contains?.(langNode) && !child.classList?.contains("gmc-batch-purge-btn") && !child.classList?.contains("gmc-code-header-btn") && !child.querySelector?.(".gmc-batch-purge-btn, .gmc-code-header-btn")) {
+        child.classList?.add("gmc-hidden-native-copy");
+      }
     }
   }
 
@@ -222,7 +224,10 @@ class BlockControlsUiHelper {
     const rem = typeof mgr.getUnpurgedBlocksFrom === "function" ? mgr.getUnpurgedBlocksFrom(item) : members.filter((m) => !mgr.isItemPurged(m));
     const wrapper = this.spill.findCodeBlockWrapper(item.el);
     if (wrapper) this.updateHeaderLanguageLabel(wrapper, this.formatCombinedLanguages(members.map((m) => this.detectFileTypeBadge(m.headerName))));
-    if (item.batchBtn?.style) { item.batchBtn.style.display = rem.length === 0 ? "none" : "inline-flex"; if (rem.length > 0) item.batchBtn.textContent = mgr.isItemPurged(item) ? `📋 Copier le reste & purger (${rem.length} bloc${rem.length > 1 ? "s" : ""})` : (rem.length > 1 ? `📋 Copier à partir d'ici & purger (${rem.length} blocs)` : "📋 Copier & purger"); }
+    if (item.batchBtn?.style) {
+      item.batchBtn.style.display = rem.length === 0 ? "none" : "inline-flex";
+      if (rem.length > 0) item.batchBtn.textContent = mgr.isItemPurged(item) ? `📋 Copier le reste & purger (${rem.length} bloc${rem.length > 1 ? "s" : ""})` : (rem.length > 1 ? `📋 Copier à partir d'ici & purger (${rem.length} blocs)` : "📋 Copier & purger");
+    }
     const isMulti = members.length > 1;
     item.placeholderEl.classList?.toggle("gmc-group-card", isMulti);
     if (item.mainRow?.style) item.mainRow.style.display = isMulti ? "none" : "flex";

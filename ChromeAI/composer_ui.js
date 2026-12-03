@@ -23,25 +23,16 @@ class ComposerQuickButtonsManager {
   /** Tire aléatoirement une excuse humoristique de développeur. */
   pickExcuse() { return this.EXCUSES.at(Math.floor(Math.random() * this.EXCUSES.length)); }
 
-  /** Détermine l'action prioritaire suggérée selon l'état du watcher et des tests. */
-  resolveGuidedAction({ watcherState, canCommitMsg, testsPassedForCurrentEvent = false, failedTestsCount = 0 }) {
+  /** Détermine l'action prioritaire suggérée dans la barre de conversation (hors tests). */
+  resolveGuidedAction({ watcherState, canCommitMsg }) {
     if (!watcherState?.running) return null;
     const rawEv = String(watcherState.lastEvent || "").trim();
     if (watcherState.hasSyntaxError || /^\[SYNTAXE\]/i.test(rawEv)) {
       return { id: "fix_syntax", label: "🚨 Corriger syntaxe", title: "Envoyer l'erreur de syntaxe à l'IA" };
     }
     if (/^\[(?:ATTENTE|BLOQU[EÉ])\]/i.test(rawEv)) return null;
-    if (canCommitMsg) return { id: "commit_msg", label: "💬 Générer commit", title: "Demander le message de commit à l'IA" };
-    const isFileAssembled = /^\[(?:OK|COMPLET)\]/.test(rawEv);
-    if (!testsPassedForCurrentEvent && watcherState.hasRunTestsClip && isFileAssembled) {
-      if (Number(failedTestsCount) > 0) {
-        return {
-          id: "rerun_failed",
-          label: `🎯 Relancer KO (${failedTestsCount})`,
-          title: "Relancer uniquement les tests qui ont échoué lors de la dernière exécution"
-        };
-      }
-      return { id: "run_tests", label: "🧪 Vérifier tests", title: "Lancer les tests unitaires sur le fichier assemblé" };
+    if (canCommitMsg) {
+      return { id: "commit_msg", label: "💬 Générer commit", title: "Demander le message de commit à l'IA" };
     }
     return null;
   }

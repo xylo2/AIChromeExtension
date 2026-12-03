@@ -1,5 +1,3 @@
-# Commandes pip à exécuter : Aucune dépendance externe requise (lancer avec : python -m unittest discover tests)
-
 import io
 import os
 from pathlib import Path
@@ -51,7 +49,7 @@ class TestRunnerAndInstallCoverage(unittest.TestCase):
             with patch.object(ClipboardTestRunner, "run", return_value=0) as m_run, patch.object(sys, "argv", argv_clip):
                 from tools import run_tests_clip as rtc
                 self.assertEqual(rtc.main(), 0)
-                m_run.assert_called_once_with(report_file="r.txt", coverage_file="c.txt")
+                m_run.assert_called_once_with(report_file="r.txt", coverage_file="c.txt", strict_size=False)
     def test_native_host_installer_watcher_and_server_export_branches(self) -> None:
         auto_host = NativeMessagingHost()
         self.assertTrue(auto_host.script_path.endswith("watch_clipboard.py"))

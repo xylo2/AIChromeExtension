@@ -2,12 +2,43 @@
 // Copyright (C) 2026 Utilisateur_A
 
 /**
- * Assistant de requêtes HTTP et de routage des messages pour le Service Worker.
+ * Assistant de requêtes HTTP authentifiées et de routage des messages du Service Worker.
  */
 class BgMessageRouter {
   /** Initialise le routeur avec la référence au service principal. */
   constructor(service) {
     this.svc = service;
+  }
+
+  /** Resynchronise le jeton API depuis l'hôte natif lorsqu'un décalage est détecté. */
+  async resyncApiToken(currentToken) {
+    const helper = this.svc.nativeHelper;
+    if (!helper || typeof helper.fetchSessionToken !== "function") return null;
+    const nativeTok = await helper.fetchSessionToken();
+    if (nativeTok === null || nativeTok === currentToken) return null;
+    if (nativeTok) await chrome.storage.local.set({ watcherApiToken: nativeTok });
+    else await chrome.storage.local.remove("watcherApiToken");
+    return nativeTok;
+  }
+
+  /** Exécute une requête HTTP locale avec resynchronisation du jeton sur HTTP 401. */
+  async fetchWithTokenFallback(url, options, apiToken) {
+    const sendWith = (tok) => fetch(url, {
+      ...options,
+      headers: { ...(options.headers || {}), ...(tok ? { "X-Watcher-Token": tok } : {}) }
+    });
+    let response = await sendWith(apiToken);
+    if (response.status !== 401) return response;
+    const syncedToken = await this.resyncApiToken(apiToken);
+    if (syncedToken !== null) {
+      response = await sendWith(syncedToken);
+      if (response.status !== 401) return response;
+    }
+    if (apiToken) {
+      response = await sendWith("");
+      if (response.ok) await chrome.storage.local.remove("watcherApiToken");
+    }
+    return response;
   }
 
   /** Exécute une requête POST JSON authentifiée vers le serveur local. */
@@ -20,7 +51,7 @@ class BgMessageRouter {
         body: JSON.stringify(bodyObj),
         signal: AbortSignal.timeout(timeoutMs)
       };
-      const res = await this.svc.fetchWithTokenFallback(this.svc.BASE_URL + endpoint, opts, tok);
+      const res = await this.fetchWithTokenFallback(this.svc.BASE_URL + endpoint, opts, tok);
       return await res.json();
     } catch (err) {
       return { ok: false, error: errFallback + " (" + (err?.message || "réseau") + ")" };
@@ -32,7 +63,7 @@ class BgMessageRouter {
     try {
       const tok = await this.svc.getApiToken();
       const opts = { signal: AbortSignal.timeout(timeoutMs), cache: "no-store" };
-      const res = await this.svc.fetchWithTokenFallback(this.svc.BASE_URL + endpoint, opts, tok);
+      const res = await this.fetchWithTokenFallback(this.svc.BASE_URL + endpoint, opts, tok);
       return await res.json();
     } catch (_err) {
       return { ok: false, error: errFallback };

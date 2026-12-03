@@ -13,7 +13,7 @@ Document de référence embarqué automatiquement dans les exports des projets f
 
 ## 2. Assemblage & validation syntaxique (`watch_clipboard`)
 - Le service local `watch_clipboard` surveille le presse-papiers et assemble automatiquement les blocs conformes à `INSTRUCTIONS_IA.md` vers le dossier cible du projet actif.
-- **Validation syntaxique automatique** : après chaque écriture d'un fichier `.py`, `.json` ou `.js`, `watch_clipboard` exécute un contrôle syntaxique (`compile`, `json.loads` ou `node --check`). En cas d'erreur, l'événement `[SYNTAXE] fichier (ligne N)` est émis et le bouton `⚡ Auto-fix` transmet automatiquement l'extrait fautif à l'IA.
+- **Validation syntaxique automatique** : après chaque écriture d'un fichier `.py`, `.json` ou `.js`, `watch_clipboard` exécute un contrôle syntaxique (`compile`, `json.loads` ou `node --check`). En cas d'erreur, l'événement `[SYNTAXE] fichier (ligne N)` est émis et la bascule `⚡ Fix ON` transmet automatiquement l'extrait fautif à l'IA (jusqu'à 2 tentatives par fichier).
 
 ## 3. Boutons de tests, console d'avancement & couverture
 
@@ -22,9 +22,9 @@ Document de référence embarqué automatiquement dans les exports des projets f
 - **Surcharge sur un projet spécifique** : dans la popup de l'extension (champ *Script de tests*), l'utilisateur peut configurer un chemin relatif personnalisé (ex. `scripts/run_custom_tests.py` ou `run_tests.py`) pour un projet donné. L'IA ne doit jamais créer de lanceur alternatif ailleurs que `tools/run_tests_clip.py` sauf demande explicite.
 
 ### Commandes exécutées, découverte des arguments CLI et suivi d'avancement en direct
-1. **`🧪 Lancer les tests` (découverte interactive d'arguments CLI puis exécution)** :
-   - Au clic sur `🧪 Lancer les tests`, l'extension interroge `GET /test-runner-args` : le serveur inspecte statiquement via `ast` les déclarations `argparse` (`add_argument`) et les drapeaux `sys.argv` du script configuré (en filtrant les options internes gérées automatiquement comme `--report-file`, `--coverage-file`, `--failed-tests`, `--no-clipboard`).
-   - Si le script expose des paramètres configurables, une fenêtre flottante s'ouvre avec des **cases à cocher** pour les booléens (`store_true`, `store_false`, drapeaux `sys.argv`) et des **champs texte** pour les options à valeur, mémorisés par script dans `chrome.storage.local`, puis un bouton **`▶️ Démarrer les tests`** lance l'exécution avec les options sélectionnées. S'il n'y a aucun argument configurable (ou en mode `Auto-tests` / bouton guidé `🧪 Vérifier tests`), l'exécution démarre immédiatement.
+1. **`🧪 Tests` (découverte interactive d'arguments CLI puis exécution)** :
+   - Au clic sur `🧪 Tests`, l'extension interroge `GET /test-runner-args` : le serveur inspecte statiquement via `ast` les déclarations `argparse` (`add_argument`) et les drapeaux `sys.argv` du script configuré (en filtrant les options internes gérées automatiquement comme `--report-file`, `--coverage-file`, `--failed-tests`, `--no-clipboard`).
+   - Si le script expose des paramètres configurables, une fenêtre flottante s'ouvre avec des **cases à cocher** pour les booléens (`store_true`, `store_false`, drapeaux `sys.argv`) et des **champs texte** pour les options à valeur, mémorisés par script dans `chrome.storage.local`, puis un bouton **`▶️ Démarrer les tests`** lance l'exécution avec les options sélectionnées. S'il n'y a aucun argument configurable (ou en mode `🧪 Auto ON` / bouton guidé `🧪 Vérifier tests`), l'exécution démarre immédiatement.
    - Exécute en streaming non tamponné la commande :
      `python -u [chemin_lanceur] [--no-clipboard --report-file ... --coverage-file ...] [arguments_choisis]`
    - **État d'avancement et traces d'échec dans la console** : le panneau flottant (`📋 Sortie tests`) s'ouvre automatiquement et affiche le flux stdout en direct avec défilement continu (`done/total` et nom du test courant). En cas d'échec, le rapport compacté avec les traces extraites (tronqué à 6 500 caractères max) est automatiquement inséré dans le chat.
@@ -35,7 +35,11 @@ Document de référence embarqué automatiquement dans les exports des projets f
 4. **`📋 Sortie tests` & bouton d'arrêt** :
    - Rouvre ou masque la console de sortie des tests et permet d'interrompre l'arbre de processus (`taskkill /F /T` sous Windows ou `SIGKILL` sur Unix).
 
-## 4. Autres boutons d'intégration (`Build`, `Git`, `Exporter`)
+## 4. Barre flottante accessible & autres boutons (`Build`, `Git`, `Exporter`, `TODO`)
+- **Disposition compacte en 2 rangées + ARIA** :
+  - **Rangée 1 (Contexte & Automatisation)** : `🟢 Watcher (<dossier>)`, sélecteur de projet, jauge de contexte (`📊 <N> tok`), `⚡ Fix ON/OFF` et `🧪 Auto ON/OFF` (`aria-pressed`, navigation clavier `:focus-visible`).
+  - **Rangée 2 (Actions projet)** : `🆕 Chat`, `📝 TODO`, `📦 Exporter`, `🔨 Build`, `🔀 Git` et `🧪 Tests` (+ contrôles contextuels).
+  - **Rangée 3 (Conditionnelle)** : affichée uniquement lorsqu'un événement récent (`aria-live="polite"`) ou `🧹 Purger DOM` est actif.
 - **`🔨 Build`** : exécute `python -u tools/build_package.py` en streaming dans le dossier cible.
-- **`🔀 Git status` & `💬 Commit`** : exécute `git status --porcelain -uall` puis `git diff -U2 HEAD`, nettoie en pré-commit (LF, espaces traînants, URLs), `git add -A` et `git commit`, puis propose `🚀 git push origin HEAD`.
+- **`🔀 Git` & `💬 Commit`** : exécute `git status --porcelain -uall` puis `git diff -U2 HEAD`, nettoie en pré-commit (LF, espaces traînants, URLs), `git add -A` et `git commit`, puis propose `🚀 git push origin HEAD`.
 - **`📦 Exporter`** : appelle `ProjectExporter` (`export/project_exporter`) selon le périmètre choisi (`modified`, `skeleton`, `code`, `tests`, `full`) et embarque tous les fichiers `../[projet_frère]/doc(s)/*_interface.md`.

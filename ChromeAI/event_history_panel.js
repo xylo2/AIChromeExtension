@@ -3,7 +3,7 @@
 
 /**
  * Popin mobile affichant le dernier statut de chacun des 10 derniers fichiers
- * et permettant d'envoyer à l'IA ceux dont le dernier statut est KO.
+ * et permettant d'envoyer à l'IA ceux dont le dernier statut est KO ou trop grand.
  */
 class EventHistoryPanelManager {
   /** Initialise les dépendances d'injection, de budget et d'envoi au service worker. */
@@ -41,12 +41,11 @@ class EventHistoryPanelManager {
     return Array.from(latestMap.values()).slice(-10).reverse();
   }
 
-  /** Indique si une ligne de statut correspond à un état non fonctionnel. */
+  /** Indique si une ligne de statut correspond à un état non fonctionnel ou > 250 lignes. */
   isNonFunctionalStatus(eventStr) {
     const clean = String(eventStr || "").trim();
-    return /^\[(?:SYNTAXE|ATTENTE|BLOQU[EÉ])\]/i.test(clean);
+    return /^\[(?:SYNTAXE|ATTENTE|BLOQU[EÉ]|TAILLE)\]/i.test(clean);
   }
-
   /** Extrait les statuts non fonctionnels parmi la liste dédupliquée. */
   extractNonFunctionalStatuses(events) {
     const list = Array.isArray(events) ? events : [];
@@ -63,12 +62,14 @@ class EventHistoryPanelManager {
       this.sendBtnEl = null;
     }
   }
+
   /** Met à jour dynamiquement le contenu et le projet de la fenêtre ouverte. */
   refresh(watcherState) {
     if (!this.panelEl || !this.listEl) return;
     if (this.headerEl) {
       const proj = String(watcherState?.activeProject || "").trim();
-      const badge = window.GmcPanelDragHelper?.formatProjectBadge ? window.GmcPanelDragHelper.formatProjectBadge(proj) : ` [${proj || "."}]`;
+      const badge = window.GmcPanelDragHelper?.formatProjectBadge
+        ? window.GmcPanelDragHelper.formatProjectBadge(proj) : ` [${proj || "."}]`;
       this.headerEl.textContent = `📋 Derniers statuts par fichier${badge} (max 10)`;
     }
     const items = this.getLatestByFile(watcherState);
@@ -97,7 +98,6 @@ class EventHistoryPanelManager {
         : "📤 Aucun statut KO";
     }
   }
-
   /** Transmet à l'IA les fichiers non fonctionnels sans fermer automatiquement la popin. */
   sendNonFunctionalToAi(watcherState) {
     const broken = this.extractNonFunctionalStatuses(this.getLatestByFile(watcherState));
@@ -105,11 +105,11 @@ class EventHistoryPanelManager {
     if (typeof this.onBeforeSend === "function") this.onBeforeSend(broken);
     const ticks = String.fromCharCode(96).repeat(3);
     const dispatchPrompt = (syntaxErr) => {
-      const lines = ["Statuts non fonctionnels détectés lors de la copie des fichiers :", ticks + "text", broken.join("\n"), ticks];
+      const lines = ["Statuts non fonctionnels ou fichiers trop volumineux détectés :", ticks + "text", broken.join("\n"), ticks];
       if (syntaxErr?.file) {
         lines.push(`Détail de l'erreur de syntaxe dans \x60${syntaxErr.file}\x60 (${syntaxErr.message || ""}) :`, ticks + "text", String(syntaxErr.snippet || ""), ticks);
       }
-      lines.push("Peux-tu corriger ou compléter les fichiers concernés ?");
+      lines.push("Peux-tu corriger, compléter ou découper les fichiers concernés (max 250 lignes/fichier) ?");
       const prompt = lines.join("\n");
       this.budget?.recordPayload?.(prompt);
       this.chat?.insertPrompt?.(prompt, { minDelayMs: 650, maxWaitMs: 5500 });
@@ -134,7 +134,7 @@ class EventHistoryPanelManager {
     const sendBtn = document.createElement("button");
     sendBtn.type = "button";
     sendBtn.className = "gmc-git-btn-verify";
-    sendBtn.title = "Transmettre les fichiers dont le dernier statut est non fonctionnel à l'IA";
+    sendBtn.title = "Transmettre les fichiers KO ou > 250 lignes à l'IA";
     sendBtn.addEventListener("click", (e) => {
       e.stopPropagation();
       this.sendNonFunctionalToAi(typeof getWatcherState === "function" ? getWatcherState() : null);
