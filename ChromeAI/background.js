@@ -49,7 +49,6 @@ class WatcherBackgroundService {
     const stored = await chrome.storage.local.get("activeWorkspaceProject");
     return (stored.activeWorkspaceProject || "").trim();
   }
-
   /** Ajoute le paramètre ?project=... à une URL HTTP locale si un projet est actif. */
   appendProjectQuery(endpoint, project) {
     const clean = (project || "").trim();
@@ -87,11 +86,26 @@ class WatcherBackgroundService {
     await chrome.storage?.local?.set?.({ watchClipboardState: coldState });
     await this.broadcastStateToTabs(coldState);
   }
+
+  /** Applique les données reçues depuis /status à l'objet d'état local. */
+  async applyRemoteStatusData(state, data, activeProject) {
+    Object.assign(state, {
+      running: true, targetDir: data.target_dir || "", activeProject: data.active_project ?? activeProject,
+      pid: data.pid || null, command: data.command || null,
+      hasRunTestsClip: Boolean(data.has_run_tests_clip), hasExporter: Boolean(data.has_exporter),
+      hasBuildPackage: Boolean(data.has_build_package), hasGit: Boolean(data.has_git),
+      hasTodo: Boolean(data.has_todo), hasSyntaxError: Boolean(data.has_syntax_error),
+      testRunnerPath: data.test_runner_path || null, lastEvent: data.last_event || null,
+      recentEvents: Array.isArray(data.recent_events) ? data.recent_events : []
+    });
+    if (data.configured_test_runner) state.configuredTestRunner = data.configured_test_runner;
+    const root = this.extractWorkspaceRoot(state.targetDir);
+    if (root) await chrome.storage.local.set({ savedRootDir: root });
+  }
   /** Interroge /status sur le serveur local, persiste l'état et notifie les onglets. */
   async checkStatus(forceBroadcast = false) {
     if (this.isChecking) {
-      const cached = await chrome.storage.local.get("watchClipboardState");
-      return cached.watchClipboardState || { running: false };
+      return (await chrome.storage.local.get("watchClipboardState")).watchClipboardState || { running: false };
     }
     this.isChecking = true;
     const prefs = await chrome.storage.local.get(["savedTestRunner", "watcherApiToken", "activeWorkspaceProject"]);
@@ -113,20 +127,7 @@ class WatcherBackgroundService {
       const res = await this.fetchWithTokenFallback(this.BASE_URL + "/status" + q, { signal: AbortSignal.timeout(4500), cache: "no-store" }, prefs.watcherApiToken || "");
       if (res.ok) {
         const data = await res.json();
-        if (data?.status === "running") {
-          Object.assign(state, {
-            running: true, targetDir: data.target_dir || "", activeProject: data.active_project ?? activeProject,
-            pid: data.pid || null, command: data.command || null,
-            hasRunTestsClip: Boolean(data.has_run_tests_clip), hasExporter: Boolean(data.has_exporter),
-            hasBuildPackage: Boolean(data.has_build_package), hasGit: Boolean(data.has_git),
-            hasTodo: Boolean(data.has_todo), hasSyntaxError: Boolean(data.has_syntax_error),
-            testRunnerPath: data.test_runner_path || null, lastEvent: data.last_event || null,
-            recentEvents: Array.isArray(data.recent_events) ? data.recent_events : []
-          });
-          if (data.configured_test_runner) state.configuredTestRunner = data.configured_test_runner;
-          const root = this.extractWorkspaceRoot(state.targetDir);
-          if (root) await chrome.storage.local.set({ savedRootDir: root });
-        }
+        if (data?.status === "running") await this.applyRemoteStatusData(state, data, activeProject);
       }
     } catch (_err) { state.running = false; } finally { this.isChecking = false; }
     const sig = [state.running, state.targetDir, state.activeProject, state.pid, state.hasRunTestsClip, state.hasExporter, state.hasBuildPackage, state.hasGit, state.hasTodo, state.hasSyntaxError, state.lastEvent, state.recentEvents.join(";")].join("|");
@@ -146,7 +147,6 @@ class WatcherBackgroundService {
     }
     return state;
   }
-
   /** Démarre watch_clipboard via Native Messaging sur la racine du workspace. */
   startWatcher(_targetDir, extraArgs) {
     if (this.activeStartPromise) return this.activeStartPromise;

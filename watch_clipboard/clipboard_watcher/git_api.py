@@ -138,6 +138,7 @@ class GitOperations:
         if "terminal prompts disabled" in raw_output.lower() or "could not read username" in raw_output.lower():
             summary += "\nConseil : exécutez `git config --global credential.helper manager` dans un terminal."
         return f"{summary}\n\nSortie complète Git :\n{raw_output.strip()}" if len(lines) > 1 else summary
+
     def _normalize_modified_text_files(self, git_root: str, target_files: Optional[List[str]] = None) -> int:
         """Normalise les fins de ligne LF et supprime les espaces traînants avant commit."""
         candidates: List[str] = list(target_files) if target_files else []
@@ -179,6 +180,43 @@ class GitOperations:
             pass
         self._normalize_modified_text_files(git_root, target_files)
 
+    def _execute_commit(self, git_root: str, env: Dict[str, str], message: str, files: Optional[List[str]]) -> Tuple[bool, str]:
+        """Indexe les fichiers ciblés et crée le commit Git."""
+        clean_msg: str = message.strip()
+        if not clean_msg:
+            return False, "Message de commit vide."
+        safe_files: List[str] = [
+            str(item).strip().replace("\\", "/") for item in (files or [])
+            if str(item).strip() and not os.path.isabs(str(item).strip())
+            and self._is_within_allowed_roots(os.path.realpath(os.path.join(git_root, str(item).strip())), [git_root])
+        ]
+        self._run_precommit_cleanup(git_root, safe_files or None)
+        if safe_files:
+            self._run(["git", "-c", "safe.directory=*", "reset", "-q"], cwd=git_root, env=env, capture_output=True, timeout=15, check=False)
+            add_cmd: List[str] = ["git", "-c", "safe.directory=*", "add", "-A", "--", *safe_files]
+        else:
+            add_cmd = ["git", "-c", "safe.directory=*", "add", "-A"]
+        add_proc = self._run(add_cmd, cwd=git_root, env=env, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=20, check=False)
+        if add_proc.returncode != 0:
+            return False, (add_proc.stderr or add_proc.stdout or "Échec de git add.").strip()
+        proc = self._run(["git", "-c", "safe.directory=*", "commit", "-m", clean_msg], cwd=git_root, env=env, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=25, check=False)
+        out: str = (proc.stdout or proc.stderr or "").strip()
+        return (True, out) if proc.returncode == 0 else (False, out or "Échec de git commit.")
+
+    def _execute_push(self, git_root: str, env: Dict[str, str], remote: str, branch: str) -> Tuple[bool, str]:
+        """Pousse la branche courante vers le dépôt distant validé."""
+        clean_remote: str = (remote or "origin").strip() or "origin"
+        clean_branch: str = (branch or "").strip()
+        ref_re = re.compile(r"^[A-Za-z0-9._/-]+$")
+        if not ref_re.match(clean_remote) or clean_remote.startswith("-") or (clean_branch and (not ref_re.match(clean_branch) or clean_branch.startswith("-"))):
+            return False, "Paramètres remote ou branch invalides."
+        target_ref: str = clean_branch or "HEAD"
+        if os.name == "nt" and not env.get("HOME") and env.get("USERPROFILE"):
+            env["HOME"] = env["USERPROFILE"]
+        p_pu = self._run(["git", "-c", "safe.directory=*", "push", "-u", clean_remote, target_ref], cwd=git_root, env=env, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=55, check=False)
+        out_p: str = ((p_pu.stderr or "") + "\n" + (p_pu.stdout or "")).strip()
+        return (True, out_p or f"Push effectué vers {clean_remote}/{target_ref}.") if p_pu.returncode == 0 else (False, self.format_push_error(out_p))
+
     def commit_and_push(self, action: str, message: str = "", files: Optional[List[str]] = None, remote: str = "origin", branch: str = "") -> Tuple[bool, str]:
         """Exécute git add/commit ciblé ou git push vers le dépôt distant configuré."""
         git_root: Optional[str] = self._resolve_root()
@@ -186,36 +224,7 @@ class GitOperations:
             return False, "Aucun dépôt Git détecté."
         env: Dict[str, str] = {**os.environ, "GIT_TERMINAL_PROMPT": "0"}
         if action == "commit":
-            clean_msg: str = message.strip()
-            if not clean_msg:
-                return False, "Message de commit vide."
-            safe_files: List[str] = [
-                str(item).strip().replace("\\", "/") for item in (files or [])
-                if str(item).strip() and not os.path.isabs(str(item).strip())
-                and self._is_within_allowed_roots(os.path.realpath(os.path.join(git_root, str(item).strip())), [git_root])
-            ]
-            self._run_precommit_cleanup(git_root, safe_files or None)
-            if safe_files:
-                self._run(["git", "-c", "safe.directory=*", "reset", "-q"], cwd=git_root, env=env, capture_output=True, timeout=15, check=False)
-                add_cmd: List[str] = ["git", "-c", "safe.directory=*", "add", "-A", "--", *safe_files]
-            else:
-                add_cmd = ["git", "-c", "safe.directory=*", "add", "-A"]
-            add_proc = self._run(add_cmd, cwd=git_root, env=env, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=20, check=False)
-            if add_proc.returncode != 0:
-                return False, (add_proc.stderr or add_proc.stdout or "Échec de git add.").strip()
-            proc = self._run(["git", "-c", "safe.directory=*", "commit", "-m", clean_msg], cwd=git_root, env=env, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=25, check=False)
-            out: str = (proc.stdout or proc.stderr or "").strip()
-            return (True, out) if proc.returncode == 0 else (False, out or "Échec de git commit.")
+            return self._execute_commit(git_root, env, message, files)
         if action == "push":
-            clean_remote: str = (remote or "origin").strip() or "origin"
-            clean_branch: str = (branch or "").strip()
-            ref_re = re.compile(r"^[A-Za-z0-9._/-]+$")
-            if not ref_re.match(clean_remote) or clean_remote.startswith("-") or (clean_branch and (not ref_re.match(clean_branch) or clean_branch.startswith("-"))):
-                return False, "Paramètres remote ou branch invalides."
-            target_ref: str = clean_branch or "HEAD"
-            if os.name == "nt" and not env.get("HOME") and env.get("USERPROFILE"):
-                env["HOME"] = env["USERPROFILE"]
-            p_pu = self._run(["git", "-c", "safe.directory=*", "push", "-u", clean_remote, target_ref], cwd=git_root, env=env, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=55, check=False)
-            out_p: str = ((p_pu.stderr or "") + "\n" + (p_pu.stdout or "")).strip()
-            return (True, out_p or f"Push effectué vers {clean_remote}/{target_ref}.") if p_pu.returncode == 0 else (False, self.format_push_error(out_p))
+            return self._execute_push(git_root, env, remote, branch)
         return False, "Action Git inconnue."

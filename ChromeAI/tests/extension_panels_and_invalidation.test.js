@@ -87,7 +87,7 @@ test("En-têtes projet sur les popins, fermeture auto Export/Git et détection �
   const blockEl = { tagName: "PRE", closest: () => turnNode };
   assert.equal(verifier.hasSuitePromptAfterBlock({ el: blockEl }), true);
 });
-test("Fenêtre de tests verte/rouge et réinitialisation uniquement sur copie de code (hors .md/.txt)", async () => {
+test("Fenêtre de tests verte/orange/rouge et réinitialisation uniquement sur copie de code (hors .md/.txt)", async () => {
   let watcherState = { running: true, hasRunTestsClip: true, activeProject: "tools", lastEvent: "[OK] app.py" };
   let resetBtnCalls = 0;
 
@@ -134,8 +134,22 @@ test("Fenêtre de tests verte/rouge et réinitialisation uniquement sur copie de
   assert.ok(ctrl.panel.headerEl.textContent.includes("[tools]"));
   await ctrl.finalizeTestRun({ ok: true, passed: true, output: "OK (10 tests)" });
   assert.equal(ctrl.panel.panelEl.classList.contains("gmc-panel-pass"), true);
+  assert.equal(ctrl.panel.panelEl.classList.contains("gmc-panel-warn"), false);
   assert.equal(ctrl.panel.panelEl.classList.contains("gmc-panel-fail"), false);
   assert.equal(testsBtn.textContent, "✅ Tests OK");
+
+  ctrl.panel.open("⏳ Tests...", "", true, "Suite complète", "tools");
+  await ctrl.finalizeTestRun({
+    ok: true, passed: true,
+    output: "OK (10 tests)\n[TAILLE][WARN] Fonctions > 35 lignes (avertissement) :\napp.py::fn (ligne 1): 36 lignes > 35"
+  });
+  assert.equal(ctrl.panel.panelEl.classList.contains("gmc-panel-warn"), true);
+  assert.equal(ctrl.panel.panelEl.classList.contains("gmc-panel-pass"), false);
+  assert.equal(ctrl.panel.panelEl.classList.contains("gmc-panel-fail"), false);
+  assert.ok(ctrl.panel.headerEl.textContent.includes("⚠️ Rapport complet (avertissements)"));
+  ctrl.panel.close();
+  ctrl.panel.toggle();
+  assert.equal(ctrl.panel.panelEl.classList.contains("gmc-panel-warn"), true);
 
   watcherState = { ...watcherState, lastEvent: "[OK] TODO.md" };
   ctrl.invalidateOnNewFiles();
@@ -157,5 +171,6 @@ test("Fenêtre de tests verte/rouge et réinitialisation uniquement sur copie de
   ctrl.panel.open("⏳ Tests...", "", true, "Suite complète", "tools");
   await ctrl.finalizeTestRun({ ok: true, passed: false, output: "FAIL: test_demo" });
   assert.equal(ctrl.panel.panelEl.classList.contains("gmc-panel-fail"), true);
+  assert.equal(ctrl.panel.panelEl.classList.contains("gmc-panel-warn"), false);
   assert.equal(ctrl.panel.panelEl.classList.contains("gmc-panel-pass"), false);
 });

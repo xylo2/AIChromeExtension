@@ -32,26 +32,8 @@ def is_bare_windowsapps_alias(exe_path: str) -> bool:
     return os.path.basename(os.path.dirname(norm)) == "windowsapps"
 
 
-def resolve_python_executable() -> str:
-    """Résout le chemin vers un exécutable Python console fonctionnel sous Windows/Unix."""
-    if os.name != "nt":
-        return sys.executable
-    candidates: List[str] = []
-    base_exe: str = getattr(sys, "_base_executable", "") or ""
-    if base_exe:
-        candidates.append(base_exe)
-    candidates.append(sys.executable)
-    for raw in candidates:
-        if not raw:
-            continue
-        resolved: str = os.path.realpath(raw) if os.path.exists(raw) else raw
-        if not is_bare_windowsapps_alias(resolved):
-            if os.path.basename(resolved).lower() == "pythonw.exe":
-                console_cand: str = os.path.join(os.path.dirname(resolved), "python.exe")
-                if os.path.isfile(console_cand):
-                    return console_cand
-            if os.path.isfile(resolved):
-                return resolved
+def _search_windows_python_in_env_and_dirs() -> Optional[str]:
+    """Recherche python.exe dans le PATH et les répertoires standards Windows."""
     for entry in os.environ.get("PATH", "").split(os.pathsep):
         clean_dir: str = entry.strip().strip('"')
         if clean_dir and os.path.basename(os.path.normcase(clean_dir)) != "windowsapps":
@@ -68,6 +50,27 @@ def resolve_python_executable() -> str:
         for match in sorted(glob.glob(pattern), reverse=True):
             if os.path.isfile(match):
                 return match
+    return None
+def resolve_python_executable() -> str:
+    """Résout le chemin vers un exécutable Python console fonctionnel sous Windows/Unix."""
+    if os.name != "nt":
+        return sys.executable
+    base_exe: str = getattr(sys, "_base_executable", "") or ""
+    candidates: List[str] = [base_exe, sys.executable] if base_exe else [sys.executable]
+    for raw in candidates:
+        if not raw:
+            continue
+        resolved: str = os.path.realpath(raw) if os.path.exists(raw) else raw
+        if not is_bare_windowsapps_alias(resolved):
+            if os.path.basename(resolved).lower() == "pythonw.exe":
+                console_cand: str = os.path.join(os.path.dirname(resolved), "python.exe")
+                if os.path.isfile(console_cand):
+                    return console_cand
+            if os.path.isfile(resolved):
+                return resolved
+    found_dir: Optional[str] = _search_windows_python_in_env_and_dirs()
+    if found_dir:
+        return found_dir
     found: Optional[str] = shutil.which("python.exe") or shutil.which("python")
     return found or sys.executable
 

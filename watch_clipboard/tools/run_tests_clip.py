@@ -43,8 +43,6 @@ def parse_failed_tests_arg(argv: List[str]) -> List[str]:
         return [str(x).strip() for x in parsed if str(x).strip()] if isinstance(parsed, list) else []
     except Exception:
         return [x.strip() for x in raw_val.split("|") if x.strip()]
-
-
 class ClipboardTestRunner:
     """Exécute les suites unittest et Node.js, mesure la couverture et copie les erreurs."""
 
@@ -68,6 +66,7 @@ class ClipboardTestRunner:
             if cand.is_file():
                 return str(cand)
         return shutil.which("node.exe") or shutil.which("node")
+
     @classmethod
     def extract_warnings_and_console_errors(cls, raw_output: str) -> str:
         """Délègue l'extraction des avertissements Python de la sortie de test."""
@@ -100,7 +99,6 @@ class ClipboardTestRunner:
     ) -> Tuple[int, str, List[CoverageRow]]:
         """Exécute une suite Python individuelle avec mesure de couverture ou filtrage KO."""
         return run_single_python_suite(suite_name, tests_dir, top_dir, failed_filters=failed_filters)
-
     def copy_to_clipboard(self, text: str) -> bool:
         """Copie le rapport d'erreurs dans le presse-papiers système via Tkinter."""
         if not self.use_clipboard or not text:
@@ -135,16 +133,12 @@ class ClipboardTestRunner:
         if proc.returncode != 0:
             err_txt: str = ((proc.stderr or "") + "\n" + (proc.stdout or "")).strip()
             return 1, f"[ChromeAI]\n{err_txt}"
-        if failed_filters:
-            return 0, "[ChromeAI] OK (tests KO JS relancés)"
-        return 0, f"[ChromeAI] OK ({len(test_files)} fichier(s) de test)"
+        return (0, "[ChromeAI] OK (tests KO JS relancés)") if failed_filters else (0, f"[ChromeAI] OK ({len(test_files)} fichier(s) de test)")
 
-    def run(self, report_file: str = "", coverage_file: str = "", failed_tests: Optional[List[str]] = None, strict_size: bool = False) -> int:
-        """Exécute toutes les suites Python/JS, écrit les rapports et copie les échecs."""
-        root_p: Path = Path(self.project_root).resolve()
-        tools_parent: Path = root_p.parent if root_p.name == "watch_clipboard" else root_p
-        if tools_parent.name == "tools":
-            repair_tools_urls(tools_parent)
+    def _execute_all_suites(
+        self, tools_parent: Path, failed_tests: Optional[List[str]], strict_size: bool
+    ) -> Tuple[int, List[str], List[CoverageRow], int]:
+        """Exécute les suites Python/JS et audite la taille des fichiers et fonctions."""
         suites: List[Tuple[str, str, str]] = [("watch_clipboard", os.path.join(self.project_root, "tests"), self.project_root)]
         export_dir: Path = tools_parent / "export"
         if (export_dir / "tests").is_dir():
@@ -167,13 +161,23 @@ class ClipboardTestRunner:
                 summaries.append(js_summary)
             if js_rc != 0:
                 overall_rc = 1
-        audit_root: Path = tools_parent if tools_parent.name == "tools" else root_p
-        f_oversized, fn_oversized = check_directory_sizes(str(audit_root))
-        if f_oversized or fn_oversized:
-            size_lines: List[str] = ["[TAILLE] Dépassements détectés (INSTRUCTIONS_IA.md) :"] + f_oversized + fn_oversized
-            summaries.append("\n".join(size_lines))
+        audit_root: Path = tools_parent if tools_parent.name == "tools" else Path(self.project_root).resolve()
+        f_errors, fn_errors, fn_warnings = check_directory_sizes(str(audit_root))
+        if fn_warnings:
+            summaries.append("\n".join(["[TAILLE][WARN] Fonctions > 35 lignes (avertissement) :"] + fn_warnings))
+        if f_errors or fn_errors:
+            summaries.append("\n".join(["[TAILLE] Dépassements critiques (> 250l fichier / > 50l fonction) :"] + f_errors + fn_errors))
             if strict_size:
                 overall_rc = 1
+        return overall_rc, summaries, all_rows, total_tests
+
+    def run(self, report_file: str = "", coverage_file: str = "", failed_tests: Optional[List[str]] = None, strict_size: bool = False) -> int:
+        """Exécute toutes les suites Python/JS, écrit les rapports et copie les échecs."""
+        root_p: Path = Path(self.project_root).resolve()
+        tools_parent: Path = root_p.parent if root_p.name == "watch_clipboard" else root_p
+        if tools_parent.name == "tools":
+            repair_tools_urls(tools_parent)
+        overall_rc, summaries, all_rows, total_tests = self._execute_all_suites(tools_parent, failed_tests, strict_size)
         final_report: str = "\n".join(summaries).strip() or "Aucun test correspondant exécuté."
         _, cov_report = ("", "") if failed_tests else self.format_coverage_report(all_rows, total_tests=total_tests)
         print(final_report)

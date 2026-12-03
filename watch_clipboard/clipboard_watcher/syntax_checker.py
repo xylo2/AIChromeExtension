@@ -36,6 +36,20 @@ class SyntaxChecker:
             f"{'>' if ln_no == error_line else ' '} {ln_no}: {lines[ln_no - 1]}"
             for ln_no in range(start, end + 1)
         )
+    @classmethod
+    def _check_js_syntax(cls, file_path: str, rel_path: str, source: str) -> Optional[Dict[str, object]]:
+        """Contrôle la syntaxe d'un fichier JavaScript via node --check."""
+        node_bin: Optional[str] = cls._find_node()
+        if not node_bin:
+            return None
+        proc = subprocess.run([node_bin, "--check", file_path], capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=10, check=False)
+        if proc.returncode == 0:
+            return None
+        raw_err: str = ((proc.stderr or "") + "\n" + (proc.stdout or "")).strip()
+        m_line = re.search(r":(\d+)(?::\d+)?\s*$", raw_err, re.MULTILINE)
+        err_ln: int = int(m_line.group(1)) if m_line else 1
+        first_msg: str = next((ln_txt.strip() for ln_txt in raw_err.splitlines() if "SyntaxError" in ln_txt), "") or (raw_err.splitlines()[-1].strip() if raw_err else "Erreur syntaxe JS")
+        return {"file": rel_path, "line": err_ln, "message": first_msg, "snippet": cls._extract_context(source, err_ln)}
 
     @classmethod
     def check_file(cls, file_path: str, rel_path: str, encoding: str = "utf-8") -> Optional[Dict[str, object]]:
@@ -63,14 +77,4 @@ class SyntaxChecker:
             except json.JSONDecodeError as exc:
                 ln = int(exc.lineno or 1)
                 return {"file": rel_path, "line": ln, "message": f"{exc.msg} (ligne {ln}, col {exc.colno})", "snippet": cls._extract_context(source, ln)}
-        node_bin: Optional[str] = cls._find_node()
-        if not node_bin:
-            return None
-        proc = subprocess.run([node_bin, "--check", file_path], capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=10, check=False)
-        if proc.returncode == 0:
-            return None
-        raw_err: str = ((proc.stderr or "") + "\n" + (proc.stdout or "")).strip()
-        m_line = re.search(r":(\d+)(?::\d+)?\s*$", raw_err, re.MULTILINE)
-        err_ln: int = int(m_line.group(1)) if m_line else 1
-        first_msg: str = next((ln_txt.strip() for ln_txt in raw_err.splitlines() if "SyntaxError" in ln_txt), "") or (raw_err.splitlines()[-1].strip() if raw_err else "Erreur syntaxe JS")
-        return {"file": rel_path, "line": err_ln, "message": first_msg, "snippet": cls._extract_context(source, err_ln)}
+        return cls._check_js_syntax(file_path, rel_path, source)

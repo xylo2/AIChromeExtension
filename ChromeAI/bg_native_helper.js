@@ -71,6 +71,24 @@ class BgNativeHelper {
     );
   }
 
+  /** Retourne une fonction autonome sérialisable pour nettoyer le DOM avant réinjection. */
+  buildTabResetFunction() {
+    return () => {
+      window.__gmcInitialized = false;
+      document.querySelectorAll(".gmc-floating-bar, .gmc-composer-quick-group, .gmc-placeholder, .gmc-purge-btn, .gmc-git-panel, .gmc-commit-action-bar, .gmc-svg-preview-tooltip, .gmc-autosuite-banner").forEach((n) => n.remove());
+      document.querySelectorAll("[data-gmc-processed], [data-gmc-commit-processed], [data-gmc-svg-bound]").forEach((el) => {
+        el.removeAttribute("data-gmc-processed");
+        el.removeAttribute("data-gmc-commit-processed");
+        el.removeAttribute("data-gmc-svg-bound");
+        el.classList.remove("gmc-collapsed-code");
+      });
+      document.querySelectorAll("[data-gmc-has-purge], [data-gmc-copy-watched]").forEach((el) => {
+        el.removeAttribute("data-gmc-has-purge");
+        el.removeAttribute("data-gmc-copy-watched");
+      });
+    };
+  }
+
   /** Réinjecte dynamiquement les scripts et styles sur les onglets Google et DeepSeek ouverts. */
   async reinjectContentScripts() {
     if (!chrome.scripting) return;
@@ -87,27 +105,10 @@ class BgNativeHelper {
       "content_events.js", "content.js"
     ];
     try {
-      const tabs = await chrome.tabs.query({ url: urls });
-      for (const tab of tabs) {
+      for (const tab of await chrome.tabs.query({ url: urls })) {
         if (!tab.id) continue;
         try {
-          await chrome.scripting.executeScript({
-            target: { tabId: tab.id },
-            func: () => {
-              window.__gmcInitialized = false;
-              document.querySelectorAll(".gmc-floating-bar, .gmc-composer-quick-group, .gmc-placeholder, .gmc-purge-btn, .gmc-git-panel, .gmc-commit-action-bar, .gmc-svg-preview-tooltip, .gmc-autosuite-banner").forEach((n) => n.remove());
-              document.querySelectorAll("[data-gmc-processed], [data-gmc-commit-processed], [data-gmc-svg-bound]").forEach((el) => {
-                el.removeAttribute("data-gmc-processed");
-                el.removeAttribute("data-gmc-commit-processed");
-                el.removeAttribute("data-gmc-svg-bound");
-                el.classList.remove("gmc-collapsed-code");
-              });
-              document.querySelectorAll("[data-gmc-has-purge], [data-gmc-copy-watched]").forEach((el) => {
-                el.removeAttribute("data-gmc-has-purge");
-                el.removeAttribute("data-gmc-copy-watched");
-              });
-            }
-          });
+          await chrome.scripting.executeScript({ target: { tabId: tab.id }, func: this.buildTabResetFunction() });
           await chrome.scripting.insertCSS({ target: { tabId: tab.id }, files: ["styles.css"] });
           await chrome.scripting.executeScript({ target: { tabId: tab.id }, files: scripts });
         } catch (_tabErr) {}

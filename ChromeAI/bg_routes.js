@@ -81,14 +81,13 @@ class BgMessageRouter {
     return this.postJson(path, { ...body, project: proj }, timeoutMs, errMsg);
   }
 
-  /** Route les messages provenant de la popup et des content scripts. */
-  handleMessage(message, sendResponse) {
-    if (!message) return false;
+  /** Construit la table de correspondance des actions de messages supportées. */
+  buildRoutes(message) {
     const enc = encodeURIComponent;
     const subList = Array.isArray(message.subpaths) ? message.subpaths : [];
     const subQuery = subList.length ? "?subpaths=" + enc(subList.join(",")) : "";
     const msgProj = typeof message.project === "string" ? message.project : null;
-    const routes = {
+    return {
       REFRESH_STATUS: () => this.svc.checkStatus(true),
       SET_ACTIVE_PROJECT: async () => {
         await chrome.storage.local.set({ activeWorkspaceProject: String(message.project || "").trim() });
@@ -118,6 +117,12 @@ class BgMessageRouter {
       START_PROJECT_TESTS: () => this.svc.startProjectTests(message.failedTests, message.extraArgs),
       GIT_PUSH: () => this.postWithProject("/git-push", { remote: message.remote || "origin", branch: message.branch || "HEAD" }, 65000, "Erreur git push.", msgProj)
     };
+  }
+
+  /** Route les messages provenant de la popup et des content scripts. */
+  handleMessage(message, sendResponse) {
+    if (!message) return false;
+    const routes = this.buildRoutes(message);
     if (!routes[message.type]) return false;
     routes[message.type]().then(sendResponse);
     return true;

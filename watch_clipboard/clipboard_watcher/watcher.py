@@ -48,7 +48,6 @@ class ClipboardWatcher:
             return int(ctypes.windll.user32.GetClipboardSequenceNumber())
         except Exception:
             return None
-
     def _get_clipboard_text(self, retries: int = 3) -> Optional[str]:
         """Lit le contenu texte du presse-papiers avec tentatives en cas de contention."""
         if self._root is None:
@@ -63,6 +62,7 @@ class ClipboardWatcher:
                 if attempt < retries - 1:
                     time.sleep(0.015)
         return None
+
     def _clear_clipboard_once(self) -> None:
         """Vide le presse-papiers au démarrage pour éviter de retraiter un ancien bloc."""
         if os.name == "nt":
@@ -81,8 +81,29 @@ class ClipboardWatcher:
             except tk.TclError:
                 pass
 
+    def _poll_loop(self, initial_last_seen: str) -> None:
+        """Exécute la boucle infinie de scrutation du presse-papiers jusqu'à interruption."""
+        last_seen: str = initial_last_seen
+        while True:
+            if self._should_exit_with_browser():
+                print(f"\nNavigateur ({self._browser_exe}) fermé : arrêt automatique de watch_clipboard.")
+                break
+            seq_num: Optional[int] = self._get_win32_sequence_number()
+            if seq_num is not None and seq_num == self._last_seq_num:
+                time.sleep(self.config.poll_interval)
+                continue
+            current: Optional[str] = self._get_clipboard_text()
+            if current is not None:
+                if seq_num is not None:
+                    self._last_seq_num = seq_num
+                if current and current != last_seen:
+                    last_seen = current
+                    if self.assembler.process_text(current) > 0:
+                        print("--> Bloc(s) traité(s).\n", flush=True)
+            time.sleep(self.config.poll_interval)
+
     def start(self) -> None:
-        """Lance la boucle principale de surveillance et d'assemblage des fichiers."""
+        """Initialise l'interface Tk, nettoie le presse-papiers initial et lance la boucle."""
         os.makedirs(self.base_dir, exist_ok=True)
         os.makedirs(self.assembler.temp_dir, exist_ok=True)
         self._root = tk.Tk()
@@ -97,23 +118,7 @@ class ClipboardWatcher:
         print(f"Écoute activée (dossier parent : '{os.path.abspath(self.base_dir)}')...", flush=True)
         print(f"Cache miroir : '{os.path.abspath(self.assembler.temp_dir)}'", flush=True)
         try:
-            while True:
-                if self._should_exit_with_browser():
-                    print(f"\nNavigateur ({self._browser_exe}) fermé : arrêt automatique de watch_clipboard.")
-                    break
-                seq_num: Optional[int] = self._get_win32_sequence_number()
-                if seq_num is not None and seq_num == self._last_seq_num:
-                    time.sleep(self.config.poll_interval)
-                    continue
-                current: Optional[str] = self._get_clipboard_text()
-                if current is not None:
-                    if seq_num is not None:
-                        self._last_seq_num = seq_num
-                    if current and current != last_seen:
-                        last_seen = current
-                        if self.assembler.process_text(current) > 0:
-                            print("--> Bloc(s) traité(s).\n", flush=True)
-                time.sleep(self.config.poll_interval)
+            self._poll_loop(last_seen)
         except KeyboardInterrupt:
             print("\nArrêt de l'écoute.")
         finally:

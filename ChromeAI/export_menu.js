@@ -33,25 +33,8 @@ class ExportMenuManager {
     return s ? Math.max(1, Math.ceil(s.length / 4)) : 0;
   }
 
-  /** Découpe un export consolidé en lots <= maxTokens aux frontières de fichiers. */
-  splitExportIntoChunks(content, filename, maxTokens = this.DEEPSEEK_SAFE_CHUNK_TOKENS) {
-    const raw = String(content || "");
-    const fname = String(filename || "project_export.txt");
-    if (!raw || this.estimateTextTokens(raw) <= maxTokens) {
-      return [{ filename: fname, content: raw, tokens: this.estimateTextTokens(raw), fileCount: 0, part: 1, totalParts: 1 }];
-    }
-    const lines = raw.split("\n");
-    const sections = [];
-    let currBlock = [];
-    const isFileSep = (ln) => /^===\s*FILE:\s*.+===\s*$/.test(ln) || /^---\s+\S.+\s+---\s*$/.test(ln);
-    for (const ln of lines) {
-      if (isFileSep(ln) && currBlock.length > 0) {
-        sections.push(currBlock.join("\n") + "\n");
-        currBlock = [];
-      }
-      currBlock.push(ln);
-    }
-    if (currBlock.length > 0) sections.push(currBlock.join("\n"));
+  /** Regroupe des sections de fichiers en lots ne dépassant pas maxTokens. */
+  groupSectionsByTokenLimit(sections, maxTokens) {
     const groups = [];
     let currSecs = [], currToks = 0;
     for (const sec of sections) {
@@ -65,8 +48,25 @@ class ExportMenuManager {
       currToks += secToks;
     }
     if (currSecs.length > 0) groups.push(currSecs);
-    const totalParts = groups.length;
-    const stem = fname.replace(/\.txt$/i, "");
+    return groups;
+  }
+
+  /** Découpe un export consolidé en lots <= maxTokens aux frontières de fichiers. */
+  splitExportIntoChunks(content, filename, maxTokens = this.DEEPSEEK_SAFE_CHUNK_TOKENS) {
+    const raw = String(content || ""), fname = String(filename || "project_export.txt");
+    if (!raw || this.estimateTextTokens(raw) <= maxTokens) {
+      return [{ filename: fname, content: raw, tokens: this.estimateTextTokens(raw), fileCount: 0, part: 1, totalParts: 1 }];
+    }
+    const sections = [];
+    let currBlock = [];
+    const isFileSep = (ln) => /^===\s*FILE:\s*.+===\s*$/.test(ln) || /^---\s+\S.+\s+---\s*$/.test(ln);
+    for (const ln of raw.split("\n")) {
+      if (isFileSep(ln) && currBlock.length > 0) { sections.push(currBlock.join("\n") + "\n"); currBlock = []; }
+      currBlock.push(ln);
+    }
+    if (currBlock.length > 0) sections.push(currBlock.join("\n"));
+    const groups = this.groupSectionsByTokenLimit(sections, maxTokens);
+    const totalParts = groups.length, stem = fname.replace(/\.txt$/i, "");
     return groups.map((secs, idx) => {
       const partNum = idx + 1;
       const partName = totalParts > 1 ? `${stem}_part${partNum}_of_${totalParts}.txt` : fname;
@@ -122,6 +122,22 @@ class ExportMenuManager {
     } catch (_err) {}
   }
 
+  /** Construit la grille des cases à cocher des sous-dossiers exportables. */
+  buildFolderSelector(folders, folderCheckboxes, onChangeFn) {
+    const folderBox = document.createElement("div"); folderBox.className = "gmc-export-folders-box";
+    if (!Array.isArray(folders) || folders.length === 0) return folderBox;
+    const fTitle = document.createElement("div"); fTitle.className = "gmc-export-sublabel"; fTitle.textContent = "Dossiers à inclure :"; folderBox.appendChild(fTitle);
+    const grid = document.createElement("div"); grid.className = "gmc-export-folders-grid";
+    for (const dirName of folders) {
+      const lbl = document.createElement("label"); lbl.className = "gmc-export-folder-chip";
+      const cb = document.createElement("input"); cb.type = "checkbox"; cb.checked = true; cb.dataset.folder = dirName;
+      cb.addEventListener("change", onChangeFn);
+      folderCheckboxes.push(cb); lbl.append(cb, document.createTextNode(` ${dirName}`)); grid.appendChild(lbl);
+    }
+    folderBox.appendChild(grid);
+    return folderBox;
+  }
+
   /** Ouvre ou ferme le panneau déplaçable de choix du périmètre et du mode d'export. */
   toggle(onSelectMode, folders = [], projectName = "") {
     if (this.menuEl) { this.close(); return; }
@@ -129,18 +145,8 @@ class ExportMenuManager {
     const header = document.createElement("div"); header.className = "gmc-git-panel-header";
     const projBadge = window.GmcPanelDragHelper?.formatProjectBadge ? window.GmcPanelDragHelper.formatProjectBadge(projectName) : ` [${String(projectName || "").trim() || "."}]`;
     header.textContent = `📦 Périmètre d'export${projBadge} (⭐ = recommandé)`;
-    const folderCheckboxes = [], modeBtnsById = {}, folderBox = document.createElement("div"); folderBox.className = "gmc-export-folders-box";
-    if (Array.isArray(folders) && folders.length > 0) {
-      const fTitle = document.createElement("div"); fTitle.className = "gmc-export-sublabel"; fTitle.textContent = "Dossiers à inclure :"; folderBox.appendChild(fTitle);
-      const grid = document.createElement("div"); grid.className = "gmc-export-folders-grid";
-      for (const dirName of folders) {
-        const lbl = document.createElement("label"); lbl.className = "gmc-export-folder-chip";
-        const cb = document.createElement("input"); cb.type = "checkbox"; cb.checked = true; cb.dataset.folder = dirName;
-        cb.addEventListener("change", () => this.refreshDynamicEstimates(modeBtnsById, folderCheckboxes));
-        folderCheckboxes.push(cb); lbl.append(cb, document.createTextNode(` ${dirName}`)); grid.appendChild(lbl);
-      }
-      folderBox.appendChild(grid);
-    }
+    const folderCheckboxes = [], modeBtnsById = {};
+    const folderBox = this.buildFolderSelector(folders, folderCheckboxes, () => this.refreshDynamicEstimates(modeBtnsById, folderCheckboxes));
     const list = document.createElement("div"); list.className = "gmc-git-panel-list";
     for (const item of this.MODES) {
       const btn = document.createElement("button"); btn.type = "button"; btn.className = "gmc-git-item-row gmc-export-mode-btn";
@@ -151,8 +157,7 @@ class ExportMenuManager {
         if (this.budget?.shouldConfirmHeavyExport(est) && typeof window.confirm === "function" && !window.confirm(`Cet export pèse ~${(est / 1000).toFixed(1)}k tokens et risque de saturer la conversation.\nContinuer quand même ?`)) return;
         const checked = folderCheckboxes.filter((c) => c.checked).map((c) => c.dataset.folder);
         const subpaths = folderCheckboxes.length > 0 && checked.length < folderCheckboxes.length ? checked : [];
-        this.close();
-        onSelectMode(item.id, subpaths);
+        this.close(); onSelectMode(item.id, subpaths);
       });
       list.appendChild(btn);
     }

@@ -92,6 +92,9 @@ pre.gmc-collapsed-code, code.gmc-collapsed-code, .gmc-spilled-hidden, .gmc-colla
 .gmc-git-panel.gmc-panel-pass { background: #052e16; border-color: #22c55e; }
 .gmc-git-panel.gmc-panel-pass .gmc-git-panel-header { color: #86efac; }
 .gmc-git-panel.gmc-panel-pass .gmc-test-output-pre { background: #022c22; border-color: #16a34a; color: #dcfce7; }
+.gmc-git-panel.gmc-panel-warn { background: #78350f; border-color: #f59e0b; }
+.gmc-git-panel.gmc-panel-warn .gmc-git-panel-header { color: #fde68a; }
+.gmc-git-panel.gmc-panel-warn .gmc-test-output-pre { background: #451a03; border-color: #d97706; color: #fef3c7; }
 .gmc-git-panel.gmc-panel-fail { background: #450a0a; border-color: #ef4444; }
 .gmc-git-panel.gmc-panel-fail .gmc-git-panel-header { color: #fca5a5; }
 .gmc-git-panel.gmc-panel-fail .gmc-test-output-pre { background: #2b0909; border-color: #dc2626; color: #fee2e2; }
@@ -132,4 +135,5 @@ pre.gmc-collapsed-code, code.gmc-collapsed-code, .gmc-spilled-hidden, .gmc-colla
 .gmc-export-folders-box { margin-bottom: 8px; padding: 6px 8px; border-radius: 6px; background: #0f172a; border: 1px solid #334155; }
 .gmc-export-sublabel { font-size: 11px; color: #94a3b8; margin-bottom: 5px; font-weight: 600; }
 .gmc-export-folders-grid { display: flex; flex-wrap: wrap; gap: 6px; }
+.gmc-export-folder-chip { display: inline-flex; align-items: center; gap: 4px; padding: 2px 6px; border-radius: 4px; background: #1e293b; font-size: 11px; cursor: pointer; }
 .gmc-export-folder-chip { display: inline-flex; align-items: center; gap: 4px; padding: 2px 6px; border-radius: 4px; background: #1e293b; font-size: 11px; cursor: pointer; }

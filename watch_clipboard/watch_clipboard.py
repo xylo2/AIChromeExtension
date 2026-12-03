@@ -58,36 +58,44 @@ class ApplicationRunner:
     ) -> None:
         """Configure et instancie l'assembleur, le watcher et le serveur de statut."""
         self.target_dir: str = target_dir
-        self.config: WatcherConfig = WatcherConfig(config_path=config_file)
+        self.config: WatcherConfig = self._load_config(config_file, poll_interval, port, clear_on_startup)
+        self.assembler: FileAssembler = FileAssembler(base_dir=self.target_dir, config=self.config)
+        self.watcher: ClipboardWatcher = ClipboardWatcher(base_dir=self.target_dir, assembler=self.assembler, config=self.config)
+        self.status_server: Optional[StatusServer] = self._build_status_server(api_token, allowed_origin)
+    @staticmethod
+    def _load_config(
+        config_file: str,
+        poll_interval: Optional[float],
+        port: Optional[int],
+        clear_on_startup: Optional[bool],
+    ) -> WatcherConfig:
+        """Charge config.ini et applique les surcharges CLI fournies."""
+        cfg: WatcherConfig = WatcherConfig(config_path=config_file)
         if poll_interval is not None:
-            self.config.poll_interval = poll_interval
+            cfg.poll_interval = poll_interval
         if port is not None:
-            self.config.server_port = port
+            cfg.server_port = port
         if clear_on_startup is not None:
-            self.config.clear_on_startup = clear_on_startup
-        self.assembler: FileAssembler = FileAssembler(
-            base_dir=self.target_dir,
-            config=self.config,
-        )
-        self.watcher: ClipboardWatcher = ClipboardWatcher(
-            base_dir=self.target_dir,
+            cfg.clear_on_startup = clear_on_startup
+        return cfg
+
+    def _build_status_server(
+        self, api_token: Optional[str], allowed_origin: Optional[str]
+    ) -> Optional[StatusServer]:
+        """Instancie StatusServer si le serveur HTTP local est activé."""
+        if not self.config.server_enabled:
+            return None
+        tok: str = _resolve_default_api_token(api_token)
+        raw_orig = allowed_origin if allowed_origin is not None else os.environ.get("WATCH_CLIPBOARD_ORIGIN", "")
+        return StatusServer(
+            host=self.config.server_host,
+            port=self.config.server_port,
+            target_dir=self.target_dir,
+            test_runner_path=self.config.test_runner_path,
+            api_token=tok,
+            allowed_origin=raw_orig.strip(),
             assembler=self.assembler,
-            config=self.config,
         )
-        self.status_server: Optional[StatusServer] = None
-        if self.config.server_enabled:
-            tok: str = _resolve_default_api_token(api_token)
-            raw_orig = allowed_origin if allowed_origin is not None else os.environ.get("WATCH_CLIPBOARD_ORIGIN", "")
-            orig: str = raw_orig.strip()
-            self.status_server = StatusServer(
-                host=self.config.server_host,
-                port=self.config.server_port,
-                target_dir=self.target_dir,
-                test_runner_path=self.config.test_runner_path,
-                api_token=tok,
-                allowed_origin=orig,
-                assembler=self.assembler,
-            )
 
     def run(self) -> None:
         """Démarre le serveur HTTP de statut puis la boucle principale de scrutation."""

@@ -42,6 +42,25 @@ class TodoPanelManager {
       setTimeout(() => { if (sendBtn) sendBtn.textContent = "→ Envoyer à l'IA"; }, 1800);
     }
   }
+  /** Construit la barre d'actions Envoyer / Fermer de la popin TODO. */
+  buildActionsRow() {
+    const actions = document.createElement("div");
+    actions.className = "gmc-git-panel-actions";
+    const sendBtn = document.createElement("button");
+    sendBtn.type = "button";
+    sendBtn.className = "gmc-git-btn-validate";
+    sendBtn.textContent = "→ Envoyer à l'IA";
+    sendBtn.disabled = !this.content.trim();
+    sendBtn.addEventListener("click", (e) => { e.stopPropagation(); this.sendToAi(sendBtn); });
+    const closeBtn = document.createElement("button");
+    closeBtn.type = "button";
+    closeBtn.className = "gmc-git-btn-close";
+    closeBtn.textContent = "Fermer";
+    closeBtn.addEventListener("click", (e) => { e.stopPropagation(); this.close(); });
+    actions.append(sendBtn, closeBtn);
+    return actions;
+  }
+
   /** Ouvre la popin déplaçable affichant TODO.md avec boutons Envoyer et Fermer. */
   open(filename, content, projectName = "") {
     this.close();
@@ -58,27 +77,7 @@ class TodoPanelManager {
     const pre = document.createElement("pre");
     pre.className = "gmc-test-output-pre";
     pre.textContent = this.content || "(Fichier vide)";
-    const actions = document.createElement("div");
-    actions.className = "gmc-git-panel-actions";
-    const sendBtn = document.createElement("button");
-    sendBtn.type = "button";
-    sendBtn.className = "gmc-git-btn-validate";
-    sendBtn.textContent = "→ Envoyer à l'IA";
-    sendBtn.disabled = !this.content.trim();
-    sendBtn.addEventListener("click", (e) => {
-      e.stopPropagation();
-      this.sendToAi(sendBtn);
-    });
-    const closeBtn = document.createElement("button");
-    closeBtn.type = "button";
-    closeBtn.className = "gmc-git-btn-close";
-    closeBtn.textContent = "Fermer";
-    closeBtn.addEventListener("click", (e) => {
-      e.stopPropagation();
-      this.close();
-    });
-    actions.append(sendBtn, closeBtn);
-    panel.append(header, pre, actions);
+    panel.append(header, pre, this.buildActionsRow());
     document.body.appendChild(panel);
     window.GmcPanelDragHelper?.attach?.(panel, header, "todo_panel");
     this.panelEl = panel;

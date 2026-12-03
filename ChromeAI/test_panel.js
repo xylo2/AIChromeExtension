@@ -16,6 +16,7 @@ class TestOutputPanelManager {
     this.stopBtnEl = null;
     this.fullReport = "";
     this.passed = false;
+    this.hasWarning = false;
     this.hasFinished = false;
     this.isRunning = false;
     this.runLabel = "";
@@ -43,12 +44,23 @@ class TestOutputPanelManager {
     return `${baseTitle}${projBadge}${runSuffix}`;
   }
 
-  /** Applique la coloration verte (succès) ou rouge (échec/arrêt) sur la fenêtre de sortie. */
+  /** Indique si le rapport comporte un avertissement de taille ([TAILLE][WARN]). */
+  detectReportWarning(text) {
+    return /\[TAILLE\]\[WARN\]/.test(String(text || ""));
+  }
+
+  /** Applique la coloration verte (succès), orange (warning taille) ou rouge (échec/arrêt). */
   applyStatusTheme() {
     if (!this.panelEl || !this.panelEl.classList) return;
-    this.panelEl.classList.remove("gmc-panel-pass", "gmc-panel-fail");
+    this.panelEl.classList.remove("gmc-panel-pass", "gmc-panel-warn", "gmc-panel-fail");
     if (this.isRunning || !this.hasFinished) return;
-    this.panelEl.classList.add(this.passed ? "gmc-panel-pass" : "gmc-panel-fail");
+    if (!this.passed) {
+      this.panelEl.classList.add("gmc-panel-fail");
+    } else if (this.hasWarning) {
+      this.panelEl.classList.add("gmc-panel-warn");
+    } else {
+      this.panelEl.classList.add("gmc-panel-pass");
+    }
   }
   /** Rend le panneau déplaçable par glisser-déposer depuis sa barre d'en-tête. */
   makeDraggable(panel, handle) {
@@ -90,26 +102,8 @@ class TestOutputPanelManager {
       document.addEventListener?.("mouseup", onUp);
     });
   }
-  /** Construit et affiche le panneau flottant sans fermeture automatique. */
-  open(titleText = "⏳ Exécution des tests en cours...", initialText = "", running = false, runLabel = null, projectName = null) {
-    this.close();
-    this.isRunning = Boolean(running);
-    if (typeof runLabel === "string") this.runLabel = runLabel;
-    if (typeof projectName === "string") this.projectName = projectName;
-    if (this.isRunning) {
-      this.fullReport = String(initialText || "");
-      this.passed = false;
-      this.hasFinished = false;
-    }
-    const panel = document.createElement("div");
-    panel.className = "gmc-git-panel gmc-test-output-panel";
-    const header = document.createElement("div");
-    header.className = "gmc-git-panel-header";
-    header.title = "Cliquer-glisser pour déplacer cette fenêtre";
-    header.textContent = this.formatHeaderTitle(titleText);
-    const pre = document.createElement("pre");
-    pre.className = "gmc-test-output-pre";
-    pre.textContent = initialText;
+  /** Construit la barre de boutons d'action (Arrêter, Copier, Envoyer, Fermer). */
+  buildPanelActions() {
     const actions = document.createElement("div");
     actions.className = "gmc-git-panel-actions";
     const stopBtn = document.createElement("button");
@@ -153,12 +147,37 @@ class TestOutputPanelManager {
     closeBtn.textContent = "Fermer";
     closeBtn.addEventListener("click", () => this.close());
     actions.append(stopBtn, copyBtn, sendBtn, closeBtn);
+    this.stopBtnEl = stopBtn;
+    return actions;
+  }
+
+  /** Construit et affiche le panneau flottant sans fermeture automatique. */
+  open(titleText = "⏳ Exécution des tests en cours...", initialText = "", running = false, runLabel = null, projectName = null) {
+    this.close();
+    this.isRunning = Boolean(running);
+    if (typeof runLabel === "string") this.runLabel = runLabel;
+    if (typeof projectName === "string") this.projectName = projectName;
+    if (this.isRunning) {
+      this.fullReport = String(initialText || "");
+      this.passed = false;
+      this.hasWarning = false;
+      this.hasFinished = false;
+    }
+    const panel = document.createElement("div");
+    panel.className = "gmc-git-panel gmc-test-output-panel";
+    const header = document.createElement("div");
+    header.className = "gmc-git-panel-header";
+    header.title = "Cliquer-glisser pour déplacer cette fenêtre";
+    header.textContent = this.formatHeaderTitle(titleText);
+    const pre = document.createElement("pre");
+    pre.className = "gmc-test-output-pre";
+    pre.textContent = initialText;
+    const actions = this.buildPanelActions();
     panel.append(header, pre, actions);
     document.body.appendChild(panel);
     this.panelEl = panel;
     this.headerEl = header;
     this.preEl = pre;
-    this.stopBtnEl = stopBtn;
     this.applyStatusTheme();
     this.makeDraggable(panel, header);
   }
@@ -173,15 +192,16 @@ class TestOutputPanelManager {
     }
   }
 
-  /** Clôture l'affichage de l'exécution avec le statut final (succès, échec ou arrêt). */
+  /** Clôture l'affichage de l'exécution avec le statut final (succès, warning, échec ou arrêt). */
   finish(passed, finalText, stopped = false) {
     this.isRunning = false;
     this.hasFinished = true;
     this.passed = Boolean(passed) && !stopped;
     if (finalText) this.fullReport = finalText;
+    this.hasWarning = this.passed && this.detectReportWarning(this.fullReport);
     if (this.stopBtnEl) this.stopBtnEl.style.display = "none";
     if (this.headerEl) {
-      const base = stopped ? "⏹️ Exécution arrêtée" : (this.passed ? "✅ Rapport complet" : "⚠️ Rapport complet des échecs");
+      const base = stopped ? "⏹️ Exécution arrêtée" : (this.passed ? (this.hasWarning ? "⚠️ Rapport complet (avertissements)" : "✅ Rapport complet") : "⚠️ Rapport complet des échecs");
       this.headerEl.textContent = this.formatHeaderTitle(base);
     }
     if (this.preEl && finalText) {
@@ -195,7 +215,7 @@ class TestOutputPanelManager {
   toggle() {
     if (this.panelEl) { this.close(); return; }
     if (!this.fullReport && !this.isRunning) return;
-    const title = this.isRunning ? "⏳ Exécution en cours..." : (this.passed ? "✅ Rapport complet" : "⚠️ Rapport complet des échecs");
+    const title = this.isRunning ? "⏳ Exécution en cours..." : (this.passed ? (this.hasWarning ? "⚠️ Rapport complet (avertissements)" : "✅ Rapport complet") : "⚠️ Rapport complet des échecs");
     this.open(title, this.fullReport, this.isRunning);
   }
 }

@@ -45,3 +45,23 @@ test("aucun fichier .js ou .css orphelin dans ChromeAI et syntaxe JS valide", ()
 
   assert.deepEqual(orphans, [], `Fichiers orphelins détectés dans ChromeAI : ${orphans.join(", ")}`);
 });
+
+test("BgNativeHelper.reinjectContentScripts passe une fonction sérialisable valide à executeScript", async () => {
+  const executedFns = [];
+  const sandbox = {
+    globalThis: {},
+    chrome: {
+      tabs: { query: async () => [{ id: 42 }] },
+      scripting: {
+        executeScript: async (opts) => { if (opts.func) executedFns.push(opts.func); },
+        insertCSS: async () => {}
+      }
+    }
+  };
+  vm.createContext(sandbox);
+  vm.runInContext(fs.readFileSync(path.join(EXTENSION_DIR, "bg_native_helper.js"), "utf-8"), sandbox);
+  const helper = new sandbox.globalThis.GmcBgNativeHelper("com.watch_clipboard.host", "C:\\git");
+  await helper.reinjectContentScripts();
+  assert.equal(executedFns.length, 1);
+  new vm.Script(`(${executedFns.at(0).toString()})()`, { filename: "reinject_func.js" });
+});

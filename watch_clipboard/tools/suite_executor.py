@@ -5,7 +5,7 @@ import os
 import re
 import sys
 import trace
-from typing import Dict, List, Optional, Set, Tuple
+from typing import Any, Dict, List, Optional, Set, Tuple
 import unittest
 import warnings
 from tools.coverage_report import CoverageReporter, CoverageRow
@@ -91,33 +91,36 @@ def _filter_unittest_suite(suite: unittest.TestSuite, failed_filters: List[str])
     return filtered
 
 
+def _extract_failure_block(lines: List[str], header: str, seen_sigs: Set[str], top_dir: str) -> str:
+    """Formate ou déduplique un bloc d'échec unittest."""
+    err_lines: List[str] = []
+    for ln in reversed(lines):
+        if ln.startswith(("---", "Ran ", "FAILED")) or ln.lstrip().startswith(('File "', "Traceback")):
+            break
+        err_lines.append(ln)
+    err_lines.reverse()
+    err_block: str = "\n".join(err_lines) if err_lines else lines[-1]
+    sig: str = err_block[:160]
+    if sig in seen_sigs:
+        return f"[DOUBLON] {header} -> {err_lines[-1][:140] if err_lines else ''}"
+    seen_sigs.add(sig)
+    loc_hint, code_hint = _extract_location_and_snippet(lines, top_dir)
+    truncated_err: str = err_block if len(err_block) <= 600 else err_block[:600] + " [...]"
+    return "\n".join([p for p in (header, loc_hint, code_hint, truncated_err) if p])
+
+
 def compact_error_report(raw_output: str, top_dir: str = "", max_chars: int = MAX_COMPACT_REPORT_CHARS) -> str:
     """Condense et déduplique les tracebacks unittest en conservant les détails d'assertion."""
-    sections: List[str] = re.split(r"(?m)^={60,}\s*$", raw_output)
     kept_blocks: List[str] = []
     seen_sigs: Set[str] = set()
     summary_line: str = ""
-    for sec in sections:
+    for sec in re.split(r"(?m)^={60,}\s*$", raw_output):
         lines: List[str] = [ln.rstrip() for ln in sec.strip().splitlines() if ln.strip()]
         if not lines:
             continue
         header: str = next(iter(lines))
         if header.startswith(("ERROR:", "FAIL:")):
-            err_lines: List[str] = []
-            for ln in reversed(lines):
-                if ln.startswith(("---", "Ran ", "FAILED")) or ln.lstrip().startswith(('File "', "Traceback")):
-                    break
-                err_lines.append(ln)
-            err_lines.reverse()
-            err_block: str = "\n".join(err_lines) if err_lines else lines[-1]
-            sig: str = err_block[:160]
-            if sig in seen_sigs:
-                kept_blocks.append(f"[DOUBLON] {header} -> {err_lines[-1][:140] if err_lines else ''}")
-                continue
-            seen_sigs.add(sig)
-            loc_hint, code_hint = _extract_location_and_snippet(lines, top_dir)
-            truncated_err: str = err_block if len(err_block) <= 600 else err_block[:600] + " [...]"
-            kept_blocks.append("\n".join([p for p in (header, loc_hint, code_hint, truncated_err) if p]))
+            kept_blocks.append(_extract_failure_block(lines, header, seen_sigs, top_dir))
         for ln in lines:
             if ln.startswith("Ran "):
                 summary_line = ln
@@ -131,6 +134,68 @@ def compact_error_report(raw_output: str, top_dir: str = "", max_chars: int = MA
         head_budget: int = max(0, max_chars - len(tail))
         result = (result[:head_budget].rstrip() + tail) if head_budget > 0 else tail[:max_chars]
     return result
+def _build_coverage_rows(tracer: trace.Trace, top_dir: str) -> List[CoverageRow]:
+    """Calcule les lignes exécutables couvertes et manquantes depuis tracer."""
+    hit_by_file: Dict[str, Set[int]] = {}
+    for (fname, lineno), cnt in tracer.results().counts.items():
+        if cnt > 0:
+            hit_by_file.setdefault(os.path.realpath(fname), set()).add(lineno)
+    cov_rows: List[CoverageRow] = []
+    for src in CoverageReporter.collect_source_files(top_dir):
+        exec_lns: Set[int] = CoverageReporter.executable_lines(src)
+        if exec_lns:
+            covered: Set[int] = exec_lns & hit_by_file.get(src, set())
+            rel_src = os.path.relpath(src, top_dir).replace("\\", "/")
+            cov_rows.append((rel_src, len(covered), len(exec_lns), sorted(exec_lns - covered)))
+    return cov_rows
+
+
+def _execute_traced_discovery(
+    suite_name: str,
+    tests_dir: str,
+    top_dir: str,
+    failed_filters: Optional[List[str]],
+    tee_stream: _TeeTestStream,
+    tracer: trace.Trace,
+) -> unittest.TestResult:
+    """Découvre et exécute les tests sous trace.Trace."""
+    loader = unittest.TestLoader()
+    discovered = loader.discover(start_dir=tests_dir, pattern="test_*.py", top_level_dir=top_dir)
+    suite_to_run = _filter_unittest_suite(discovered, failed_filters) if failed_filters else discovered
+    print(f"[{suite_name}] Démarrage ({suite_to_run.countTestCases()} test(s))...", flush=True)
+    return tracer.runfunc(lambda: unittest.TextTestRunner(stream=tee_stream, verbosity=2).run(suite_to_run))
+
+
+def _swap_suite_modules(tests_dir: str, top_dir: str) -> Tuple[Dict[str, Any], Dict[str, Any], List[str]]:
+    """Isole sys.modules et sys.path pour l'exécution d'une suite unittest."""
+    top_real: str = os.path.realpath(top_dir)
+    saved_tests = {k: sys.modules.pop(k) for k in list(sys.modules) if k == "tests" or k.startswith("tests.")}
+    saved_proj = {k: sys.modules.pop(k) for k, m in list(sys.modules.items()) if getattr(m, "__file__", None) and os.path.realpath(str(m.__file__)).startswith(top_real + os.sep)}
+    added_paths: List[str] = [p for p in (top_dir, tests_dir) if p not in sys.path]
+    for p in added_paths:
+        sys.path.insert(0, p)
+    return saved_tests, saved_proj, added_paths
+
+
+def _restore_suite_modules(saved_tests: Dict[str, Any], saved_proj: Dict[str, Any], added_paths: List[str]) -> None:
+    """Restaure sys.modules et sys.path après exécution de la suite."""
+    for k in list(sys.modules):
+        if k == "tests" or k.startswith("tests."):
+            sys.modules.pop(k, None)
+    sys.modules.update(saved_proj)
+    sys.modules.update(saved_tests)
+    for p in added_paths:
+        if p in sys.path:
+            sys.path.remove(p)
+
+
+def _format_suite_failure(suite_name: str, raw_out: str, warn_text: str, top_dir: str) -> str:
+    """Formate le rapport compacté d'échec ou d'avertissement d'une suite."""
+    compact: str = compact_error_report(raw_out, top_dir=top_dir)
+    detail_txt: str = f"{compact}{chr(10)}WARNINGS DÉTECTÉS :{chr(10)}{warn_text}".strip() if warn_text else compact
+    return f"[{suite_name}]\n{detail_txt}"
+
+
 def run_single_python_suite(
     suite_name: str,
     tests_dir: str,
@@ -140,94 +205,29 @@ def run_single_python_suite(
     """Exécute une suite unittest isolée sous trace.Trace et calcule la couverture."""
     if not os.path.isdir(tests_dir):
         return 1, f"[{suite_name}] Dossier de tests introuvable : {tests_dir}", []
-    saved_test_mods = {
-        k: sys.modules.pop(k)
-        for k in list(sys.modules)
-        if k == "tests" or k.startswith("tests.")
-    }
-    top_real: str = os.path.realpath(top_dir)
-    saved_proj_mods = {
-        k: sys.modules.pop(k)
-        for k, mod in list(sys.modules.items())
-        if getattr(mod, "__file__", None)
-        and os.path.realpath(str(mod.__file__)).startswith(top_real + os.sep)
-    }
-    added_paths: List[str] = [p for p in (top_dir, tests_dir) if p not in sys.path]
-    for p in added_paths:
-        sys.path.insert(0, p)
-    stream = io.StringIO()
-    tee_stream = _TeeTestStream(stream)
-    tracer = trace.Trace(count=1, trace=0)
-    captured_warnings: List[str] = []
+    saved_tests, saved_proj, added_paths = _swap_suite_modules(tests_dir, top_dir)
+    stream, tracer, captured_warnings = io.StringIO(), trace.Trace(count=1, trace=0), []
     orig_warn, prev_trace = warnings.warn, sys.gettrace()
 
-    def _intercept_warn(
-        message: object,
-        category: type = UserWarning,
-        stacklevel: int = 1,
-        source: object = None,
-    ) -> None:
-        """Capture les avertissements Python émis pendant l'exécution des tests."""
+    def _intercept_warn(message: object, category: type = UserWarning, stacklevel: int = 1, source: object = None) -> None:
         cat = message.__class__ if isinstance(message, Warning) else category
         if not (issubclass(cat, ResourceWarning) and "socket" in str(message).lower()):
             frame = sys._getframe(min(stacklevel, 4))
-            loc = f"{frame.f_code.co_filename}:{frame.f_lineno}"
-            captured_warnings.append(f"{loc}: {cat.__name__}: {message}")
-
-    def _discover_and_run() -> unittest.TestResult:
-        """Découvre et exécute les tests (complets ou filtrés sur failed_filters)."""
-        loader = unittest.TestLoader()
-        discovered = loader.discover(
-            start_dir=tests_dir, pattern="test_*.py", top_level_dir=top_dir
-        )
-        suite_to_run = (
-            _filter_unittest_suite(discovered, failed_filters)
-            if failed_filters
-            else discovered
-        )
-        total_cases: int = suite_to_run.countTestCases()
-        print(f"[{suite_name}] Démarrage ({total_cases} test(s))...", flush=True)
-        return unittest.TextTestRunner(stream=tee_stream, verbosity=2).run(suite_to_run)
+            captured_warnings.append(f"{frame.f_code.co_filename}:{frame.f_lineno}: {cat.__name__}: {message}")
 
     try:
         warnings.warn = _intercept_warn  # type: ignore[assignment]
-        result = tracer.runfunc(_discover_and_run)
+        result = _execute_traced_discovery(suite_name, tests_dir, top_dir, failed_filters, _TeeTestStream(stream), tracer)
         if failed_filters and result.testsRun == 0:
             return 0, "", []
-        warn_suffix = ("\n" + "\n".join(captured_warnings)) if captured_warnings else ""
-        raw_out: str = stream.getvalue() + warn_suffix
+        raw_out: str = stream.getvalue() + (("\n" + "\n".join(captured_warnings)) if captured_warnings else "")
         warn_text: str = extract_warnings_and_console_errors(raw_out)
         if not (result.wasSuccessful() and not warn_text):
-            compact: str = compact_error_report(raw_out, top_dir=top_dir)
-            detail_txt: str = (
-                f"{compact}\nWARNINGS DÉTECTÉS :\n{warn_text}".strip()
-                if warn_text
-                else compact
-            )
-            return 1, f"[{suite_name}]\n{detail_txt}", []
+            return 1, _format_suite_failure(suite_name, raw_out, warn_text, top_dir), []
         if failed_filters:
             return 0, f"[{suite_name}] OK ({result.testsRun} test(s) KO corrigé(s))", []
-        hit_by_file: Dict[str, Set[int]] = {}
-        for (fname, lineno), cnt in tracer.results().counts.items():
-            if cnt > 0:
-                hit_by_file.setdefault(os.path.realpath(fname), set()).add(lineno)
-        cov_rows: List[CoverageRow] = []
-        for src in CoverageReporter.collect_source_files(top_dir):
-            exec_lns: Set[int] = CoverageReporter.executable_lines(src)
-            if exec_lns:
-                covered: Set[int] = exec_lns & hit_by_file.get(src, set())
-                rel_src = os.path.relpath(src, top_dir).replace("\\", "/")
-                missing_lns = sorted(exec_lns - covered)
-                cov_rows.append((rel_src, len(covered), len(exec_lns), missing_lns))
-        return 0, f"[{suite_name}] OK ({result.testsRun} tests)", cov_rows
+        return 0, f"[{suite_name}] OK ({result.testsRun} tests)", _build_coverage_rows(tracer, top_dir)
     finally:
         sys.settrace(prev_trace)
         warnings.warn = orig_warn
-        for k in list(sys.modules):
-            if k == "tests" or k.startswith("tests."):
-                sys.modules.pop(k, None)
-        sys.modules.update(saved_proj_mods)
-        sys.modules.update(saved_test_mods)
-        for p in added_paths:
-            if p in sys.path:
-                sys.path.remove(p)
+        _restore_suite_modules(saved_tests, saved_proj, added_paths)

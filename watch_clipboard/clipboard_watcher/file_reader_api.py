@@ -30,22 +30,8 @@ class SavedFileReader:
             if stripped:
                 return stripped
         return rel_norm
-
-    def read_from_header(self, header: str) -> Tuple[bool, str, str]:
-        """Lit le fichier ou fragment désigné par une balise FILE ou FILE_PART."""
-        clean_header: str = header.strip()
-        if not clean_header:
-            return False, "", "En-tête de fichier vide."
-        base_real: str = os.path.realpath(self.target_dir)
-        temp_dir_name: str = ".watch_clipboard"
-        encoding: str = "utf-8"
-        if self.assembler_ref is not None:
-            base_real = os.path.realpath(getattr(self.assembler_ref, "base_dir", base_real))
-            cfg = getattr(self.assembler_ref, "config", None)
-            if cfg is not None:
-                temp_dir_name = getattr(cfg, "temp_dir_name", temp_dir_name)
-                encoding = getattr(cfg, "encoding", encoding)
-        temp_real: str = os.path.realpath(os.path.join(base_real, temp_dir_name))
+    def _resolve_target_and_name(self, clean_header: str, base_real: str, temp_real: str) -> Tuple[bool, str, str]:
+        """Résout le chemin sur disque et le nom de pièce jointe depuis clean_header."""
         if "|" in clean_header:
             rel_part, part_spec = [x.strip() for x in clean_header.split("|", 1)]
             rel_norm: str = self.normalize_rel_path(rel_part, base_real)
@@ -58,16 +44,33 @@ class SavedFileReader:
             candidate: str = os.path.realpath(os.path.join(temp_real, f"{rel_norm}.part{part_num}"))
             if not self._is_within_allowed_roots(candidate, [temp_real]):
                 return False, "", "Chemin cache hors périmètre autorisé."
-            attach_name: str = f"{os.path.basename(rel_norm)}.part{part_num}.txt"
-        else:
-            rel_norm = self.normalize_rel_path(clean_header, base_real)
-            if not rel_norm or rel_norm.startswith("/") or os.path.isabs(rel_norm):
-                return False, "", "Chemin relatif non autorisé."
-            candidate = os.path.realpath(os.path.join(base_real, rel_norm))
-            if not self._is_within_allowed_roots(candidate, [base_real]):
-                return False, "", "Chemin cible hors périmètre autorisé."
-            attach_name = os.path.basename(rel_norm)
-        if not os.path.isfile(candidate):
-            return False, "", f"Fichier introuvable sur disque : {candidate}"
-        with open(candidate, "r", encoding=encoding, errors="replace") as f_in:
+            return True, f"{os.path.basename(rel_norm)}.part{part_num}.txt", candidate
+        rel_norm = self.normalize_rel_path(clean_header, base_real)
+        if not rel_norm or rel_norm.startswith("/") or os.path.isabs(rel_norm):
+            return False, "", "Chemin relatif non autorisé."
+        candidate = os.path.realpath(os.path.join(base_real, rel_norm))
+        if not self._is_within_allowed_roots(candidate, [base_real]):
+            return False, "", "Chemin cible hors périmètre autorisé."
+        return True, os.path.basename(rel_norm), candidate
+
+    def read_from_header(self, header: str) -> Tuple[bool, str, str]:
+        """Lit le fichier ou fragment désigné par une balise FILE ou FILE_PART."""
+        clean_header: str = header.strip()
+        if not clean_header:
+            return False, "", "En-tête de fichier vide."
+        base_real: str = os.path.realpath(self.target_dir)
+        temp_dir_name, encoding = ".watch_clipboard", "utf-8"
+        if self.assembler_ref is not None:
+            base_real = os.path.realpath(getattr(self.assembler_ref, "base_dir", base_real))
+            cfg = getattr(self.assembler_ref, "config", None)
+            if cfg is not None:
+                temp_dir_name = getattr(cfg, "temp_dir_name", temp_dir_name)
+                encoding = getattr(cfg, "encoding", encoding)
+        temp_real: str = os.path.realpath(os.path.join(base_real, temp_dir_name))
+        ok_res, attach_name, cand_or_err = self._resolve_target_and_name(clean_header, base_real, temp_real)
+        if not ok_res:
+            return False, "", cand_or_err
+        if not os.path.isfile(cand_or_err):
+            return False, "", f"Fichier introuvable sur disque : {cand_or_err}"
+        with open(cand_or_err, "r", encoding=encoding, errors="replace") as f_in:
             return True, attach_name, f_in.read()
