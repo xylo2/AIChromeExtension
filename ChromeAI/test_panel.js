@@ -16,7 +16,10 @@ class TestOutputPanelManager {
     this.headerEl = null;
     this.stopBtnEl = null;
     this.sendBtnEl = null;
+    this.actionsEl = null;
+    this.artifactViewerEl = null;
     this.fullReport = "";
+    this.artifacts = [];
     this.passed = false;
     this.hasWarning = false;
     this.hasFinished = false;
@@ -27,8 +30,17 @@ class TestOutputPanelManager {
     this.savedPosition = null;
   }
 
+  /** Ferme la fenêtre d'aperçu d'un fichier de rapport/couverture si elle est ouverte. */
+  closeArtifactViewer() {
+    if (this.artifactViewerEl) {
+      this.artifactViewerEl.remove();
+      this.artifactViewerEl = null;
+    }
+  }
+
   /** Ferme le panneau de sortie et réinitialise les références aux éléments DOM. */
   close() {
+    this.closeArtifactViewer();
     if (this.panelEl) {
       this.panelEl.remove();
       this.panelEl = null;
@@ -36,6 +48,7 @@ class TestOutputPanelManager {
       this.headerEl = null;
       this.stopBtnEl = null;
       this.sendBtnEl = null;
+      this.actionsEl = null;
     }
   }
 
@@ -52,7 +65,6 @@ class TestOutputPanelManager {
   detectReportWarning(text) {
     return /\[TAILLE\]\[WARN\]/.test(String(text || ""));
   }
-
   /** Applique la coloration verte (succès), orange (warning taille), rouge (échec) ou neutre (arrêt). */
   applyStatusTheme() {
     if (!this.panelEl || !this.panelEl.classList) return;
@@ -66,10 +78,11 @@ class TestOutputPanelManager {
       this.panelEl.classList.add("gmc-panel-pass");
     }
   }
+
   /** Rend le panneau déplaçable par glisser-déposer depuis sa barre d'en-tête. */
-  makeDraggable(panel, handle) {
+  makeDraggable(panel, handle, storageKey = "test_output_panel") {
     if (window.GmcPanelDragHelper?.attach) {
-      window.GmcPanelDragHelper.attach(panel, handle, "test_output_panel");
+      window.GmcPanelDragHelper.attach(panel, handle, storageKey);
       return;
     }
     if (!panel || !handle || typeof handle.addEventListener !== "function") return;
@@ -113,6 +126,68 @@ class TestOutputPanelManager {
     const isGreen = !this.isRunning && this.hasFinished && this.passed && !this.wasStopped && typeof this.onGitStatus === "function";
     this.sendBtnEl.textContent = isGreen ? "🔀 git status et fermer" : "→ Envoyer à l'IA";
     this.sendBtnEl.title = isGreen ? "Fermer ce rapport et ouvrir la fenêtre Git status" : "Transmettre ce rapport à l'IA";
+  }
+  /** Ouvre la fenêtre déplaçable d'aperçu d'un fichier --report-file / --coverage-file. */
+  openArtifactViewer(artifact) {
+    this.closeArtifactViewer();
+    if (!artifact || typeof document === "undefined") return;
+    const modal = document.createElement("div");
+    modal.className = "gmc-git-panel gmc-test-output-panel gmc-artifact-viewer-panel";
+    const header = document.createElement("div");
+    header.className = "gmc-git-panel-header";
+    const label = artifact.path || artifact.filename || "rapport.txt";
+    header.textContent = this.formatHeaderTitle(`📄 ${label}`);
+    const pre = document.createElement("pre");
+    pre.className = "gmc-test-output-pre";
+    pre.textContent = String(artifact.content || "(Fichier vide)");
+    const actions = document.createElement("div");
+    actions.className = "gmc-git-panel-actions";
+    const sendArtBtn = document.createElement("button");
+    sendArtBtn.type = "button";
+    sendArtBtn.className = "gmc-git-btn-validate";
+    sendArtBtn.textContent = "→ Envoyer à l'IA et fermer";
+    sendArtBtn.addEventListener("click", (e) => {
+      e?.stopPropagation?.();
+      const fname = artifact.filename || "report.txt";
+      const content = String(artifact.content || "");
+      const prompt = `Fichier joint (\x60${fname}\x60 — ${artifact.flag || "rapport de tests"}) :`;
+      if (typeof this.chat?.dropFile === "function") {
+        this.chat.dropFile(fname, content, false);
+        this.chat.insertPrompt?.(prompt, { minDelayMs: 1200, maxWaitMs: 6000, waitForFile: fname });
+      } else {
+        this.chat?.insertTestResults?.(content, true);
+      }
+      this.closeArtifactViewer();
+      this.close();
+    });
+    const closeBtn = document.createElement("button");
+    closeBtn.type = "button";
+    closeBtn.className = "gmc-git-btn-close";
+    closeBtn.textContent = "Fermer";
+    closeBtn.addEventListener("click", (e) => { e?.stopPropagation?.(); this.closeArtifactViewer(); });
+    actions.append(sendArtBtn, closeBtn);
+    modal.append(header, pre, actions);
+    document.body.appendChild(modal);
+    this.makeDraggable(modal, header, "test_artifact_viewer");
+    this.artifactViewerEl = modal;
+  }
+
+  /** Ajoute dans la barre d'actions un bouton de consultation par fichier généré. */
+  renderArtifactButtons() {
+    if (!this.actionsEl) return;
+    this.actionsEl.querySelectorAll?.(".gmc-artifact-view-btn")?.forEach((n) => n.remove?.());
+    if (this.isRunning || !Array.isArray(this.artifacts) || this.artifacts.length === 0) return;
+    const anchor = this.sendBtnEl || null;
+    for (const art of this.artifacts) {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "gmc-git-btn-verify gmc-artifact-view-btn";
+      const shortName = art.filename || art.path || "fichier";
+      btn.textContent = `📄 Voir ${shortName}`;
+      btn.title = `Afficher le contenu de ${art.path || shortName} (${art.flag || ""})`;
+      btn.addEventListener("click", (e) => { e?.stopPropagation?.(); this.openArtifactViewer(art); });
+      this.actionsEl.insertBefore(btn, anchor);
+    }
   }
   /** Construit la barre de boutons d'action (Arrêter, Copier, Envoyer/Git, Fermer). */
   buildPanelActions() {
@@ -163,7 +238,9 @@ class TestOutputPanelManager {
     actions.append(stopBtn, copyBtn, sendBtn, closeBtn);
     this.stopBtnEl = stopBtn;
     this.sendBtnEl = sendBtn;
+    this.actionsEl = actions;
     this.syncPrimaryActionButton();
+    this.renderArtifactButtons();
     return actions;
   }
 
@@ -175,6 +252,7 @@ class TestOutputPanelManager {
     if (typeof projectName === "string") this.projectName = projectName;
     if (this.isRunning) {
       this.fullReport = String(initialText || "");
+      this.artifacts = [];
       this.passed = false;
       this.hasWarning = false;
       this.hasFinished = false;
@@ -210,12 +288,13 @@ class TestOutputPanelManager {
   }
 
   /** Clôture l'affichage de l'exécution avec le statut final (succès, warning, échec ou arrêt). */
-  finish(passed, finalText, stopped = false) {
+  finish(passed, finalText, stopped = false, artifacts = null) {
     this.isRunning = false;
     this.hasFinished = true;
     this.wasStopped = Boolean(stopped);
     this.passed = Boolean(passed) && !this.wasStopped;
     if (finalText) this.fullReport = finalText;
+    if (Array.isArray(artifacts)) this.artifacts = artifacts;
     this.hasWarning = this.passed && this.detectReportWarning(this.fullReport);
     if (this.stopBtnEl) this.stopBtnEl.style.display = "none";
     if (this.headerEl) {
@@ -227,6 +306,7 @@ class TestOutputPanelManager {
       this.preEl.scrollTop = this.preEl.scrollHeight;
     }
     this.syncPrimaryActionButton();
+    this.renderArtifactButtons();
     this.applyStatusTheme();
   }
 

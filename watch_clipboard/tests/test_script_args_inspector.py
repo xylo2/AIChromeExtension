@@ -75,6 +75,21 @@ class TestScriptArgsInspector(unittest.TestCase):
             self.assertEqual(data["script"], "custom_runner.py")
             self.assertEqual(len(data["args"]), 9)
 
+    def test_collect_user_artifacts_reads_explicit_report_and_coverage_files(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp_dir:
+            root = Path(tmp_dir)
+            (root / "out_rep.txt").write_text("RAPPORT DETAILLE\n", encoding="utf-8")
+            (root / "out_cov.txt").write_text("COUVERTURE 95%\n", encoding="utf-8")
+            artifacts = LiveTestManager.collect_user_artifacts(
+                tmp_dir,
+                ["--report-file", "out_rep.txt", "--coverage-file=out_cov.txt", "--report-file", "../outside.txt"],
+            )
+            self.assertEqual(len(artifacts), 2)
+            self.assertEqual(artifacts[0]["filename"], "out_rep.txt")
+            self.assertEqual(artifacts[0]["content"], "RAPPORT DETAILLE\n")
+            self.assertEqual(artifacts[1]["flag"], "--coverage-file")
+            self.assertEqual(artifacts[1]["content"], "COUVERTURE 95%\n")
+
 
 if __name__ == "__main__":
     unittest.main()

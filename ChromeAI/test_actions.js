@@ -125,6 +125,7 @@ class TestActionsController {
     this.lastFailureEventSnapshot = null;
     this.lastFailureReport = "";
     this.panel.fullReport = "";
+    this.panel.artifacts = [];
     this.panel.passed = false;
     this.panel.hasFinished = false;
     this.panel.wasStopped = false;
@@ -238,10 +239,11 @@ class TestActionsController {
     this.testsBtn.disabled = false; if (this.rerunFailedBtn) this.rerunFailedBtn.disabled = false;
     const curEv = this.getWatcherState()?.lastEvent ?? null;
     this.lastRunEventSnapshot = curEv; this.lastObservedFileEvent = curEv;
-    if (!res?.ok && !res?.stopped) { this.setBtnState(this.testsBtn, "fail", "❌ Erreur"); this.panel.finish(false, res?.error || "Erreur d'exécution des tests.", false); this.onRefreshUi(); return; }
-    if (res?.stopped) { this.isTargetedRun = false; this.resetTestsButton(); this.panel.finish(false, this.panel.fullReport || "Exécution interrompue.", true); this.onRefreshUi(); return; }
+    const artifacts = Array.isArray(res?.artifacts) ? res.artifacts : [];
+    if (!res?.ok && !res?.stopped) { this.setBtnState(this.testsBtn, "fail", "❌ Erreur"); this.panel.finish(false, res?.error || "Erreur d'exécution des tests.", false, artifacts); this.onRefreshUi(); return; }
+    if (res?.stopped) { this.isTargetedRun = false; this.resetTestsButton(); this.panel.finish(false, this.panel.fullReport || "Exécution interrompue.", true, artifacts); this.onRefreshUi(); return; }
     const finalReport = String(res.output ?? this.panel.fullReport ?? "").trim();
-    this.panel.finish(Boolean(res.passed), finalReport, false);
+    this.panel.finish(Boolean(res.passed), finalReport, false, artifacts);
     if (res.passed) {
       const wasTargeted = this.isTargetedRun; this.isTargetedRun = false; this.lastFailedTests = []; this.resetTestsButton();
       this.setBtnState(this.testsBtn, "pass", wasTargeted ? "✅ Tests KO OK" : "✅ Tests OK");

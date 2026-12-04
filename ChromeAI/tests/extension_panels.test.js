@@ -8,13 +8,18 @@ const vm = require("node:vm");
 
 const EXTENSION_DIR = path.resolve(__dirname, "..");
 
-test("TestOutputPanelManager streame, réinitialise fullReport au redémarrage, déplace, arrête et ferme à l'envoi d'un échec", () => {
+test("TestOutputPanelManager streame, affiche l'aperçu des artefacts report/coverage, déplace, arrête et ferme à l'envoi", () => {
   const appended = []; let copiedText = ""; let sentPayload = null; let stopCalls = 0; let sendCalls = 0;
+  const droppedFiles = []; const insertedPrompts = [];
   const docListeners = {};
   const makeDomNode = (tag) => ({
     tagName: tag, className: "", textContent: "", title: "", type: "", disabled: false, style: {}, scrollTop: 0, scrollHeight: 150, children: [], listeners: {}, removed: false,
     getBoundingClientRect: () => ({ left: 600, top: 200, width: 580, height: 240 }),
-    append(...items) { this.children.push(...items); }, addEventListener(ev, fn) { this.listeners[ev] = fn; }, remove() { this.removed = true; }
+    querySelectorAll: () => [],
+    append(...items) { this.children.push(...items); },
+    insertBefore(n, ref) { const i = this.children.indexOf(ref); if (i >= 0) this.children.splice(i, 0, n); else this.children.push(n); },
+    addEventListener(ev, fn) { this.listeners[ev] = fn; },
+    remove() { this.removed = true; }
   });
   const sandbox = {
     window: { innerWidth: 1280, innerHeight: 800 }, navigator: { clipboard: { writeText: async (t) => { copiedText = t; } } },
@@ -27,7 +32,11 @@ test("TestOutputPanelManager streame, réinitialise fullReport au redémarrage, 
   vm.createContext(sandbox);
   vm.runInContext(fs.readFileSync(path.join(EXTENSION_DIR, "test_panel.js"), "utf-8"), sandbox);
   const mgr = new sandbox.window.GmcTestOutputPanelManager(
-    { insertTestResults(txt, auto) { sentPayload = { txt, auto }; } },
+    {
+      insertTestResults(txt, auto) { sentPayload = { txt, auto }; },
+      dropFile(name, content) { droppedFiles.push({ name, content }); },
+      insertPrompt(txt, opts) { insertedPrompts.push({ txt, opts }); }
+    },
     () => { stopCalls += 1; },
     () => { sendCalls += 1; }
   );
@@ -43,16 +52,19 @@ test("TestOutputPanelManager streame, réinitialise fullReport au redémarrage, 
   mgr.stopBtnEl.listeners.click();
   assert.equal(stopCalls, 1);
   mgr.appendChunk("[watch_clipboard] OK (44 tests)\n");
-  mgr.finish(true, "[watch_clipboard] OK (44 tests)\n\nCOUVERTURE GLOBALE : 98.5%");
+  mgr.finish(true, "[watch_clipboard] OK (44 tests)\n\nCOUVERTURE GLOBALE : 98.5%", false, [
+    { flag: "--coverage-file", path: "cov.txt", filename: "cov.txt", content: "Lignes non couvertes : 12-15" }
+  ]);
   assert.equal(mgr.stopBtnEl.style.display, "none");
   const actions = appended.at(0).children.at(2);
-  actions.children.at(1).listeners.click();
-  assert.ok(copiedText.includes("COUVERTURE GLOBALE : 98.5%"));
-  actions.children.at(2).listeners.click();
-  assert.equal(sentPayload.auto, true);
-  assert.equal(sendCalls, 1);
-  assert.notEqual(mgr.panelEl, null);
-  actions.children.at(3).listeners.click();
+  const viewCovBtn = actions.children.find((b) => String(b.textContent).includes("Voir cov.txt"));
+  assert.ok(viewCovBtn);
+  viewCovBtn.listeners.click({ stopPropagation() {} });
+  assert.notEqual(mgr.artifactViewerEl, null);
+  const viewerSendBtn = mgr.artifactViewerEl.children.at(2).children.at(0);
+  viewerSendBtn.listeners.click({ stopPropagation() {} });
+  assert.equal(droppedFiles.at(0).name, "cov.txt");
+  assert.equal(mgr.artifactViewerEl, null);
   assert.equal(mgr.panelEl, null);
 
   mgr.open("⏳ Nouvelle exécution...", "", true);

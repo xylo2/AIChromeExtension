@@ -26,7 +26,7 @@ class LiveTestManager:
         self._lock: threading.Lock = threading.Lock()
         self._state: Dict[str, Any] = {
             "running": False, "lines": [], "passed": None, "output": "",
-            "uncovered": "", "error": "", "proc": None, "stopped": False,
+            "uncovered": "", "artifacts": [], "error": "", "proc": None, "stopped": False,
         }
 
     @classmethod
@@ -62,7 +62,9 @@ class LiveTestManager:
                 "stopped": bool(self._state.get("stopped")), "offset": len(lines),
                 "chunk": "".join(lines[offset:]), "progress": self.compute_progress(lines),
                 "passed": self._state["passed"], "output": self._state["output"],
-                "uncovered": self._state["uncovered"], "error": self._state["error"],
+                "uncovered": self._state["uncovered"],
+                "artifacts": list(self._state.get("artifacts", [])),
+                "error": self._state["error"],
             }
     @staticmethod
     def _terminate_process_tree(proc: subprocess.Popen[str]) -> None:
@@ -87,10 +89,63 @@ class LiveTestManager:
                 return False
             self._state.update({
                 "running": True, "lines": [], "passed": None,
-                "output": "", "uncovered": "", "error": "", "proc": None, "stopped": False,
+                "output": "", "uncovered": "", "artifacts": [], "error": "", "proc": None, "stopped": False,
             })
             return True
 
+    @staticmethod
+    def _extract_user_artifact_args(clean_extra: List[str]) -> List[Tuple[str, str]]:
+        """Extrait les couples (option, chemin) renseignés pour --report-file / --coverage-file."""
+        found: List[Tuple[str, str]] = []
+        idx: int = 0
+        while idx < len(clean_extra):
+            tok: str = clean_extra[idx]
+            for flag in ("--report-file", "--coverage-file"):
+                if tok == flag and idx + 1 < len(clean_extra):
+                    val: str = clean_extra[idx + 1].strip()
+                    if val and val != "<auto>":
+                        found.append((flag, val))
+                    idx += 1
+                    break
+                if tok.startswith(f"{flag}="):
+                    val = tok.split("=", 1)[1].strip()
+                    if val and val != "<auto>":
+                        found.append((flag, val))
+                    break
+            idx += 1
+        return found
+
+    @classmethod
+    def collect_user_artifacts(cls, target_dir: str, clean_extra: List[str]) -> List[Dict[str, str]]:
+        """Lit le contenu des fichiers --report-file / --coverage-file explicitement demandés."""
+        base_real: str = os.path.realpath(target_dir)
+        artifacts: List[Dict[str, str]] = []
+        seen_paths: set[str] = set()
+        for flag, raw_path in cls._extract_user_artifact_args(clean_extra):
+            resolved: str = os.path.realpath(
+                raw_path if os.path.isabs(raw_path) else os.path.join(base_real, raw_path)
+            )
+            try:
+                if os.path.commonpath([base_real, resolved]) != base_real or resolved == base_real:
+                    continue
+            except ValueError:
+                continue
+            if resolved in seen_paths or not os.path.isfile(resolved):
+                continue
+            seen_paths.add(resolved)
+            try:
+                with open(resolved, "r", encoding="utf-8", errors="replace") as f_art:
+                    content: str = f_art.read()
+            except OSError:
+                continue
+            rel_disp: str = os.path.relpath(resolved, base_real).replace("\\", "/")
+            artifacts.append({
+                "flag": flag,
+                "path": rel_disp,
+                "filename": os.path.basename(resolved),
+                "content": content,
+            })
+        return artifacts
     @staticmethod
     def _build_runner_cmd(
         test_script: str,
@@ -182,4 +237,7 @@ class LiveTestManager:
             if timed_out:
                 raise subprocess.TimeoutExpired(cmd=cmd, timeout=180)
             clean_out, uncovered_out = read_runner_reports(is_clip_runner, live_lines, report_path, coverage_path)
+            artifacts = self.collect_user_artifacts(target_dir, clean_extra)
+            with self._lock:
+                self._state["artifacts"] = artifacts
             return rc, clean_out, uncovered_out

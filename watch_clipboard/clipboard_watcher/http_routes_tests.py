@@ -32,8 +32,9 @@ def _run_tests_sync(handler: Any, test_script: str, failed_tests: List[str], ext
         rc, clean_out, uncovered_out = handler._execute_tests_streaming(test_script, failed_tests=failed_tests, extra_args=extra_args, project=project)
         passed: bool = compute_tests_passed(rc, clean_out, test_script)
         with handler._test_lock:
+            artifacts = list(handler._live_test_state.get("artifacts", []))
             handler._live_test_state.update({"running": False, "passed": passed, "output": clean_out, "uncovered": uncovered_out if passed else "", "error": ""})
-        handler._send_json(200, {"ok": True, "passed": passed, "returncode": rc, "output": clean_out, "uncovered": uncovered_out if passed else ""})
+        handler._send_json(200, {"ok": True, "passed": passed, "returncode": rc, "output": clean_out, "uncovered": uncovered_out if passed else "", "artifacts": artifacts})
     except subprocess.TimeoutExpired:
         with handler._test_lock:
             handler._live_test_state.update({"running": False, "passed": False, "error": "Délai dépassé (180s) pendant les tests."})
