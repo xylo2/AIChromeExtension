@@ -24,7 +24,7 @@ test("TestActionsController pré-remplit les options par défaut et --failed-tes
     remove() { const i = bodyChildren.indexOf(this); if (i >= 0) bodyChildren.splice(i, 1); }
   });
   const sandbox = {
-    window: {},
+    window: { innerHeight: 900 },
     document: { createElement: makeNode, body: { appendChild(n) { bodyChildren.push(n); } } },
     chrome: { storage: { local: { get: (_k, cb) => cb({ ...storageData }), set: (o) => Object.assign(storageData, o) } } },
     setTimeout: () => 1, clearTimeout() {}, setInterval: () => 1, clearInterval() {}
@@ -62,12 +62,14 @@ test("TestActionsController pré-remplit les options par défaut et --failed-tes
   assert.equal(ctrl.argsMenu.controls.at(0).inputEl.checked, true);
   assert.equal(ctrl.argsMenu.controls.at(1).inputEl.value, "<auto>");
   assert.equal(ctrl.argsMenu.controls.at(3).inputEl.checked, true);
+  assert.ok(ctrl.argsMenu.menuEl.style.maxHeight.endsWith("px"));
   const startBtn = ctrl.argsMenu.menuEl.children.at(2).children.at(1);
+  assert.equal(startBtn.textContent, "▶️ Lancer les tests et fermer");
   startBtn.listeners.click({ stopPropagation() {} });
+  assert.equal(ctrl.argsMenu.menuEl, null);
   const startMsg = bgMsgs.find((m) => m.type === "START_PROJECT_TESTS");
   assert.deepEqual(Array.from(startMsg.extraArgs), ["--no-clipboard", "--verbose", "--tag", "smoke"]);
 
-  ctrl.argsMenu.close();
   ctrl.panel.isRunning = false;
   testsBtn.disabled = false;
   ctrl.lastFailedTests = ["test_alpha", "test_beta"];
@@ -76,6 +78,7 @@ test("TestActionsController pré-remplit les options par défaut et --failed-tes
   assert.equal(failedCtrl.inputEl.value, '["test_alpha","test_beta"]');
   const startFailedBtn = ctrl.argsMenu.menuEl.children.at(2).children.at(1);
   startFailedBtn.listeners.click({ stopPropagation() {} });
+  assert.equal(ctrl.argsMenu.menuEl, null);
   const rerunMsg = bgMsgs.filter((m) => m.type === "START_PROJECT_TESTS").at(-1);
   assert.deepEqual(Array.from(rerunMsg.extraArgs), ["--no-clipboard", "--failed-tests", '["test_alpha","test_beta"]', "--verbose", "--tag", "smoke"]);
 });

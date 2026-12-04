@@ -90,7 +90,18 @@ class TestArgsMenuManager {
     return row;
   }
 
-  /** Affiche la liste déplaçable des options du script sans fermeture automatique. */
+  /** Ajuste la hauteur maximale de la popin selon l'écran et le nombre d'options. */
+  applyAdaptiveHeight(panel, listEl, specs) {
+    const viewH = (typeof window !== "undefined" && Number(window.innerHeight) > 0)
+      ? Number(window.innerHeight) : 800;
+    const maxAvail = Math.max(240, viewH - 96);
+    const estimatedRowsPx = specs.reduce((acc, s) => acc + (s.kind === "bool" ? 34 : 58), 0);
+    const idealHeight = Math.min(maxAvail, Math.max(190, estimatedRowsPx + 105));
+    panel.style.maxHeight = `${idealHeight}px`;
+    listEl.style.maxHeight = `${Math.max(110, idealHeight - 92)}px`;
+  }
+
+  /** Affiche la liste déplaçable des options du script et ferme au lancement. */
   open(scriptName, argSpecs, savedMap, onStart, projectName = "", overridesMap = {}) {
     this.close();
     const panel = document.createElement("div");
@@ -110,6 +121,7 @@ class TestArgsMenuManager {
     } else {
       for (const spec of specs) list.appendChild(this.buildOptionRow(spec, savedMap, overridesMap));
     }
+    this.applyAdaptiveHeight(panel, list, specs);
     const actions = document.createElement("div");
     actions.className = "gmc-git-panel-actions";
     const closeBtn = document.createElement("button");
@@ -120,11 +132,12 @@ class TestArgsMenuManager {
     const startBtn = document.createElement("button");
     startBtn.type = "button";
     startBtn.className = "gmc-git-btn-validate";
-    startBtn.textContent = "▶️ Démarrer les tests";
+    startBtn.textContent = "▶️ Lancer les tests et fermer";
     startBtn.addEventListener("click", (e) => {
       e.stopPropagation();
       const chosen = this.collectSelectedArgs();
       this.saveChoices(scriptName);
+      this.close();
       onStart(chosen);
     });
     actions.append(closeBtn, startBtn);
