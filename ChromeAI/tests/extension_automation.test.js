@@ -62,6 +62,7 @@ test("Cycle automatique complet, blocage sur bloc rouge, notification Auto-fix (
   assert.ok(prompts.at(-1).txt.includes("rouge.py"));
   assert.ok(prompts.at(-1).txt.includes("redécouper"));
 
+  unpurgedList = [];
   els.autoTestBtn.listeners.click();
   assert.equal(ctrl.auto.autoCycleEnabled, true);
   ctrl.handleStateUpdate(state);

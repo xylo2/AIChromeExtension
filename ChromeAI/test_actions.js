@@ -54,7 +54,7 @@ class TestActionsController {
   resetTestsButton() {
     this.setBtnState(this.testsBtn, null, "🧪 Lancer les tests");
     if (this.rerunFailedBtn) {
-      this.setBtnState(this.rerunFailedBtn, null, `🎯 Relancer KO (${this.lastFailedTests.length})`);
+      this.setBtnState(this.rerunFailedBtn, null, `🎯 Relancer les tests KO (${this.lastFailedTests.length})`);
     }
   }
 
@@ -152,7 +152,7 @@ class TestActionsController {
       this.rerunFailedBtn.style.display = hasFailed ? "inline-flex" : "none";
       this.rerunFailedBtn.disabled = Boolean(this.panel.isRunning);
       if (hasFailed && !this.panel.isRunning) {
-        this.rerunFailedBtn.textContent = `🎯 Relancer KO (${this.lastFailedTests.length})`;
+        this.rerunFailedBtn.textContent = `🎯 Relancer les tests KO (${this.lastFailedTests.length})`;
         this.rerunFailedBtn.title = blockingReason ? `Exécution bloquée — problème détecté : ${blockingReason}` : "Relancer uniquement les tests KO";
       }
     }
@@ -162,7 +162,7 @@ class TestActionsController {
     const isFull = pct !== null && pct >= 100;
     this.coverageBtn.classList.toggle("state-pass", isFull);
     this.coverageBtn.classList.toggle("state-fail", pct !== null && pct < 70);
-    this.coverageBtn.textContent = isFull ? "✅ Couv. 100.0%" : `📊 Couverture${pct !== null ? ` (${pct.toFixed(1)}%)` : ""}`;
+    this.coverageBtn.textContent = isFull ? "✅ Couv. 100.0%" : `📊 Couverture de tests${pct !== null ? ` (${pct.toFixed(1)}%)` : ""}`;
     this.coverageBtn.title = isFull ? "Toutes les lignes exécutables mesurées sont couvertes par les tests" : "Envoyer à l'IA le bilan de couverture";
   }
 

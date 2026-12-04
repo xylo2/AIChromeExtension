@@ -45,7 +45,7 @@ class ContentEventsController {
       this.buildPanel = new window.GmcTestOutputPanelManager(
         this.ctx.chatInjector,
         () => this.ctx.sendBgMessage({ type: "STOP_BUILD_PACKAGE" }, () => {}),
-        () => this.ctx.setBtnState(this.ctx.els.buildBtn, null, "🔨 Build")
+        () => this.ctx.setBtnState(this.ctx.els.buildBtn, null, "🔨 Générer le package")
       );
     }
     return this.buildPanel;
@@ -61,8 +61,8 @@ class ContentEventsController {
     if (res?.ok) {
       panel?.finish(true, finalReport || "Package généré avec succès.", false);
       els.buildBtn.title = finalReport || "Package généré avec succès";
-      setBtnState(els.buildBtn, "pass", "✅ Build OK");
-      this.buildAutoCloseTimer = setTimeout(() => { this.buildAutoCloseTimer = null; setBtnState(els.buildBtn, null, "🔨 Build"); els.buildBtn.title = "Générer le package (tools/build_package.py)"; }, 3500);
+      setBtnState(els.buildBtn, "pass", "✅ Package généré");
+      this.buildAutoCloseTimer = setTimeout(() => { this.buildAutoCloseTimer = null; setBtnState(els.buildBtn, null, "🔨 Générer le package"); els.buildBtn.title = "Générer le package (tools/build_package.py)"; }, 3500);
       updateIndicators?.();
       return;
     }
@@ -83,7 +83,7 @@ class ContentEventsController {
     const panel = this.ensureBuildPanel();
     if (!els.buildBtn || els.buildBtn.disabled || panel?.isRunning) { if (panel?.isRunning && !panel.panelEl) panel.toggle(); return; }
     els.buildBtn.disabled = true;
-    setBtnState(els.buildBtn, "running", "⏳ Build...");
+    setBtnState(els.buildBtn, "running", "⏳ Génération...");
     panel?.open("⏳ Exécution de build_package.py en cours...", "", true, "Build package", this.getSelectedProject());
     updateIndicators?.();
     sendBgMessage({ type: "START_BUILD_PACKAGE" }, (startRes) => {
@@ -134,7 +134,7 @@ class ContentEventsController {
   openFreshChat() {
     if (typeof window.confirm === "function" && !window.confirm("Ouvrir un nouveau chat ?\nLa discussion actuelle sera perdue.")) return;
     const { els, gitManager } = this.ctx;
-    if (els.newChatBtn) { els.newChatBtn.disabled = true; els.newChatBtn.textContent = "⏳ Chat..."; }
+    if (els.newChatBtn) { els.newChatBtn.disabled = true; els.newChatBtn.textContent = "⏳ Nouveau chat..."; }
     chrome.storage?.local?.remove?.("pendingFreshExportAt");
     window.location.href = gitManager?.uiHelper?.buildFreshChatUrl ? gitManager.uiHelper.buildFreshChatUrl(window.location.href) : "/search?udm=50";
   }
@@ -185,8 +185,8 @@ class ContentEventsController {
     sendBgMessage({ type: "GIT_STATUS", project: proj }, (res) => {
       if (!res?.ok) return setBtnState(els.gitBtn, "fail", "❌ Erreur Git");
       const entries = res.entries || [];
-      if (entries.length === 0) { setBtnState(els.gitBtn, "pass", "✅ Aucun changement"); setTimeout(() => setBtnState(els.gitBtn, null, "🔀 Git"), 2200); return; }
-      setBtnState(els.gitBtn, null, "🔀 Git");
+      if (entries.length === 0) { setBtnState(els.gitBtn, "pass", "✅ Aucun changement"); setTimeout(() => setBtnState(els.gitBtn, null, "🔀 Modifications Git"), 2200); return; }
+      setBtnState(els.gitBtn, null, "🔀 Modifications Git");
       gitManager.open(entries, proj);
     });
   }

@@ -8,76 +8,75 @@ const vm = require("node:vm");
 
 const EXTENSION_DIR = path.resolve(__dirname, "..");
 
-test("ContentEventsController streame les logs de build_package.py en direct, arrête et envoie les échecs à l'IA", async () => {
+test("ContentEventsController streame les logs de build_package.py en direct, arrête et envoie les échecs à l'IA", () => {
+  const bgMsgs = [];
   const prompts = [];
   const intervals = [];
-  const timers = [];
-  let streamSnap = { ok: true, running: true, offset: 1, chunk: "Étape 1: compilation...\n" };
-  let startReply = { ok: true, started: true };
-
-  const makeNode = () => ({
-    textContent: "", title: "", type: "", className: "", disabled: false, style: {}, scrollTop: 0, scrollHeight: 100, children: [], listeners: {},
-    classList: { set: new Set(), add(c) { this.set.add(c); }, remove(...cs) { cs.forEach((c) => this.set.delete(c)); }, toggle(c, f) { f ? this.set.add(c) : this.set.delete(c); } },
-    append(...items) { this.children.push(...items); },
-    addEventListener(ev, fn) { this.listeners[ev] = fn; },
-    remove() { this.removed = true; }
+  const timeouts = [];
+  const makeNode = (tag = "DIV") => ({
+    tagName: tag, className: "", textContent: "", title: "", disabled: false, style: {}, children: [], listeners: {},
+    classList: { set: new Set(), add(c) { this.set.add(c); }, remove(c) { this.set.delete(c); }, toggle(c, f) { f ? this.set.add(c) : this.set.delete(c); }, contains(c) { return this.set.has(c); } },
+    append(...items) { this.children.push(...items); }, appendChild(n) { this.children.push(n); },
+    addEventListener(ev, fn) { this.listeners[ev] = fn; }, remove() { this.removed = true; }
   });
-
   const sandbox = {
-    window: {}, globalThis: {},
-    AbortSignal: { timeout: () => ({}) },
-    document: { addEventListener() {}, createElement: makeNode, body: { appendChild() {} } },
-    chrome: { storage: { local: { get: (_k, cb) => cb({}), set() {} } }, runtime: { getPlatformInfo() {} } },
-    setTimeout(fn) { timers.push(fn); return timers.length; },
-    clearTimeout() {},
+    window: {},
+    document: { addEventListener() {}, createElement: (t) => makeNode(t), body: { appendChild() {} }, querySelectorAll: () => [] },
+    chrome: { storage: { local: { get: (_k, cb) => cb({}), set() {} } } },
     setInterval(fn) { intervals.push(fn); return intervals.length; },
     clearInterval() {},
-    fetch: async () => ({ status: 200, ok: true, json: async () => ({ ok: true, output: "OK" }) })
+    setTimeout(fn) { timeouts.push(fn); return timeouts.length; },
+    clearTimeout() {}
   };
   vm.createContext(sandbox);
-  vm.runInContext(fs.readFileSync(path.join(EXTENSION_DIR, "test_panel.js"), "utf-8"), sandbox);
-  vm.runInContext(fs.readFileSync(path.join(EXTENSION_DIR, "content_automation.js"), "utf-8"), sandbox);
-  vm.runInContext(fs.readFileSync(path.join(EXTENSION_DIR, "content_events.js"), "utf-8"), sandbox);
-  vm.runInContext(fs.readFileSync(path.join(EXTENSION_DIR, "background.js"), "utf-8"), sandbox);
+  for (const mod of ["test_panel.js", "content_automation.js", "content_events.js"]) {
+    vm.runInContext(fs.readFileSync(path.join(EXTENSION_DIR, mod), "utf-8"), sandbox);
+  }
   const els = {
-    statusPill: makeNode(), autoSyntaxBtn: makeNode(), autoTestBtn: makeNode(),
-    buildBtn: makeNode(), buildLogBtn: makeNode(), purgeBtn: makeNode(), eventPill: makeNode(),
-    commitMsgBtn: makeNode(), gitBtn: makeNode(), exportBtn: makeNode(),
-    testsBtn: makeNode(), testLogBtn: makeNode(), yesBtn: makeNode(), nextBtn: makeNode(), excuseBtn: makeNode()
+    statusPill: makeNode("BUTTON"), autoSyntaxBtn: makeNode("BUTTON"), autoTestBtn: makeNode("BUTTON"),
+    purgeBtn: makeNode("BUTTON"), eventPill: makeNode("BUTTON"), commitMsgBtn: makeNode("BUTTON"),
+    gitBtn: makeNode("BUTTON"), buildBtn: makeNode("BUTTON"), buildLogBtn: makeNode("BUTTON"),
+    exportBtn: makeNode("BUTTON"), testsBtn: makeNode("BUTTON"), testLogBtn: makeNode("BUTTON"),
+    yesBtn: makeNode("BUTTON"), nextBtn: makeNode("BUTTON"), excuseBtn: makeNode("BUTTON"),
+    projectSelect: { value: "AnonVault", addEventListener() {} }
   };
-  const setBtnState = (btn, st, lbl) => { btn.state = st; btn.textContent = lbl; };
-
+  let pollStep = 0;
   const ctrl = new sandbox.window.GmcContentEventsController({
     els,
     blockManager: { resetAutoSuiteQuota() {}, copyAndPurgeAll() {}, purgeAll() {} },
     chatInjector: { insertPrompt: (txt, auto) => { prompts.push({ txt, auto }); return true; } },
-    gitManager: { panelEl: null },
-    exportMenu: null,
-    testActions: { panel: { toggle() {} } },
-    composerUi: { pickExcuse: () => "x" },
-    sendBgMessage: (msg, cb) => {
-      if (msg.type === "START_BUILD_PACKAGE") cb(startReply);
-      else if (msg.type === "POLL_BUILD_STREAM") cb(streamSnap);
+    gitManager: { buildCommitMessageOnlyPrompt: () => "" },
+    exportMenu: null, testActions: { panel: { toggle() {}, isRunning: false } },
+    composerUi: { pickExcuse: () => "" }, eventHistoryPanel: null,
+    sendBgMessage(msg, cb) {
+      bgMsgs.push(msg);
+      if (msg.type === "START_BUILD_PACKAGE") cb({ ok: true });
+      else if (msg.type === "POLL_BUILD_STREAM") {
+        pollStep += 1;
+        if (pollStep === 1) cb({ ok: true, running: true, chunk: "Archive : out.zip\n", offset: 18 });
+        else cb({ ok: true, running: false, ok_build: true, passed: true, chunk: "OK\n", output: "Archive : out.zip\nOK", offset: 21 });
+      } else if (msg.type === "STOP_BUILD_PACKAGE") cb({ ok: true });
     },
-    setBtnState, triggerProjectExport() {}, updateIndicators() {},
-    getWatcherState: () => ({ running: true, hasBuildPackage: true }),
-    setWatcherState() {}, isStarting: () => false, setStarting() {}, clearCommitMsgFlag() {}
+    setBtnState(btn, cls, lbl) { btn.stateCls = cls; if (lbl !== null) btn.textContent = lbl; },
+    triggerProjectExport() {}, updateIndicators() {}, getWatcherState: () => ({ running: true, hasBuildPackage: true }),
+    setWatcherState() {}, isStarting: () => false, setStarting() {}, canRequestCommitMsg: () => false, clearCommitMsgFlag() {}
   });
   ctrl.bindAll();
-
   els.buildBtn.listeners.click();
-  assert.equal(ctrl.buildPanel.isRunning, true);
+  assert.equal(bgMsgs.at(0).type, "START_BUILD_PACKAGE");
+  assert.equal(els.buildBtn.disabled, true);
+  assert.notEqual(ctrl.buildPanel.panelEl, null);
   intervals.at(-1)();
-  assert.ok(ctrl.buildPanel.fullReport.includes("Étape 1: compilation..."));
-
-  streamSnap = { ok: true, running: false, offset: 2, chunk: "Terminé.\n", passed: true, output: "Étape 1: compilation...\nTerminé." };
+  assert.ok(ctrl.buildPanel.fullReport.includes("Archive : out.zip"));
   intervals.at(-1)();
-  assert.equal(els.buildBtn.state, "pass");
-  assert.equal(els.buildBtn.textContent, "✅ Build OK");
+  assert.equal(els.buildBtn.disabled, false);
+  assert.equal(els.buildBtn.textContent, "✅ Package généré");
+  timeouts.at(-1)();
+  assert.equal(els.buildBtn.textContent, "🔨 Générer le package");
 
-  startReply = { ok: false, error: "SyntaxError in build_package.py" };
-  els.buildBtn.listeners.click();
-  assert.equal(els.buildBtn.state, "fail");
+  ctrl.finalizeBuildPackage({ ok: false, error: "FileNotFoundError: missing icon.png" });
+  assert.equal(els.buildBtn.textContent, "❌ Build KO");
   assert.equal(prompts.length, 1);
-  assert.ok(prompts.at(0).txt.includes("SyntaxError in build_package.py"));
+  assert.ok(prompts.at(0).txt.includes("tools/build_package.py"));
+  assert.ok(prompts.at(0).txt.includes("FileNotFoundError: missing icon.png"));
 });

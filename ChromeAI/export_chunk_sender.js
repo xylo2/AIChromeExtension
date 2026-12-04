@@ -66,7 +66,7 @@ class ExportChunkSenderManager {
   /** Affiche temporairement un badge de statut sur le bouton Exporter. */
   flashExportBadge(state, label, delayMs) {
     this.setBtnState(this.exportBtn, state, label);
-    this.badgeTimer = setTimeout(() => { this.badgeTimer = null; this.setBtnState(this.exportBtn, null, "📦 Exporter"); }, delayMs);
+    this.badgeTimer = setTimeout(() => { this.badgeTimer = null; this.setBtnState(this.exportBtn, null, "📦 Exporter le projet"); }, delayMs);
   }
 
   /** Traite la réponse de EXPORT_PROJECT et planifie l'envoi des lots. */

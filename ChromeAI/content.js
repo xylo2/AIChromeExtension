@@ -29,7 +29,7 @@ if (!window.__gmcInitialized && __gmcSupportedHost) {
   if (window.__gmcBuildStreamTimer) clearInterval(window.__gmcBuildStreamTimer);
 
   const staleSel = [
-    ".gmc-composer-quick-group", ".gmc-quick-yes-btn", ".gmc-quick-next-btn",
+    ".gmc-composer-quick-group", ".gmc-composer-token-pill", ".gmc-quick-yes-btn", ".gmc-quick-next-btn",
     ".gmc-quick-excuse-btn", ".gmc-quick-commit-btn", ".gmc-quick-guided-btn",
     ".gmc-global-copypurge-btn"
   ].join(", ");
@@ -103,11 +103,11 @@ if (!window.__gmcInitialized && __gmcSupportedHost) {
     for (const [k, cls] of map) {
       els[k] = Object.assign(document.createElement("button"), { className: cls, style: { display: "none" } });
     }
-    return { floatingBar: fb, projectRow: document.createElement("div"), domRow: document.createElement("div"), els };
+    return { floatingBar: fb, projectRow: document.createElement("div"), testsRow: document.createElement("div"), domRow: document.createElement("div"), els };
   };
   const barLayout = uiHelper ? uiHelper.buildBarElements() : createFallbackBar();
-  const { floatingBar, projectRow, domRow, els } = barLayout;
-  const composerUi = new window.GmcComposerQuickButtonsManager(chatInjector, projectRow, els.exportBtn);
+  const { floatingBar, projectRow, testsRow, domRow, els } = barLayout;
+  const composerUi = new window.GmcComposerQuickButtonsManager(chatInjector, projectRow, els.exportBtn, tokenBudget);
   if (uiHelper) uiHelper.attachQuickButtons(composerUi, els);
   const setSelectValue = (list, activeProj) => {
     if (uiHelper) { uiHelper.renderProjectOptions(els.projectSelect, list, activeProj); return; }
@@ -146,7 +146,7 @@ if (!window.__gmcInitialized && __gmcSupportedHost) {
   const blockManager = new window.GmcCodeBlockManager(spillDetector, chatInjector, () => {
     updateIndicators();
     setTimeout(() => { if (__gmcRuntimeAlive() && watcherState?.running) composerUi.mount(); }, 80);
-  }, svgPreview);
+  }, svgPreview, tokenBudget);
   const eventHistoryPanel = window.GmcEventHistoryPanelManager
     ? new window.GmcEventHistoryPanelManager(chatInjector, sendBgMessage, tokenBudget, () => blockManager.resetAutoSuiteQuota())
     : null;
@@ -157,10 +157,10 @@ if (!window.__gmcInitialized && __gmcSupportedHost) {
     const running = Boolean(watcherState?.running);
     if (running) { isStartingWatcher = false; testActions.invalidateOnNewFiles(); }
     if (uiHelper) {
-      uiHelper.syncBarVisibility({ floatingBar, projectRow, domRow, els, watcherState, isStartingWatcher, tokenBudget, setBtnState, blockManager, canRequestCommitMsg, todoPanel, testActions, eventsCtrl, eventHistoryPanel });
+      uiHelper.syncBarVisibility({ floatingBar, projectRow, testsRow, domRow, els, watcherState, isStartingWatcher, tokenBudget, setBtnState, blockManager, canRequestCommitMsg, todoPanel, testActions, eventsCtrl, eventHistoryPanel });
     } else {
       floatingBar.classList.toggle("gmc-offline-bar", !running);
-      els.statusPill.textContent = running ? "🟢 Watcher ON" : "🔴 Watcher OFF";
+      els.statusPill.textContent = running ? "🟢 Watcher actif" : "🔴 Watcher OFF";
       els.todoBtn.style.display = running && watcherState.hasTodo ? "inline-flex" : "none";
     }
     if (running) syncWorkspaceProjects(false); else workspaceProjectsCache = [];
@@ -172,12 +172,14 @@ if (!window.__gmcInitialized && __gmcSupportedHost) {
     els.guidedBtn.style.display = guided ? "inline-flex" : "none";
     if (guided) { els.guidedBtn.textContent = guided.label; els.guidedBtn.title = guided.title; }
     if (running) { composerUi.mount(); chunkSender?.checkPendingFreshExport(); chunkSender?.checkAutoNextChunk(); }
-    else if (composerUi.groupEl.parentElement) composerUi.groupEl.remove();
+    else { if (composerUi.groupEl.parentElement) composerUi.groupEl.remove(); if (composerUi.tokenPillEl?.parentElement) composerUi.tokenPillEl.remove(); }
   };
 
   const scanAll = (preExisting = false) => {
     if (!__gmcRuntimeAlive() || !watcherState?.running) { updateIndicators(); return; }
-    composerUi.mount(); gitManager.scanCommitBlocks(); blockManager.scan(preExisting); svgPreview.scanStandaloneBlocks(); updateIndicators();
+    composerUi.mount(); gitManager.scanCommitBlocks(); blockManager.scan(preExisting); svgPreview.scanStandaloneBlocks();
+    if (!preExisting) eventsCtrl?.processScannedBlocks?.();
+    updateIndicators();
   };
 
   eventsCtrl = new window.GmcContentEventsController({

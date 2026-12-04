@@ -8,35 +8,48 @@ const vm = require("node:vm");
 
 const EXTENSION_DIR = path.resolve(__dirname, "..");
 
-test("ComposerQuickButtonsManager masque les boutons avant le début de la conversation", () => {
+test("ComposerQuickButtonsManager affiche l'indicateur de tokens et la teinte progressive dans la barre de dialogue", () => {
+  const baseSearch = ["https:", "", "https://www.google.com", "search"].join("/");
   const wireParent = (parent, children) => {
     parent.children = children;
     children.forEach((c, idx) => { c.parentElement = parent; c.nextElementSibling = children.at(idx + 1) || null; c.nextSibling = children.at(idx + 1) || null; });
   };
   const makeEl = (tag) => ({
-    tagName: tag, className: "", textContent: "", style: {}, children: [],
+    tagName: tag, className: "", textContent: "", title: "", style: {}, children: [],
     parentElement: null, nextElementSibling: null, nextSibling: null, isConnected: false, removed: false, rectTop: 650,
-    classList: { set: new Set(), add(c) { this.set.add(c); }, remove(c) { this.set.delete(c); }, contains(c) { return this.set.has(c); } },
+    classList: { set: new Set(), add(c) { this.set.add(c); }, remove(c) { this.set.delete(c); }, toggle(c, f) { f ? this.set.add(c) : this.set.delete(c); }, contains(c) { return this.set.has(c); } },
     getBoundingClientRect() { return { top: this.rectTop, height: 40 }; },
     getAttribute() { return ""; }, closest() { return null; }, remove() { this.removed = true; this.parentElement = null; },
-    querySelectorAll(sel) { return sel.includes("button") ? [plusBtn] : []; },
+    querySelectorAll(sel) {
+      if (!sel.includes("button")) return [];
+      const res = [];
+      for (const c of this.children) {
+        if (c.tagName === "BUTTON") res.push(c);
+        if (c.querySelectorAll) res.push(...c.querySelectorAll(sel));
+      }
+      return res;
+    },
     contains(target) { return target === this || this.children.some((c) => c.contains && c.contains(target)); },
     insertBefore(node, ref) { node.parentElement = this; node.nextSibling = ref || null; node.isConnected = true; const idx = this.children.indexOf(ref); if (idx >= 0) this.children.splice(idx, 0, node); else this.children.push(node); }
   });
-  const outerWrapper = makeEl("DIV"), composerBox = makeEl("DIV"), plusBtn = makeEl("BUTTON"), inputWrapper = makeEl("DIV"), inputEl = makeEl("DIV");
+  const outerWrapper = makeEl("DIV"), composerBox = makeEl("DIV"), plusBtn = makeEl("BUTTON"), micBtn = makeEl("BUTTON"), inputWrapper = makeEl("DIV"), inputEl = makeEl("DIV");
   plusBtn.textContent = "+";
+  micBtn.getAttribute = (k) => (k === "aria-label" ? "Utiliser le microphone" : "");
   wireParent(inputWrapper, [inputEl]);
-  wireParent(composerBox, [plusBtn, inputWrapper]);
+  wireParent(composerBox, [plusBtn, inputWrapper, micBtn]);
   wireParent(outerWrapper, [composerBox]);
   const staleDuplicateGroup = makeEl("DIV"), bottomRow = makeEl("DIV"), gitBtn = makeEl("BUTTON");
   wireParent(bottomRow, [gitBtn]);
   const sandbox = {
-    window: { innerHeight: 800, location: { href: "https://www.google.com", pathname: "/webhp" } },
-    document: { createElement: (tag) => makeEl(tag), querySelector: () => null, querySelectorAll: () => [staleDuplicateGroup, mgr?.groupEl].filter(Boolean) }
+    URL,
+    window: { innerHeight: 800, location: { href: baseSearch + "?udm=50", pathname: "/search", hostname: "https://www.google.com" } },
+    document: { addEventListener() {}, createElement: (tag) => makeEl(tag), querySelector: () => null, querySelectorAll: () => [staleDuplicateGroup, mgr?.groupEl].filter(Boolean) }
   };
   vm.createContext(sandbox);
+  vm.runInContext(fs.readFileSync(path.join(EXTENSION_DIR, "token_budget.js"), "utf-8"), sandbox);
   vm.runInContext(fs.readFileSync(path.join(EXTENSION_DIR, "composer_ui.js"), "utf-8"), sandbox);
-  const mgr = new sandbox.window.GmcComposerQuickButtonsManager({ findChatInputElement: () => inputEl }, bottomRow, gitBtn);
+  const budget = new sandbox.window.GmcTokenBudgetManager();
+  const mgr = new sandbox.window.GmcComposerQuickButtonsManager({ findChatInputElement: () => inputEl }, bottomRow, gitBtn, budget);
   inputEl.rectTop = 220;
   mgr.mount();
   assert.equal(staleDuplicateGroup.removed, true);
@@ -45,8 +58,19 @@ test("ComposerQuickButtonsManager masque les boutons avant le début de la conve
   mgr.mount();
   assert.equal(mgr.groupEl.parentElement, outerWrapper);
   assert.equal(mgr.groupEl.classList.contains("gmc-composer-below"), true);
+  assert.equal(mgr.tokenPillEl.nextSibling, micBtn);
+  assert.equal(composerBox.classList.contains("gmc-composer-budget-green"), true);
+
+  budget.recordPayload("x".repeat(1600000));
+  mgr.mount();
+  assert.equal(composerBox.classList.contains("gmc-composer-budget-orange"), true);
+  assert.ok(mgr.tokenPillEl.textContent.includes("/ 1M tok"));
+
+  budget.recordPayload("y".repeat(1200000));
+  mgr.mount();
+  assert.equal(composerBox.classList.contains("gmc-composer-budget-red"), true);
 });
-test("ChatInjector sauvegarde et restaure le brouillon utilisateur lors d'un envoi auto, bloque le micro et gère les pièces jointes", () => {
+test("ChatInjector sauvegarde et restaure le brouillon utilisateur lors d'un envoi auto, bloque micro et menu + et gère les pièces jointes", () => {
   const captureListeners = {};
   const scheduledTimers = [];
   const sentPayloads = [];
@@ -73,6 +97,13 @@ test("ChatInjector sauvegarde et restaure le brouillon utilisateur lors d'un env
   vm.runInContext(fs.readFileSync(path.join(EXTENSION_DIR, "chat_injector.js"), "utf-8"), sandbox);
   const injector = new sandbox.window.GmcChatInjector();
 
+  const plusBtn = {
+    tagName: "BUTTON", className: "plus-btn", isConnected: true, disabled: false, textContent: "+",
+    getAttribute: (k) => (k === "aria-label" ? "Ajouter des fichiers" : (k === "aria-haspopup" ? "menu" : "")),
+    getBoundingClientRect: () => ({ width: 32, height: 32 }),
+    closest: (sel) => (sel.includes("button") ? plusBtn : null),
+    querySelector: () => ({}), blur() { this.blurred = true; }
+  };
   const micBtn = {
     tagName: "BUTTON", className: "mic-btn", isConnected: true, disabled: false, textContent: "",
     getAttribute: (k) => (k === "aria-label" ? "Utiliser le microphone" : ""),
@@ -81,10 +112,10 @@ test("ChatInjector sauvegarde et restaure le brouillon utilisateur lors d'un env
     querySelector: () => ({}), blur() { this.blurred = true; }
   };
   const gmcExportBtn = { closest: (sel) => (sel.includes(".gmc-floating-bar") ? {} : null) };
-  const composerParent = { querySelector: () => null, querySelectorAll: () => [micBtn] };
-  const composerBox = { parentElement: composerParent, querySelector: () => null, querySelectorAll: () => [micBtn] };
+  const composerParent = { querySelector: () => null, querySelectorAll: () => [plusBtn, micBtn] };
+  const composerBox = { parentElement: composerParent, querySelector: () => null, querySelectorAll: () => [plusBtn, micBtn] };
   const inputEl = { parentElement: composerBox, isConnected: true, tagName: "DIV", textContent: "" };
-  injector.queryDeepAll = (sel) => (sel.includes("button") ? [micBtn] : []);
+  injector.queryDeepAll = (sel) => (sel.includes("button") ? [plusBtn, micBtn] : []);
   assert.equal(injector.findSubmitButton(inputEl), null);
 
   for (const fn of captureListeners.click || []) fn({ target: gmcExportBtn });
@@ -95,6 +126,13 @@ test("ChatInjector sauvegarde et restaure le brouillon utilisateur lors d'un env
   assert.equal(prevented, true);
   assert.equal(stopped, true);
   assert.equal(micBtn.blurred, true);
+
+  let plusPrevented = false;
+  for (const fn of captureListeners.click || []) {
+    fn({ target: plusBtn, preventDefault() { plusPrevented = true; }, stopPropagation() {} });
+  }
+  assert.equal(plusPrevented, true);
+  assert.equal(plusBtn.blurred, true);
 
   let changeDispatched = false;
   const fakeFileInput = { files: null, dispatchEvent: (ev) => { if (ev.type === "change") changeDispatched = true; } };

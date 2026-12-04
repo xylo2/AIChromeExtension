@@ -6,11 +6,12 @@
  */
 class CodeBlockManager {
   /** Initialise les détecteurs, les seuils de compaction DOM et l'écouteur clavier. */
-  constructor(spillDetector, chatInjector, onPurgeCallback = null, svgPreview = null) {
+  constructor(spillDetector, chatInjector, onPurgeCallback = null, svgPreview = null, tokenBudget = null) {
     this.spill = spillDetector;
     this.chat = chatInjector;
     this.onPurge = onPurgeCallback;
     this.svgPreview = svgPreview;
+    this.tokenBudget = tokenBudget;
     this.verifier = window.GmcBlockVerificationHelper
       ? new window.GmcBlockVerificationHelper(chatInjector, spillDetector) : null;
     this.controlsUi = window.GmcBlockControlsUiHelper
@@ -42,6 +43,7 @@ class CodeBlockManager {
       document.addEventListener(evtName, cancel, true);
     });
   }
+
   /** Indique si la zone de saisie du compositeur contient déjà un brouillon non vide. */
   isComposerNonEmpty() {
     const inputEl = this.chat?.findChatInputElement?.();
@@ -87,6 +89,8 @@ class CodeBlockManager {
     const { el, labelEl, purgeButtons, verifyBtn, headerName, spilledNodes } = item;
     if (!el || this.isItemPurged(item)) return false;
     if (!item.cachedCombinedCode) this.extractSingleItemCode(item);
+    const codeLen = String(item.cachedCombinedCode || "").length;
+    if (codeLen > 0) this.tokenBudget?.recordPurgedBlock?.(`${headerName || "bloc"}|${codeLen}`, codeLen);
     return this.preserveScrollAround(el.parentElement || el, () => {
       const codeNode = el.tagName === "CODE" ? el : (el.querySelector("code") || el);
       codeNode.textContent = headerName ? `${headerName} — ${customMessage}` : customMessage;
@@ -136,10 +140,7 @@ class CodeBlockManager {
   findTurnContainer(el) { return this.verifier ? this.verifier.findTurnContainer(el) : (el?.parentElement || null); }
   hasSuitePromptAfterBlock(item) { return this.verifier ? this.verifier.hasSuitePromptAfterBlock(item) : false; }
 
-  /**
-   * Planifie l'envoi automatique de « Continue » après purge du dernier bloc d'un tour.
-   * Note : le mot « Suite » seul en entrée provoque des plantages / erreurs internes côté serveur IA.
-   */
+  /** Planifie l'envoi automatique de « Continue » après purge du dernier bloc d'un tour. */
   maybeAutoSendSuite(item) {
     if (!this.chat || typeof this.chat.insertPrompt !== "function" || this.consecutiveAutoSuiteCount >= this.MAX_CONSECUTIVE_AUTO_SUITE || this.getUnpurgedCount() > 0 || this.isComposerNonEmpty()) return false;
     const turnKey = this.findTurnContainer(item.el) || item.el;

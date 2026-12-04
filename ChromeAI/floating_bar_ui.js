@@ -2,7 +2,7 @@
 // Copyright (C) 2026 Utilisateur_A
 
 /**
- * Construction, mise à jour d'état et nettoyage DOM de la barre flottante ChromeAI.
+ * Construction, mise à jour d'état, seuils de budget et nettoyage DOM de la barre flottante.
  */
 class FloatingBarUiHelper {
   /** Crée un bouton standardisé dans une rangée de la barre flottante. */
@@ -22,6 +22,34 @@ class FloatingBarUiHelper {
     return el;
   }
 
+  /** Retourne les seuils (vert, orange, rouge, max) adaptés au modèle actif. */
+  static getBudgetThresholds() {
+    const host = String(window.location?.hostname || "").toLowerCase();
+    const isDs = host === "deepseek.com" || host.endsWith(".deepseek.com");
+    return isDs
+      ? { warn: 55000, danger: 95000, maxLabel: "128k" }
+      : { warn: 350000, danger: 650000, maxLabel: "1M" };
+  }
+
+  /** Calcule l'état visuel ('green' | 'orange' | 'red') et le libellé du budget tokens. */
+  static computeBudgetVisualState(totalTokens) {
+    const total = Number(totalTokens || 0);
+    const { warn, danger, maxLabel } = FloatingBarUiHelper.getBudgetThresholds();
+    const decimals = total >= 100000 ? 0 : 1;
+    const kVal = total >= 1000 ? `${(total / 1000).toFixed(decimals)}k` : `${total}`;
+    const tone = total > danger ? "red" : (total >= warn ? "orange" : "green");
+    const level = tone === "red" ? "fail" : (tone === "orange" ? "running" : "pass");
+    const statusTxt = tone === "red"
+      ? "Contexte saturé : ouvrir un nouveau chat"
+      : (tone === "orange" ? "Contexte chargé : privilégier skeleton / code" : "Contexte confortable");
+    return {
+      total, kVal, maxLabel, tone, level,
+      compactLabel: `📊 ${kVal} / ${maxLabel} tok`,
+      badgeLabel: `📊 ${kVal} tok`,
+      badgeTitle: `Budget estimé : ~${kVal} / ${maxLabel} tokens — ${statusTxt}`
+    };
+  }
+
   /** Formate un libellé d'état synthétique sans exposer de nom de fichier. */
   static formatCleanEventPill(watcherState) {
     const evStr = String(watcherState?.lastEvent || "").trim();
@@ -33,8 +61,7 @@ class FloatingBarUiHelper {
     if (/^\[COMPLET\]/i.test(evStr)) return { text: "✅ [COMPLET]", isNonFunc: false };
     return { text: "✅ [OK]", isNonFunc };
   }
-
-  /** Initialise la barre flottante, ses 3 rangées, le sélecteur projet et tous ses boutons. */
+  /** Initialise la barre flottante, ses 4 rangées, le sélecteur projet et tous ses boutons. */
   static buildBarElements() {
     let floatingBar = document.querySelector(".gmc-floating-bar");
     if (!floatingBar) {
@@ -44,7 +71,6 @@ class FloatingBarUiHelper {
     }
     floatingBar.setAttribute?.("role", "region");
     floatingBar.setAttribute?.("aria-label", "Barre d'outils Watch Clipboard");
-    floatingBar.querySelector(".gmc-floating-row-tests")?.remove();
     const ensureRow = (cls) => {
       let row = floatingBar.querySelector("." + cls);
       if (!row) { row = document.createElement("div"); row.className = "gmc-floating-row " + cls; floatingBar.appendChild(row); }
@@ -52,6 +78,7 @@ class FloatingBarUiHelper {
     };
     const serviceRow = ensureRow("gmc-floating-row-status");
     const projectRow = ensureRow("gmc-floating-row-actions");
+    const testsRow = ensureRow("gmc-floating-row-tests");
     const domRow = ensureRow("gmc-floating-row-dom");
     let projectSelect = floatingBar.querySelector(".gmc-project-select") || serviceRow.querySelector(".gmc-project-select");
     if (!projectSelect) { projectSelect = document.createElement("select"); projectSelect.className = "gmc-project-select"; projectSelect.style.display = "none"; }
@@ -64,23 +91,23 @@ class FloatingBarUiHelper {
       budgetPill: mk(serviceRow, "gmc-budget-pill", "📊 0 tok", "Budget de contexte actif", true, "Budget estimé de tokens"),
       autoSyntaxBtn: mk(serviceRow, "gmc-auto-syntax-btn", "⚡ Fix ON", "Corriger automatiquement les erreurs de syntaxe", true, "Correction automatique de syntaxe"),
       autoTestBtn: mk(serviceRow, "gmc-auto-test-btn", "🔄 Cycle OFF", "Enchaîner automatiquement copie, Continue et tests", true, "Cycle automatique complet"),
-      newChatBtn: mk(projectRow, "gmc-new-chat-btn", "🆕 Chat", "Ouvrir une nouvelle conversation AI vierge", true, "Ouvrir un nouveau chat"),
+      newChatBtn: mk(projectRow, "gmc-new-chat-btn", "🆕 Nouveau chat", "Ouvrir une nouvelle conversation AI vierge", true, "Ouvrir un nouveau chat"),
       todoBtn: mk(projectRow, "gmc-todo-btn", "📝 TODO", "Afficher le fichier TODO.md du projet actif", true, "Afficher TODO.md"),
-      exportBtn: mk(projectRow, "gmc-export-btn", "📦 Exporter", "Exporter le projet vers le chat", true, "Exporter le projet"),
-      buildBtn: mk(projectRow, "gmc-build-btn", "🔨 Build", "Générer le package (tools/build_package.py)", true, "Générer le package"),
+      exportBtn: mk(projectRow, "gmc-export-btn", "📦 Exporter le projet", "Exporter le projet vers le chat", true, "Exporter le projet"),
+      buildBtn: mk(projectRow, "gmc-build-btn", "🔨 Générer le package", "Générer le package (tools/build_package.py)", true, "Générer le package"),
       buildLogBtn: mk(projectRow, "gmc-build-log-btn", "📄 Sortie build", "Afficher le journal de build", true, "Afficher le journal de build"),
-      gitBtn: mk(projectRow, "gmc-git-btn", "🔀 Git", "Inspecter les fichiers modifiés (Git status)", true, "Inspecter Git status"),
-      commitMsgBtn: mk(projectRow, "gmc-commit-msg-btn", "💬 Msg commit", "Demander le message de commit à l'IA", true, "Demander le message de commit"),
-      testsBtn: mk(projectRow, "gmc-tests-btn", "🧪 Tests", "Lancer la suite de tests unitaires", true, "Lancer les tests unitaires"),
-      rerunFailedBtn: mk(projectRow, "gmc-rerun-failed-btn", "🎯 Relancer KO (0)", "Relancer uniquement les tests KO", true, "Relancer les tests en échec"),
-      testLogBtn: mk(projectRow, "gmc-test-log-btn", "📋 Sortie tests", "Afficher le rapport complet des tests", true, "Afficher le rapport des tests"),
-      coverageBtn: mk(projectRow, "gmc-coverage-btn", "📊 Couverture", "Insérer le rapport de couverture", true, "Afficher la couverture"),
+      gitBtn: mk(projectRow, "gmc-git-btn", "🔀 Modifications Git", "Inspecter les fichiers modifiés (Git status)", true, "Inspecter Git status"),
+      commitMsgBtn: mk(projectRow, "gmc-commit-msg-btn", "💬 Message de commit", "Demander le message de commit à l'IA", true, "Demander le message de commit"),
+      testsBtn: mk(testsRow, "gmc-tests-btn", "🧪 Lancer les tests", "Lancer la suite de tests unitaires", true, "Lancer les tests unitaires"),
+      rerunFailedBtn: mk(testsRow, "gmc-rerun-failed-btn", "🎯 Relancer les tests KO (0)", "Relancer uniquement les tests KO", true, "Relancer les tests en échec"),
+      testLogBtn: mk(testsRow, "gmc-test-log-btn", "📋 Sortie tests", "Afficher le rapport complet des tests", true, "Afficher le rapport des tests"),
+      coverageBtn: mk(testsRow, "gmc-coverage-btn", "📊 Couverture de tests", "Insérer le rapport de couverture", true, "Afficher la couverture"),
       eventPill: mk(domRow, "gmc-global-event-pill", "", "Afficher le suivi d'assemblage des fichiers", true, "Statut d'assemblage"),
       purgeBtn: mk(domRow, "gmc-purge-all-btn", "🧹 Purger DOM", "Purger tous les blocs de code du DOM", true, "Purger tous les blocs de code du DOM")
     };
     els.eventPill.setAttribute?.("aria-live", "polite");
     if (els.projectSelect.parentElement !== serviceRow) serviceRow.insertBefore(els.projectSelect, els.budgetPill);
-    return { floatingBar, serviceRow, projectRow, domRow, els };
+    return { floatingBar, serviceRow, projectRow, testsRow, domRow, els };
   }
 
   /** Attache les boutons rapides près du compositeur (Continue, jamais Suite seul -> erreurs serveur IA). */
@@ -101,7 +128,6 @@ class FloatingBarUiHelper {
     els.nextBtn = mkQuick("", "Continue", "Envoyer « Continue »");
     els.excuseBtn = mkQuick("gmc-composer-muted", "🎲 Excuse", "Insérer une excuse");
   }
-
   /** Met à jour les options du sélecteur déroulant de projets. */
   static renderProjectOptions(selectEl, projects, activeProj) {
     const cleanActive = String(activeProj || "").trim();
@@ -124,15 +150,17 @@ class FloatingBarUiHelper {
     }
     selectEl.value = cleanActive;
   }
+
   /** Synchronise la visibilité des boutons, badges et rangées de la barre flottante. */
   static syncBarVisibility(ctx) {
-    const { floatingBar, projectRow, domRow, els, watcherState, isStartingWatcher, tokenBudget, setBtnState, blockManager, canRequestCommitMsg, todoPanel, testActions, eventsCtrl, eventHistoryPanel } = ctx;
+    const { floatingBar, projectRow, testsRow, domRow, els, watcherState, isStartingWatcher, tokenBudget, setBtnState, blockManager, canRequestCommitMsg, todoPanel, testActions, eventsCtrl, eventHistoryPanel } = ctx;
     const running = Boolean(watcherState?.running);
     floatingBar.classList.toggle("gmc-offline-bar", !running);
     els.statusPill.className = "gmc-global-status-pill " + (running ? "online" : "offline");
     const folder = watcherState.targetDir ? watcherState.targetDir.split(/[\\/]/).filter(Boolean).pop() : "";
     if (running) {
-      els.statusPill.textContent = "🟢 Watcher" + (folder ? " (" + folder + ")" : " ON");
+      els.statusPill.textContent = "🟢 Watcher actif";
+      els.statusPill.title = folder ? `Watch Clipboard actif sur ${folder}` : "Watch Clipboard actif";
       els.statusPill.setAttribute?.("aria-label", "Watch Clipboard actif" + (folder ? " sur " + folder : ""));
     } else if (!isStartingWatcher) {
       els.statusPill.textContent = "🔴 Watcher OFF";
@@ -167,8 +195,9 @@ class FloatingBarUiHelper {
       els.eventPill.title = "Cliquer pour afficher les 10 derniers statuts de fichiers";
       eventHistoryPanel?.refresh(watcherState);
     } else eventHistoryPanel?.close();
-    const toggleRow = (row, list) => { row.style.display = list.some((b) => b && b.style.display !== "none") ? "flex" : "none"; };
-    toggleRow(projectRow, [els.newChatBtn, els.todoBtn, els.exportBtn, els.buildBtn, els.buildLogBtn, els.gitBtn, els.commitMsgBtn, els.testsBtn, els.rerunFailedBtn, els.testLogBtn, els.coverageBtn]);
+    const toggleRow = (row, list) => { if (row) row.style.display = list.some((b) => b && b.style.display !== "none") ? "flex" : "none"; };
+    toggleRow(projectRow, [els.newChatBtn, els.todoBtn, els.exportBtn, els.buildBtn, els.buildLogBtn, els.gitBtn, els.commitMsgBtn]);
+    toggleRow(testsRow, [els.testsBtn, els.rerunFailedBtn, els.testLogBtn, els.coverageBtn]);
     toggleRow(domRow, [els.eventPill, els.purgeBtn]);
   }
 
@@ -201,32 +230,15 @@ class FloatingBarUiHelper {
     return timer;
   }
 
-  /** Indique si une liste de MutationRecords provient hors de l'extension. */
+  /** Délègue le filtrage des mutations DOM internes à PanelDragHelper. */
   static isExternalMutation(records) {
-    const ownSel = ".gmc-floating-bar, .gmc-composer-quick-group, .gmc-placeholder, .gmc-git-panel, .gmc-svg-preview-tooltip, .gmc-autosuite-banner";
-    return records.some((r) => {
-      const t = r.target;
-      if (t && t.nodeType === 1 && (String(t.className || "").includes("gmc-") || t.closest?.(ownSel))) return false;
-      const nodes = [...(r.addedNodes || []), ...(r.removedNodes || [])];
-      return nodes.length === 0 || nodes.some((n) => n.nodeType !== 1 || !String(n.className || "").includes("gmc-"));
-    });
+    return window.GmcPanelDragHelper?.isExternalMutation ? window.GmcPanelDragHelper.isExternalMutation(records) : true;
   }
 
-  /** Nettoie intégralement les éléments et attributs injectés par l'extension dans le DOM. */
+  /** Délègue le nettoyage intégral du DOM injecté à PanelDragHelper. */
   static cleanupExtensionDom(blockManager) {
-    window.__gmcInitialized = false;
-    for (const item of blockManager?.trackedBlocks || []) {
-      if (item?.isSecondaryInGroup && item.origParent && item.el?.parentNode && item.el.parentNode !== item.origParent) {
-        item.origParent.insertBefore(item.el, item.origNextSibling || null);
-      }
-    }
-    const panelSel = [".gmc-floating-bar", ".gmc-composer-quick-group", ".gmc-placeholder", ".gmc-purge-btn", ".gmc-verify-btn", ".gmc-batch-purge-btn", ".gmc-git-panel", ".gmc-commit-action-bar", ".gmc-svg-preview-tooltip", ".gmc-autosuite-banner"].join(", ");
-    document.querySelectorAll(panelSel).forEach((node) => node.remove());
-    const hiddenCls = ["gmc-collapsed-code", "gmc-spilled-hidden", "gmc-collapsed-turn", "gmc-grouped-secondary-block", "gmc-hidden-native-copy", "gmc-hidden-native-footer", "gmc-code-header-compact", "gmc-purged-code"];
-    document.querySelectorAll("." + hiddenCls.join(", .")).forEach((el) => el.classList?.remove(...hiddenCls));
-    document.querySelectorAll("[data-gmc-orig-lang]").forEach((el) => { if (el.dataset?.gmcOrigLang) el.textContent = el.dataset.gmcOrigLang; delete el.dataset.gmcOrigLang; });
-    const attrs = ["data-gmc-processed", "data-gmc-commit-processed", "data-gmc-svg-bound", "data-gmc-hidden-card", "data-gmc-turn-state", "data-gmc-purged", "data-gmc-has-purge", "data-gmc-copy-watched"];
-    document.querySelectorAll(attrs.map((a) => "[" + a + "]").join(", ")).forEach((el) => { attrs.forEach((a) => el.removeAttribute(a)); });
+    if (window.GmcPanelDragHelper?.cleanupExtensionDom) window.GmcPanelDragHelper.cleanupExtensionDom(blockManager);
+    else window.__gmcInitialized = false;
   }
 }
 window.GmcFloatingBarUiHelper = FloatingBarUiHelper;
