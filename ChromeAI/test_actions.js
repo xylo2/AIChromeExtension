@@ -49,7 +49,6 @@ class TestActionsController {
     if (/^\[ATTENTE\]/i.test(ev) || /^\[BLOQU[EÉ]\]/i.test(ev)) return ev;
     return "";
   }
-
   /** Réinitialise le libellé et l'état visuel du bouton principal des tests. */
   resetTestsButton() {
     this.setBtnState(this.testsBtn, null, "🧪 Lancer les tests");
@@ -72,6 +71,7 @@ class TestActionsController {
   getFailedTests() {
     return [...this.lastFailedTests];
   }
+
   /** Extrait les identifiants des tests en échec depuis un rapport Python ou Node.js. */
   extractFailedTestNames(reportText) {
     const names = [];
@@ -97,7 +97,6 @@ class TestActionsController {
     const omitted = clean.length - this.MAX_PROMPT_REPORT_CHARS;
     return `${clean.slice(0, this.MAX_PROMPT_REPORT_CHARS).trim()}\n[... ${omitted} caractères tronqués — voir panneau Sortie tests ...]`;
   }
-
   /** Indique si l'événement concerne un fichier de code (exclut .md, .markdown, .txt, .rst). */
   isCodeFileEvent(eventStr) {
     const clean = String(eventStr || "").trim();
@@ -140,21 +139,25 @@ class TestActionsController {
     return m ? Number.parseFloat(m.at(1)) : null;
   }
 
-  /** Met à jour l'affichage des boutons de couverture et de relance KO. */
+  /** Met à jour l'affichage des boutons de tests, couverture et relance KO. */
   renderCoverageIndicator() {
     const st = this.getWatcherState();
     const active = Boolean(st?.running && st.hasRunTestsClip);
     const blockingReason = this.getBlockingStatusReason();
-    if (!this.panel.isRunning && this.testsBtn) {
-      this.testsBtn.title = blockingReason ? `Exécution bloquée — problème détecté : ${blockingReason}` : "Exécuter la suite de tests";
+    const isBlocked = Boolean(blockingReason);
+    if (this.testsBtn) {
+      this.testsBtn.disabled = Boolean(this.panel.isRunning || isBlocked);
+      if (!this.panel.isRunning) {
+        this.testsBtn.title = isBlocked ? `Exécution bloquée — problème détecté : ${blockingReason}` : "Exécuter la suite de tests";
+      }
     }
     if (this.rerunFailedBtn) {
       const hasFailed = active && this.lastFailedTests.length > 0;
       this.rerunFailedBtn.style.display = hasFailed ? "inline-flex" : "none";
-      this.rerunFailedBtn.disabled = Boolean(this.panel.isRunning);
+      this.rerunFailedBtn.disabled = Boolean(this.panel.isRunning || isBlocked);
       if (hasFailed && !this.panel.isRunning) {
         this.rerunFailedBtn.textContent = `🎯 Relancer les tests KO (${this.lastFailedTests.length})`;
-        this.rerunFailedBtn.title = blockingReason ? `Exécution bloquée — problème détecté : ${blockingReason}` : "Relancer uniquement les tests KO";
+        this.rerunFailedBtn.title = isBlocked ? `Exécution bloquée — problème détecté : ${blockingReason}` : "Relancer uniquement les tests KO";
       }
     }
     if (!active || !this.lastTestsPassed || !this.lastUncoveredReport) { this.coverageBtn.style.display = "none"; return; }
@@ -166,6 +169,7 @@ class TestActionsController {
     this.coverageBtn.textContent = isFull ? "✅ Couv. 100.0%" : `📊 Couverture de tests${pct !== null ? ` (${pct.toFixed(1)}%)` : ""}`;
     this.coverageBtn.title = isFull ? "Toutes les lignes exécutables mesurées sont couvertes par les tests" : "Envoyer à l'IA le bilan de couverture";
   }
+
   /** Met à jour en direct le compteur d'avancement des tests. */
   updateLiveProgress(progress) {
     if (!progress || typeof progress !== "object") return;
@@ -175,7 +179,6 @@ class TestActionsController {
     this.setBtnState(this.isTargetedRun ? (this.rerunFailedBtn || this.testsBtn) : this.testsBtn, "running", `${this.isTargetedRun ? "⏳ KO" : "⏳ Tests"} (${countLabel})...`);
     if (this.panel.headerEl) this.panel.headerEl.textContent = this.panel.formatHeaderTitle(`⏳ Tests (${countLabel})${cur ? ` — ${cur}` : ""}`);
   }
-
   /** Construit les surcharges transitoires d'options CLI pour une relance ciblée KO. */
   buildFailedOverrides(argSpecs, failedList) {
     if (!Array.isArray(failedList) || failedList.length === 0) return {};
@@ -187,19 +190,21 @@ class TestActionsController {
     return overrides;
   }
 
-  /** Interroge les options CLI du script et ouvre la fenêtre de sélection avant lancement. */
+  /** Interroge les options CLI du script et ouvre la fenêtre d'options si disponible. */
   openTestArgsOrStart(isTrustedClick = true, onlyFailed = false) {
-    if (this.testsBtn.disabled || this.panel.isRunning) { if (this.panel.isRunning && !this.panel.panelEl) this.panel.toggle(); return; }
+    const blockingReason = this.getBlockingStatusReason();
+    if (blockingReason) { this.renderCoverageIndicator(); return; }
+    if (this.testsBtn.disabled || this.panel.isRunning) { if (!this.panel.panelEl) this.panel.toggle(); return; }
     const targetFailed = onlyFailed ? this.getFailedTests() : [];
     if (onlyFailed && targetFailed.length === 0) return;
-    const blockingReason = this.getBlockingStatusReason();
-    if (blockingReason || !this.argsMenu) { this.startTestExecution(onlyFailed, isTrustedClick, []); return; }
-    if (this.argsMenu.menuEl) { this.argsMenu.close(); return; }
+    if (!this.argsMenu) { this.startTestExecution(onlyFailed, isTrustedClick, []); return; }
+    if (this.argsMenu.menuEl) return;
     const activeProj = String(this.getWatcherState?.()?.activeProject || "").trim();
     this.sendBgMessage({ type: "GET_TEST_RUNNER_ARGS" }, (res) => {
+      if (this.argsMenu.menuEl) return;
       const specs = Array.isArray(res?.args) ? res.args : [];
       if (!res?.ok || specs.length === 0) { this.startTestExecution(onlyFailed, isTrustedClick, []); return; }
-      const sName = res.script || "tests";
+      const sName = res?.script || "tests";
       const overrides = this.buildFailedOverrides(specs, targetFailed);
       const launch = (savedMap) => this.argsMenu.open(sName, specs, savedMap, (chosen) => this.startTestExecution(onlyFailed, isTrustedClick, chosen), activeProj, overrides);
       if (typeof chrome !== "undefined" && chrome.storage?.local?.get) {
@@ -210,9 +215,9 @@ class TestActionsController {
 
   /** Démarre l'exécution de la suite de tests (complète ou ciblée KO) avec extraArgs. */
   startTestExecution(onlyFailed = false, isTrustedClick = true, extraArgs = null) {
-    if (this.testsBtn.disabled || this.panel.isRunning) { if (this.panel.isRunning && !this.panel.panelEl) this.panel.toggle(); return; }
     const blockingReason = this.getBlockingStatusReason();
-    if (blockingReason) { const targetBtn = onlyFailed ? (this.rerunFailedBtn || this.testsBtn) : this.testsBtn; this.setBtnState(targetBtn, "fail", "⛔ Problème fichier"); if (targetBtn) targetBtn.title = `Impossible de lancer les tests : ${blockingReason}`; setTimeout(() => { this.resetTestsButton(); this.onRefreshUi?.(); }, 2600); return; }
+    if (blockingReason) { this.renderCoverageIndicator(); return; }
+    if (this.testsBtn.disabled || this.panel.isRunning) { if (!this.panel.panelEl) this.panel.toggle(); return; }
     const targetFailed = onlyFailed ? this.getFailedTests() : [];
     if (onlyFailed && targetFailed.length === 0) return;
     if (Array.isArray(extraArgs)) this.lastExtraArgs = [...extraArgs];
@@ -234,9 +239,11 @@ class TestActionsController {
       this.startPollingStream(0);
     });
   }
+
   /** Traite le résultat final des tests et transmet les échecs (ChatInjector préserve tout brouillon). */
   async finalizeTestRun(res) {
-    this.testsBtn.disabled = false; if (this.rerunFailedBtn) this.rerunFailedBtn.disabled = false;
+    const isBlocked = Boolean(this.getBlockingStatusReason());
+    this.testsBtn.disabled = isBlocked; if (this.rerunFailedBtn) this.rerunFailedBtn.disabled = isBlocked;
     const curEv = this.getWatcherState()?.lastEvent ?? null;
     this.lastRunEventSnapshot = curEv; this.lastObservedFileEvent = curEv;
     const artifacts = Array.isArray(res?.artifacts) ? res.artifacts : [];

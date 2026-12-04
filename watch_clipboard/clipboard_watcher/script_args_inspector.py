@@ -3,6 +3,7 @@
 """Inspection statique via AST des arguments CLI d'un script Python."""
 
 import ast
+import importlib.util
 import os
 from typing import Any, Dict, List, Set
 
@@ -54,8 +55,6 @@ def _parse_add_argument_call(call: ast.Call) -> Dict[str, Any]:
         "default": default_val,
         "help": help_txt,
     }
-
-
 def _collect_sys_argv_flags(tree: ast.AST) -> List[Dict[str, Any]]:
     """Détecte les drapeaux booléens testés directement via '--flag' in sys.argv."""
     found: List[Dict[str, Any]] = []
@@ -86,18 +85,10 @@ def _collect_sys_argv_flags(tree: ast.AST) -> List[Dict[str, Any]]:
     return found
 
 
-def inspect_python_script_args(script_path: str) -> List[Dict[str, Any]]:
-    """Analyse un script Python via AST et retourne ses arguments CLI configurables."""
-    if not script_path or not os.path.isfile(script_path):
-        return []
-    try:
-        with open(script_path, "r", encoding="utf-8", errors="replace") as f_src:
-            source: str = f_src.read()
-        tree: ast.AST = ast.parse(source, filename=script_path)
-    except (OSError, SyntaxError):
-        return []
-    options: List[Dict[str, Any]] = []
-    seen_names: Set[str] = set()
+def _collect_options_from_tree(
+    tree: ast.AST, options: List[Dict[str, Any]], seen_names: Set[str]
+) -> None:
+    """Extrait et fusionne les options argparse et sys.argv d'un arbre AST."""
     for node in ast.walk(tree):
         if not isinstance(node, ast.Call):
             continue
@@ -116,4 +107,70 @@ def inspect_python_script_args(script_path: str) -> List[Dict[str, Any]]:
         if argv_opt["name"] not in seen_names:
             seen_names.add(argv_opt["name"])
             options.append(argv_opt)
+
+
+def _delegates_to_tests_runner(tree: ast.AST) -> bool:
+    """Indique si le script importe run_cli ou le package tests_runner."""
+    for node in ast.walk(tree):
+        if isinstance(node, ast.ImportFrom) and node.module and node.module.startswith("tests_runner"):
+            return True
+        if isinstance(node, ast.Import):
+            if any(alias.name.startswith("tests_runner") for alias in node.names):
+                return True
+    return False
+
+
+def _resolve_tests_runner_files(script_path: str) -> List[str]:
+    """Localise les fichiers .py du package tests_runner installé ou frère."""
+    pkg_dirs: List[str] = []
+    try:
+        spec = importlib.util.find_spec("tests_runner")
+        if spec and spec.submodule_search_locations:
+            pkg_dirs.extend(str(p) for p in spec.submodule_search_locations)
+    except Exception:
+        pass
+    curr: str = os.path.dirname(os.path.abspath(script_path))
+    for _ in range(4):
+        sibling_pkg: str = os.path.join(curr, "TestsRunner", "src", "tests_runner")
+        if os.path.isdir(sibling_pkg):
+            pkg_dirs.append(sibling_pkg)
+        parent: str = os.path.dirname(curr)
+        if parent == curr:
+            break
+        curr = parent
+    py_files: List[str] = []
+    seen: Set[str] = set()
+    for p_dir in pkg_dirs:
+        if not os.path.isdir(p_dir):
+            continue
+        for fname in sorted(os.listdir(p_dir)):
+            if fname.endswith(".py"):
+                full_p: str = os.path.realpath(os.path.join(p_dir, fname))
+                if full_p not in seen:
+                    seen.add(full_p)
+                    py_files.append(full_p)
+    return py_files
+
+
+def inspect_python_script_args(script_path: str) -> List[Dict[str, Any]]:
+    """Analyse un script Python via AST (et tests_runner s'il y délègue)."""
+    if not script_path or not os.path.isfile(script_path):
+        return []
+    try:
+        with open(script_path, "r", encoding="utf-8", errors="replace") as f_src:
+            source: str = f_src.read()
+        tree: ast.AST = ast.parse(source, filename=script_path)
+    except (OSError, SyntaxError):
+        return []
+    options: List[Dict[str, Any]] = []
+    seen_names: Set[str] = set()
+    _collect_options_from_tree(tree, options, seen_names)
+    if _delegates_to_tests_runner(tree):
+        for pkg_file in _resolve_tests_runner_files(script_path):
+            try:
+                with open(pkg_file, "r", encoding="utf-8", errors="replace") as f_pkg:
+                    pkg_tree: ast.AST = ast.parse(f_pkg.read(), filename=pkg_file)
+                _collect_options_from_tree(pkg_tree, options, seen_names)
+            except (OSError, SyntaxError):
+                continue
     return options

@@ -35,7 +35,6 @@ test("EventHistoryPanelManager affiche le dernier statut par fichier, gère Réi
   for (const mod of ["floating_bar_ui.js", "event_history_panel.js", "test_panel.js", "test_actions.js", "content_events.js"]) {
     vm.runInContext(fs.readFileSync(path.join(EXTENSION_DIR, mod), "utf-8"), sandbox);
   }
-
   const pillSynth = sandbox.window.GmcFloatingBarUiHelper.formatCleanEventPill({ hasSyntaxError: true, lastEvent: "[SYNTAXE] secret_file.py (ligne 1)" });
   assert.equal(pillSynth.text, "⚠️ [SYNTAXE]");
   assert.equal(pillSynth.text.includes("secret_file.py"), false);
@@ -102,9 +101,11 @@ test("EventHistoryPanelManager affiche le dernier statut par fichier, gère Réi
     { testsBtn: els.testsBtn, rerunFailedBtn: els.rerunFailedBtn, coverageBtn: els.coverageBtn },
     () => state, () => {}
   );
-  testCtrl.startTestExecution(false, true);
-  assert.equal(els.testsBtn.state, "fail");
-  assert.equal(els.testsBtn.textContent, "⛔ Problème fichier");
+  testCtrl.renderCoverageIndicator();
+  assert.equal(els.testsBtn.disabled, true);
+  assert.ok(els.testsBtn.title.includes("Exécution bloquée"));
+  testCtrl.openTestArgsOrStart(true, false);
+  assert.equal(bgSent.some((m) => m.type === "GET_TEST_RUNNER_ARGS"), false);
   assert.equal(bgSent.some((m) => m.type === "START_PROJECT_TESTS"), false);
 
   const nextRowBtns = historyPanel.listEl.children.at(0).children.at(1).children;

@@ -167,7 +167,6 @@ class FloatingBarUiHelper {
     if (!running || !watcherState.hasTodo) todoPanel?.close();
     els.exportBtn.style.display = running && watcherState.hasExporter ? "inline-flex" : "none";
     els.testsBtn.style.display = running && watcherState.hasRunTestsClip ? "inline-flex" : "none";
-    els.testsBtn.disabled = Boolean(testActions.panel.isRunning);
     els.testLogBtn.style.display = running && watcherState.hasRunTestsClip && (testActions.panel.fullReport || testActions.panel.isRunning) ? "inline-flex" : "none";
     els.buildLogBtn.style.display = running && watcherState.hasBuildPackage && (eventsCtrl?.buildPanel?.fullReport || eventsCtrl?.buildPanel?.isRunning) ? "inline-flex" : "none";
     testActions.renderCoverageIndicator();

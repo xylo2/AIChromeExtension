@@ -3,7 +3,7 @@
 
 /**
  * Fenêtre flottante déplaçable affichant les arguments CLI découverts du script de tests
- * (cases à cocher pour les booléens, champs texte pour les options à valeur).
+ * (cases à cocher pour les booléens, liste cochable pour failed_tests et champs texte).
  */
 class TestArgsMenuManager {
   /** Initialise l'état de la fenêtre et des contrôles enregistrés. */
@@ -21,11 +21,43 @@ class TestArgsMenuManager {
     }
   }
 
+  /** Analyse une valeur JSON ou liste de tests KO et retourne un tableau nettoyé. */
+  parseFailedTestsList(rawVal) {
+    if (Array.isArray(rawVal)) return rawVal.map((x) => String(x || "").trim()).filter(Boolean);
+    const trimmed = String(rawVal || "").trim();
+    if (!trimmed.startsWith("[")) return [];
+    try {
+      const parsed = JSON.parse(trimmed);
+      return Array.isArray(parsed) ? parsed.map((x) => String(x || "").trim()).filter(Boolean) : [];
+    } catch (_err) {
+      return [];
+    }
+  }
+
+  /** Extrait un libellé court lisible depuis un identifiant unittest complet. */
+  formatTestDisplayName(fullId) {
+    const clean = String(fullId || "").trim();
+    const m = clean.match(/^([^\s(]+)\s*\(([^)]+)\)$/);
+    if (!m) return clean;
+    const modShort = m.at(2).split(".").slice(-2).join(".");
+    return `${m.at(1)} (${modShort})`;
+  }
   /** Construit le tableau plat d'arguments CLI à partir de l'état des contrôles. */
   collectSelectedArgs() {
     const argv = [];
     for (const item of this.controls) {
-      const { spec, inputEl } = item;
+      const { spec, inputEl, failedCheckboxes } = item;
+      if (Array.isArray(failedCheckboxes)) {
+        const chosen = failedCheckboxes.filter((c) => c.checked).map((c) => c.value);
+        const extraRaw = String(inputEl?.value || "").trim();
+        if (extraRaw) {
+          const extraParsed = this.parseFailedTestsList(extraRaw);
+          if (extraParsed.length > 0) chosen.push(...extraParsed);
+          else chosen.push(...extraRaw.split(/[\s,;]+/).map((s) => s.trim()).filter(Boolean));
+        }
+        if (chosen.length > 0 && spec.flag) argv.push(spec.flag, JSON.stringify(chosen));
+        continue;
+      }
       if (spec.kind === "bool") {
         if (inputEl.checked && spec.flag) argv.push(spec.flag);
         continue;
@@ -44,7 +76,7 @@ class TestArgsMenuManager {
     const key = String(scriptName || "default");
     const snapshot = {};
     for (const item of this.controls) {
-      if (item.isTransient) continue;
+      if (item.isTransient || Array.isArray(item.failedCheckboxes)) continue;
       snapshot[item.spec.name] = item.spec.kind === "bool"
         ? Boolean(item.inputEl.checked)
         : String(item.inputEl.value || "");
@@ -56,15 +88,57 @@ class TestArgsMenuManager {
       chrome.storage.local.set?.({ gmcTestRunnerArgValues: all });
     });
   }
-  /** Construit une ligne de contrôle (case à cocher booléenne ou champ valeur). */
+  /** Construit le contrôle spécialisé failed_tests (cases précochées + champ libre). */
+  buildFailedTestsControl(spec, failedList, isTransient) {
+    const box = document.createElement("div");
+    box.className = "gmc-git-item-row";
+    box.style.flexDirection = "column";
+    box.style.alignItems = "stretch";
+    const top = document.createElement("span");
+    top.className = "gmc-git-item-path";
+    const lbl = (spec.flags || [spec.flag || spec.name]).filter(Boolean).join(", ");
+    top.textContent = spec.help ? `${lbl} — ${spec.help}` : lbl;
+    box.appendChild(top);
+    const checkboxes = [];
+    for (const testId of failedList) {
+      const subRow = document.createElement("label");
+      subRow.className = "gmc-git-item-row";
+      subRow.style.padding = "3px 6px";
+      subRow.title = testId;
+      const cb = document.createElement("input");
+      cb.type = "checkbox";
+      cb.checked = true;
+      cb.value = testId;
+      const nameSpan = document.createElement("span");
+      nameSpan.className = "gmc-git-item-path";
+      nameSpan.textContent = this.formatTestDisplayName(testId);
+      subRow.append(cb, nameSpan);
+      box.appendChild(subRow);
+      checkboxes.push(cb);
+    }
+    const extraInput = document.createElement("input");
+    extraInput.type = "text";
+    extraInput.value = "";
+    extraInput.placeholder = "Ajouter d'autres tests (ex: test_nom)...";
+    box.appendChild(extraInput);
+    this.controls.push({ spec, inputEl: extraInput, failedCheckboxes: checkboxes, isTransient });
+    return box;
+  }
+
+  /** Construit une ligne de contrôle (case à cocher booléenne, failed_tests ou champ valeur). */
   buildOptionRow(spec, savedMap, overridesMap = {}) {
+    const hasOverride = overridesMap && Object.prototype.hasOwnProperty.call(overridesMap, spec.name);
+    const hasSaved = savedMap && Object.prototype.hasOwnProperty.call(savedMap, spec.name);
+    const rawVal = hasOverride ? overridesMap[spec.name] : (hasSaved ? savedMap[spec.name] : spec.default);
+    if (spec.name === "failed_tests") {
+      const failedList = this.parseFailedTestsList(rawVal);
+      if (failedList.length > 0) return this.buildFailedTestsControl(spec, failedList, hasOverride);
+    }
     const row = document.createElement("label");
     row.className = "gmc-git-item-row";
     row.style.flexDirection = spec.kind === "bool" ? "row" : "column";
     row.style.alignItems = spec.kind === "bool" ? "center" : "stretch";
     const inputEl = document.createElement("input");
-    const hasOverride = overridesMap && Object.prototype.hasOwnProperty.call(overridesMap, spec.name);
-    const hasSaved = savedMap && Object.prototype.hasOwnProperty.call(savedMap, spec.name);
     if (spec.kind === "bool") {
       inputEl.type = "checkbox";
       inputEl.checked = hasOverride ? Boolean(overridesMap[spec.name]) : (hasSaved ? Boolean(savedMap[spec.name]) : Boolean(spec.default));
@@ -77,7 +151,6 @@ class TestArgsMenuManager {
       row.append(inputEl, code, desc);
     } else {
       inputEl.type = "text";
-      const rawVal = hasOverride ? overridesMap[spec.name] : (hasSaved ? savedMap[spec.name] : spec.default);
       inputEl.value = rawVal === null || rawVal === undefined ? "" : String(rawVal);
       inputEl.placeholder = spec.help || spec.name;
       const top = document.createElement("span");
@@ -91,11 +164,12 @@ class TestArgsMenuManager {
   }
 
   /** Ajuste la hauteur maximale de la popin selon l'écran et le nombre d'options. */
-  applyAdaptiveHeight(panel, listEl, specs) {
+  applyAdaptiveHeight(panel, listEl, specs, overridesMap = {}) {
     const viewH = (typeof window !== "undefined" && Number(window.innerHeight) > 0)
       ? Number(window.innerHeight) : 800;
     const maxAvail = Math.max(240, viewH - 96);
-    const estimatedRowsPx = specs.reduce((acc, s) => acc + (s.kind === "bool" ? 34 : 58), 0);
+    const failedCount = this.parseFailedTestsList(overridesMap?.failed_tests).length;
+    const estimatedRowsPx = specs.reduce((acc, s) => acc + (s.kind === "bool" ? 34 : 58), 0) + (failedCount * 30);
     const idealHeight = Math.min(maxAvail, Math.max(190, estimatedRowsPx + 105));
     panel.style.maxHeight = `${idealHeight}px`;
     listEl.style.maxHeight = `${Math.max(110, idealHeight - 92)}px`;
@@ -121,7 +195,7 @@ class TestArgsMenuManager {
     } else {
       for (const spec of specs) list.appendChild(this.buildOptionRow(spec, savedMap, overridesMap));
     }
-    this.applyAdaptiveHeight(panel, list, specs);
+    this.applyAdaptiveHeight(panel, list, specs, overridesMap);
     const actions = document.createElement("div");
     actions.className = "gmc-git-panel-actions";
     const closeBtn = document.createElement("button");

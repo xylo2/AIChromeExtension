@@ -4,8 +4,10 @@
 import io
 import json
 from pathlib import Path
+import sys
 import tempfile
 import unittest
+from unittest.mock import patch
 
 from clipboard_watcher.script_args_inspector import inspect_python_script_args
 from clipboard_watcher.status_server import _StatusRequestHandler
@@ -74,6 +76,32 @@ class TestScriptArgsInspector(unittest.TestCase):
             self.assertTrue(data["ok"])
             self.assertEqual(data["script"], "custom_runner.py")
             self.assertEqual(len(data["args"]), 9)
+
+    def test_follows_tests_runner_delegation_wrapper(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp_dir:
+            ws = Path(tmp_dir)
+            fake_pkg = ws / "TestsRunner" / "src" / "tests_runner"
+            fake_pkg.mkdir(parents=True)
+            (fake_pkg / "cli.py").write_text(
+                "import argparse\n"
+                "def build():\n"
+                "    p = argparse.ArgumentParser()\n"
+                "    p.add_argument('--fix', action='store_true', help='Corriger SPDX')\n"
+                "    p.add_argument('--min-coverage', default='85', help='Couverture min')\n"
+                "    p.add_argument('--no-clipboard', action='store_true')\n",
+                encoding="utf-8",
+            )
+            proj_tools = ws / "ProjA" / "tools"
+            proj_tools.mkdir(parents=True)
+            wrapper = proj_tools / "run_tests_clip.py"
+            wrapper.write_text("from tests_runner import run_cli\nrun_cli()\n", encoding="utf-8")
+
+            with patch("importlib.util.find_spec", return_value=None):
+                specs = inspect_python_script_args(str(wrapper))
+            by_name = {s["name"]: s for s in specs}
+            self.assertIn("fix", by_name)
+            self.assertIn("min_coverage", by_name)
+            self.assertTrue(by_name["no_clipboard"]["default"])
 
     def test_collect_user_artifacts_reads_explicit_report_and_coverage_files(self) -> None:
         with tempfile.TemporaryDirectory() as tmp_dir:

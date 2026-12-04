@@ -9,9 +9,16 @@ const vm = require("node:vm");
 
 const EXTENSION_DIR = path.resolve(__dirname, "..");
 
-test("TestActionsController pré-remplit les options par défaut et --failed-tests sur relance KO", () => {
+test("TestActionsController gère les options CLI, failed-tests en cases cochables et les états du bouton tests", () => {
   const bgMsgs = [];
   let storageData = { gmcTestRunnerArgValues: { "custom.py": { verbose: true, tag: "smoke" } } };
+  let argSpecsReply = [
+    { name: "no_clipboard", flag: "--no-clipboard", flags: ["--no-clipboard"], kind: "bool", default: true, help: "Sans presse-papiers" },
+    { name: "report_file", flag: "--report-file", flags: ["--report-file"], kind: "value", default: "<auto>", help: "Rapport" },
+    { name: "failed_tests", flag: "--failed-tests", flags: ["--failed-tests"], kind: "value", default: "", help: "Tests KO" },
+    { name: "verbose", flag: "--verbose", flags: ["-v", "--verbose"], kind: "bool", default: false, help: "Verbeux" },
+    { name: "tag", flag: "--tag", flags: ["--tag"], kind: "value", default: "", help: "Tag" }
+  ];
   const bodyChildren = [];
   const makeNode = (tag = "DIV") => ({
     tagName: tag, type: "", className: "", textContent: "", title: "", placeholder: "",
@@ -39,19 +46,7 @@ test("TestActionsController pré-remplit les options par défaut et --failed-tes
     { insertTestResults: () => true },
     (msg, cb) => {
       bgMsgs.push(msg);
-      if (msg.type === "GET_TEST_RUNNER_ARGS") {
-        cb({
-          ok: true,
-          script: "custom.py",
-          args: [
-            { name: "no_clipboard", flag: "--no-clipboard", flags: ["--no-clipboard"], kind: "bool", default: true, help: "Sans presse-papiers" },
-            { name: "report_file", flag: "--report-file", flags: ["--report-file"], kind: "value", default: "<auto>", help: "Rapport" },
-            { name: "failed_tests", flag: "--failed-tests", flags: ["--failed-tests"], kind: "value", default: "", help: "Tests KO" },
-            { name: "verbose", flag: "--verbose", flags: ["-v", "--verbose"], kind: "bool", default: false, help: "Verbeux" },
-            { name: "tag", flag: "--tag", flags: ["--tag"], kind: "value", default: "", help: "Tag" }
-          ]
-        });
-      }
+      if (msg.type === "GET_TEST_RUNNER_ARGS") cb({ ok: true, script: "custom.py", args: argSpecsReply });
     },
     (btn, _st, lbl) => { if (lbl) btn.textContent = lbl; },
     { testsBtn, rerunFailedBtn, coverageBtn: makeNode("BUTTON") },
@@ -59,6 +54,12 @@ test("TestActionsController pré-remplit les options par défaut et --failed-tes
     () => {}
   );
   testsBtn.listeners.click({ isTrusted: true });
+  const openedMenu = ctrl.argsMenu.menuEl;
+  assert.notEqual(openedMenu, null);
+  testsBtn.listeners.click({ isTrusted: true });
+  assert.equal(ctrl.argsMenu.menuEl, openedMenu);
+  assert.equal(bgMsgs.filter((m) => m.type === "GET_TEST_RUNNER_ARGS").length, 1);
+
   assert.equal(ctrl.argsMenu.controls.at(0).inputEl.checked, true);
   assert.equal(ctrl.argsMenu.controls.at(1).inputEl.value, "<auto>");
   assert.equal(ctrl.argsMenu.controls.at(3).inputEl.checked, true);
@@ -70,15 +71,38 @@ test("TestActionsController pré-remplit les options par défaut et --failed-tes
   const startMsg = bgMsgs.find((m) => m.type === "START_PROJECT_TESTS");
   assert.deepEqual(Array.from(startMsg.extraArgs), ["--no-clipboard", "--verbose", "--tag", "smoke"]);
 
+  ctrl.panel.close();
+  assert.equal(ctrl.panel.panelEl, null);
+  testsBtn.listeners.click({ isTrusted: true });
+  assert.notEqual(ctrl.panel.panelEl, null);
+
+  ctrl.panel.close();
   ctrl.panel.isRunning = false;
   testsBtn.disabled = false;
-  ctrl.lastFailedTests = ["test_alpha", "test_beta"];
+  const fullId1 = "test_contact_sms (tests.test_ui_mixins.TestUiMixins.test_contact_sms)";
+  const fullId2 = "test_beta (tests.test_beta.TestBeta.test_beta)";
+  ctrl.lastFailedTests = [fullId1, fullId2];
   rerunFailedBtn.listeners.click({ isTrusted: true });
   const failedCtrl = Array.from(ctrl.argsMenu.controls).find((c) => c.spec.name === "failed_tests");
-  assert.equal(failedCtrl.inputEl.value, '["test_alpha","test_beta"]');
+  assert.equal(failedCtrl.failedCheckboxes.length, 2);
+  assert.equal(failedCtrl.failedCheckboxes.at(0).checked, true);
+  assert.equal(failedCtrl.failedCheckboxes.at(0).value, fullId1);
+  assert.equal(failedCtrl.inputEl.value, "");
+  assert.equal(ctrl.argsMenu.formatTestDisplayName(fullId1), "test_contact_sms (TestUiMixins.test_contact_sms)");
+  failedCtrl.failedCheckboxes.at(1).checked = false;
+  failedCtrl.inputEl.value = "test_custom_extra";
   const startFailedBtn = ctrl.argsMenu.menuEl.children.at(2).children.at(1);
   startFailedBtn.listeners.click({ stopPropagation() {} });
   assert.equal(ctrl.argsMenu.menuEl, null);
   const rerunMsg = bgMsgs.filter((m) => m.type === "START_PROJECT_TESTS").at(-1);
-  assert.deepEqual(Array.from(rerunMsg.extraArgs), ["--no-clipboard", "--failed-tests", '["test_alpha","test_beta"]', "--verbose", "--tag", "smoke"]);
+  assert.deepEqual(Array.from(rerunMsg.extraArgs), ["--no-clipboard", "--failed-tests", JSON.stringify([fullId1, "test_custom_extra"]), "--verbose", "--tag", "smoke"]);
+
+  ctrl.panel.close();
+  ctrl.panel.isRunning = false;
+  testsBtn.disabled = false;
+  argSpecsReply = [];
+  const startsBeforeEmpty = bgMsgs.filter((m) => m.type === "START_PROJECT_TESTS").length;
+  testsBtn.listeners.click({ isTrusted: true });
+  assert.equal(ctrl.argsMenu.menuEl, null);
+  assert.equal(bgMsgs.filter((m) => m.type === "START_PROJECT_TESTS").length, startsBeforeEmpty + 1);
 });
