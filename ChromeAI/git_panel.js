@@ -42,16 +42,22 @@ class GitPanelManager {
     return "Analyse le diff complet joint dans \x60" + diffFilename + "\x60 (" + count + " fichier(s) sélectionné(s)).\n1. **Vérification du diff** : contrôle qu'il n'y a pas de problème (code supprimé par erreur, régression, troncature, secret ou fichier indésirable).\n2. **Action selon le résultat** :\n   - **S'il y a un problème** : signale l'anomalie et fournis directement la **correction**, sans générer de message de commit.\n   - **S'il n'y a pas un problème** : précise en une phrase que **tout va bien** et propose uniquement le message de commit (balise \x60=== COMMIT_MESSAGE ===\x60, titre et corps en français).";
   }
 
+  /** Construit le prompt transmettant uniquement le diff complet sans demande de commit. */
+  buildDiffOnlyPrompt(selectedFiles, diffFilename) {
+    const count = Array.isArray(selectedFiles) ? selectedFiles.length : 0;
+    return "Voici le diff complet des modifications en cours joint dans \x60" + diffFilename + "\x60 (" + count + " fichier(s) sélectionné(s)) pour contexte d'avancement (ne génère pas de message de commit).";
+  }
+
   /** Construit le prompt demandant uniquement le bloc COMMIT_MESSAGE après validation. */
   buildCommitMessageOnlyPrompt() {
     return "Génère maintenant uniquement le **message de commit** correspondant aux modifications vérifiées ci-dessus (balise \x60=== COMMIT_MESSAGE ===\x60, titre et corps en français).";
   }
 
-  /** Retourne le prompt unifié de vérification de diff et génération de message de commit. */
-  buildCommitPrompt(selectedFiles, diffFilename) {
+  /** Retourne le prompt de diff seul ou d'analyse avec génération de message de commit. */
+  buildCommitPrompt(selectedFiles, diffFilename, mode = "commit") {
+    if (mode === "diff") return this.buildDiffOnlyPrompt(selectedFiles, diffFilename);
     return this.buildVerifyPrompt(selectedFiles, diffFilename);
   }
-
   /** Extrait le texte brut du message de commit en retirant les balises d'encadrement. */
   extractCommitMessage(pre) {
     const lines = this.spill.extractRawCode(pre).split("\n");
@@ -65,6 +71,7 @@ class GitPanelManager {
     const lines = String(rawError || "").split("\n").map((l) => l.trim()).filter(Boolean);
     return lines.find((l) => /^(?:! \[|fatal:|error:|remote: error)/i.test(l)) || lines.at(0) || "Erreur git push";
   }
+
   /** Ferme et retire le panneau de sélection Git du DOM. */
   close() {
     this.armHostMicGuard(2500);
@@ -97,13 +104,17 @@ class GitPanelManager {
     const actions = document.createElement("div"); actions.className = "gmc-git-panel-actions";
     const closeBtn = document.createElement("button"); closeBtn.type = "button"; closeBtn.className = "gmc-git-btn-close"; closeBtn.textContent = "Fermer";
     closeBtn.addEventListener("click", (e) => { e.preventDefault(); e.stopPropagation(); closeBtn.blur?.(); this.close(); });
-    const sendBtn = document.createElement("button"); sendBtn.type = "button"; sendBtn.className = "gmc-git-btn-validate"; sendBtn.textContent = "📤 Transmettre à l'IA et fermer";
-    sendBtn.addEventListener("click", (e) => { e.preventDefault(); e.stopPropagation(); sendBtn.blur?.(); this.submitSelection(checkboxes, sendBtn, [sendBtn], "commit"); });
-    actions.append(closeBtn, sendBtn); panel.append(header, list, actions); document.body.appendChild(panel);
+    const diffOnlyBtn = document.createElement("button"); diffOnlyBtn.type = "button"; diffOnlyBtn.className = "gmc-git-btn-verify"; diffOnlyBtn.textContent = "📤 Diff seul et fermer";
+    diffOnlyBtn.title = "Transmettre uniquement le diff à l'IA sans demander de message de commit";
+    const commitBtn = document.createElement("button"); commitBtn.type = "button"; commitBtn.className = "gmc-git-btn-validate"; commitBtn.textContent = "💬 Diff + Commit et fermer";
+    commitBtn.title = "Vérifier le diff et demander à l'IA de générer le message de commit";
+    const allBtns = [diffOnlyBtn, commitBtn];
+    diffOnlyBtn.addEventListener("click", (e) => { e.preventDefault(); e.stopPropagation(); diffOnlyBtn.blur?.(); this.submitSelection(checkboxes, diffOnlyBtn, allBtns, "diff"); });
+    commitBtn.addEventListener("click", (e) => { e.preventDefault(); e.stopPropagation(); commitBtn.blur?.(); this.submitSelection(checkboxes, commitBtn, allBtns, "commit"); });
+    actions.append(closeBtn, diffOnlyBtn, commitBtn); panel.append(header, list, actions); document.body.appendChild(panel);
     window.GmcPanelDragHelper?.attach?.(panel, header, "git_panel");
     this.panelEl = panel;
   }
-
   /** Génère le diff des fichiers cochés, le joint au chat et ferme la popin. */
   submitSelection(checkboxes, triggerBtn, actionBtns, mode) {
     const selected = checkboxes.filter((c) => c.checked).map((c) => c.dataset.path); if (selected.length === 0) return;
@@ -114,7 +125,7 @@ class GitPanelManager {
       if (!res?.ok) { triggerBtn.textContent = "❌ Erreur diff"; return; }
       const diffName = res.filename || "git_changes.diff.txt", diffContent = String(res.content || res.diff || "");
       if (diffContent) this.chat.dropFile(diffName, diffContent, false);
-      this.chat.insertPrompt(mode === "verify" ? this.buildVerifyPrompt(selected, diffName) : this.buildCommitPrompt(selected, diffName), { minDelayMs: 1800, maxWaitMs: 7500, waitForFile: diffContent ? diffName : "" });
+      this.chat.insertPrompt(mode === "verify" ? this.buildVerifyPrompt(selected, diffName) : this.buildCommitPrompt(selected, diffName, mode), { minDelayMs: 1800, maxWaitMs: 7500, waitForFile: diffContent ? diffName : "" });
       this.close();
       if (typeof this.onVerifySubmitted === "function") this.onVerifySubmitted(mode === "verify");
     });

@@ -9,8 +9,9 @@ const vm = require("node:vm");
 
 const EXTENSION_DIR = path.resolve(__dirname, "..");
 
-test("En-têtes projet sur les popins, fermeture auto Export/Git et détection « Dites « Continue » »", () => {
+test("En-têtes projet sur les popins, fermeture auto Export/Git (Diff seul vs Commit) et détection « Continue »", () => {
   const bodyChildren = [];
+  const sentPrompts = [];
   const makeNode = (tag = "DIV") => ({
     tagName: tag, className: "", textContent: "", title: "", type: "",
     disabled: false, checked: false, dataset: {}, style: {}, children: [], listeners: {},
@@ -49,7 +50,7 @@ test("En-têtes projet sur les popins, fermeture auto Export/Git et détection �
   for (const mod of ["spill_heuristics.js", "spill_detector.js", "panel_drag_helper.js", "export_menu.js", "git_panel.js", "todo_panel.js", "event_history_panel.js", "test_args_menu.js", "block_verifier.js"]) {
     vm.runInContext(fs.readFileSync(path.join(EXTENSION_DIR, mod), "utf-8"), sandbox);
   }
-  const fakeChat = { dropFile() {}, insertPrompt() { return true; } };
+  const fakeChat = { dropFile() {}, insertPrompt(txt) { sentPrompts.push(txt); return true; } };
   const expMenu = new sandbox.window.GmcExportMenuManager();
   let chosenMode = "";
   expMenu.toggle((m) => { chosenMode = m; }, [], "AudioTranscriber");
@@ -61,10 +62,18 @@ test("En-têtes projet sur les popins, fermeture auto Export/Git et détection �
   const gitMgr = new sandbox.window.GmcGitPanelManager(new sandbox.window.GmcSpillDetector(), fakeChat);
   gitMgr.open([{ status: "M", path: "app.py" }], "ContactsNormalizer");
   assert.ok(gitMgr.panelEl.children.at(0).textContent.includes("[ContactsNormalizer]"));
-  const sendBtn = gitMgr.panelEl.children.at(2).children.at(1);
-  assert.equal(sendBtn.textContent, "📤 Transmettre à l'IA et fermer");
-  sendBtn.listeners.click({ preventDefault() {}, stopPropagation() {} });
+  const diffOnlyBtn = gitMgr.panelEl.children.at(2).children.at(1);
+  const commitBtn = gitMgr.panelEl.children.at(2).children.at(2);
+  assert.equal(diffOnlyBtn.textContent, "📤 Diff seul et fermer");
+  assert.equal(commitBtn.textContent, "💬 Diff + Commit et fermer");
+  diffOnlyBtn.listeners.click({ preventDefault() {}, stopPropagation() {} });
   assert.equal(gitMgr.panelEl, null);
+  assert.ok(sentPrompts.at(-1).includes("ne génère pas de message de commit"));
+
+  gitMgr.open([{ status: "M", path: "app.py" }], "ContactsNormalizer");
+  gitMgr.panelEl.children.at(2).children.at(2).listeners.click({ preventDefault() {}, stopPropagation() {} });
+  assert.equal(gitMgr.panelEl, null);
+  assert.ok(sentPrompts.at(-1).includes("=== COMMIT_MESSAGE ==="));
 
   const todoMgr = new sandbox.window.GmcTodoPanelManager(fakeChat);
   todoMgr.open("TODO.md", "- [ ] A", "DocumentExtractor");

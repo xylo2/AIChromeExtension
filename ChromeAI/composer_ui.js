@@ -173,8 +173,11 @@ class ComposerQuickButtonsManager {
   /** Insère le groupe de boutons rapides à côté du bouton + dans la barre du compositeur. */
   insertQuickGroupNearPlus(box, plusBtn, inputEl) {
     let anchor = plusBtn;
-    while (anchor.parentElement && anchor.parentElement !== box && anchor.parentElement.children.length <= 2 && !anchor.parentElement.contains(inputEl)) {
-      anchor = anchor.parentElement;
+    while (anchor.parentElement && anchor.parentElement !== box && !anchor.parentElement.contains(inputEl)) {
+      const parent = anchor.parentElement;
+      const isControlShell = anchor.tagName === "BUTTON" || anchor.getAttribute?.("role") === "button" || parent.children.length <= 2;
+      if (!isControlShell) break;
+      anchor = parent;
     }
     const rowContainer = anchor.parentElement, siblingInputBox = anchor.nextElementSibling;
     if (siblingInputBox && siblingInputBox.contains(inputEl) && box.parentElement) {
@@ -190,6 +193,27 @@ class ComposerQuickButtonsManager {
     }
   }
 
+  /** Localise le conteneur global du compositeur englobant +, la saisie et le micro à droite. */
+  findFullComposerBox(inputEl) {
+    let box = inputEl.parentElement;
+    let firstWithPlus = null;
+    for (let depth = 0; depth < 8 && box; depth++) {
+      const tag = String(box.tagName || "").toUpperCase();
+      if (["BODY", "HTML", "MAIN", "ARTICLE"].includes(tag)) break;
+      if (box.querySelector?.("[data-scope-id='turn'], [data-aim-turn], [data-turn-id], .ds-message, .ds-markdown")) break;
+      const plusBtn = this.findComposerAttachButton(box, inputEl);
+      if (plusBtn && box.contains(plusBtn)) {
+        if (!firstWithPlus) firstWithPlus = { box, plusBtn };
+        const nativeBtns = Array.from(box.querySelectorAll?.("button, [role='button']") || []).filter(
+          (b) => !String(b.className || "").includes("gmc-") && !b.closest?.(".gmc-composer-quick-group")
+        );
+        if (nativeBtns.length >= 2) return { box, plusBtn };
+      }
+      box = box.parentElement;
+    }
+    return firstWithPlus;
+  }
+
   /** Monte les boutons rapides près du +, teinte composerBox et place la pastille près du micro. */
   mount(externalPill = null, explicitLevel = null) {
     document.querySelectorAll(".gmc-composer-quick-group").forEach((el) => { if (el !== this.groupEl) el.remove?.(); });
@@ -198,19 +222,15 @@ class ComposerQuickButtonsManager {
     this.groupEl.style.display = "inline-flex";
     const inputEl = this.chat.findChatInputElement();
     if (!this.isBottomComposer(inputEl)) { this.attachToFloatingBar(); return; }
-    let box = inputEl.parentElement;
-    for (let depth = 0; depth < 7 && box; depth++) {
-      const plusBtn = this.findComposerAttachButton(box, inputEl);
-      if (plusBtn?.parentElement && box.contains(plusBtn)) {
-        this.trackManualAttachments(box);
-        const lvl = this.syncTokenPillDisplay(explicitLevel);
-        if (externalPill && externalPill !== this.tokenPillEl) { externalPill.textContent = this.tokenPillEl.textContent; externalPill.title = this.tokenPillEl.title; }
-        this.applyComposerTint(box, lvl);
-        this.mountBudgetPillNearMic(box, pillEl);
-        this.insertQuickGroupNearPlus(box, plusBtn, inputEl);
-        return;
-      }
-      box = box.parentElement;
+    const found = this.findFullComposerBox(inputEl);
+    if (found?.plusBtn?.parentElement && found.box.contains(found.plusBtn)) {
+      this.trackManualAttachments(found.box);
+      const lvl = this.syncTokenPillDisplay(explicitLevel);
+      if (externalPill && externalPill !== this.tokenPillEl) { externalPill.textContent = this.tokenPillEl.textContent; externalPill.title = this.tokenPillEl.title; }
+      this.applyComposerTint(found.box, lvl);
+      this.mountBudgetPillNearMic(found.box, pillEl);
+      this.insertQuickGroupNearPlus(found.box, found.plusBtn, inputEl);
+      return;
     }
     this.attachToFloatingBar();
   }

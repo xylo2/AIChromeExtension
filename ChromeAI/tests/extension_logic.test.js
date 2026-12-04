@@ -37,7 +37,7 @@ test("chaque module respecte les règles d'affichage web (zéro backtick littér
   assert.ok(stylesCss.includes(".gmc-floating-row:empty"));
   assert.ok(stylesCss.includes(".gmc-code-header-btn"));
 });
-test("SpillDetector, CodeBlockManager, GitPanelManager (sans scroll au commit, 2 boutons) et WatcherPopupController fonctionnent", async () => {
+test("SpillDetector, CodeBlockManager, GitPanelManager (sans scroll au commit, 3 boutons) et WatcherPopupController fonctionnent", async () => {
   let blurred = false, scrollRestores = 0;
   const scrollerParent = {
     tagName: "DIV", scrollTop: 420, scrollLeft: 0, scrollHeight: 1500, clientHeight: 600, parentElement: null, children: [],
@@ -98,12 +98,14 @@ test("SpillDetector, CodeBlockManager, GitPanelManager (sans scroll au commit, 2
   assert.ok(scrollRestores >= 1);
   gitMgr.open([{ status: "M", path: "app.py" }]);
   const actionBtns = gitMgr.panelEl.children.at(2).children;
-  assert.deepEqual(Array.from(actionBtns).map((b) => b.textContent), ["Fermer", "📤 Transmettre à l'IA et fermer"]);
+  assert.deepEqual(Array.from(actionBtns).map((b) => b.textContent), ["Fermer", "📤 Diff seul et fermer", "💬 Diff + Commit et fermer"]);
   gitMgr.close();
-  const commitPrompt = gitMgr.buildCommitPrompt(["app.py"], "git_changes.diff.txt");
+  const commitPrompt = gitMgr.buildCommitPrompt(["app.py"], "git_changes.diff.txt", "commit");
   assert.ok(commitPrompt.includes("correction"));
   assert.ok(commitPrompt.includes("=== COMMIT_MESSAGE ==="));
-  assert.equal(commitPrompt.includes("75 lignes"), false);
+  const diffPrompt = gitMgr.buildCommitPrompt(["app.py"], "git_changes.diff.txt", "diff");
+  assert.ok(diffPrompt.includes("ne génère pas de message de commit"));
+  assert.equal(diffPrompt.includes("=== COMMIT_MESSAGE ==="), false);
   assert.ok(gitMgr.buildCommitMessageOnlyPrompt().includes("=== COMMIT_MESSAGE ==="));
   assert.equal(gitMgr.buildCommitMessageOnlyPrompt().includes("FILE ==="), false);
   const expMenu = new sandbox.window.GmcExportMenuManager(budget);

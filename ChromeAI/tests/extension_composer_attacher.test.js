@@ -8,7 +8,7 @@ const vm = require("node:vm");
 
 const EXTENSION_DIR = path.resolve(__dirname, "..");
 
-test("ComposerQuickButtonsManager affiche l'indicateur de tokens et la teinte progressive dans la barre de dialogue", () => {
+test("ComposerQuickButtonsManager affiche l'indicateur de tokens près du micro et place les boutons hors de la pilule +", () => {
   const baseSearch = ["https:", "", "https://www.google.com", "search"].join("/");
   const wireParent = (parent, children) => {
     parent.children = children;
@@ -32,11 +32,14 @@ test("ComposerQuickButtonsManager affiche l'indicateur de tokens et la teinte pr
     contains(target) { return target === this || this.children.some((c) => c.contains && c.contains(target)); },
     insertBefore(node, ref) { node.parentElement = this; node.nextSibling = ref || null; node.isConnected = true; const idx = this.children.indexOf(ref); if (idx >= 0) this.children.splice(idx, 0, node); else this.children.push(node); }
   });
-  const outerWrapper = makeEl("DIV"), composerBox = makeEl("DIV"), plusBtn = makeEl("BUTTON"), micBtn = makeEl("BUTTON"), inputWrapper = makeEl("DIV"), inputEl = makeEl("DIV");
+  const outerWrapper = makeEl("DIV"), composerBox = makeEl("DIV"), bottomToolbar = makeEl("DIV");
+  const plusPillShell = makeEl("DIV"), plusBtn = makeEl("BUTTON"), micBtn = makeEl("BUTTON"), inputWrapper = makeEl("DIV"), inputEl = makeEl("DIV");
   plusBtn.textContent = "+";
   micBtn.getAttribute = (k) => (k === "aria-label" ? "Utiliser le microphone" : "");
   wireParent(inputWrapper, [inputEl]);
-  wireParent(composerBox, [plusBtn, inputWrapper, micBtn]);
+  wireParent(plusPillShell, [plusBtn]);
+  wireParent(bottomToolbar, [plusPillShell, micBtn]);
+  wireParent(composerBox, [inputWrapper, bottomToolbar]);
   wireParent(outerWrapper, [composerBox]);
   const staleDuplicateGroup = makeEl("DIV"), bottomRow = makeEl("DIV"), gitBtn = makeEl("BUTTON");
   wireParent(bottomRow, [gitBtn]);
@@ -56,8 +59,9 @@ test("ComposerQuickButtonsManager affiche l'indicateur de tokens et la teinte pr
   assert.equal(mgr.groupEl.parentElement, null);
   inputEl.rectTop = 650;
   mgr.mount();
-  assert.equal(mgr.groupEl.parentElement, outerWrapper);
-  assert.equal(mgr.groupEl.classList.contains("gmc-composer-below"), true);
+  assert.equal(mgr.groupEl.parentElement, bottomToolbar);
+  assert.equal(plusPillShell.children.includes(mgr.groupEl), false);
+  assert.equal(mgr.tokenPillEl.parentElement, bottomToolbar);
   assert.equal(mgr.tokenPillEl.nextSibling, micBtn);
   assert.equal(composerBox.classList.contains("gmc-composer-budget-green"), true);
 
