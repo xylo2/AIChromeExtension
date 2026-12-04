@@ -48,7 +48,6 @@ test("Cycle automatique complet, blocage sur bloc rouge, notification Auto-fix (
   ctrl.bindAll();
   assert.equal(ctrl.auto.autoCycleEnabled, true);
   assert.equal(els.autoTestBtn.textContent, "🔄 Cycle ON");
-
   unpurgedList = [{ headerName: "clean.py", hasSpill: false }];
   ctrl.processScannedBlocks();
   timers.at(-1)();
@@ -109,8 +108,7 @@ test("Cycle automatique complet, blocage sur bloc rouge, notification Auto-fix (
   assert.equal(turns.at(0).classList.contains("gmc-collapsed-turn"), false);
   assert.equal(insertedPills.at(0).removed, true);
 });
-
-test("ExportMenuManager affiche les 4 modes, les éléments complémentaires (TODO + interfaces frères) et transmet les extras cochés", () => {
+test("ExportMenuManager place TODO.md dans les dossiers et affiche un bloc Interfaces avec les noms de projets", () => {
   const appended = [];
   const previewMsgs = [];
   const makeNode = () => ({
@@ -138,20 +136,26 @@ test("ExportMenuManager affiche les 4 modes, les éléments complémentaires (TO
   const menu = new sandbox.window.GmcExportMenuManager();
   let chosenResult = null;
   const extras = [
-    { id: "TODO.md", label: "📝 TODO.md (projet actif)", default_checked: false },
-    { id: "../AudioTranscriber/docs/AUDIO_TRANSCRIBER_INTERFACE.md", label: "📄 AudioTranscriber/AUDIO_TRANSCRIBER_INTERFACE.md", default_checked: true }
+    { id: "TODO.md", label: "TODO.md", kind: "todo", default_checked: false },
+    { id: "../AudioTranscriber/docs/AUDIO_TRANSCRIBER_INTERFACE.md", project: "AudioTranscriber", label: "AudioTranscriber", kind: "interface", default_checked: true }
   ];
   menu.toggle((m, sub, ext) => { chosenResult = { m, sub, ext }; }, ["ChromeAI"], "tools", extras);
   const panelChildren = appended.at(0).children;
-  assert.equal(panelChildren.at(1).className, "gmc-export-folders-box");
-  assert.equal(panelChildren.at(2).className, "gmc-export-extras-box");
-  const extraInputs = panelChildren.at(2).children.at(1).children.map((lbl) => lbl.children.at(0));
-  assert.equal(extraInputs.at(0).checked, false);
-  assert.equal(extraInputs.at(1).checked, true);
+  const folderBox = panelChildren.at(1);
+  const interfacesBox = panelChildren.at(2);
+  assert.equal(folderBox.className, "gmc-export-folders-box");
+  assert.equal(interfacesBox.className, "gmc-export-extras-box");
+  assert.equal(interfacesBox.children.at(0).textContent, "📄 Interfaces :");
+  const todoInput = folderBox.children.at(1).children.at(1).children.at(0);
+  const ifaceChip = interfacesBox.children.at(1).children.at(0);
+  const ifaceInput = ifaceChip.children.at(0);
+  assert.equal(ifaceChip.children.at(1).textContent, " AudioTranscriber");
+  assert.equal(todoInput.checked, false);
+  assert.equal(ifaceInput.checked, true);
   assert.deepEqual(Array.from(previewMsgs.at(0).extras), ["../AudioTranscriber/docs/AUDIO_TRANSCRIBER_INTERFACE.md"]);
 
-  extraInputs.at(0).checked = true;
-  extraInputs.at(0).listeners.change();
+  todoInput.checked = true;
+  todoInput.listeners.change();
   assert.deepEqual(Array.from(previewMsgs.at(1).extras), ["TODO.md", "../AudioTranscriber/docs/AUDIO_TRANSCRIBER_INTERFACE.md"]);
 
   const modeButtons = panelChildren.at(3).children;

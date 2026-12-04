@@ -3,7 +3,7 @@
 
 /**
  * Popin mobile affichant le dernier statut de chacun des 10 derniers fichiers
- * avec actions par ligne (Réinitialiser l'état, Ignorer) et transmission des KO à l'IA.
+ * avec actions par ligne (Réinitialiser, Ignorer) et transmission des KO à l'IA.
  */
 class EventHistoryPanelManager {
   /** Initialise les dépendances d'injection, de budget et d'envoi au service worker. */
@@ -56,7 +56,6 @@ class EventHistoryPanelManager {
   close() {
     if (this.panelEl) { this.panelEl.remove(); this.panelEl = null; this.headerEl = null; this.listEl = null; this.sendBtnEl = null; }
   }
-
   /** Déclenche la réinitialisation (purge cache) ou l'ignorance d'une entrée fichier. */
   triggerEntryAction(msgType, subject) {
     if (typeof this.sendBgMessage !== "function" || !subject) return;
@@ -72,23 +71,33 @@ class EventHistoryPanelManager {
     });
   }
 
-  /** Construit une ligne de statut avec boutons Réinitialiser l'état et Ignorer. */
+  /** Construit une ligne de statut avec boutons neutres Réinitialiser et Ignorer. */
   buildEventRow(ev) {
     const isBad = this.isNonFunctionalStatus(ev);
     const subj = this.extractEventSubject(ev);
-    const row = document.createElement("div"); row.className = "gmc-git-item-row";
+    const row = document.createElement("div");
+    row.className = "gmc-git-item-row gmc-event-row";
     row.style.borderLeft = isBad ? "3px solid #ef4444" : "3px solid #22c55e";
     row.style.color = isBad ? "#fca5a5" : "#e2e8f0";
-    row.style.justifyContent = "space-between";
-    const lbl = document.createElement("span"); lbl.className = "gmc-git-item-path"; lbl.textContent = (isBad ? "⚠️ " : "✅ ") + ev;
-    const btnBox = document.createElement("div"); btnBox.style.display = "inline-flex"; btnBox.style.gap = "4px";
-    const resetBtn = document.createElement("button"); resetBtn.type = "button"; resetBtn.className = "gmc-git-error-btn";
-    resetBtn.textContent = "🔄 Réinitialiser"; resetBtn.title = "Réinitialiser l'état et purger les parties en cache";
+    const lbl = document.createElement("span");
+    lbl.className = "gmc-git-item-path";
+    lbl.textContent = (isBad ? "⚠️ " : "✅ ") + ev;
+    const btnBox = document.createElement("div");
+    btnBox.className = "gmc-event-row-actions";
+    const resetBtn = document.createElement("button");
+    resetBtn.type = "button";
+    resetBtn.className = "gmc-event-action-btn";
+    resetBtn.textContent = "🔄 Réinitialiser";
+    resetBtn.title = "Réinitialiser l'état et purger les parties en cache";
     resetBtn.addEventListener("click", (e) => { e.stopPropagation(); this.triggerEntryAction("RESET_FILE_EVENT", subj); });
-    const ignoreBtn = document.createElement("button"); ignoreBtn.type = "button"; ignoreBtn.className = "gmc-git-error-btn";
-    ignoreBtn.textContent = "🚫 Ignorer"; ignoreBtn.title = "Ignorer cette entrée (faux fichier)";
+    const ignoreBtn = document.createElement("button");
+    ignoreBtn.type = "button";
+    ignoreBtn.className = "gmc-event-action-btn";
+    ignoreBtn.textContent = "🚫 Ignorer";
+    ignoreBtn.title = "Ignorer cette entrée (faux fichier)";
     ignoreBtn.addEventListener("click", (e) => { e.stopPropagation(); this.triggerEntryAction("IGNORE_FILE_EVENT", subj); });
-    btnBox.append(resetBtn, ignoreBtn); row.append(lbl, btnBox);
+    btnBox.append(resetBtn, ignoreBtn);
+    row.append(lbl, btnBox);
     return row;
   }
 

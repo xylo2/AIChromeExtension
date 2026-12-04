@@ -112,14 +112,13 @@ class ProjectExportRunner:
         finally:
             if added and exporter_root in sys.path:
                 sys.path.remove(exporter_root)
-
     def list_export_extras(self) -> List[Dict[str, Any]]:
-        """Liste les éléments complémentaires (TODO.md du projet et contrats frères)."""
+        """Liste le TODO du projet actif et les contrats d'interface des projets frères."""
         base_path: Path = Path(os.path.realpath(self.target_dir))
         extras: List[Dict[str, Any]] = []
         for cand in ("TODO.md", "todo.md", "Todo.md"):
             if (base_path / cand).is_file():
-                extras.append({"id": "TODO.md", "label": f"📝 {cand} (projet actif)", "kind": "todo", "default_checked": False})
+                extras.append({"id": "TODO.md", "label": cand, "kind": "todo", "default_checked": False})
                 break
         exporter_root: Optional[str] = self.resolve_exporter_dir()
         added: bool = bool(exporter_root) and exporter_root not in sys.path
@@ -133,13 +132,14 @@ class ProjectExportRunner:
             excluded = ExporterConfig(Path(exporter_root) / "config.ini", logger).excluded_dirs if exporter_root else set()
             for raw_id, md_path in find_sibling_interface_paths(base_path, excluded):
                 proj_name = md_path.parent.parent.name
-                extras.append({"id": raw_id, "label": f"📄 {proj_name}/{md_path.name}", "kind": "interface", "default_checked": True})
+                extras.append({"id": raw_id, "project": proj_name, "label": proj_name, "kind": "interface", "default_checked": True})
         except Exception:
             pass
         finally:
             if added and exporter_root and exporter_root in sys.path:
                 sys.path.remove(exporter_root)
         return extras
+
     def compute_project_label(self, target_real: str, exporter_root: str) -> str:
         """Calcule le nom logique du projet utilisé pour nommer le fichier d'export."""
         raw_norm: str = self.target_dir.strip().replace("\\", "/").strip("/")
@@ -157,7 +157,6 @@ class ProjectExportRunner:
         except ValueError:
             pass
         return os.path.basename(target_real) or "project"
-
     def compute_path_prefix(self, target_real: str, exporter_root: str) -> str:
         """Retourne le préfixe relatif au workspace (ex. 'tools') si target est un sous-projet."""
         exp_parent: str = os.path.dirname(os.path.realpath(exporter_root))

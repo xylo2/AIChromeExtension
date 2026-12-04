@@ -2,7 +2,7 @@
 // Copyright (C) 2026 Utilisateur_A
 
 /**
- * Menu de sélection du type d'export, filtrage par dossiers, éléments complémentaires et budget.
+ * Menu de sélection du type d'export, filtrage par dossiers, TODO, interfaces et budget.
  */
 class ExportMenuManager {
   /** Initialise les modes d'export disponibles et le gestionnaire de budget associé. */
@@ -49,7 +49,6 @@ class ExportMenuManager {
     if (currSecs.length > 0) groups.push(currSecs);
     return groups;
   }
-
   /** Découpe un export consolidé en lots <= maxTokens aux frontières de fichiers. */
   splitExportIntoChunks(content, filename, maxTokens = this.DEEPSEEK_SAFE_CHUNK_TOKENS) {
     const raw = String(content || ""), fname = String(filename || "project_export.txt");
@@ -73,6 +72,7 @@ class ExportMenuManager {
       return { filename: partName, content: fullText, tokens: this.estimateTextTokens(fullText), fileCount: secs.length, part: partNum, totalParts };
     });
   }
+
   /** Formate le badge de volume estimé en tokens et nombre de fichiers pour un mode. */
   formatTokenBadge(info) {
     if (!info || typeof info.tokens !== "number") return "";
@@ -102,7 +102,6 @@ class ExportMenuManager {
 
   /** Ferme et détruit le panneau du menu d'export s'il est ouvert. */
   close() { if (this.menuEl) { this.menuEl.remove(); this.menuEl = null; } }
-
   /** Extrait les sous-dossiers et éléments complémentaires cochés. */
   collectSelections(folderCheckboxes, extraCheckboxes) {
     const checked = folderCheckboxes.filter((c) => c.checked).map((c) => c.dataset.folder);
@@ -128,33 +127,51 @@ class ExportMenuManager {
     } catch (_err) {}
   }
 
-  /** Construit la grille des cases à cocher des sous-dossiers exportables. */
-  buildFolderSelector(folders, folderCheckboxes, onChangeFn) {
+  /** Construit la grille des cases à cocher des sous-dossiers et du TODO du projet actif. */
+  buildFolderSelector(folders, folderCheckboxes, extraCheckboxes, todoEntry, onChangeFn) {
     const folderBox = document.createElement("div"); folderBox.className = "gmc-export-folders-box";
-    if (!Array.isArray(folders) || folders.length === 0) return folderBox;
+    const list = Array.isArray(folders) ? folders : [];
+    if (list.length === 0 && !todoEntry) return folderBox;
     const fTitle = document.createElement("div"); fTitle.className = "gmc-export-sublabel"; fTitle.textContent = "Dossiers du projet à inclure :"; folderBox.appendChild(fTitle);
     const grid = document.createElement("div"); grid.className = "gmc-export-folders-grid";
-    for (const dirName of folders) {
+    for (const dirName of list) {
       const lbl = document.createElement("label"); lbl.className = "gmc-export-folder-chip";
       const cb = document.createElement("input"); cb.type = "checkbox"; cb.checked = true; cb.dataset.folder = dirName;
       cb.addEventListener("change", onChangeFn);
       folderCheckboxes.push(cb); lbl.append(cb, document.createTextNode(` ${dirName}`)); grid.appendChild(lbl);
     }
+    if (todoEntry) {
+      const lbl = document.createElement("label"); lbl.className = "gmc-export-folder-chip";
+      const cb = document.createElement("input"); cb.type = "checkbox"; cb.checked = Boolean(todoEntry.default_checked); cb.dataset.extraId = todoEntry.id;
+      cb.addEventListener("change", onChangeFn);
+      extraCheckboxes.push(cb); lbl.append(cb, document.createTextNode(` ${todoEntry.label || "TODO.md"}`)); grid.appendChild(lbl);
+    }
     folderBox.appendChild(grid);
     return folderBox;
   }
 
-  /** Construit la section visuellement distincte des éléments complémentaires (TODO.md + contrats frères). */
-  buildExtrasSelector(extrasList, extraCheckboxes, onChangeFn) {
+  /** Extrait le nom court du projet pour une entrée de contrat d'interface. */
+  extractInterfaceProjectName(entry) {
+    if (entry?.project) return String(entry.project).trim();
+    const rawId = String(entry?.id || "");
+    const m = rawId.match(/^\.\.\/([^/\\]+)\//);
+    if (m) return m.at(1);
+    return String(entry?.label || rawId).replace(/^📄\s*/, "").split("/").at(0).trim();
+  }
+
+  /** Construit le bloc distinct « Interfaces » listant uniquement les projets frères. */
+  buildInterfacesSelector(interfaceEntries, extraCheckboxes, onChangeFn) {
     const box = document.createElement("div"); box.className = "gmc-export-extras-box";
-    if (!Array.isArray(extrasList) || extrasList.length === 0) return box;
-    const title = document.createElement("div"); title.className = "gmc-export-extras-label"; title.textContent = "📎 Éléments complémentaires (hors code projet) :"; box.appendChild(title);
+    if (!Array.isArray(interfaceEntries) || interfaceEntries.length === 0) return box;
+    const title = document.createElement("div"); title.className = "gmc-export-extras-label"; title.textContent = "📄 Interfaces :"; box.appendChild(title);
     const grid = document.createElement("div"); grid.className = "gmc-export-folders-grid";
-    for (const entry of extrasList) {
+    for (const entry of interfaceEntries) {
+      const projName = this.extractInterfaceProjectName(entry);
       const lbl = document.createElement("label"); lbl.className = "gmc-export-folder-chip gmc-export-extra-chip";
+      lbl.title = String(entry.id || projName);
       const cb = document.createElement("input"); cb.type = "checkbox"; cb.checked = Boolean(entry.default_checked); cb.dataset.extraId = entry.id;
       cb.addEventListener("change", onChangeFn);
-      extraCheckboxes.push(cb); lbl.append(cb, document.createTextNode(` ${entry.label || entry.id}`)); grid.appendChild(lbl);
+      extraCheckboxes.push(cb); lbl.append(cb, document.createTextNode(` ${projName}`)); grid.appendChild(lbl);
     }
     box.appendChild(grid);
     return box;
@@ -169,8 +186,11 @@ class ExportMenuManager {
     header.textContent = `📦 Périmètre d'export${projBadge} (⭐ = recommandé)`;
     const folderCheckboxes = [], extraCheckboxes = [], modeBtnsById = {};
     const onFilterChange = () => this.refreshDynamicEstimates(modeBtnsById, folderCheckboxes, extraCheckboxes);
-    const folderBox = this.buildFolderSelector(folders, folderCheckboxes, onFilterChange);
-    const extrasBox = this.buildExtrasSelector(extrasList, extraCheckboxes, onFilterChange);
+    const items = Array.isArray(extrasList) ? extrasList : [];
+    const todoEntry = items.find((e) => e?.kind === "todo" || e?.id === "TODO.md") || null;
+    const interfaceEntries = items.filter((e) => e && e !== todoEntry);
+    const folderBox = this.buildFolderSelector(folders, folderCheckboxes, extraCheckboxes, todoEntry, onFilterChange);
+    const interfacesBox = this.buildInterfacesSelector(interfaceEntries, extraCheckboxes, onFilterChange);
     const list = document.createElement("div"); list.className = "gmc-git-panel-list";
     for (const item of this.MODES) {
       const btn = document.createElement("button"); btn.type = "button"; btn.className = "gmc-git-item-row gmc-export-mode-btn";
@@ -188,7 +208,7 @@ class ExportMenuManager {
     const actions = document.createElement("div"); actions.className = "gmc-git-panel-actions";
     const closeBtn = document.createElement("button"); closeBtn.type = "button"; closeBtn.className = "gmc-git-btn-close"; closeBtn.textContent = "Fermer"; closeBtn.addEventListener("click", () => this.close());
     actions.appendChild(closeBtn);
-    panel.append(header, ...(folderCheckboxes.length > 0 ? [folderBox] : []), ...(extraCheckboxes.length > 0 ? [extrasBox] : []), list, actions);
+    panel.append(header, ...(folderBox.children.length > 0 ? [folderBox] : []), ...(interfacesBox.children.length > 0 ? [interfacesBox] : []), list, actions);
     document.body.appendChild(panel);
     window.GmcPanelDragHelper?.attach?.(panel, header, "export_menu");
     this.menuEl = panel; this.refreshDynamicEstimates(modeBtnsById, folderCheckboxes, extraCheckboxes);
