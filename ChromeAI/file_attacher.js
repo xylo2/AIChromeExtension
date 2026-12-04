@@ -1,14 +1,58 @@
 /**
- * Dépôt de pièces jointes et vérification de leur disponibilité dans le compositeur.
+ * Dépôt de pièces jointes, vérification de disponibilité et préservation du brouillon utilisateur.
  */
 class ChatFileAttacher {
-  /** Initialise l'état de suivi des pièces jointes en cours d'ajout. */
+  /** Initialise l'état de suivi des pièces jointes et du brouillon utilisateur. */
   constructor(injector) {
     this.injector = injector;
     this.pendingAttachmentName = "";
     this.baselineAttachmentCount = 0;
+    this.savedUserDraft = "";
   }
 
+  /** Remplace le contenu du champ de saisie et notifie les écouteurs réactifs. */
+  setRawInputText(inputEl, text) {
+    if (!inputEl) return;
+    const val = String(text || "");
+    if (inputEl.tagName === "TEXTAREA") {
+      inputEl.value = val;
+      inputEl.selectionStart = inputEl.selectionEnd = val.length;
+      inputEl.dispatchEvent(new Event("input", { bubbles: true }));
+      return;
+    }
+    inputEl.textContent = val;
+    if (typeof InputEvent === "function") {
+      inputEl.dispatchEvent(new InputEvent("input", { bubbles: true, inputType: "insertText", data: val }));
+    } else {
+      inputEl.dispatchEvent(new Event("input", { bubbles: true }));
+    }
+  }
+
+  /** Sauvegarde le brouillon utilisateur présent et vide le champ avant un envoi auto. */
+  captureAndClearDraft(inputEl) {
+    const existing = this.injector.getRawInputText(inputEl);
+    if (!existing || !existing.trim()) return;
+    this.savedUserDraft = this.savedUserDraft ? `${this.savedUserDraft}\n${existing}` : existing;
+    this.setRawInputText(inputEl, "");
+  }
+
+  /** Restaure le brouillon utilisateur sauvegardé dès que l'envoi précédent a vidé le champ. */
+  scheduleDraftRestore(inputEl) {
+    if (!this.savedUserDraft) return;
+    const draftToRestore = this.savedUserDraft;
+    this.savedUserDraft = "";
+    const startedAt = Date.now();
+    const tryRestore = () => {
+      const target = (inputEl && inputEl.isConnected) ? inputEl : this.injector.findChatInputElement();
+      if (!target) return;
+      if (this.injector.getInputText(target) === "" || (Date.now() - startedAt) >= 1800) {
+        this.setRawInputText(target, draftToRestore);
+        return;
+      }
+      setTimeout(tryRestore, 150);
+    };
+    setTimeout(tryRestore, 220);
+  }
   /** Remonte le DOM autour du champ de saisie pour localiser la zone du compositeur. */
   findComposerContainer(inputEl) {
     let container = inputEl ? inputEl.parentElement : document.body;
@@ -52,6 +96,7 @@ class ChatFileAttacher {
     if (hasMetaMatch) return true;
     return this.countAttachmentChips(container) > this.baselineAttachmentCount;
   }
+
   /** Sélectionne un champ input[type="file"] acceptant les fichiers texte. */
   selectCompatibleFileInput(fileInputs) {
     for (let idx = fileInputs.length - 1; idx >= 0; idx--) {

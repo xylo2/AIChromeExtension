@@ -46,10 +46,12 @@ test("ComposerQuickButtonsManager masque les boutons avant le début de la conve
   assert.equal(mgr.groupEl.parentElement, outerWrapper);
   assert.equal(mgr.groupEl.classList.contains("gmc-composer-below"), true);
 });
-test("ChatInjector et ChatFileAttacher bloquent le micro natif et gèrent les pièces jointes", () => {
+test("ChatInjector sauvegarde et restaure le brouillon utilisateur lors d'un envoi auto, bloque le micro et gère les pièces jointes", () => {
   const captureListeners = {};
+  const scheduledTimers = [];
+  const sentPayloads = [];
   const sandbox = {
-    window: { getComputedStyle: () => ({ display: "block", visibility: "visible" }) },
+    window: { getComputedStyle: () => ({ display: "block", visibility: "visible" }), innerHeight: 800 },
     document: {
       querySelectorAll: () => [],
       addEventListener(ev, fn, cap) {
@@ -59,6 +61,8 @@ test("ChatInjector et ChatFileAttacher bloquent le micro natif et gèrent les pi
         }
       }
     },
+    setTimeout(fn, ms) { scheduledTimers.push({ fn, ms }); return scheduledTimers.length; },
+    clearTimeout() {},
     File: class FakeFile { constructor(parts, name, opts) { this.parts = parts; this.name = name; this.type = opts?.type || ""; } },
     DataTransfer: class FakeDT { constructor() { this.items = { add: (f) => { this.files = [f]; } }; this.files = []; } },
     Event: class FakeEvent { constructor(type, opts) { this.type = type; this.bubbles = Boolean(opts?.bubbles); } },
@@ -99,4 +103,26 @@ test("ChatInjector et ChatFileAttacher bloquent le micro natif et gèrent les pi
   assert.equal(injector.dropFile("git_changes.diff.txt", "diff --git a/x b/x", false), true);
   assert.equal(changeDispatched, true);
   assert.equal(injector.pendingAttachmentName, "git_changes.diff.txt");
+
+  injector.pendingAttachmentName = "";
+  const draftArea = {
+    tagName: "TEXTAREA", parentElement: composerBox, value: "Mon brouillon en cours d'écriture", selectionStart: 32, selectionEnd: 32,
+    isConnected: true, focus() {}, dispatchEvent() {}
+  };
+  const sendBtn = {
+    tagName: "BUTTON", className: "send-btn", isConnected: true, disabled: false, textContent: "Envoyer",
+    getAttribute: (k) => (k === "aria-label" ? "Envoyer" : ""),
+    getBoundingClientRect: () => ({ width: 32, height: 32 }),
+    click() { sentPayloads.push(draftArea.value); draftArea.value = ""; }
+  };
+  injector.findChatInputElement = () => draftArea;
+  injector.findSubmitButton = () => sendBtn;
+  scheduledTimers.length = 0;
+  assert.equal(injector.insertPrompt("Rapport automatique à l'IA", { minDelayMs: 0, maxWaitMs: 1000 }), true);
+  assert.equal(draftArea.value, "Rapport automatique à l'IA");
+  scheduledTimers.at(0).fn();
+  assert.deepEqual(sentPayloads, ["Rapport automatique à l'IA"]);
+  assert.equal(draftArea.value, "");
+  scheduledTimers.at(1).fn();
+  assert.equal(draftArea.value, "Mon brouillon en cours d'écriture");
 });

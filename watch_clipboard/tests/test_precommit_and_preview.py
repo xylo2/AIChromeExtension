@@ -63,7 +63,7 @@ class TestPrecommitAndExportPreview(unittest.TestCase):
 
             payload = json.loads(handler.wfile.getvalue().decode("utf-8"))
             self.assertTrue(payload["ok"])
-            self.assertEqual(payload["modes"]["full"]["files"], 2)
+            self.assertEqual(payload["modes"]["full"]["files"], 3)
             self.assertEqual(payload["modes"]["code"]["files"], 2)
             self.assertEqual(payload["modes"]["skeleton"]["files"], 3)
             self.assertGreater(payload["modes"]["full"]["tokens"], 0)

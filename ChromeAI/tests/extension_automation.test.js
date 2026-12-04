@@ -8,15 +8,15 @@ const vm = require("node:vm");
 
 const EXTENSION_DIR = path.resolve(__dirname, "..");
 
-test("Auto-tests, notification Auto-fix (max 2) et compaction DOM/tours", async () => {
-  const prompts = []; let testsClicked = 0;
-  const makeBtn = () => ({ textContent: "", disabled: false, style: {}, listeners: {}, children: [], get firstChild() { return this.children.at(0) || null; }, removeChild(c) { this.children = this.children.filter((x) => x !== c); }, append(...items) { this.children.push(...items); }, appendChild(c) { this.children.push(c); }, classList: { set: new Set(), toggle(c, f) { f ? this.set.add(c) : this.set.delete(c); }, remove() {}, add() {} }, addEventListener(ev, fn) { this.listeners[ev] = fn; }, click() { testsClicked += 1; }, remove() {} });
+test("Cycle automatique complet, blocage sur bloc rouge, notification Auto-fix (max 2) et compaction DOM/tours", async () => {
+  const prompts = []; const timers = []; let testsClicked = 0; let copyAllCalls = 0; let unpurgedList = [];
+  const makeBtn = () => ({ textContent: "", disabled: false, style: {}, listeners: {}, children: [], get firstChild() { return this.children.at(0) || null; }, removeChild(c) { this.children = this.children.filter((x) => x !== c); }, append(...items) { this.children.push(...items); }, appendChild(c) { this.children.push(c); }, setAttribute() {}, classList: { set: new Set(), toggle(c, f) { f ? this.set.add(c) : this.set.delete(c); }, remove() {}, add() {} }, addEventListener(ev, fn) { this.listeners[ev] = fn; }, click() { testsClicked += 1; }, remove() {} });
   const sandbox = {
     window: {}, Node: { ELEMENT_NODE: 1, TEXT_NODE: 3 },
     navigator: { clipboard: { writeText: async () => {} } },
     document: { addEventListener() {}, createElement: makeBtn, body: { appendChild() {} }, querySelectorAll: () => [] },
-    chrome: { storage: { local: { get: (_k, cb) => cb({ gmcAutoTest: true, gmcAutoFix: true }), set() {} } } },
-    setTimeout: () => {}, clearTimeout: () => {}
+    chrome: { storage: { local: { get: (_k, cb) => cb({ gmcAutoCycle: true, gmcAutoFix: true }), set() {} } } },
+    setTimeout(fn) { timers.push(fn); return timers.length; }, clearTimeout() {}
   };
   vm.createContext(sandbox);
   for (const mod of ["spill_heuristics.js", "spill_detector.js", "git_panel.js", "event_history_panel.js", "test_panel.js", "test_actions.js", "block_verifier.js", "block_controls_ui.js", "block_manager.js", "content_automation.js", "content_events.js"]) {
@@ -31,34 +31,53 @@ test("Auto-tests, notification Auto-fix (max 2) et compaction DOM/tours", async 
   };
   const historyPanel = new sandbox.window.GmcEventHistoryPanelManager(fakeChat, sendBg);
   const ctrl = new sandbox.window.GmcContentEventsController({
-    els, blockManager: { resetAutoSuiteQuota() {}, copyAndPurgeAll() {}, purgeAll() {} }, chatInjector: fakeChat, gitManager: gitMgr,
+    els,
+    blockManager: {
+      resetAutoSuiteQuota() {},
+      copyAndPurgeAll() { copyAllCalls += 1; },
+      purgeAll() {},
+      getUnpurgedBlocks: () => unpurgedList,
+      isSpilledItem: (b) => Boolean(b.hasSpill)
+    },
+    chatInjector: fakeChat, gitManager: gitMgr,
     exportMenu: null, testActions: { panel: { toggle() {}, isRunning: false } }, composerUi: { pickExcuse: () => "x" },
     eventHistoryPanel: historyPanel, sendBgMessage: sendBg,
     setBtnState() {}, triggerProjectExport() {}, updateIndicators() {}, getWatcherState: () => state, setWatcherState: (s) => { state = s; },
     isStarting: () => false, setStarting() {}, canRequestCommitMsg: () => false, clearCommitMsgFlag() {}
   });
   ctrl.bindAll();
-  assert.equal(ctrl.auto.autoTestEnabled, true);
+  assert.equal(ctrl.auto.autoCycleEnabled, true);
+  assert.equal(els.autoTestBtn.textContent, "🔄 Cycle ON");
+
+  unpurgedList = [{ headerName: "clean.py", hasSpill: false }];
+  ctrl.processScannedBlocks();
+  timers.at(-1)();
+  assert.equal(copyAllCalls, 1);
+
+  unpurgedList = [{ headerName: "rouge.py", hasSpill: true }];
+  ctrl.processScannedBlocks();
+  assert.equal(copyAllCalls, 1);
+  assert.equal(ctrl.auto.autoCycleEnabled, false);
+  assert.equal(els.autoTestBtn.textContent, "🔄 Cycle OFF");
+  assert.ok(prompts.at(-1).txt.includes("rouge.py"));
+  assert.ok(prompts.at(-1).txt.includes("redécouper"));
+
+  els.autoTestBtn.listeners.click();
+  assert.equal(ctrl.auto.autoCycleEnabled, true);
   ctrl.handleStateUpdate(state);
   ctrl.handleStateUpdate(state);
   assert.equal(testsClicked, 1);
-
   ctrl.handleStateUpdate({ running: true, hasSyntaxError: true, lastEvent: "[SYNTAXE] bad.py (ligne 1)", recentEvents: ["[SYNTAXE] bad.py (ligne 1)"] });
   assert.ok(els.autoSyntaxBtn.textContent.includes("Fix envoyé (bad.py 1/2)"));
   assert.equal(ctrl.isAutoFixHandlingCurrentError(), true);
   ctrl.handleStateUpdate({ running: true, hasSyntaxError: true, lastEvent: "[SYNTAXE] bad.py (ligne 2)", recentEvents: ["[SYNTAXE] bad.py (ligne 2)"] });
   ctrl.handleStateUpdate({ running: true, hasSyntaxError: true, lastEvent: "[SYNTAXE] bad.py (ligne 3)", recentEvents: ["[SYNTAXE] bad.py (ligne 3)"] });
-  assert.equal(prompts.length, 2);
+  assert.equal(prompts.filter((p) => p.txt.includes("Erreur de syntaxe")).length, 2);
   assert.ok(els.autoSyntaxBtn.textContent.includes("max"));
   els.eventPill.listeners.click({});
-  assert.equal(prompts.length, 2);
   assert.notEqual(historyPanel.panelEl, null);
   historyPanel.sendBtnEl.listeners.click({ stopPropagation() {} });
-  assert.equal(prompts.length, 3);
-  const testCtrl = new sandbox.window.GmcTestActionsController(fakeChat, () => {}, () => {}, { testsBtn: makeBtn(), coverageBtn: makeBtn() }, () => state, () => {});
-  await testCtrl.finalizeTestRun({ ok: true, passed: false, output: "FAIL: test_x" });
-  await testCtrl.finalizeTestRun({ ok: true, passed: false, output: "FAIL: test_x" });
-  assert.equal(prompts.length, 4);
+
   let lastTurnSelector = "";
   const insertedPills = [];
   const makeTurn = (idx, txt) => ({

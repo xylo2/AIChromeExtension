@@ -39,6 +39,7 @@ class TestActionsController {
     );
     this.bindEvents();
   }
+
   /** Détecte un statut non fonctionnel bloquant le lancement des tests. */
   getBlockingStatusReason() {
     const st = this.getWatcherState?.();
@@ -70,12 +71,6 @@ class TestActionsController {
   /** Retourne la liste des tests KO mémorisés lors de la dernière exécution. */
   getFailedTests() {
     return [...this.lastFailedTests];
-  }
-
-  /** Indique si l'utilisateur est en train de rédiger un brouillon dans le compositeur. */
-  hasUserDraftInComposer() {
-    const inputEl = typeof this.chat?.findChatInputElement === "function" ? this.chat.findChatInputElement() : null;
-    return Boolean(inputEl && typeof this.chat?.getInputText === "function" && this.chat.getInputText(inputEl) !== "");
   }
   /** Extrait les identifiants des tests en échec depuis un rapport Python ou Node.js. */
   extractFailedTestNames(reportText) {
@@ -112,6 +107,7 @@ class TestActionsController {
     if (!filePath) return false;
     return !this.NON_CODE_EXT_RE.test(filePath);
   }
+
   /** Réinitialise l'état du bouton principal sur nouveau code tout en préservant les tests KO. */
   invalidateOnNewFiles() {
     const curEv = this.getWatcherState()?.lastEvent ?? null;
@@ -238,7 +234,7 @@ class TestActionsController {
     });
   }
 
-  /** Traite le résultat final des tests sans fermer automatiquement la popin de sortie. */
+  /** Traite le résultat final des tests et transmet les échecs (ChatInjector préserve tout brouillon). */
   async finalizeTestRun(res) {
     this.testsBtn.disabled = false; if (this.rerunFailedBtn) this.rerunFailedBtn.disabled = false;
     const curEv = this.getWatcherState()?.lastEvent ?? null;
@@ -260,9 +256,9 @@ class TestActionsController {
     if (parsedFailed.length > 0) this.lastFailedTests = parsedFailed;
     this.resetTestsButton();
     if (finalReport) {
-      const sig = this.computeFailureSignature(finalReport), compactPayload = this.truncateReportForPrompt(finalReport), shouldAutoSubmit = !this.hasUserDraftInComposer();
+      const sig = this.computeFailureSignature(finalReport), compactPayload = this.truncateReportForPrompt(finalReport);
       if (sig && sig === this.lastSentFailureSig && curEv === this.lastFailureEventSnapshot) { try { await navigator.clipboard.writeText(finalReport); } catch (_err) {} this.setBtnState(this.testsBtn, "fail", "⚠️ Échec déjà envoyé"); }
-      else if (this.chat.insertTestResults(compactPayload, shouldAutoSubmit ? { minDelayMs: 900, maxWaitMs: 5500 } : false)) { this.budget?.recordPayload(compactPayload); this.lastSentFailureSig = sig; this.lastFailureEventSnapshot = curEv; this.resetTestsButton(); if (!shouldAutoSubmit) this.setBtnState(this.testsBtn, "fail", "📝 Échecs ajoutés (brouillon)"); }
+      else if (this.chat.insertTestResults(compactPayload, { minDelayMs: 900, maxWaitMs: 5500 })) { this.budget?.recordPayload(compactPayload); this.lastSentFailureSig = sig; this.lastFailureEventSnapshot = curEv; this.resetTestsButton(); }
       else { try { await navigator.clipboard.writeText(finalReport); } catch (_err) {} this.setBtnState(this.testsBtn, "fail", "⚠️ Échecs copiés"); }
     } else this.setBtnState(this.testsBtn, "fail", "⚠️ Échecs (vide)");
     this.onRefreshUi();
@@ -288,7 +284,7 @@ class TestActionsController {
     this.coverageBtn.addEventListener("click", () => {
       if (!this.lastUncoveredReport) return;
       const compactCov = this.truncateReportForPrompt(this.lastUncoveredReport);
-      this.chat.insertPrompt("Voici le bilan de couverture et les lignes non encore couvertes par les tests unitaires :\n\x60\x60\x60text\n" + compactCov + "\n\x60\x60\x60\nPeux-tu ajouter ou compléter les tests unitaires pour améliorer la couverture ?\n", !this.hasUserDraftInComposer());
+      this.chat.insertPrompt("Voici le bilan de couverture et les lignes non encore couvertes par les tests unitaires :\n\x60\x60\x60text\n" + compactCov + "\n\x60\x60\x60\nPeux-tu ajouter ou compléter les tests unitaires pour améliorer la couverture ?\n", true);
       this.budget?.recordPayload(compactCov); this.lastUncoveredReport = ""; this.lastCoveragePercent = null; this.lastTestsPassed = false; this.lastPassedEventSnapshot = null; this.renderCoverageIndicator();
     });
     this.testsBtn.addEventListener("click", (ev) => this.openTestArgsOrStart(ev?.isTrusted !== false, false));

@@ -2,7 +2,7 @@
 // Copyright (C) 2026 Utilisateur_A
 
 /**
- * Écouteurs DOM, raccourcis clavier, actions projet, Git, TODO et délégation build.
+ * Écouteurs DOM, raccourcis clavier, actions projet, Git, TODO et build_package.py.
  * Note : envoi de « Continue » (jamais « Suite » seul -> erreurs serveur IA).
  */
 class ContentEventsController {
@@ -13,11 +13,8 @@ class ContentEventsController {
       ? new window.GmcContentAutomationHelper(ctx)
       : null;
     this.wasWatcherRunning = false;
-  }
-
-  /** Retourne le panneau de build actif (géré par ContentAutomationHelper). */
-  get buildPanel() {
-    return this.auto?.buildPanel || null;
+    this.buildPanel = null;
+    this.buildAutoCloseTimer = null;
   }
 
   /** Retourne le nom du sous-dossier projet actif dans l'interface web. */
@@ -37,9 +34,73 @@ class ContentEventsController {
     this.auto?.syncToggleButtons();
   }
 
-  /** Démarre la génération du package via ContentAutomationHelper. */
+  /** Évalue les blocs scannés lorsque le cycle automatique complet est actif. */
+  processScannedBlocks() {
+    this.auto?.processScannedBlocks(this.ctx.blockManager);
+  }
+
+  /** Crée ou retourne le panneau de sortie dédié au script build_package.py. */
+  ensureBuildPanel() {
+    if (!this.buildPanel && window.GmcTestOutputPanelManager) {
+      this.buildPanel = new window.GmcTestOutputPanelManager(
+        this.ctx.chatInjector,
+        () => this.ctx.sendBgMessage({ type: "STOP_BUILD_PACKAGE" }, () => {}),
+        () => this.ctx.setBtnState(this.ctx.els.buildBtn, null, "🔨 Build")
+      );
+    }
+    return this.buildPanel;
+  }
+  /** Finalise l'affichage de build_package.py (succès, arrêt ou erreur). */
+  finalizeBuildPackage(res) {
+    const { els, setBtnState, chatInjector, tokenBudget, updateIndicators } = this.ctx;
+    const panel = this.ensureBuildPanel();
+    els.buildBtn.disabled = false;
+    if (this.buildAutoCloseTimer) { clearTimeout(this.buildAutoCloseTimer); this.buildAutoCloseTimer = null; }
+    if (res?.stopped) { setBtnState(els.buildBtn, "fail", "⏹️ Build arrêté"); panel?.finish(false, panel.fullReport || "Génération du package arrêtée.", true); updateIndicators?.(); return; }
+    const finalReport = String(res?.output ?? panel?.fullReport ?? "").trim();
+    if (res?.ok) {
+      panel?.finish(true, finalReport || "Package généré avec succès.", false);
+      els.buildBtn.title = finalReport || "Package généré avec succès";
+      setBtnState(els.buildBtn, "pass", "✅ Build OK");
+      this.buildAutoCloseTimer = setTimeout(() => { this.buildAutoCloseTimer = null; setBtnState(els.buildBtn, null, "🔨 Build"); els.buildBtn.title = "Générer le package (tools/build_package.py)"; }, 3500);
+      updateIndicators?.();
+      return;
+    }
+    const errTxt = String(res?.error || finalReport || "Erreur lors de build_package.py.");
+    panel?.finish(false, errTxt, false);
+    els.buildBtn.title = errTxt;
+    setBtnState(els.buildBtn, "fail", "❌ Build KO");
+    const ticks = String.fromCharCode(96).repeat(3);
+    const trimmed = errTxt.length <= 3200 ? errTxt : errTxt.slice(0, 3200).trim() + "\n[... tronqué ...]";
+    const prompt = `Échec lors de l'exécution de \x60tools/build_package.py\x60 :\n${ticks}text\n${trimmed}\n${ticks}\nPeux-tu analyser et corriger ce problème ?\n`;
+    if (chatInjector?.insertPrompt?.(prompt, true)) tokenBudget?.recordPayload(prompt);
+    updateIndicators?.();
+  }
+
+  /** Démarre la génération du package en streaming et suit sa progression. */
   triggerBuildPackage() {
-    this.auto?.triggerBuildPackage(this.getSelectedProject());
+    const { els, sendBgMessage, setBtnState, updateIndicators } = this.ctx;
+    const panel = this.ensureBuildPanel();
+    if (!els.buildBtn || els.buildBtn.disabled || panel?.isRunning) { if (panel?.isRunning && !panel.panelEl) panel.toggle(); return; }
+    els.buildBtn.disabled = true;
+    setBtnState(els.buildBtn, "running", "⏳ Build...");
+    panel?.open("⏳ Exécution de build_package.py en cours...", "", true, "Build package", this.getSelectedProject());
+    updateIndicators?.();
+    sendBgMessage({ type: "START_BUILD_PACKAGE" }, (startRes) => {
+      const errTxt = String(startRes?.error || "");
+      if (errTxt === "not_found") { panel?.appendChunk("Mode streaming indisponible. Exécution synchrone...\n"); sendBgMessage({ type: "BUILD_PACKAGE" }, (r) => this.finalizeBuildPackage(r)); return; }
+      if (!startRes?.ok && !/déjà en cours/i.test(errTxt)) { this.finalizeBuildPackage(startRes); return; }
+      let offset = 0;
+      if (window.__gmcBuildStreamTimer) clearInterval(window.__gmcBuildStreamTimer);
+      window.__gmcBuildStreamTimer = setInterval(() => {
+        sendBgMessage({ type: "POLL_BUILD_STREAM", offset }, (snap) => {
+          if (!snap?.ok) return;
+          if (snap.chunk) panel?.appendChunk(snap.chunk);
+          offset = Number(snap.offset || offset);
+          if (!snap.running) { clearInterval(window.__gmcBuildStreamTimer); window.__gmcBuildStreamTimer = null; this.finalizeBuildPackage(snap); }
+        });
+      }, 300);
+    });
   }
 
   /** Exécute l'action contextuelle prioritaire affichée près du compositeur (hors tests). */
@@ -148,7 +209,7 @@ class ContentEventsController {
     els.newChatBtn?.addEventListener("click", () => this.openFreshChat());
     els.guidedBtn?.addEventListener("click", () => this.executeGuidedAction());
     els.autoSyntaxBtn?.addEventListener("click", () => { if (!this.auto) return; this.auto.autoFixEnabled = !this.auto.autoFixEnabled; this.auto.resetSyntaxAttempts(""); chrome.storage?.local?.set?.({ gmcAutoFix: this.auto.autoFixEnabled }); if (this.auto.autoFixEnabled && this.ctx.getWatcherState()?.hasSyntaxError) this.handleStateUpdate(this.ctx.getWatcherState()); updateIndicators?.(); });
-    els.autoTestBtn?.addEventListener("click", () => { if (!this.auto) return; this.auto.autoTestEnabled = !this.auto.autoTestEnabled; chrome.storage?.local?.set?.({ gmcAutoTest: this.auto.autoTestEnabled }); this.syncToggleButtons(); });
+    els.autoTestBtn?.addEventListener("click", () => { if (!this.auto) return; this.auto.autoCycleEnabled = !this.auto.autoCycleEnabled; this.auto.lastCycleRedBlockSig = ""; chrome.storage?.local?.set?.({ gmcAutoCycle: this.auto.autoCycleEnabled }); this.syncToggleButtons(); if (this.auto.autoCycleEnabled) this.processScannedBlocks(); });
     els.statusPill?.addEventListener("click", () => { if (this.ctx.getWatcherState()?.running || this.ctx.isStarting()) return; this.auto?.enableAutoFixOnStart(); this.ctx.setStarting(true); els.statusPill.textContent = "⏳ Démarrage..."; chrome.storage?.local?.get?.(["savedExtraArgs"], (res) => { sendBgMessage({ type: "START_WATCHER", targetDir: ".", extraArgs: (res.savedExtraArgs || "").trim() }, (reply) => { this.ctx.setStarting(false); if (reply?.state) this.handleStateUpdate(reply.state); else this.ctx.updateIndicators(); }); }); });
     els.commitMsgBtn?.addEventListener("click", () => { const p = gitManager.buildCommitMessageOnlyPrompt(); blockManager.resetAutoSuiteQuota(); tokenBudget?.recordPayload(p); chatInjector.insertPrompt(p, true); this.ctx.clearCommitMsgFlag(); });
     els.eventPill?.addEventListener("click", (e) => { e?.preventDefault?.(); e?.stopPropagation?.(); eventHistoryPanel?.toggle(() => this.ctx.getWatcherState()); });
@@ -158,7 +219,7 @@ class ContentEventsController {
     els.gitBtn?.addEventListener("click", (e) => this.openGitStatusPanel(e));
     els.todoBtn?.addEventListener("click", (e) => { e?.preventDefault?.(); e?.stopPropagation?.(); this.toggleTodoPanel(); });
     els.buildBtn?.addEventListener("click", () => this.triggerBuildPackage());
-    els.buildLogBtn?.addEventListener("click", () => this.auto?.ensureBuildPanel()?.toggle());
+    els.buildLogBtn?.addEventListener("click", () => this.ensureBuildPanel()?.toggle());
     els.exportBtn?.addEventListener("click", () => this.openExportMenu());
     els.testLogBtn?.addEventListener("click", () => testActions.panel.toggle());
     els.purgeBtn?.addEventListener("click", () => blockManager.purgeAll());

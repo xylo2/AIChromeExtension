@@ -63,7 +63,7 @@ class FloatingBarUiHelper {
       projectSelect,
       budgetPill: mk(serviceRow, "gmc-budget-pill", "📊 0 tok", "Budget de contexte actif", true, "Budget estimé de tokens"),
       autoSyntaxBtn: mk(serviceRow, "gmc-auto-syntax-btn", "⚡ Fix ON", "Corriger automatiquement les erreurs de syntaxe", true, "Correction automatique de syntaxe"),
-      autoTestBtn: mk(serviceRow, "gmc-auto-test-btn", "🧪 Auto OFF", "Lancer automatiquement les tests après assemblage", true, "Exécution automatique des tests"),
+      autoTestBtn: mk(serviceRow, "gmc-auto-test-btn", "🔄 Cycle OFF", "Enchaîner automatiquement copie, Continue et tests", true, "Cycle automatique complet"),
       newChatBtn: mk(projectRow, "gmc-new-chat-btn", "🆕 Chat", "Ouvrir une nouvelle conversation AI vierge", true, "Ouvrir un nouveau chat"),
       todoBtn: mk(projectRow, "gmc-todo-btn", "📝 TODO", "Afficher le fichier TODO.md du projet actif", true, "Afficher TODO.md"),
       exportBtn: mk(projectRow, "gmc-export-btn", "📦 Exporter", "Exporter le projet vers le chat", true, "Exporter le projet"),
@@ -146,7 +146,7 @@ class FloatingBarUiHelper {
     const unpurgedCount = running ? blockManager.getUnpurgedCount() : 0;
     els.purgeBtn.style.display = running && unpurgedCount > 0 ? "inline-flex" : "none";
     els.autoSyntaxBtn.style.display = running ? "inline-flex" : "none";
-    els.autoTestBtn.style.display = running && watcherState.hasRunTestsClip ? "inline-flex" : "none";
+    els.autoTestBtn.style.display = running ? "inline-flex" : "none";
     els.commitMsgBtn.style.display = running && watcherState.hasGit && canRequestCommitMsg ? "inline-flex" : "none";
     els.gitBtn.style.display = running && watcherState.hasGit ? "inline-flex" : "none";
     els.buildBtn.style.display = running && watcherState.hasBuildPackage ? "inline-flex" : "none";

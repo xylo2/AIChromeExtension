@@ -2,23 +2,23 @@
 // Copyright (C) 2026 Utilisateur_A
 
 /**
- * Automatisation des corrections syntaxiques, emplacements, auto-tests et build_package.py.
+ * Automatisation des corrections syntaxiques et du cycle complet (copie -> Continue -> tests).
  */
 class ContentAutomationHelper {
-  /** Initialise les compteurs d'auto-fix, d'auto-tests et le panneau de build. */
+  /** Initialise les compteurs d'auto-fix et de cycle automatique. */
   constructor(ctx) {
     this.ctx = ctx;
     this.autoFixEnabled = true;
-    this.autoTestEnabled = false;
+    this.autoCycleEnabled = false;
     this.lastAutoSyntaxSig = "";
     this.lastAutoPathSig = "";
     this.autoSyntaxAttemptsByFile = new Map();
     this.MAX_AUTO_SYNTAX_PER_FILE = 2;
     this.lastAutoTestEventSig = "";
+    this.lastCycleRedBlockSig = "";
+    this.autoCycleCopyTimer = null;
     this.autoFixNoticeTimer = null;
     this.autoFixNoticeLabel = "";
-    this.buildPanel = null;
-    this.buildAutoCloseTimer = null;
   }
 
   /** Réactive et réinitialise le compteur auto-fix au démarrage du watcher. */
@@ -37,10 +37,19 @@ class ContentAutomationHelper {
     this.autoFixEnabled = true;
     this.syncToggleButtons();
     chrome.storage?.local?.set?.({ gmcAutoFix: true });
-    chrome.storage?.local?.get?.(["gmcAutoTest"], (res) => {
-      if (typeof res?.gmcAutoTest === "boolean") this.autoTestEnabled = res.gmcAutoTest;
+    chrome.storage?.local?.get?.(["gmcAutoCycle", "gmcAutoTest"], (res) => {
+      if (typeof res?.gmcAutoCycle === "boolean") this.autoCycleEnabled = res.gmcAutoCycle;
+      else if (typeof res?.gmcAutoTest === "boolean") this.autoCycleEnabled = res.gmcAutoTest;
       this.syncToggleButtons();
     });
+  }
+
+  /** Arrête immédiatement le cycle automatique complet et met à jour l'interface. */
+  stopAutoCycle() {
+    this.autoCycleEnabled = false;
+    if (this.autoCycleCopyTimer) { clearTimeout(this.autoCycleCopyTimer); this.autoCycleCopyTimer = null; }
+    chrome.storage?.local?.set?.({ gmcAutoCycle: false });
+    this.syncToggleButtons();
   }
 
   /** Annule le minuteur de notification visuelle d'envoi auto-fix. */
@@ -78,9 +87,9 @@ class ContentAutomationHelper {
       els.autoSyntaxBtn.textContent = this.autoFixNoticeLabel || (this.autoFixEnabled ? "⚡ Fix ON" : "⚡ Fix OFF");
     }
     if (els.autoTestBtn) {
-      els.autoTestBtn.textContent = this.autoTestEnabled ? "🧪 Auto ON" : "🧪 Auto OFF";
-      els.autoTestBtn.setAttribute?.("aria-pressed", String(this.autoTestEnabled));
-      els.autoTestBtn.classList.toggle("state-pass", this.autoTestEnabled);
+      els.autoTestBtn.textContent = this.autoCycleEnabled ? "🔄 Cycle ON" : "🔄 Cycle OFF";
+      els.autoTestBtn.setAttribute?.("aria-pressed", String(this.autoCycleEnabled));
+      els.autoTestBtn.classList.toggle("state-pass", this.autoCycleEnabled);
     }
   }
 
@@ -118,7 +127,6 @@ class ContentAutomationHelper {
       updateIndicators?.();
     });
   }
-
   /** Signale à l'IA que les emplacements de fichiers fournis sont hors workspace. */
   sendPathErrorToAi(fallbackText = "") {
     const { blockManager, sendBgMessage, chatInjector, tokenBudget, updateIndicators } = this.ctx;
@@ -136,16 +144,44 @@ class ContentAutomationHelper {
       updateIndicators?.();
     });
   }
-  /** Évalue les événements entrants pour déclencher auto-fix, alerte chemin ou auto-tests. */
+
+  /** Vérifie les blocs détectés en mode Cycle ON : bloque sur bloc rouge ou copie/purge. */
+  processScannedBlocks(blockManager) {
+    if (!this.autoCycleEnabled || !blockManager) return;
+    const unpurged = blockManager.getUnpurgedBlocks?.() || [];
+    if (unpurged.length === 0) return;
+    const redBlocks = unpurged.filter((b) => blockManager.isSpilledItem?.(b));
+    if (redBlocks.length > 0) {
+      const names = redBlocks.map((b) => "\x60" + (b.headerName || "bloc") + "\x60").join(", ");
+      const sig = redBlocks.map((b) => b.headerName).join("|");
+      if (sig !== this.lastCycleRedBlockSig) {
+        this.lastCycleRedBlockSig = sig;
+        blockManager.resetAutoSuiteQuota?.();
+        const prompt = `⚠️ Problème détecté sur la dernière génération de fichiers : le bloc rouge ${names} présente un débordement hors bloc. Ce bloc n'a pas été copié : merci de redécouper le fichier en blocs plus courts (<= 65 lignes par bloc Markdown) et de le régénérer intégralement.`;
+        this.ctx.tokenBudget?.recordPayload?.(prompt);
+        this.ctx.chatInjector?.insertPrompt?.(prompt, { minDelayMs: 650, maxWaitMs: 5500 });
+      }
+      this.stopAutoCycle();
+      this.ctx.updateIndicators?.();
+      return;
+    }
+    if (this.autoCycleCopyTimer) clearTimeout(this.autoCycleCopyTimer);
+    this.autoCycleCopyTimer = setTimeout(() => {
+      this.autoCycleCopyTimer = null;
+      if (!this.autoCycleEnabled) return;
+      const freshUnpurged = blockManager.getUnpurgedBlocks?.() || [];
+      if (freshUnpurged.some((b) => blockManager.isSpilledItem?.(b))) { this.processScannedBlocks(blockManager); return; }
+      if (freshUnpurged.length > 0) blockManager.copyAndPurgeAll?.();
+    }, 900);
+  }
+
+  /** Évalue les événements entrants pour déclencher auto-fix, alerte chemin ou tests du cycle. */
   evaluateState(nextState) {
     const evSig = String(nextState?.lastEvent || "");
     const okMatch = evSig.match(/^\[(?:OK|COMPLET)\]\s+([^\s(]+)/);
     if (okMatch) this.autoSyntaxAttemptsByFile.delete(okMatch.at(1));
     if (nextState?.hasPathError && /^\[BLOQU[EÉ]\]/.test(evSig)) {
-      if (evSig !== this.lastAutoPathSig) {
-        this.lastAutoPathSig = evSig;
-        this.sendPathErrorToAi(evSig);
-      }
+      if (evSig !== this.lastAutoPathSig) { this.lastAutoPathSig = evSig; this.sendPathErrorToAi(evSig); }
       return;
     }
     if (!nextState?.hasPathError) this.lastAutoPathSig = "";
@@ -167,83 +203,13 @@ class ContentAutomationHelper {
       return;
     }
     if (!nextState?.hasSyntaxError) this.lastAutoSyntaxSig = "";
-    if (this.autoTestEnabled && nextState?.running && nextState?.hasRunTestsClip && !nextState?.hasSyntaxError && /^\[(?:OK|COMPLET)\]/.test(evSig)) {
+    if (this.autoCycleEnabled && nextState?.running && nextState?.hasRunTestsClip && !nextState?.hasSyntaxError && /^\[(?:OK|COMPLET)\]/.test(evSig)) {
       if (evSig !== this.lastAutoTestEventSig && !this.ctx.testActions?.panel?.isRunning) {
         this.lastAutoTestEventSig = evSig;
         if (typeof this.ctx.testActions?.startTestExecution === "function") this.ctx.testActions.startTestExecution(false, false);
         else this.ctx.els.testsBtn?.click();
       }
     }
-  }
-
-  /** Crée ou retourne le panneau de sortie dédié au script build_package.py. */
-  ensureBuildPanel() {
-    if (!this.buildPanel && window.GmcTestOutputPanelManager) {
-      this.buildPanel = new window.GmcTestOutputPanelManager(
-        this.ctx.chatInjector,
-        () => this.ctx.sendBgMessage({ type: "STOP_BUILD_PACKAGE" }, () => {}),
-        () => this.ctx.setBtnState(this.ctx.els.buildBtn, null, "🔨 Build")
-      );
-    }
-    return this.buildPanel;
-  }
-
-  /** Finalise l'affichage de build_package.py (succès, arrêt ou erreur). */
-  finalizeBuildPackage(res) {
-    const { els, setBtnState, chatInjector, tokenBudget, updateIndicators } = this.ctx;
-    const panel = this.ensureBuildPanel();
-    els.buildBtn.disabled = false;
-    if (this.buildAutoCloseTimer) { clearTimeout(this.buildAutoCloseTimer); this.buildAutoCloseTimer = null; }
-    if (res?.stopped) {
-      setBtnState(els.buildBtn, "fail", "⏹️ Build arrêté");
-      panel?.finish(false, panel.fullReport || "Génération du package arrêtée.", true);
-      updateIndicators?.();
-      return;
-    }
-    const finalReport = String(res?.output ?? panel?.fullReport ?? "").trim();
-    if (res?.ok) {
-      panel?.finish(true, finalReport || "Package généré avec succès.", false);
-      els.buildBtn.title = finalReport || "Package généré avec succès";
-      setBtnState(els.buildBtn, "pass", "✅ Build OK");
-      this.buildAutoCloseTimer = setTimeout(() => { this.buildAutoCloseTimer = null; setBtnState(els.buildBtn, null, "🔨 Build"); els.buildBtn.title = "Générer le package (tools/build_package.py)"; }, 3500);
-      updateIndicators?.();
-      return;
-    }
-    const errTxt = String(res?.error || finalReport || "Erreur lors de build_package.py.");
-    panel?.finish(false, errTxt, false);
-    els.buildBtn.title = errTxt;
-    setBtnState(els.buildBtn, "fail", "❌ Build KO");
-    const ticks = String.fromCharCode(96).repeat(3);
-    const trimmed = errTxt.length <= 3200 ? errTxt : errTxt.slice(0, 3200).trim() + "\n[... tronqué ...]";
-    const prompt = `Échec lors de l'exécution de \x60tools/build_package.py\x60 :\n${ticks}text\n${trimmed}\n${ticks}\nPeux-tu analyser et corriger ce problème ?\n`;
-    if (chatInjector?.insertPrompt?.(prompt, true)) tokenBudget?.recordPayload(prompt);
-    updateIndicators?.();
-  }
-
-  /** Démarre la génération du package en streaming et suit sa progression. */
-  triggerBuildPackage(project) {
-    const { els, sendBgMessage, setBtnState, updateIndicators } = this.ctx;
-    const panel = this.ensureBuildPanel();
-    if (!els.buildBtn || els.buildBtn.disabled || panel?.isRunning) { if (panel?.isRunning && !panel.panelEl) panel.toggle(); return; }
-    els.buildBtn.disabled = true;
-    setBtnState(els.buildBtn, "running", "⏳ Build...");
-    panel?.open("⏳ Exécution de build_package.py en cours...", "", true, "Build package", project);
-    updateIndicators?.();
-    sendBgMessage({ type: "START_BUILD_PACKAGE" }, (startRes) => {
-      const errTxt = String(startRes?.error || "");
-      if (errTxt === "not_found") { panel?.appendChunk("Mode streaming indisponible. Exécution synchrone...\n"); sendBgMessage({ type: "BUILD_PACKAGE" }, (r) => this.finalizeBuildPackage(r)); return; }
-      if (!startRes?.ok && !/déjà en cours/i.test(errTxt)) { this.finalizeBuildPackage(startRes); return; }
-      let offset = 0;
-      if (window.__gmcBuildStreamTimer) clearInterval(window.__gmcBuildStreamTimer);
-      window.__gmcBuildStreamTimer = setInterval(() => {
-        sendBgMessage({ type: "POLL_BUILD_STREAM", offset }, (snap) => {
-          if (!snap?.ok) return;
-          if (snap.chunk) panel?.appendChunk(snap.chunk);
-          offset = Number(snap.offset || offset);
-          if (!snap.running) { clearInterval(window.__gmcBuildStreamTimer); window.__gmcBuildStreamTimer = null; this.finalizeBuildPackage(snap); }
-        });
-      }, 300);
-    });
   }
 }
 window.GmcContentAutomationHelper = ContentAutomationHelper;

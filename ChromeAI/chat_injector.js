@@ -1,5 +1,5 @@
 /**
- * Injection de prompts, pièces jointes et bouclier anti-micro global.
+ * Injection de prompts, préservation de brouillon, pièces jointes et bouclier anti-micro.
  */
 class ChatInjector {
   /** Initialise le marqueur triple backtick, le file attacher et le bouclier micro. */
@@ -68,7 +68,6 @@ class ChatInjector {
       document.addEventListener(evtName, blockMic, true);
     }
   }
-
   /** Recherche tous les nœuds correspondant au sélecteur, y compris dans les Shadow DOM. */
   queryDeepAll(selector, root = document) {
     const results = Array.from(root.querySelectorAll(selector));
@@ -77,6 +76,7 @@ class ChatInjector {
     }
     return results;
   }
+
   /** Localise la zone de saisie active du chat en privilégiant le compositeur inférieur. */
   findChatInputElement() {
     const selectors = [
@@ -138,23 +138,37 @@ class ChatInjector {
   selectCompatibleFileInput(fileInputs) { return this.attacher ? this.attacher.selectCompatibleFileInput(fileInputs) : null; }
   /** Délègue l'ajout d'un fichier texte virtuel dans le compositeur. */
   dropFile(filename, textContent, autoSubmit = true) { this.armMicShield(3000); return this.attacher ? this.attacher.dropFile(filename, textContent, autoSubmit) : false; }
+  /** Extrait le texte brut actuellement saisi dans le champ de chat (espaces préservés). */
+  getRawInputText(inputEl) { return !inputEl ? "" : (inputEl.tagName === "TEXTAREA" ? String(inputEl.value || "") : String(inputEl.textContent || "")); }
   /** Extrait le texte nettoyé actuellement saisi dans le champ de chat. */
-  getInputText(inputEl) { return !inputEl ? "" : (inputEl.tagName === "TEXTAREA" ? inputEl.value : inputEl.textContent || "").trim(); }
+  getInputText(inputEl) { return this.getRawInputText(inputEl).trim(); }
   /** Donne le focus à l'élément sans provoquer de défilement automatique de la page. */
   focusWithoutScroll(el) { if (el && typeof el.focus === "function") { try { el.focus({ preventScroll: true }); } catch (_e) { el.focus(); } } }
+  /** Remplace le contenu du champ de saisie via ChatFileAttacher. */
+  setRawInputText(inputEl, text) { this.attacher?.setRawInputText(inputEl, text); }
+  /** Sauvegarde et vide le brouillon utilisateur avant une transmission auto. */
+  captureAndClearDraft(inputEl) { this.attacher?.captureAndClearDraft(inputEl); }
+  /** Planifie la restauration du brouillon utilisateur après envoi. */
+  scheduleDraftRestore(inputEl) { this.attacher?.scheduleDraftRestore(inputEl); }
+
   /** Soumet le message via le bouton d'envoi ou l'événement clavier Entrée. */
   submitChatBox(inputEl) {
     this.armMicShield(2500);
     const targetInput = inputEl || this.findChatInputElement();
     if (!targetInput) return false;
     const submitBtn = this.findSubmitButton(targetInput);
-    if (submitBtn && !this.isVoiceOrMicButton(submitBtn)) { submitBtn.click(); return true; }
+    if (submitBtn && !this.isVoiceOrMicButton(submitBtn)) {
+      submitBtn.click();
+      this.scheduleDraftRestore(targetInput);
+      return true;
+    }
     if (this.getInputText(targetInput) === "") return false;
     this.focusWithoutScroll(targetInput);
     const enterInit = { key: "Enter", code: "Enter", keyCode: 13, which: 13, bubbles: true, cancelable: true };
     targetInput.dispatchEvent(new KeyboardEvent("keydown", enterInit));
     targetInput.dispatchEvent(new KeyboardEvent("keypress", enterInit));
     targetInput.dispatchEvent(new KeyboardEvent("keyup", enterInit));
+    this.scheduleDraftRestore(targetInput);
     return true;
   }
 
@@ -175,6 +189,7 @@ class ChatInjector {
         this.pendingAttachmentName = "";
         this.armMicShield(2000);
         readyBtn.click();
+        this.scheduleDraftRestore(targetInput);
         return;
       }
       if (elapsed < maxWaitMs) { setTimeout(trySubmit, 220); return; }
@@ -190,6 +205,7 @@ class ChatInjector {
     if (!inputEl || !promptText) return false;
     this.armMicShield(2500);
     this.focusWithoutScroll(inputEl);
+    if (autoSubmit) this.captureAndClearDraft(inputEl);
     const prefix = inputEl.tagName === "TEXTAREA" ? (inputEl.value.trim() ? "\n\n" : "") : (inputEl.textContent.trim() ? "\n\n" : "");
     const payload = prefix + promptText;
     if (inputEl.tagName === "TEXTAREA") {
@@ -199,7 +215,7 @@ class ChatInjector {
       inputEl.selectionStart = inputEl.selectionEnd = inputEl.value.length;
       inputEl.dispatchEvent(new Event("input", { bubbles: true }));
     } else {
-      if (!document.execCommand("insertText", false, payload)) inputEl.textContent = (inputEl.textContent || "") + payload;
+      if (!document.execCommand || !document.execCommand("insertText", false, payload)) inputEl.textContent = (inputEl.textContent || "") + payload;
       inputEl.dispatchEvent(new InputEvent("input", { bubbles: true, inputType: "insertText", data: payload }));
     }
     if (autoSubmit) {

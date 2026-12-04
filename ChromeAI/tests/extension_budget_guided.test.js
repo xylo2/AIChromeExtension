@@ -60,7 +60,7 @@ test("TokenBudgetManager persiste par conversation, migre un export récent vers
   turnNodes = [{ textContent: "z".repeat(800) }];
   assert.equal(budget.estimateConversationDomTokens(), 200);
 });
-test("ExportMenuManager (confirm export lourd), TestActionsController (brouillon préservé, relance KO) et action guidée", async () => {
+test("ExportMenuManager (confirm export lourd), TestActionsController (envoi échecs avec préservation brouillon, relance KO) et action guidée", async () => {
   let turnCount = 3, confirmCalls = 0, confirmReply = false, userDraft = "";
   const prompts = [], timers = [], bgMsgs = [];
   const makeNode = () => ({
@@ -123,7 +123,7 @@ test("ExportMenuManager (confirm export lourd), TestActionsController (brouillon
   );
   userDraft = "Mon message en cours";
   await testCtrl.finalizeTestRun({ ok: true, passed: false, output: "FAIL: test_draft (t.S)" });
-  assert.equal(prompts.at(0).auto, false);
+  assert.notEqual(prompts.at(0).auto, false);
   assert.equal(rerunBtn.style.display, "inline-flex");
   assert.equal(rerunBtn.textContent, "🎯 Relancer KO (1)");
 
