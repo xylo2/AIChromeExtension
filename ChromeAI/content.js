@@ -29,7 +29,7 @@ if (!window.__gmcInitialized && __gmcSupportedHost) {
   if (window.__gmcBuildStreamTimer) clearInterval(window.__gmcBuildStreamTimer);
 
   const staleSel = [
-    ".gmc-composer-quick-group", ".gmc-composer-token-pill", ".gmc-quick-yes-btn", ".gmc-quick-next-btn",
+    ".gmc-composer-quick-group", ".gmc-budget-pill", ".gmc-quick-yes-btn", ".gmc-quick-next-btn",
     ".gmc-quick-excuse-btn", ".gmc-quick-commit-btn", ".gmc-quick-guided-btn",
     ".gmc-global-copypurge-btn"
   ].join(", ");
@@ -55,21 +55,13 @@ if (!window.__gmcInitialized && __gmcSupportedHost) {
   };
   let updateIndicators = () => {};
   const sendBgMessage = (payload, onDone = () => {}) => {
-    if (!__gmcRuntimeAlive()) {
-      onDone({ ok: false, error: "Contexte extension invalidé." });
-      return;
-    }
+    if (!__gmcRuntimeAlive()) { onDone({ ok: false, error: "Contexte extension invalidé." }); return; }
     try {
       chrome.runtime.sendMessage(payload, (res) => {
-        if (!__gmcRuntimeAlive() || chrome.runtime?.lastError) {
-          onDone({ ok: false, error: chrome.runtime?.lastError?.message || "Invalidé." });
-          return;
-        }
+        if (!__gmcRuntimeAlive() || chrome.runtime?.lastError) { onDone({ ok: false, error: chrome.runtime?.lastError?.message || "Invalidé." }); return; }
         onDone(res || { ok: false });
       });
-    } catch (err) {
-      onDone({ ok: false, error: err?.message || "Erreur extension." });
-    }
+    } catch (err) { onDone({ ok: false, error: err?.message || "Erreur extension." }); }
   };
 
   const setBtnState = (btn, stateClass, labelText = null) => {
@@ -79,17 +71,12 @@ if (!window.__gmcInitialized && __gmcSupportedHost) {
     if (labelText !== null) btn.textContent = labelText;
   };
 
-  const gitManager = new window.GmcGitPanelManager(spillDetector, chatInjector, (isVerify) => {
-    canRequestCommitMsg = Boolean(isVerify);
-    updateIndicators();
-  });
+  const gitManager = new window.GmcGitPanelManager(spillDetector, chatInjector, (isVerify) => { canRequestCommitMsg = Boolean(isVerify); updateIndicators(); });
   const svgPreview = new window.GmcSvgPreviewManager(spillDetector);
   const uiHelper = window.GmcFloatingBarUiHelper || null;
 
   const createFallbackBar = () => {
-    const fb = document.createElement("div");
-    fb.className = "gmc-floating-bar";
-    document.body.appendChild(fb);
+    const fb = document.createElement("div"); fb.className = "gmc-floating-bar"; document.body.appendChild(fb);
     const els = { projectSelect: Object.assign(document.createElement("select"), { className: "gmc-project-select" }) };
     const map = [
       ["statusPill", "gmc-global-status-pill"], ["budgetPill", "gmc-budget-pill"], ["autoSyntaxBtn", "gmc-auto-syntax-btn"],
@@ -100,9 +87,7 @@ if (!window.__gmcInitialized && __gmcSupportedHost) {
       ["eventPill", "gmc-global-event-pill"], ["purgeBtn", "gmc-purge-all-btn"], ["guidedBtn", "gmc-guided-btn"],
       ["nextChunkBtn", "gmc-next-chunk-btn"], ["yesBtn", "gmc-yes-btn"], ["nextBtn", "gmc-next-btn"], ["excuseBtn", "gmc-excuse-btn"]
     ];
-    for (const [k, cls] of map) {
-      els[k] = Object.assign(document.createElement("button"), { className: cls, style: { display: "none" } });
-    }
+    for (const [k, cls] of map) els[k] = Object.assign(document.createElement("button"), { className: cls, style: { display: "none" } });
     return { floatingBar: fb, projectRow: document.createElement("div"), testsRow: document.createElement("div"), domRow: document.createElement("div"), els };
   };
   const barLayout = uiHelper ? uiHelper.buildBarElements() : createFallbackBar();
@@ -116,7 +101,6 @@ if (!window.__gmcInitialized && __gmcSupportedHost) {
     els.projectSelect.value = String(activeProj || "").trim();
   };
   setSelectValue([], "");
-
   const syncWorkspaceProjects = (force = false) => {
     setSelectValue(workspaceProjectsCache, watcherState.activeProject);
     if (!__gmcRuntimeAlive() || !watcherState?.running || isFetchingProjects) return;
@@ -128,41 +112,20 @@ if (!window.__gmcInitialized && __gmcSupportedHost) {
       setSelectValue(workspaceProjectsCache, watcherState.activeProject);
     });
   };
-
-  const chunkSender = window.GmcExportChunkSenderManager
-    ? new window.GmcExportChunkSenderManager({
-        chatInjector, exportMenu, tokenBudget, sendBgMessage, setBtnState,
-        exportBtn: els.exportBtn, getWatcherState: () => watcherState,
-        isRuntimeAlive: __gmcRuntimeAlive, onUpdate: () => updateIndicators()
-      })
-    : null;
+  const chunkSender = window.GmcExportChunkSenderManager ? new window.GmcExportChunkSenderManager({ chatInjector, exportMenu, tokenBudget, sendBgMessage, setBtnState, exportBtn: els.exportBtn, getWatcherState: () => watcherState, isRuntimeAlive: __gmcRuntimeAlive, onUpdate: () => updateIndicators() }) : null;
   els.nextChunkBtn.addEventListener("click", (e) => { e.preventDefault(); e.stopPropagation(); chunkSender?.sendNextChunk(); });
-
-  const testActions = new window.GmcTestActionsController(
-    chatInjector, sendBgMessage, setBtnState,
-    { testsBtn: els.testsBtn, rerunFailedBtn: els.rerunFailedBtn, coverageBtn: els.coverageBtn },
-    () => watcherState, () => updateIndicators(), tokenBudget, () => eventsCtrl?.openGitStatusPanel?.()
-  );
+  const testActions = new window.GmcTestActionsController(chatInjector, sendBgMessage, setBtnState, { testsBtn: els.testsBtn, rerunFailedBtn: els.rerunFailedBtn, coverageBtn: els.coverageBtn }, () => watcherState, () => updateIndicators(), tokenBudget, () => eventsCtrl?.openGitStatusPanel?.());
   const blockManager = new window.GmcCodeBlockManager(spillDetector, chatInjector, () => {
     updateIndicators();
-    setTimeout(() => { if (__gmcRuntimeAlive() && watcherState?.running) composerUi.mount(); }, 80);
+    setTimeout(() => { if (__gmcRuntimeAlive() && watcherState?.running) composerUi.mount(els.budgetPill, tokenBudget ? tokenBudget.formatBadgeState().level : "pass"); }, 80);
   }, svgPreview, tokenBudget);
-  const eventHistoryPanel = window.GmcEventHistoryPanelManager
-    ? new window.GmcEventHistoryPanelManager(chatInjector, sendBgMessage, tokenBudget, () => blockManager.resetAutoSuiteQuota())
-    : null;
-  const todoPanel = window.GmcTodoPanelManager
-    ? new window.GmcTodoPanelManager(chatInjector, tokenBudget, () => blockManager.resetAutoSuiteQuota())
-    : null;
+  const eventHistoryPanel = window.GmcEventHistoryPanelManager ? new window.GmcEventHistoryPanelManager(chatInjector, sendBgMessage, tokenBudget, () => blockManager.resetAutoSuiteQuota()) : null;
+  const todoPanel = window.GmcTodoPanelManager ? new window.GmcTodoPanelManager(chatInjector, tokenBudget, () => blockManager.resetAutoSuiteQuota()) : null;
   updateIndicators = () => {
     const running = Boolean(watcherState?.running);
     if (running) { isStartingWatcher = false; testActions.invalidateOnNewFiles(); }
-    if (uiHelper) {
-      uiHelper.syncBarVisibility({ floatingBar, projectRow, testsRow, domRow, els, watcherState, isStartingWatcher, tokenBudget, setBtnState, blockManager, canRequestCommitMsg, todoPanel, testActions, eventsCtrl, eventHistoryPanel });
-    } else {
-      floatingBar.classList.toggle("gmc-offline-bar", !running);
-      els.statusPill.textContent = running ? "🟢 Watcher actif" : "🔴 Watcher OFF";
-      els.todoBtn.style.display = running && watcherState.hasTodo ? "inline-flex" : "none";
-    }
+    if (uiHelper) uiHelper.syncBarVisibility({ floatingBar, projectRow, testsRow, domRow, els, watcherState, isStartingWatcher, tokenBudget, setBtnState, blockManager, canRequestCommitMsg, todoPanel, testActions, eventsCtrl, eventHistoryPanel });
+    else { floatingBar.classList.toggle("gmc-offline-bar", !running); els.statusPill.textContent = running ? "🟢 Watcher actif" : "🔴 Watcher OFF"; els.todoBtn.style.display = running && watcherState.hasTodo ? "inline-flex" : "none"; }
     if (running) syncWorkspaceProjects(false); else workspaceProjectsCache = [];
     const nextChunk = running ? chunkSender?.peekNextChunk() : null;
     els.nextChunkBtn.style.display = nextChunk ? "inline-flex" : "none";
@@ -171,37 +134,26 @@ if (!window.__gmcInitialized && __gmcSupportedHost) {
     guidedActionId = guided ? guided.id : "";
     els.guidedBtn.style.display = guided ? "inline-flex" : "none";
     if (guided) { els.guidedBtn.textContent = guided.label; els.guidedBtn.title = guided.title; }
-    if (running) { composerUi.mount(); chunkSender?.checkPendingFreshExport(); chunkSender?.checkAutoNextChunk(); }
-    else { if (composerUi.groupEl.parentElement) composerUi.groupEl.remove(); if (composerUi.tokenPillEl?.parentElement) composerUi.tokenPillEl.remove(); }
+    if (running) { composerUi.mount(els.budgetPill, tokenBudget ? tokenBudget.formatBadgeState().level : "pass"); chunkSender?.checkPendingFreshExport(); chunkSender?.checkAutoNextChunk(); }
+    else { composerUi.groupEl.remove?.(); els.budgetPill?.remove?.(); }
   };
-
   const scanAll = (preExisting = false) => {
     if (!__gmcRuntimeAlive() || !watcherState?.running) { updateIndicators(); return; }
-    composerUi.mount(); gitManager.scanCommitBlocks(); blockManager.scan(preExisting); svgPreview.scanStandaloneBlocks();
+    composerUi.mount(els.budgetPill, tokenBudget ? tokenBudget.formatBadgeState().level : "pass"); gitManager.scanCommitBlocks(); blockManager.scan(preExisting); svgPreview.scanStandaloneBlocks();
     if (!preExisting) eventsCtrl?.processScannedBlocks?.();
     updateIndicators();
   };
-
   eventsCtrl = new window.GmcContentEventsController({
-    els, blockManager, chatInjector, gitManager, exportMenu, todoPanel,
-    testActions, composerUi, eventHistoryPanel, tokenBudget,
-    sendBgMessage, setBtnState, triggerProjectExport: (m, sub, ext) => chunkSender?.triggerProjectExport(m, sub, ext),
-    updateIndicators, getWatcherState: () => watcherState,
-    setWatcherState: (s) => { const wasOff = !watcherState?.running; watcherState = s; if (wasOff && s?.running) { syncWorkspaceProjects(true); scanAll(true); setTimeout(() => scanAll(true), 800); } },
+    els, blockManager, chatInjector, gitManager, exportMenu, todoPanel, testActions, composerUi, eventHistoryPanel, tokenBudget,
+    sendBgMessage, setBtnState, triggerProjectExport: (m, sub, ext) => chunkSender?.triggerProjectExport(m, sub, ext), updateIndicators,
+    getWatcherState: () => watcherState, setWatcherState: (s) => { const wasOff = !watcherState?.running; watcherState = s; if (wasOff && s?.running) { syncWorkspaceProjects(true); scanAll(true); setTimeout(() => scanAll(true), 800); } },
     isStarting: () => isStartingWatcher, setStarting: (v) => { isStartingWatcher = v; },
-    canRequestCommitMsg: () => canRequestCommitMsg, clearCommitMsgFlag: () => { canRequestCommitMsg = false; updateIndicators(); },
-    getGuidedActionId: () => guidedActionId
+    canRequestCommitMsg: () => canRequestCommitMsg, clearCommitMsgFlag: () => { canRequestCommitMsg = false; updateIndicators(); }, getGuidedActionId: () => guidedActionId
   });
   eventsCtrl.bindAll();
-
   let ownStatusTimer = null;
-  const stopOrphanedInstance = () => {
-    clearInterval(ownStatusTimer); chunkSender?.dispose(); clearTimeout(scanTimer);
-    try { ownObserver.disconnect(); } catch (_e) {}
-    if (uiHelper) uiHelper.cleanupExtensionDom(blockManager); else window.__gmcInitialized = false;
-  };
+  const stopOrphanedInstance = () => { clearInterval(ownStatusTimer); chunkSender?.dispose(); clearTimeout(scanTimer); try { ownObserver.disconnect(); } catch (_e) {} if (uiHelper) uiHelper.cleanupExtensionDom(blockManager); else window.__gmcInitialized = false; };
   floatingBar.setAttribute("data-gmc-live", "true");
-
   const refreshState = () => {
     if (!__gmcRuntimeAlive()) { floatingBar.removeAttribute("data-gmc-live"); stopOrphanedInstance(); return; }
     try {
@@ -209,14 +161,11 @@ if (!window.__gmcInitialized && __gmcSupportedHost) {
       chrome.runtime.sendMessage({ type: "REFRESH_STATUS" }, (st) => { if (__gmcRuntimeAlive() && !chrome.runtime?.lastError && st) eventsCtrl.handleStateUpdate(st); });
     } catch (_err) { floatingBar.removeAttribute("data-gmc-live"); stopOrphanedInstance(); }
   };
-
-  if (uiHelper) {
-    ownStatusTimer = uiHelper.bindPageLifecycle({ isAlive: __gmcRuntimeAlive, eventsCtrl, chatInjector, getWatcherState: () => watcherState, refreshState, scanAll, floatingBar, stopOrphanedInstance, tokenBudget, updateIndicators, composerUi, chunkSender });
-  } else {
+  if (uiHelper) ownStatusTimer = uiHelper.bindPageLifecycle({ isAlive: __gmcRuntimeAlive, eventsCtrl, chatInjector, getWatcherState: () => watcherState, refreshState, scanAll, floatingBar, stopOrphanedInstance, tokenBudget, updateIndicators, composerUi, chunkSender, els });
+  else {
     document.addEventListener("visibilitychange", () => { if (__gmcRuntimeAlive() && !document.hidden) { refreshState(); if (watcherState?.running) scanAll(true); } });
     chrome.runtime?.onMessage?.addListener((msg) => { if (__gmcRuntimeAlive() && msg?.type === "WATCHER_STATE_CHANGED" && msg.state) eventsCtrl.handleStateUpdate(msg.state); });
   }
-
   const ownObserver = new MutationObserver((records) => {
     if (!__gmcRuntimeAlive()) { stopOrphanedInstance(); return; }
     const isExt = uiHelper ? uiHelper.isExternalMutation(records) : true;

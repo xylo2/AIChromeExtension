@@ -2,138 +2,166 @@
 // Copyright (C) 2026 Utilisateur_A
 
 /**
- * Estimation, persistance multi-URL et suivi cumulé des tokens de la conversation.
+ * Suivi persistant du budget cumulé de tokens de la conversation (1M Google / 128k DeepSeek).
  */
 class TokenBudgetManager {
   /** Initialise les compteurs de session, de blocs purgés et de pièces jointes manuelles. */
   constructor() {
-    this.WARN_THRESHOLD = 350000;
-    this.CRITICAL_THRESHOLD = 650000;
+    this.HEAVY_EXPORT_LIMIT = 35000;
+    this.PENDING_TTL_MS = 30000;
+    this.TURN_SELECTORS = '[data-scope-id="turn"], [data-aim-turn], ' +
+      "[data-turn-id], message-content, model-response, user-query, " +
+      "[data-attrid='AIOverview'], [data-al], .ds-message, .ds-markdown";
     this.sessionTokens = 0;
     this.purgedDomTokens = 0;
     this.manualAttachmentTokens = 0;
     this.countedPurgedKeys = new Set();
     this.seenManualChips = new Set();
-    this.lastSyncedKey = "";
+    this.activeKey = "";
   }
 
-  /** Indique si la plateforme active est DeepSeek. */
-  isDeepSeekHost() {
-    const host = String(window.location?.hostname || "").toLowerCase();
-    return host === "deepseek.com" || host.endsWith(".deepseek.com");
+  /** Indique si la page active est hébergée sur DeepSeek (contexte 128k). */
+  isDeepSeekContext() {
+    const loc = (typeof window !== "undefined" && window?.location) ? window.location : null;
+    const h = String(loc?.hostname || "").toLowerCase();
+    const dsRoot = ["deepseek", "com"].join(".");
+    return h === dsRoot || h.endsWith("." + dsRoot);
   }
 
-  /** Retourne les seuils (vert, orange, rouge, max) adaptés au modèle actif. */
+  /** Retourne le plafond maximal de contexte selon le modèle actif (128k ou 1M). */
+  getMaxContextTokens() {
+    return this.isDeepSeekContext() ? 128000 : 1000000;
+  }
+
+  /** Retourne les seuils d'avertissement (40%) et critique (70%) adaptés au plafond actif. */
   getThresholds() {
-    if (window.GmcFloatingBarUiHelper?.getBudgetThresholds) {
-      return window.GmcFloatingBarUiHelper.getBudgetThresholds();
-    }
-    return this.isDeepSeekHost()
-      ? { warn: 55000, danger: 95000, maxLabel: "128k" }
-      : { warn: 350000, danger: 650000, maxLabel: "1M" };
+    const maxTok = this.getMaxContextTokens();
+    return {
+      max: maxTok,
+      warn: Math.round(maxTok * 0.4),
+      critical: Math.round(maxTok * 0.7)
+    };
   }
 
-  /** Estime le nombre de tokens d'une chaîne (~4 caractères par token). */
-  estimateTextTokens(text) {
-    const len = String(text || "").length;
-    return len > 0 ? Math.max(1, Math.ceil(len / 4)) : 0;
-  }
-
-  /** Alias rétrocompatible de estimateTextTokens. */
+  /** Estime le nombre de tokens d'un texte à raison d'environ 4 caractères par token. */
   estimateTokens(text) {
-    return this.estimateTextTokens(text);
+    const clean = String(text || "");
+    return clean ? Math.max(1, Math.ceil(clean.length / 4)) : 0;
   }
 
-  /** Calcule l'identifiant stable de la conversation courante. */
+  /** Formate un compteur numérique en notation compacte (ex. 811, 5.4k, 1M). */
+  formatCompactNumber(num) {
+    const val = Math.max(0, Math.round(Number(num) || 0));
+    if (val >= 1000000) return `${(val / 1000000).toFixed(val % 1000000 === 0 ? 0 : 1)}M`;
+    if (val >= 1000) return `${(val / 1000).toFixed(1)}k`;
+    return `${val}`;
+  }
+  /** Calcule une clé unique identifiant le fil de discussion courant depuis l'URL. */
   getConversationKey() {
-    try {
-      const u = new URL(window.location.href);
-      const threadId = u.searchParams.get("mstk") || u.searchParams.get("thread") || u.searchParams.get("c");
-      return threadId ? `${u.origin}${u.pathname}?id=${threadId}` : `${u.origin}${u.pathname}`;
-    } catch (_e) {
-      return String(window.location?.pathname || "default");
+    const loc = (typeof window !== "undefined" && window?.location) ? window.location : (typeof location !== "undefined" ? location : null);
+    if (!loc?.href) return "default";
+    const noHash = String(loc.href).split("#").at(0) || "";
+    const qIdx = noHash.indexOf("?");
+    const basePart = qIdx >= 0 ? noHash.slice(0, qIdx) : noHash;
+    const queryPart = qIdx >= 0 ? noHash.slice(qIdx + 1) : "";
+    const afterProto = basePart.includes("//") ? basePart.slice(basePart.indexOf("//") + 2) : basePart;
+    if (afterProto.includes("/search")) {
+      let threadId = "";
+      for (const kv of queryPart.split("&")) {
+        const eqIdx = kv.indexOf("=");
+        if (eqIdx > 0) {
+          const k = kv.slice(0, eqIdx);
+          if (k === "mstk" || k === "cs" || k === "sei" || (!threadId && k === "udm")) threadId = kv.slice(eqIdx + 1);
+        }
+      }
+      return `${afterProto}:${threadId || "ai"}`;
     }
+    return afterProto || "default";
   }
 
-  /** Indique si la clé correspond à un fil persistant (avec identifiant de discussion). */
-  isPersistentThreadKey(key) {
+  /** Indique si la clé correspond à une page d'accueil sans identifiant de fil définitif. */
+  isGenericKey(key) {
     const k = String(key || "");
-    return k.includes("?id=") || /\/(?:chat|c|s)\/[a-z0-9_-]{6,}/i.test(k);
+    return !k || k === "default" || !k.includes("/search") || /:(?:ai|50|\d{1,3})$/.test(k);
   }
-  /** Synchronise le compteur de la conversation courante et migre un export initial si besoin. */
-  syncFromStorage(onDone = () => {}) {
-    if (typeof chrome === "undefined" || !chrome.storage?.local?.get) {
-      onDone(this.sessionTokens);
-      return;
-    }
+
+  /** Synchronise le compteur de tokens de la conversation depuis chrome.storage.local. */
+  syncFromStorage(onLoaded = null) {
     const key = this.getConversationKey();
-    const prevKey = this.lastSyncedKey;
-    const prevSaved = this.sessionTokens + this.purgedDomTokens + this.manualAttachmentTokens;
-    chrome.storage.local.get(["gmcTokenBudgets", "gmcPendingBudget"], (res) => {
-      if (chrome.runtime?.lastError) {
-        onDone(this.sessionTokens);
-        return;
-      }
-      const map = res?.gmcTokenBudgets && typeof res.gmcTokenBudgets === "object"
-        ? { ...res.gmcTokenBudgets }
-        : {};
-      let stored = Number(map[key] || 0);
-      const pending = res?.gmcPendingBudget;
-      const isPendingFresh = pending && Number(pending.tokens) > 0 && (Date.now() - Number(pending.ts || 0)) < 600000;
-      if (isPendingFresh && this.isPersistentThreadKey(key)) {
-        stored = Math.max(stored, Number(pending.tokens));
-        map[key] = stored;
-        chrome.storage.local.set?.({ gmcTokenBudgets: map });
-        chrome.storage.local.remove?.("gmcPendingBudget");
-      } else if (prevKey && prevKey !== key && !this.isPersistentThreadKey(prevKey) && this.isPersistentThreadKey(key) && prevSaved > 0 && stored === 0) {
-        stored = prevSaved;
-        map[key] = stored;
-        chrome.storage.local.set?.({ gmcTokenBudgets: map });
-      }
-      this.lastSyncedKey = key;
-      this.sessionTokens = stored;
+    const prevKey = this.activeKey;
+    const prevTokens = this.sessionTokens;
+    if (key !== prevKey) {
+      this.activeKey = key;
+      this.sessionTokens = 0;
       this.purgedDomTokens = 0;
       this.manualAttachmentTokens = 0;
       this.countedPurgedKeys.clear();
-      onDone(this.sessionTokens);
-    });
-  }
-
-  /** Persiste le cumul courant des tokens dans le stockage local de la conversation. */
-  persistCurrentTotal(addedTokens = 0) {
-    const total = this.sessionTokens + this.purgedDomTokens + this.manualAttachmentTokens;
+      this.seenManualChips.clear();
+    }
     if (typeof chrome === "undefined" || !chrome.storage?.local?.get) return;
-    const key = this.getConversationKey();
-    chrome.storage.local.get(["gmcTokenBudgets"], (res) => {
+    chrome.storage.local.get(["gmcTokenBudgets", "gmcPendingBudget"], (res) => {
       const map = res?.gmcTokenBudgets && typeof res.gmcTokenBudgets === "object"
-        ? { ...res.gmcTokenBudgets }
-        : {};
-      map[key] = total;
-      const payload = { gmcTokenBudgets: map };
-      if (!this.isPersistentThreadKey(key) && addedTokens > 0) {
-        payload.gmcPendingBudget = { tokens: total, ts: Date.now() };
+        ? { ...res.gmcTokenBudgets } : {};
+      const storedVal = Number(map[key] || 0);
+      if (storedVal > this.sessionTokens) this.sessionTokens = storedVal;
+      const pending = res?.gmcPendingBudget;
+      const withinTtl = pending && (Date.now() - Number(pending.at || 0)) <= this.PENDING_TTL_MS;
+      if (this.sessionTokens === 0 && withinTtl && Number(pending.tokens) > 0) {
+        if (!this.isGenericKey(key) || prevTokens === 0) {
+          this.sessionTokens = Number(pending.tokens);
+          if (pending.fromKey && pending.fromKey !== key) delete map[pending.fromKey];
+          map[key] = this.sessionTokens;
+          chrome.storage.local.set?.({ gmcTokenBudgets: map });
+          chrome.storage.local.remove?.("gmcPendingBudget");
+        }
       }
-      chrome.storage.local.set?.(payload);
+      if (typeof onLoaded === "function") onLoaded();
+    });
+  }
+  /** Sauvegarde le cumul de tokens de la conversation active dans le stockage local. */
+  saveToStorage(pendingTokens = 0) {
+    if (typeof chrome === "undefined" || !chrome.storage?.local?.get) return;
+    const key = this.activeKey || this.getConversationKey();
+    const persistedTotal = this.sessionTokens + this.purgedDomTokens + this.manualAttachmentTokens;
+    chrome.storage.local.get("gmcTokenBudgets", (res) => {
+      const map = res?.gmcTokenBudgets && typeof res.gmcTokenBudgets === "object"
+        ? { ...res.gmcTokenBudgets } : {};
+      if (persistedTotal > 0) map[key] = persistedTotal;
+      else delete map[key];
+      const keys = Object.keys(map);
+      if (keys.length > 25) keys.slice(0, keys.length - 25).forEach((oldK) => delete map[oldK]);
+      const payload = { gmcTokenBudgets: map };
+      if (pendingTokens > 0 && this.isGenericKey(key)) {
+        payload.gmcPendingBudget = { tokens: persistedTotal, at: Date.now(), fromKey: key };
+      }
+      chrome.storage.local.set(payload);
     });
   }
 
-  /** Ajoute le coût estimé d'un envoi (prompt ou pièce jointe) et le persiste. */
-  recordPayload(text, explicitTokens = 0) {
-    const added = explicitTokens > 0 ? Number(explicitTokens) : this.estimateTextTokens(text);
-    if (added <= 0) return;
-    this.sessionTokens += added;
-    this.persistCurrentTotal(added);
+  /** Estime les tokens déjà affichés dans les tours visibles du DOM. */
+  estimateConversationDomTokens() {
+    if (typeof document === "undefined" || typeof document.querySelectorAll !== "function") return 0;
+    const turns = Array.from(document.querySelectorAll(this.TURN_SELECTORS));
+    const topTurns = turns.filter((el) => !turns.some((other) => other !== el && other.contains?.(el)));
+    if (topTurns.length > 0) {
+      return topTurns.reduce((sum, turn) => sum + this.estimateTokens(turn.textContent || ""), 0);
+    }
+    const mainEl = typeof document.querySelector === "function"
+      ? document.querySelector("main, [role='main']") : null;
+    return mainEl ? this.estimateTokens(mainEl.textContent || "") : 0;
   }
 
-  /** Comptabilise les tokens d'un bloc de code purgé du DOM pour éviter toute sous-estimation. */
+  /** Comptabilise un bloc purgé du DOM (avec déduplication par clé) pour éviter toute baisse. */
   recordPurgedBlock(blockKey, charCount) {
     const key = String(blockKey || "");
-    const tokens = Math.max(1, Math.ceil(Number(charCount || 0) / 4));
-    if (!key || this.countedPurgedKeys.has(key) || Number(charCount || 0) <= 0) return;
+    const chars = Number(charCount || 0);
+    if (!key || this.countedPurgedKeys.has(key) || chars <= 0) return;
     this.countedPurgedKeys.add(key);
-    this.purgedDomTokens += tokens;
-    this.persistCurrentTotal(tokens);
+    const added = Math.max(1, Math.ceil(chars / 4));
+    this.purgedDomTokens += added;
+    this.saveToStorage(added);
   }
+
   /** Comptabilise un fichier joint manuellement par l'utilisateur (taille octets ou défaut). */
   recordManualAttachment(chipSig, byteSize = 0) {
     const sig = String(chipSig || "").trim();
@@ -141,92 +169,66 @@ class TokenBudgetManager {
     this.seenManualChips.add(sig);
     const est = Number(byteSize) > 0 ? Math.max(50, Math.ceil(Number(byteSize) / 4)) : 4500;
     this.manualAttachmentTokens += est;
-    this.persistCurrentTotal(est);
+    this.saveToStorage(est);
   }
 
-  /** Remet à zéro le compteur de session de la conversation courante. */
+  /** Retourne la somme des tokens envoyés, purgés, joints manuellement et présents dans le DOM. */
+  getTotalEstimatedTokens() {
+    return this.sessionTokens + this.purgedDomTokens + this.manualAttachmentTokens + this.estimateConversationDomTokens();
+  }
+
+  /** Ajoute le coût d'un nouvel envoi (export, diff, test) et persiste le total. */
+  recordPayload(text, explicitTokens = 0) {
+    const added = Number(explicitTokens) > 0 ? Number(explicitTokens) : this.estimateTokens(text);
+    this.sessionTokens += added;
+    this.saveToStorage(added);
+    return this.getTotalEstimatedTokens();
+  }
+
+  /** Remet à zéro les compteurs de tokens de la session active. */
   reset() {
     this.sessionTokens = 0;
     this.purgedDomTokens = 0;
     this.manualAttachmentTokens = 0;
     this.countedPurgedKeys.clear();
-    if (typeof chrome !== "undefined" && chrome.storage?.local?.get) {
-      const key = this.getConversationKey();
-      chrome.storage.local.get(["gmcTokenBudgets"], (res) => {
-        const map = res?.gmcTokenBudgets && typeof res.gmcTokenBudgets === "object"
-          ? { ...res.gmcTokenBudgets }
-          : {};
-        delete map[key];
-        chrome.storage.local.set?.({ gmcTokenBudgets: map });
-        chrome.storage.local.remove?.("gmcPendingBudget");
-      });
-    }
+    this.seenManualChips.clear();
+    chrome.storage?.local?.remove?.("gmcPendingBudget");
+    this.saveToStorage(0);
   }
 
-  /** Retourne le nombre de tours de conversation détectés dans le DOM actif. */
+  /** Compte le nombre de tours de conversation détectés dans la page. */
   getConversationTurnCount() {
-    const turnSel = "[data-scope-id='turn'], [data-aim-turn], [data-turn-id], .ds-message, .ds-markdown, model-response, user-query";
-    return Array.from(document.querySelectorAll(turnSel)).filter((el) => {
-      if (el.closest?.(".gmc-floating-bar, .gmc-git-panel, .gmc-placeholder")) return false;
-      return !el.parentElement?.closest?.(turnSel);
-    }).length;
+    return typeof document?.querySelectorAll === "function"
+      ? document.querySelectorAll(this.TURN_SELECTORS).length : 0;
   }
 
-  /** Estime les tokens visibles dans les tours de conversation du DOM actif. */
-  estimateConversationDomTokens() {
-    const turnSel = "[data-scope-id='turn'], [data-aim-turn], [data-turn-id], .ds-message, .ds-markdown, model-response, user-query";
-    const nodes = Array.from(document.querySelectorAll(turnSel)).filter((el) => {
-      if (el.closest?.(".gmc-floating-bar, .gmc-git-panel, .gmc-placeholder")) return false;
-      return !el.parentElement?.closest?.(turnSel);
-    });
-    let chars = 0;
-    if (nodes.length > 0) {
-      for (const n of nodes) chars += String(n.textContent || "").length;
-    } else {
-      const mainEl = document.querySelector("main, [role='main']");
-      if (mainEl) chars = String(mainEl.textContent || "").length;
-    }
-    return chars > 0 ? Math.ceil(chars / 4) : 0;
-  }
-
-  /** Retourne le total cumulé estimé (session + purgés + pièces jointes manuelles + DOM). */
-  getTotalEstimatedTokens() {
-    return this.sessionTokens + this.purgedDomTokens + this.manualAttachmentTokens + this.estimateConversationDomTokens();
-  }
-
-  /** Retourne l'état visuel ('green' | 'orange' | 'red') et le libellé compact. */
-  getBudgetVisualState() {
-    const total = this.getTotalEstimatedTokens();
-    if (window.GmcFloatingBarUiHelper?.computeBudgetVisualState) {
-      return window.GmcFloatingBarUiHelper.computeBudgetVisualState(total);
-    }
-    const { warn, danger, maxLabel } = this.getThresholds();
-    const kVal = total >= 1000 ? `${(total / 1000).toFixed(total >= 100000 ? 0 : 1)}k` : `${total}`;
-    const tone = total > danger ? "red" : (total >= warn ? "orange" : "green");
-    const level = tone === "red" ? "fail" : (tone === "orange" ? "running" : "pass");
-    return { total, kVal, maxLabel, tone, level, compactLabel: `📊 ${kVal} / ${maxLabel} tok`, badgeLabel: `📊 ${kVal} tok`, badgeTitle: `Budget estimé : ~${kVal} / ${maxLabel} tokens` };
-  }
-
-  /** Recommande le mode d'export optimal selon le volume de tokens déjà consommé. */
+  /** Recommande le mode d'export optimal selon l'avancement de la conversation. */
   getRecommendedExportMode() {
-    const { tone } = this.getBudgetVisualState();
-    if (tone === "red") return "skeleton";
-    if (tone === "orange") return "code";
-    return "full";
+    return this.getConversationTurnCount() >= 2 || this.getTotalEstimatedTokens() >= 15000
+      ? "skeleton" : "full";
   }
 
-  /** Indique si un export dépasse le seuil d'alerte avant envoi. */
+  /** Indique si un export volumineux nécessite une confirmation utilisateur explicite. */
   shouldConfirmHeavyExport(estimatedTokens) {
-    const est = Number(estimatedTokens || 0);
-    if (est <= 0) return false;
-    const { warn, danger } = this.getThresholds();
-    return est > warn || (this.getTotalEstimatedTokens() + est) > danger;
+    return Number(estimatedTokens || 0) > this.HEAVY_EXPORT_LIMIT
+      && (this.getConversationTurnCount() >= 2 || this.getTotalEstimatedTokens() >= 25000);
   }
 
-  /** Formate le badge de budget de la barre flottante. */
+  /** Prépare l'état visuel (pass/warn/fail), le libellé N / Max tok et l'infobulle. */
   formatBadgeState() {
-    const vis = this.getBudgetVisualState();
-    return { level: vis.level, label: vis.badgeLabel, title: vis.badgeTitle };
+    const total = this.getTotalEstimatedTokens();
+    const { max, warn, critical } = this.getThresholds();
+    const curStr = this.formatCompactNumber(total);
+    const maxStr = this.formatCompactNumber(max);
+    const label = `📊 ${curStr} / ${maxStr} tok`;
+    const howItWorks = "Estimation cumulée (historique DOM + blocs purgés + pièces jointes). Cliquer pour remettre à zéro.";
+    if (total >= critical) {
+      return { level: "fail", label, title: `Budget critique (${curStr} / ${maxStr} tok) : ouvrez un Nouveau chat.\n${howItWorks}` };
+    }
+    if (total >= warn) {
+      return { level: "warn", label, title: `Budget élevé (${curStr} / ${maxStr} tok) : privilégiez Squelette ou Code.\n${howItWorks}` };
+    }
+    return { level: "pass", label, title: `Budget confortable (${curStr} / ${maxStr} tok).\n${howItWorks}` };
   }
 }
 window.GmcTokenBudgetManager = TokenBudgetManager;
