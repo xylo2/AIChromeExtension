@@ -140,7 +140,7 @@ class TokenBudgetManager {
   /** Recommande le mode d'export optimal selon l'avancement de la conversation. */
   getRecommendedExportMode() {
     return this.getConversationTurnCount() >= 2 || this.getTotalEstimatedTokens() >= 15000
-      ? "modified" : "full";
+      ? "skeleton" : "full";
   }
 
   /** Indique si un export volumineux nécessite une confirmation utilisateur explicite. */
@@ -158,7 +158,7 @@ class TokenBudgetManager {
       return { level: "fail", label: `🔥 ${kStr} tok`, title: `Budget critique (>90k tok) : ouvrez un Nouveau chat pour éviter le blocage.\n${howItWorks}` };
     }
     if (total >= this.WARN_THRESHOLD) {
-      return { level: "running", label: `⚠️ ${kStr} tok`, title: `Budget élevé (>60k tok) : privilégiez les exports Modifiés ou Squelette.\n${howItWorks}` };
+      return { level: "running", label: `⚠️ ${kStr} tok`, title: `Budget élevé (>60k tok) : privilégiez les exports Squelette ou Code.\n${howItWorks}` };
     }
     return { level: "", label: `📊 ${kStr} tok`, title: `Estimation du contexte actif (${kStr} tok).\n${howItWorks}` };
   }

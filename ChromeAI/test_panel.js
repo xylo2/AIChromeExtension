@@ -5,15 +5,17 @@
  * Panneau d'affichage en direct et complet des sorties (tests et build) déplaçable à la souris.
  */
 class TestOutputPanelManager {
-  /** Initialise les rappels d'arrêt/envoi et l'état du panneau flottant de sortie. */
-  constructor(chatInjector, onStopCallback = null, onSendCallback = null) {
+  /** Initialise les rappels d'arrêt/envoi/git et l'état du panneau flottant de sortie. */
+  constructor(chatInjector, onStopCallback = null, onSendCallback = null, onGitStatusCallback = null) {
     this.chat = chatInjector;
     this.onStop = onStopCallback;
     this.onSend = onSendCallback;
+    this.onGitStatus = onGitStatusCallback;
     this.panelEl = null;
     this.preEl = null;
     this.headerEl = null;
     this.stopBtnEl = null;
+    this.sendBtnEl = null;
     this.fullReport = "";
     this.passed = false;
     this.hasWarning = false;
@@ -33,6 +35,7 @@ class TestOutputPanelManager {
       this.preEl = null;
       this.headerEl = null;
       this.stopBtnEl = null;
+      this.sendBtnEl = null;
     }
   }
 
@@ -104,7 +107,15 @@ class TestOutputPanelManager {
     });
   }
 
-  /** Construit la barre de boutons d'action (Arrêter, Copier, Envoyer, Fermer). */
+  /** Synchronise le libellé du bouton principal (git status si succès, sinon Envoyer à l'IA). */
+  syncPrimaryActionButton() {
+    if (!this.sendBtnEl) return;
+    const isGreen = !this.isRunning && this.hasFinished && this.passed && !this.wasStopped && typeof this.onGitStatus === "function";
+    this.sendBtnEl.textContent = isGreen ? "🔀 git status et fermer" : "→ Envoyer à l'IA";
+    this.sendBtnEl.title = isGreen ? "Fermer ce rapport et ouvrir la fenêtre Git status" : "Transmettre ce rapport à l'IA";
+  }
+
+  /** Construit la barre de boutons d'action (Arrêter, Copier, Envoyer/Git, Fermer). */
   buildPanelActions() {
     const actions = document.createElement("div");
     actions.className = "gmc-git-panel-actions";
@@ -133,14 +144,15 @@ class TestOutputPanelManager {
     const sendBtn = document.createElement("button");
     sendBtn.type = "button";
     sendBtn.className = "gmc-git-btn-validate";
-    sendBtn.textContent = "→ Envoyer à l'IA";
     sendBtn.addEventListener("click", () => {
+      const isGreen = !this.isRunning && this.hasFinished && this.passed && !this.wasStopped && typeof this.onGitStatus === "function";
+      if (isGreen) { this.close(); this.onGitStatus(); return; }
       const txt = this.fullReport || this.preEl?.textContent || "";
       if (txt) {
         this.chat.insertTestResults(txt, true);
         if (typeof this.onSend === "function") this.onSend();
         sendBtn.textContent = "✅ Envoyé";
-        setTimeout(() => { sendBtn.textContent = "→ Envoyer à l'IA"; }, 1400);
+        setTimeout(() => { this.syncPrimaryActionButton(); }, 1400);
       }
     });
     const closeBtn = document.createElement("button");
@@ -150,6 +162,8 @@ class TestOutputPanelManager {
     closeBtn.addEventListener("click", () => this.close());
     actions.append(stopBtn, copyBtn, sendBtn, closeBtn);
     this.stopBtnEl = stopBtn;
+    this.sendBtnEl = sendBtn;
+    this.syncPrimaryActionButton();
     return actions;
   }
   /** Construit et affiche le panneau flottant sans fermeture automatique. */
@@ -211,6 +225,7 @@ class TestOutputPanelManager {
       this.preEl.textContent = finalText;
       this.preEl.scrollTop = this.preEl.scrollHeight;
     }
+    this.syncPrimaryActionButton();
     this.applyStatusTheme();
   }
 

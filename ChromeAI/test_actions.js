@@ -6,7 +6,7 @@
  */
 class TestActionsController {
   /** Initialise les contrôles de tests, le panneau de logs et les écouteurs. */
-  constructor(chatInjector, sendBgMessage, setBtnState, buttons, getWatcherState, onRefreshUi, budgetManager = null) {
+  constructor(chatInjector, sendBgMessage, setBtnState, buttons, getWatcherState, onRefreshUi, budgetManager = null, onOpenGitStatus = null) {
     this.chat = chatInjector;
     this.sendBgMessage = sendBgMessage;
     this.setBtnState = setBtnState;
@@ -34,7 +34,8 @@ class TestActionsController {
     this.panel = new window.GmcTestOutputPanelManager(
       chatInjector,
       () => this.sendBgMessage({ type: "STOP_PROJECT_TESTS" }, () => {}),
-      () => this.resetTestsButton()
+      () => this.resetTestsButton(),
+      onOpenGitStatus
     );
     this.bindEvents();
   }
@@ -48,7 +49,7 @@ class TestActionsController {
     return "";
   }
 
-  /** Réinitialise le libellé et l'état visuel des boutons de tests. */
+  /** Réinitialise le libellé et l'état visuel du bouton principal des tests. */
   resetTestsButton() {
     this.setBtnState(this.testsBtn, null, "🧪 Lancer les tests");
     if (this.rerunFailedBtn) {
@@ -111,7 +112,7 @@ class TestActionsController {
     if (!filePath) return false;
     return !this.NON_CODE_EXT_RE.test(filePath);
   }
-  /** Invalide les derniers résultats de tests uniquement lorsqu'un nouveau code est copié. */
+  /** Réinitialise l'état du bouton principal sur nouveau code tout en préservant les tests KO. */
   invalidateOnNewFiles() {
     const curEv = this.getWatcherState()?.lastEvent ?? null;
     if (!curEv || curEv === this.lastObservedFileEvent) return;
@@ -127,12 +128,13 @@ class TestActionsController {
     this.lastSentFailureSig = "";
     this.lastFailureEventSnapshot = null;
     this.lastFailureReport = "";
-    this.lastFailedTests = [];
     this.panel.fullReport = "";
     this.panel.passed = false;
     this.panel.hasFinished = false;
+    this.panel.wasStopped = false;
     this.panel.close();
     this.resetTestsButton();
+    this.renderCoverageIndicator();
   }
 
   /** Extrait le pourcentage numérique global depuis le rapport de couverture. */

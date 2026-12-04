@@ -145,7 +145,7 @@ if (!window.__gmcInitialized && __gmcSupportedHost) {
   const testActions = new window.GmcTestActionsController(
     chatInjector, sendBgMessage, setBtnState,
     { testsBtn: els.testsBtn, rerunFailedBtn: els.rerunFailedBtn, coverageBtn: els.coverageBtn },
-    () => watcherState, () => updateIndicators(), tokenBudget
+    () => watcherState, () => updateIndicators(), tokenBudget, () => eventsCtrl?.openGitStatusPanel?.()
   );
   const blockManager = new window.GmcCodeBlockManager(spillDetector, chatInjector, () => {
     updateIndicators();

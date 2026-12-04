@@ -59,7 +59,6 @@ test("Auto-tests, notification Auto-fix (max 2) et compaction DOM/tours", async 
   await testCtrl.finalizeTestRun({ ok: true, passed: false, output: "FAIL: test_x" });
   await testCtrl.finalizeTestRun({ ok: true, passed: false, output: "FAIL: test_x" });
   assert.equal(prompts.length, 4);
-
   let lastTurnSelector = "";
   const insertedPills = [];
   const makeTurn = (idx, txt) => ({
@@ -91,7 +90,7 @@ test("Auto-tests, notification Auto-fix (max 2) et compaction DOM/tours", async 
   assert.equal(insertedPills.at(0).removed, true);
 });
 
-test("ExportMenuManager affiche dynamiquement les estimations de tokens via EXPORT_PREVIEW", () => {
+test("ExportMenuManager affiche les 4 modes sans Modifiés Git et les estimations via EXPORT_PREVIEW", () => {
   const appended = [];
   const makeNode = () => ({
     type: "", className: "", textContent: "", title: "", disabled: false, checked: false, dataset: {}, children: [], listeners: {},
@@ -106,7 +105,7 @@ test("ExportMenuManager affiche dynamiquement les estimations de tokens via EXPO
         id: "ext-id",
         sendMessage(msg, cb) {
           if (msg.type === "EXPORT_PREVIEW") {
-            cb({ ok: true, modes: { modified: { files: 2, tokens: 850 }, code: { files: 40, tokens: 32400 }, skeleton: { files: 40, tokens: 4800 }, tests: { files: 25, tokens: 18200 }, full: { files: 65, tokens: 50600 } } });
+            cb({ ok: true, modes: { code: { files: 40, tokens: 32400 }, skeleton: { files: 40, tokens: 4800 }, tests: { files: 25, tokens: 18200 }, full: { files: 65, tokens: 50600 } } });
           }
         }
       }
@@ -117,8 +116,9 @@ test("ExportMenuManager affiche dynamiquement les estimations de tokens via EXPO
   const menu = new sandbox.window.GmcExportMenuManager();
   menu.toggle(() => {}, []);
   const modeButtons = appended.at(0).children.at(1).children;
-  assert.ok(modeButtons.at(0).textContent.includes("(~850 tok, 2 fic.)"));
-  assert.ok(modeButtons.at(1).textContent.includes("(~4.8k tok, 40 fic.)"));
-  assert.ok(modeButtons.at(2).textContent.includes("(~32.4k tok, 40 fic.)"));
-  assert.ok(modeButtons.at(4).textContent.includes("(~50.6k tok, 65 fic.)"));
+  assert.equal(modeButtons.length, 4);
+  assert.ok(modeButtons.at(0).textContent.includes("(~4.8k tok, 40 fic.)"));
+  assert.ok(modeButtons.at(1).textContent.includes("(~32.4k tok, 40 fic.)"));
+  assert.ok(modeButtons.at(2).textContent.includes("(~18.2k tok, 25 fic.)"));
+  assert.ok(modeButtons.at(3).textContent.includes("(~50.6k tok, 65 fic.)"));
 });

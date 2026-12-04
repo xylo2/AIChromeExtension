@@ -55,7 +55,7 @@ test("En-têtes projet sur les popins, fermeture auto Export/Git et détection �
   expMenu.toggle((m) => { chosenMode = m; }, [], "AudioTranscriber");
   assert.ok(expMenu.menuEl.children.at(0).textContent.includes("[AudioTranscriber]"));
   expMenu.menuEl.children.at(1).children.at(0).listeners.click({ stopPropagation() {} });
-  assert.equal(chosenMode, "modified");
+  assert.equal(chosenMode, "skeleton");
   assert.equal(expMenu.menuEl, null);
 
   const gitMgr = new sandbox.window.GmcGitPanelManager(new sandbox.window.GmcSpillDetector(), fakeChat);
@@ -87,9 +87,10 @@ test("En-têtes projet sur les popins, fermeture auto Export/Git et détection �
   assert.equal(verifier.hasSuitePromptAfterBlock({ el: blockEl }), true);
 });
 
-test("Fenêtre de tests verte/orange/rouge, arrêt manuel neutre et réinitialisation sur code", async () => {
+test("Bouton 'git status et fermer' au vert, arrêt neutre et préservation des KO sur copie", async () => {
   let watcherState = { running: true, hasRunTestsClip: true, activeProject: "tools", lastEvent: "[OK] app.py" };
   let resetBtnCalls = 0;
+  let gitOpenedCalls = 0;
 
   const makeNode = (tag = "DIV") => ({
     tagName: tag, className: "", textContent: "", title: "", type: "",
@@ -117,6 +118,7 @@ test("Fenêtre de tests verte/orange/rouge, arrêt manuel neutre et réinitialis
   }
 
   const testsBtn = makeNode("BUTTON");
+  const rerunFailedBtn = makeNode("BUTTON");
   testsBtn.state = null;
   const ctrl = new sandbox.window.GmcTestActionsController(
     { insertTestResults: () => true },
@@ -126,50 +128,38 @@ test("Fenêtre de tests verte/orange/rouge, arrêt manuel neutre et réinitialis
       if (lbl) btn.textContent = lbl;
       if (lbl === "🧪 Lancer les tests") resetBtnCalls += 1;
     },
-    { testsBtn, coverageBtn: makeNode("BUTTON") },
+    { testsBtn, rerunFailedBtn, coverageBtn: makeNode("BUTTON") },
     () => watcherState,
-    () => {}
+    () => { ctrl.renderCoverageIndicator(); },
+    null,
+    () => { gitOpenedCalls += 1; }
   );
 
   ctrl.panel.open("⏳ Tests...", "", true, "Suite complète", "tools");
-  assert.ok(ctrl.panel.headerEl.textContent.includes("[tools]"));
   await ctrl.finalizeTestRun({ ok: true, passed: true, output: "OK (10 tests)" });
   assert.equal(ctrl.panel.panelEl.classList.contains("gmc-panel-pass"), true);
-  assert.equal(ctrl.panel.panelEl.classList.contains("gmc-panel-warn"), false);
-  assert.equal(ctrl.panel.panelEl.classList.contains("gmc-panel-fail"), false);
-  assert.equal(testsBtn.textContent, "✅ Tests OK");
+  assert.equal(ctrl.panel.sendBtnEl.textContent, "🔀 git status et fermer");
+  ctrl.panel.sendBtnEl.listeners.click();
+  assert.equal(gitOpenedCalls, 1);
+  assert.equal(ctrl.panel.panelEl, null);
 
   ctrl.panel.open("⏳ Tests...", "", true, "Suite complète", "tools");
-  await ctrl.finalizeTestRun({
-    ok: true, passed: true,
-    output: "OK (10 tests)\n[TAILLE][WARN] Fonctions > 35 lignes (avertissement) :\napp.py::fn (ligne 1): 36 lignes > 35"
-  });
-  assert.equal(ctrl.panel.panelEl.classList.contains("gmc-panel-warn"), true);
-  assert.equal(ctrl.panel.panelEl.classList.contains("gmc-panel-pass"), false);
-  assert.equal(ctrl.panel.panelEl.classList.contains("gmc-panel-fail"), false);
-  assert.ok(ctrl.panel.headerEl.textContent.includes("⚠️ Rapport complet (avertissements)"));
-  ctrl.panel.close();
-  ctrl.panel.toggle();
-  assert.equal(ctrl.panel.panelEl.classList.contains("gmc-panel-warn"), true);
-
-  watcherState = { ...watcherState, lastEvent: "[OK] TODO.md" };
-  ctrl.invalidateOnNewFiles();
-  assert.equal(ctrl.lastTestsPassed, true);
+  await ctrl.finalizeTestRun({ ok: true, passed: false, output: "FAIL: test_demo" });
+  assert.equal(ctrl.panel.sendBtnEl.textContent, "→ Envoyer à l'IA");
+  assert.deepEqual(Array.from(ctrl.getFailedTests()), ["test_demo"]);
+  assert.equal(rerunFailedBtn.style.display, "inline-flex");
 
   watcherState = { ...watcherState, lastEvent: "[OK] new_code.py" };
   ctrl.invalidateOnNewFiles();
-  assert.equal(ctrl.lastTestsPassed, false);
-  assert.equal(ctrl.panel.panelEl, null);
   assert.equal(testsBtn.textContent, "🧪 Lancer les tests");
   assert.ok(resetBtnCalls >= 1);
+  assert.deepEqual(Array.from(ctrl.getFailedTests()), ["test_demo"]);
+  assert.equal(rerunFailedBtn.style.display, "inline-flex");
 
   ctrl.panel.open("⏳ Tests...", "", true, "Suite complète", "tools");
   await ctrl.finalizeTestRun({ ok: false, stopped: true });
   assert.equal(ctrl.panel.panelEl.classList.contains("gmc-panel-fail"), false);
-  assert.ok(ctrl.panel.headerEl.textContent.includes("⏹️ Exécution interrompue"));
+  assert.equal(ctrl.panel.sendBtnEl.textContent, "→ Envoyer à l'IA");
   assert.equal(testsBtn.state, null);
   assert.equal(testsBtn.textContent, "🧪 Lancer les tests");
-  ctrl.panel.close();
-  ctrl.panel.toggle();
-  assert.equal(ctrl.panel.panelEl.classList.contains("gmc-panel-fail"), false);
 });

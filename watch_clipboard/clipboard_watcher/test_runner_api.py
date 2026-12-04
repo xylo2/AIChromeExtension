@@ -115,6 +115,20 @@ class LiveTestManager:
         cmd.extend(clean_extra)
         return cmd
 
+    def _drain_stdout(self, proc: subprocess.Popen[str], live_lines: List[str]) -> None:
+        """Lit stdout ligne par ligne en tolérant l'interruption du flux à l'arrêt."""
+        if proc.stdout is None:
+            return
+        try:
+            for line in proc.stdout:
+                sys.stdout.write(line)
+                sys.stdout.flush()
+                live_lines.append(line)
+                with self._lock:
+                    self._state["lines"].append(line)
+        except (ValueError, OSError):
+            pass
+
     def execute_streaming(
         self,
         test_script: str,
@@ -153,13 +167,7 @@ class LiveTestManager:
             watchdog.start()
             live_lines: List[str] = []
             try:
-                assert proc.stdout is not None
-                for line in proc.stdout:
-                    sys.stdout.write(line)
-                    sys.stdout.flush()
-                    live_lines.append(line)
-                    with self._lock:
-                        self._state["lines"].append(line)
+                self._drain_stdout(proc, live_lines)
                 rc: int = proc.wait(timeout=10)
             finally:
                 watchdog.cancel()
@@ -167,7 +175,10 @@ class LiveTestManager:
                     if self._state.get("proc") is proc:
                         self._state["proc"] = None
                 if proc.stdout is not None:
-                    proc.stdout.close()
+                    try:
+                        proc.stdout.close()
+                    except (ValueError, OSError):
+                        pass
             if timed_out:
                 raise subprocess.TimeoutExpired(cmd=cmd, timeout=180)
             clean_out, uncovered_out = read_runner_reports(is_clip_runner, live_lines, report_path, coverage_path)

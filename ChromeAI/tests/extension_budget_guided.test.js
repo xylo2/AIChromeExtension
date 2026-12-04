@@ -74,14 +74,14 @@ test("ExportMenuManager (confirm export lourd), TestActionsController (brouillon
     Node: { ELEMENT_NODE: 1, TEXT_NODE: 3 },
     setTimeout(fn, ms) { timers.push({ fn, ms }); return timers.length; }, clearTimeout() {},
     document: { createElement: makeNode, createTextNode: (t) => ({ textContent: t }), body: { appendChild() {} }, querySelectorAll: () => new Array(turnCount).fill({}) },
-    chrome: { runtime: { id: "ext-id", sendMessage(msg, cb) { if (msg.type === "EXPORT_PREVIEW") cb({ ok: true, modes: { modified: { files: 1, tokens: 400 }, skeleton: { files: 10, tokens: 2000 }, code: { files: 10, tokens: 20000 }, tests: { files: 5, tokens: 10000 }, full: { files: 15, tokens: 65000 } } }); } } }
+    chrome: { runtime: { id: "ext-id", sendMessage(msg, cb) { if (msg.type === "EXPORT_PREVIEW") cb({ ok: true, modes: { skeleton: { files: 10, tokens: 2000 }, code: { files: 10, tokens: 20000 }, tests: { files: 5, tokens: 10000 }, full: { files: 15, tokens: 65000 } } }); } } }
   };
   vm.createContext(sandbox);
   for (const mod of ["spill_heuristics.js", "spill_detector.js", "token_budget.js", "composer_ui.js", "export_menu.js", "test_panel.js", "test_actions.js", "block_controls_ui.js"]) {
     vm.runInContext(fs.readFileSync(path.join(EXTENSION_DIR, mod), "utf-8"), sandbox);
   }
   const budget = new sandbox.window.GmcTokenBudgetManager();
-  assert.equal(budget.getRecommendedExportMode(), "modified");
+  assert.equal(budget.getRecommendedExportMode(), "skeleton");
   assert.equal(budget.shouldConfirmHeavyExport(65000), true);
   budget.recordPayload("x".repeat(260000));
   assert.equal(budget.formatBadgeState().level, "running");
@@ -93,13 +93,16 @@ test("ExportMenuManager (confirm export lourd), TestActionsController (brouillon
   let selectedMode = null;
   const menu = new sandbox.window.GmcExportMenuManager(budget);
   menu.toggle((m) => { selectedMode = m; }, []);
-  const fullBtn = menu.menuEl.children.at(1).children.at(4);
+  const fullBtn = menu.menuEl.children.at(1).children.at(3);
   assert.ok(menu.menuEl.children.at(1).children.at(0).textContent.startsWith("⭐ "));
   fullBtn.listeners.click({ stopPropagation() {} });
   assert.equal(confirmCalls, 1);
   assert.equal(selectedMode, null);
+  assert.equal(menu.menuEl, null);
+
+  menu.toggle((m) => { selectedMode = m; }, []);
   confirmReply = true;
-  fullBtn.listeners.click({ stopPropagation() {} });
+  menu.menuEl.children.at(1).children.at(3).listeners.click({ stopPropagation() {} });
   assert.equal(selectedMode, "full");
   assert.equal(menu.menuEl, null);
 

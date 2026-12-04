@@ -56,35 +56,40 @@ class TestExporterExtra(unittest.TestCase):
             self.assertIn("# Contrat Contacts", txt)
             self.assertIn("--- AnonVault/../AudioTranscriber/doc/audio_interface.md ---", txt)
             self.assertNotIn("OTHER.md", txt)
-    def test_export_modes_code_tests_skeleton_and_subpaths(self) -> None:
+    def test_export_modes_code_tests_skeleton_and_root_files(self) -> None:
         with tempfile.TemporaryDirectory() as tmp_dir:
             root = Path(tmp_dir)
+            out_dir = root / "out"
+            (root / "launch.bat").write_text("@echo off\npython app.py\n", encoding="utf-8")
             (root / "app.py").write_text("import os\n\nclass Demo:\n    def run(self):\n        return 1\n", encoding="utf-8")
             (root / "script.js").write_text("function hello(a) {\n  return a;\n}\n", encoding="utf-8")
             (root / "tests").mkdir()
             (root / "tests" / "test_app.py").write_text("assert True\n", encoding="utf-8")
             cfg = ExporterConfig(config_path=root / "missing.ini", logger=self.logger)
-            cfg.included_extensions.add(".js")
+            cfg.included_extensions.update({".js", ".bat"})
 
-            out_code = root / "code_only.txt"
+            out_code = out_dir / "code_only.txt"
             cnt_code = ProjectExporter(root, cfg, out_code, root / "export_project.py", self.logger, export_mode="code").export()
             txt_code = out_code.read_text(encoding="utf-8")
-            self.assertEqual(cnt_code, 2)
+            self.assertEqual(cnt_code, 3)
             self.assertIn("PARTIEL — CODE UNIQUEMENT", txt_code)
+            self.assertIn("--- launch.bat ---", txt_code)
             self.assertIn("--- app.py ---", txt_code)
             self.assertNotIn("--- tests/test_app.py ---", txt_code)
 
-            out_tests = root / "tests_only.txt"
+            out_tests = out_dir / "tests_only.txt"
             cnt_tests = ProjectExporter(root, cfg, out_tests, root / "export_project.py", self.logger, export_mode="tests").export()
             txt_tests = out_tests.read_text(encoding="utf-8")
-            self.assertEqual(cnt_tests, 1)
+            self.assertEqual(cnt_tests, 4)
             self.assertIn("PARTIEL — TESTS UNIQUEMENT", txt_tests)
+            self.assertIn("--- launch.bat ---", txt_tests)
             self.assertIn("--- tests/test_app.py ---", txt_tests)
 
-            out_skel = root / "skel.txt"
+            out_skel = out_dir / "skel.txt"
             cnt_skel = ProjectExporter(root, cfg, out_skel, root / "export_project.py", self.logger, export_mode="skeleton", include_subpaths=["app.py", "script.js"]).export()
             txt_skel = out_skel.read_text(encoding="utf-8")
-            self.assertEqual(cnt_skel, 2)
+            self.assertEqual(cnt_skel, 3)
+            self.assertIn("--- launch.bat ---", txt_skel)
             self.assertIn("def run(self): ...", txt_skel)
             self.assertIn("function hello(a) {", txt_skel)
             self.assertIn("--- Arborescence omise (", txt_skel)

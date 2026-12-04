@@ -94,8 +94,9 @@ class ProjectExporter:
             if (pat_low.startswith(".") and not pat_low.startswith("*") and suf_low == pat_low) or fnmatch.fnmatch(name_low, pat_low) or fnmatch.fnmatch(rel_posix, pat_low):
                 return True
         return False
+
     def is_target_file(self, file_path: Path) -> bool:
-        """Valide qu'un fichier est éligible à l'export selon le mode et les filtres."""
+        """Valide qu'un fichier est éligible à l'export en incluant les fichiers racine."""
         try:
             resolved: Path = file_path.resolve()
             resolved.relative_to(self.root_dir)
@@ -103,7 +104,12 @@ class ProjectExporter:
             return False
         if resolved in (self.output_file, self.script_path) or self.gitignore_mgr.is_ignored(file_path, is_dir=False) or self._matches_exclusion(file_path):
             return False
+        if not (file_path.name in self.config.included_exact_names or file_path.suffix.lower() in self.config.included_extensions):
+            return False
         rel_posix: str = file_path.relative_to(self.root_dir).as_posix()
+        is_root_file: bool = "/" not in rel_posix
+        if is_root_file and self.export_mode in ("skeleton", "code", "tests"):
+            return True
         if self.include_subpaths and not any(rel_posix == sp or rel_posix.startswith(f"{sp}/") for sp in self.include_subpaths):
             return False
         if self.export_mode == "modified" and self._git_modified_rel is not None and rel_posix.lower() not in self._git_modified_rel:
@@ -111,8 +117,7 @@ class ProjectExporter:
         is_test: bool = self.is_test_rel_path(rel_posix)
         if (self.export_mode == "code" and is_test) or (self.export_mode == "tests" and not is_test):
             return False
-        return file_path.name in self.config.included_exact_names or file_path.suffix.lower() in self.config.included_extensions
-
+        return True
     def _read_file_content(self, file_path: Path, raw_mode: bool = False) -> str:
         """Lit un fichier avec repli d'encodage et extrait son squelette si requis."""
         try:
@@ -130,6 +135,7 @@ class ProjectExporter:
         self.output_file.parent.mkdir(parents=True, exist_ok=True)
         if self.output_file.exists():
             self.output_file.unlink()
+
     @staticmethod
     def estimate_tokens(text: str) -> int:
         """Estime le volume en tokens d'un texte (~4 caractères par token)."""

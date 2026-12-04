@@ -12,7 +12,6 @@ class ExportMenuManager {
     this.menuEl = null;
     this.lastPreviewModes = {};
     this.MODES = [
-      { id: "modified", label: "📝 Modifiés Git uniquement 🟢", hint: "Uniquement les fichiers modifiés/non suivis (économie maximale de tokens)" },
       { id: "skeleton", label: "🦴 Squelette / Signatures 🟢", hint: "Uniquement les imports et signatures (~85% plus léger)" },
       { id: "code", label: "💻 Code uniquement (sans tests) 🟡", hint: "Uniquement le code applicatif, sans les suites de tests" },
       { id: "tests", label: "🧪 Tests uniquement 🟡", hint: "Uniquement les suites de tests unitaires" },
@@ -154,10 +153,11 @@ class ExportMenuManager {
       btn.addEventListener("click", (e) => {
         e.stopPropagation();
         const est = Number(this.lastPreviewModes?.[item.id]?.tokens || 0);
-        if (this.budget?.shouldConfirmHeavyExport(est) && typeof window.confirm === "function" && !window.confirm(`Cet export pèse ~${(est / 1000).toFixed(1)}k tokens et risque de saturer la conversation.\nContinuer quand même ?`)) return;
         const checked = folderCheckboxes.filter((c) => c.checked).map((c) => c.dataset.folder);
         const subpaths = folderCheckboxes.length > 0 && checked.length < folderCheckboxes.length ? checked : [];
-        this.close(); onSelectMode(item.id, subpaths);
+        this.close();
+        if (this.budget?.shouldConfirmHeavyExport(est) && typeof window.confirm === "function" && !window.confirm(`Cet export pèse ~${(est / 1000).toFixed(1)}k tokens et risque de saturer la conversation.\nContinuer quand même ?`)) return;
+        onSelectMode(item.id, subpaths);
       });
       list.appendChild(btn);
     }

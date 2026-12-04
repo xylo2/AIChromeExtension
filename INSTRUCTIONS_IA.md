@@ -3,6 +3,10 @@
 Consulter `docs/TOOLS_ENVIRONMENT_INTERFACE.md` (ou `../tools/docs/TOOLS_ENVIRONMENT_INTERFACE.md` dans un projet frère) pour le détail de l'initialisation d'un dépôt, des boutons de tests, du suivi d'avancement, du calcul de couverture, de Git et de l'export.
 
 ## 0. Communication, initialisation & collaboration
+* **Protocoles obligatoires** :
+  - Lire et respecter ce fichier **à chaque nouvelle conversation** avant toute génération de code.
+  - Lire `TODO.md` à la racine du projet actif (s'il existe) et traiter les tâches **par ordre décroissant de criticité**, puis supprimer chaque tâche une fois validée par les tests.
+  - **Interdiction absolue de modifier ou supprimer des tests existants** pour faire passer une régression : la correction doit toujours porter sur le code applicatif (sauf évolution de comportement explicitement demandée).
 * **Initialisation obligatoire d'un nouveau projet Python** :
   1. Partager ce fichier via lien physique : `New-Item -ItemType HardLink -Path "c:\git\<Projet>\INSTRUCTIONS_IA.md" -Target "c:\git\shared\INSTRUCTIONS_IA.md"` et créer `.github/copilot-instructions.md` qui y renvoie.
   2. Générer **systématiquement** dès la création du dépôt ses deux scripts autonomes adaptés à ses dossiers sources : **`tools/check_code_rules.py`** (SPDX, docstrings, backticks) et **`tools/run_tests_clip.py`** (`--report-file`, `--coverage-file`, `--failed-tests`, échec sur warnings).
@@ -18,8 +22,8 @@ Consulter `docs/TOOLS_ENVIRONMENT_INTERFACE.md` (ou `../tools/docs/TOOLS_ENVIRON
   * Message de commit (uniquement sur demande explicite de l'utilisateur en fin de lot, jamais automatiquement dans les réponses intermédiaires) : `=== COMMIT_MESSAGE ===`
 * **Limites anti-troncature** : **≤ 65 lignes par bloc Markdown** (viser 45–62), **≤ 88 car./ligne**, **max 2 à 3 blocs/réponse**.
 * **Zéro ellipse & intégrité `1/N..N/N`** : toujours livrer le code intégral de chaque bloc (`...` ou diffs interdits) et l'ensemble des fragments `1/N` à `N/N`.
-
-## 2. Lisibilité humaine & taille des fichiers sur disque
+## 2. Fidélité au code existant, lisibilité & taille des fichiers
+* **Fidélité au code existant** : avant de modifier un fichier existant, relire son contenu exact dans l'export ou le contexte et préserver intégralement ses signatures, constantes et comportements (interdiction de réécrire un fichier de mémoire).
 * **Plafond strict par fichier et par fonction** : **250 lignes maximum par fichier source** et **35 lignes maximum par fonction/méthode**. Dès qu'un fichier approche 250 lignes, extrais des classes ou sous-modules dédiés plutôt que de le faire grossir.
 * **Zéro compression / minification pour économiser des blocs** : ne jamais tasser plusieurs instructions sur une même ligne (`if (...) { a(); b(); }`) ni supprimer les sauts de ligne pour réduire le nombre de `FILE_PART`. Il vaut toujours mieux produire plus de fragments aérés qu'un bloc dense.
 * **Code lisible par un humain** : éviter les compréhensions génératrices imbriquées (`"".join(c for c in ...)`). Privilégier des boucles `for` explicites et des fonctions d'aide nommées.
@@ -34,3 +38,4 @@ Consulter `docs/TOOLS_ENVIRONMENT_INTERFACE.md` (ou `../tools/docs/TOOLS_ENVIRON
 * **Licence GNU GPL v3** : en-tête obligatoire sur chaque fichier source ; bibliothèques compatibles uniquement (MIT, BSD, Apache 2.0, stdlib) en import paresseux.
 * **Modularité & typage** : modules légers (≤ 250 lignes), extraction des classes dédiées, typage `typing` et validation `os.path.realpath`.
 * **Langues & docstrings** : identifiants et fichiers en **anglais** ; commentaires, docstrings et commits en **français** (docstring ou commentaire français obligatoire sur chaque fonction/méthode).
+* **Validation & Tests** : **100 % des tests au vert**, **0 avertissement** (`ResourceWarning`, etc.) et **couverture minimale 85 %**.

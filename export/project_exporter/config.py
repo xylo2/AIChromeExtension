@@ -1,8 +1,12 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright (C) 2026 Utilisateur_A
+# Chargement et validation de la configuration de l'exporteur.
+
 """Module config.py."""
 import configparser
 import logging
-import re
 from pathlib import Path
+import re
 from typing import List, Set
 
 
@@ -34,24 +38,17 @@ class ExporterConfig:
             ".ts", ".tsx", ".html", ".json", ".css", ".scss", ".svg", ".sql",
             ".bat", ".cmd", ".sh", ".ps1",
         }
-        self.included_exact_names: Set[str] = set()
+        self.included_exact_names: Set[str] = {"Makefile", "Dockerfile", "LICENSE", "README"}
         self.excluded_patterns: Set[str] = set()
         self.primary_encoding: str = "utf-8"
         self.fallback_encoding: str = "latin-1"
         self._load()
     def _parse_csv(self, raw_value: str) -> Set[str]:
-        """
-        Convertit une chaîne séparée par des virgules en ensemble nettoyé.
-
-        :param raw_value: Chaîne brute issue du INI ou de la CLI.
-        :return: Ensemble des éléments non vides.
-        """
+        """Convertit une chaîne séparée par des virgules en ensemble nettoyé."""
         return {item.strip() for item in raw_value.split(",") if item.strip()}
 
     def _normalize_extensions(self, raw_items: Set[str]) -> Set[str]:
-        """
-        Normalise chaque extension en minuscules avec un point initial obligatoire.
-        """
+        """Normalise chaque extension en minuscules avec un point initial obligatoire."""
         normalized: Set[str] = set()
         for item in raw_items:
             low: str = item.lower()
@@ -59,12 +56,7 @@ class ExporterConfig:
         return normalized
 
     def build_output_filename(self, project_name: str) -> str:
-        """
-        Construit le nom final du fichier d'export en y intégrant le nom du dossier cible.
-
-        :param project_name: Nom du répertoire exporté.
-        :return: Nom de fichier formaté et sécurisé.
-        """
+        """Construit le nom final du fichier d'export en y intégrant le nom du dossier cible."""
         clean_name: str = re.sub(r"[^\w\-.]", "_", project_name).strip("_") or "project"
         template: str = self.output_filename.strip()
         if "{project_name}" in template:
@@ -75,13 +67,7 @@ class ExporterConfig:
     def apply_cli_overrides(
         self, includes: List[str], excludes: List[str], no_gitignore: bool
     ) -> None:
-        """
-        Applique les surcharges passées en ligne de commande sur la configuration chargée.
-
-        :param includes: Extensions exclusives demandées via -i/--include.
-        :param excludes: Motifs ou extensions à exclure via -e/--exclude.
-        :param no_gitignore: Désactive le filtrage .gitignore si True.
-        """
+        """Applique les surcharges passées en ligne de commande sur la configuration chargée."""
         if includes:
             raw_set: Set[str] = set()
             for entry in includes:
@@ -100,10 +86,9 @@ class ExporterConfig:
         if no_gitignore:
             self.respect_gitignore = False
             self.logger.info("Prise en compte du .gitignore désactivée via CLI.")
+
     def _load(self) -> None:
-        """
-        Lit la section [export] du fichier config.ini s'il est présent sur disque.
-        """
+        """Lit la section [export] du fichier config.ini s'il est présent sur disque."""
         if not self.config_path.is_file():
             self.logger.info("Fichier config.ini absent ('%s'), valeurs par défaut utilisées.", self.config_path)
             return

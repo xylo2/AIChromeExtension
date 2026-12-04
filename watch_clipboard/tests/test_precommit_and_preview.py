@@ -27,16 +27,17 @@ class TestPrecommitAndExportPreview(unittest.TestCase):
             shutil.copytree(real_exporter, root / "export")
             (root / "export" / "export_project.py").write_text("def main():\n    pass\n", encoding="utf-8")
             proj = root / "sample"
-            proj.mkdir()
+            (proj / "tests").mkdir(parents=True)
+            (proj / "README.md").write_text("# Sample\n", encoding="utf-8")
             (proj / "app.py").write_text("def hello():\n    return 'world'\n", encoding="utf-8")
-            (proj / "test_app.py").write_text("assert True\n", encoding="utf-8")
+            (proj / "tests" / "test_app.py").write_text("assert True\n", encoding="utf-8")
 
             handler = object.__new__(_StatusRequestHandler)
             handler.target_dir = str(proj)
             handler.api_token = ""
             handler.allowed_origin = ""
             handler.headers = {"Origin": "chrome-extension://abc"}  # type: ignore[assignment]
-            handler.path = "/export-preview?subpaths=app.py,test_app.py"
+            handler.path = "/export-preview?subpaths=app.py,tests/test_app.py"
             handler.wfile = io.BytesIO()
             handler.send_response = lambda *_a, **_kw: None  # type: ignore[method-assign]
             handler.send_header = lambda *_a, **_kw: None  # type: ignore[method-assign]
@@ -46,13 +47,14 @@ class TestPrecommitAndExportPreview(unittest.TestCase):
             payload = json.loads(handler.wfile.getvalue().decode("utf-8"))
             self.assertTrue(payload["ok"])
             self.assertEqual(payload["modes"]["full"]["files"], 2)
-            self.assertEqual(payload["modes"]["code"]["files"], 1)
+            self.assertEqual(payload["modes"]["code"]["files"], 2)
+            self.assertEqual(payload["modes"]["skeleton"]["files"], 3)
             self.assertGreater(payload["modes"]["full"]["tokens"], 0)
-
             runner_ws = ProjectExportRunner(target_dir=str(root))
             ok_exp, _, exported_txt, _ = runner_ws.run_export(mode="code", subpaths=["export"])
             self.assertTrue(ok_exp)
             self.assertIn("--- export/export_project.py ---", exported_txt)
+
             runner_missing = ProjectExportRunner(target_dir=str(proj / "isolated"))
             runner_missing.resolve_exporter_dir = lambda: None  # type: ignore[method-assign]
             ok_m, _, _ = runner_missing.preview_all_modes()
