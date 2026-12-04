@@ -18,6 +18,7 @@ class TestOutputPanelManager {
     this.passed = false;
     this.hasWarning = false;
     this.hasFinished = false;
+    this.wasStopped = false;
     this.isRunning = false;
     this.runLabel = "";
     this.projectName = "";
@@ -49,11 +50,11 @@ class TestOutputPanelManager {
     return /\[TAILLE\]\[WARN\]/.test(String(text || ""));
   }
 
-  /** Applique la coloration verte (succès), orange (warning taille) ou rouge (échec/arrêt). */
+  /** Applique la coloration verte (succès), orange (warning taille), rouge (échec) ou neutre (arrêt). */
   applyStatusTheme() {
     if (!this.panelEl || !this.panelEl.classList) return;
     this.panelEl.classList.remove("gmc-panel-pass", "gmc-panel-warn", "gmc-panel-fail");
-    if (this.isRunning || !this.hasFinished) return;
+    if (this.isRunning || !this.hasFinished || this.wasStopped) return;
     if (!this.passed) {
       this.panelEl.classList.add("gmc-panel-fail");
     } else if (this.hasWarning) {
@@ -102,6 +103,7 @@ class TestOutputPanelManager {
       document.addEventListener?.("mouseup", onUp);
     });
   }
+
   /** Construit la barre de boutons d'action (Arrêter, Copier, Envoyer, Fermer). */
   buildPanelActions() {
     const actions = document.createElement("div");
@@ -150,7 +152,6 @@ class TestOutputPanelManager {
     this.stopBtnEl = stopBtn;
     return actions;
   }
-
   /** Construit et affiche le panneau flottant sans fermeture automatique. */
   open(titleText = "⏳ Exécution des tests en cours...", initialText = "", running = false, runLabel = null, projectName = null) {
     this.close();
@@ -162,6 +163,7 @@ class TestOutputPanelManager {
       this.passed = false;
       this.hasWarning = false;
       this.hasFinished = false;
+      this.wasStopped = false;
     }
     const panel = document.createElement("div");
     panel.className = "gmc-git-panel gmc-test-output-panel";
@@ -196,12 +198,13 @@ class TestOutputPanelManager {
   finish(passed, finalText, stopped = false) {
     this.isRunning = false;
     this.hasFinished = true;
-    this.passed = Boolean(passed) && !stopped;
+    this.wasStopped = Boolean(stopped);
+    this.passed = Boolean(passed) && !this.wasStopped;
     if (finalText) this.fullReport = finalText;
     this.hasWarning = this.passed && this.detectReportWarning(this.fullReport);
     if (this.stopBtnEl) this.stopBtnEl.style.display = "none";
     if (this.headerEl) {
-      const base = stopped ? "⏹️ Exécution arrêtée" : (this.passed ? (this.hasWarning ? "⚠️ Rapport complet (avertissements)" : "✅ Rapport complet") : "⚠️ Rapport complet des échecs");
+      const base = this.wasStopped ? "⏹️ Exécution interrompue" : (this.passed ? (this.hasWarning ? "⚠️ Rapport complet (avertissements)" : "✅ Rapport complet") : "⚠️ Rapport complet des échecs");
       this.headerEl.textContent = this.formatHeaderTitle(base);
     }
     if (this.preEl && finalText) {
@@ -215,7 +218,7 @@ class TestOutputPanelManager {
   toggle() {
     if (this.panelEl) { this.close(); return; }
     if (!this.fullReport && !this.isRunning) return;
-    const title = this.isRunning ? "⏳ Exécution en cours..." : (this.passed ? (this.hasWarning ? "⚠️ Rapport complet (avertissements)" : "✅ Rapport complet") : "⚠️ Rapport complet des échecs");
+    const title = this.isRunning ? "⏳ Exécution en cours..." : (this.wasStopped ? "⏹️ Exécution interrompue" : (this.passed ? (this.hasWarning ? "⚠️ Rapport complet (avertissements)" : "✅ Rapport complet") : "⚠️ Rapport complet des échecs"));
     this.open(title, this.fullReport, this.isRunning);
   }
 }

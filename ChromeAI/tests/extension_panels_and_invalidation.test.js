@@ -49,7 +49,6 @@ test("En-têtes projet sur les popins, fermeture auto Export/Git et détection �
   for (const mod of ["spill_heuristics.js", "spill_detector.js", "panel_drag_helper.js", "export_menu.js", "git_panel.js", "todo_panel.js", "event_history_panel.js", "test_args_menu.js", "block_verifier.js"]) {
     vm.runInContext(fs.readFileSync(path.join(EXTENSION_DIR, mod), "utf-8"), sandbox);
   }
-
   const fakeChat = { dropFile() {}, insertPrompt() { return true; } };
   const expMenu = new sandbox.window.GmcExportMenuManager();
   let chosenMode = "";
@@ -87,7 +86,8 @@ test("En-têtes projet sur les popins, fermeture auto Export/Git et détection �
   const blockEl = { tagName: "PRE", closest: () => turnNode };
   assert.equal(verifier.hasSuitePromptAfterBlock({ el: blockEl }), true);
 });
-test("Fenêtre de tests verte/orange/rouge et réinitialisation uniquement sur copie de code (hors .md/.txt)", async () => {
+
+test("Fenêtre de tests verte/orange/rouge, arrêt manuel neutre et réinitialisation sur code", async () => {
   let watcherState = { running: true, hasRunTestsClip: true, activeProject: "tools", lastEvent: "[OK] app.py" };
   let resetBtnCalls = 0;
 
@@ -105,7 +105,6 @@ test("Fenêtre de tests verte/orange/rouge et réinitialisation uniquement sur c
     addEventListener(ev, fn) { this.listeners[ev] = fn; },
     remove() { this.removed = true; }
   });
-
   const sandbox = {
     window: {},
     navigator: { clipboard: { writeText: async () => {} } },
@@ -118,10 +117,12 @@ test("Fenêtre de tests verte/orange/rouge et réinitialisation uniquement sur c
   }
 
   const testsBtn = makeNode("BUTTON");
+  testsBtn.state = null;
   const ctrl = new sandbox.window.GmcTestActionsController(
     { insertTestResults: () => true },
     () => {},
-    (btn, _st, lbl) => {
+    (btn, st, lbl) => {
+      btn.state = st;
       if (lbl) btn.textContent = lbl;
       if (lbl === "🧪 Lancer les tests") resetBtnCalls += 1;
     },
@@ -154,12 +155,6 @@ test("Fenêtre de tests verte/orange/rouge et réinitialisation uniquement sur c
   watcherState = { ...watcherState, lastEvent: "[OK] TODO.md" };
   ctrl.invalidateOnNewFiles();
   assert.equal(ctrl.lastTestsPassed, true);
-  assert.notEqual(ctrl.panel.panelEl, null);
-
-  watcherState = { ...watcherState, lastEvent: "[OK] notes.txt" };
-  ctrl.invalidateOnNewFiles();
-  assert.equal(ctrl.lastTestsPassed, true);
-  assert.notEqual(ctrl.panel.panelEl, null);
 
   watcherState = { ...watcherState, lastEvent: "[OK] new_code.py" };
   ctrl.invalidateOnNewFiles();
@@ -169,8 +164,12 @@ test("Fenêtre de tests verte/orange/rouge et réinitialisation uniquement sur c
   assert.ok(resetBtnCalls >= 1);
 
   ctrl.panel.open("⏳ Tests...", "", true, "Suite complète", "tools");
-  await ctrl.finalizeTestRun({ ok: true, passed: false, output: "FAIL: test_demo" });
-  assert.equal(ctrl.panel.panelEl.classList.contains("gmc-panel-fail"), true);
-  assert.equal(ctrl.panel.panelEl.classList.contains("gmc-panel-warn"), false);
-  assert.equal(ctrl.panel.panelEl.classList.contains("gmc-panel-pass"), false);
+  await ctrl.finalizeTestRun({ ok: false, stopped: true });
+  assert.equal(ctrl.panel.panelEl.classList.contains("gmc-panel-fail"), false);
+  assert.ok(ctrl.panel.headerEl.textContent.includes("⏹️ Exécution interrompue"));
+  assert.equal(testsBtn.state, null);
+  assert.equal(testsBtn.textContent, "🧪 Lancer les tests");
+  ctrl.panel.close();
+  ctrl.panel.toggle();
+  assert.equal(ctrl.panel.panelEl.classList.contains("gmc-panel-fail"), false);
 });

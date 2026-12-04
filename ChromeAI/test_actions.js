@@ -38,7 +38,6 @@ class TestActionsController {
     );
     this.bindEvents();
   }
-
   /** Détecte un statut non fonctionnel bloquant le lancement des tests. */
   getBlockingStatusReason() {
     const st = this.getWatcherState?.();
@@ -56,6 +55,7 @@ class TestActionsController {
       this.setBtnState(this.rerunFailedBtn, null, `🎯 Relancer KO (${this.lastFailedTests.length})`);
     }
   }
+
   /** Calcule une empreinte normalisée d'un rapport d'échec pour éviter les doublons. */
   computeFailureSignature(reportText) {
     return String(reportText || "").replace(/\s+/g, " ").trim().slice(0, 400);
@@ -76,7 +76,6 @@ class TestActionsController {
     const inputEl = typeof this.chat?.findChatInputElement === "function" ? this.chat.findChatInputElement() : null;
     return Boolean(inputEl && typeof this.chat?.getInputText === "function" && this.chat.getInputText(inputEl) !== "");
   }
-
   /** Extrait les identifiants des tests en échec depuis un rapport Python ou Node.js. */
   extractFailedTestNames(reportText) {
     const names = [];
@@ -229,7 +228,7 @@ class TestActionsController {
     const curEv = this.getWatcherState()?.lastEvent ?? null;
     this.lastRunEventSnapshot = curEv; this.lastObservedFileEvent = curEv;
     if (!res?.ok && !res?.stopped) { this.setBtnState(this.testsBtn, "fail", "❌ Erreur"); this.panel.finish(false, res?.error || "Erreur d'exécution des tests.", false); this.onRefreshUi(); return; }
-    if (res?.stopped) { this.setBtnState(this.testsBtn, "fail", "⏹️ Tests arrêtés"); this.panel.finish(false, this.panel.fullReport || "Exécution arrêtée.", true); this.onRefreshUi(); return; }
+    if (res?.stopped) { this.isTargetedRun = false; this.resetTestsButton(); this.panel.finish(false, this.panel.fullReport || "Exécution interrompue.", true); this.onRefreshUi(); return; }
     const finalReport = String(res.output ?? this.panel.fullReport ?? "").trim();
     this.panel.finish(Boolean(res.passed), finalReport, false);
     if (res.passed) {

@@ -5,7 +5,6 @@
 import json
 import os
 import tempfile
-import threading
 import unittest
 from urllib.request import urlopen
 
@@ -53,7 +52,6 @@ class WorkspaceRootGuardTests(unittest.TestCase):
             self.assertFalse(os.path.exists(os.path.join(tmp_dir, "orphan.py")))
             self.assertFalse(os.path.exists(os.path.join(tmp_dir, "ProjetA", "orphan.py")))
             self.assertIsNotNone(asm.last_path_error)
-
     def test_purges_all_cached_parts_on_syntax_error(self) -> None:
         """Une erreur de syntaxe après assemblage purge .part1, .part2 et .meta du fichier."""
         with tempfile.TemporaryDirectory() as tmp_dir:
@@ -98,7 +96,7 @@ class WorkspaceRootGuardTests(unittest.TestCase):
                 self.assertTrue(err_data["ok"])
                 self.assertEqual(err_data["path_error"]["allowed_projects"], ["MonProjet"])
             finally:
-                threading.Thread(target=srv.stop, daemon=True).start()
+                srv.stop()
 
 
 if __name__ == "__main__":
