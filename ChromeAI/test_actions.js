@@ -165,7 +165,6 @@ class TestActionsController {
     this.coverageBtn.textContent = isFull ? "✅ Couv. 100.0%" : `📊 Couverture de tests${pct !== null ? ` (${pct.toFixed(1)}%)` : ""}`;
     this.coverageBtn.title = isFull ? "Toutes les lignes exécutables mesurées sont couvertes par les tests" : "Envoyer à l'IA le bilan de couverture";
   }
-
   /** Met à jour en direct le compteur d'avancement des tests. */
   updateLiveProgress(progress) {
     if (!progress || typeof progress !== "object") return;
@@ -175,6 +174,7 @@ class TestActionsController {
     this.setBtnState(this.isTargetedRun ? (this.rerunFailedBtn || this.testsBtn) : this.testsBtn, "running", `${this.isTargetedRun ? "⏳ KO" : "⏳ Tests"} (${countLabel})...`);
     if (this.panel.headerEl) this.panel.headerEl.textContent = this.panel.formatHeaderTitle(`⏳ Tests (${countLabel})${cur ? ` — ${cur}` : ""}`);
   }
+
   /** Construit les surcharges transitoires d'options CLI pour une relance ciblée KO. */
   buildFailedOverrides(argSpecs, failedList) {
     if (!Array.isArray(failedList) || failedList.length === 0) return {};
@@ -233,7 +233,6 @@ class TestActionsController {
       this.startPollingStream(0);
     });
   }
-
   /** Traite le résultat final des tests et transmet les échecs (ChatInjector préserve tout brouillon). */
   async finalizeTestRun(res) {
     this.testsBtn.disabled = false; if (this.rerunFailedBtn) this.rerunFailedBtn.disabled = false;
@@ -258,7 +257,7 @@ class TestActionsController {
     if (finalReport) {
       const sig = this.computeFailureSignature(finalReport), compactPayload = this.truncateReportForPrompt(finalReport);
       if (sig && sig === this.lastSentFailureSig && curEv === this.lastFailureEventSnapshot) { try { await navigator.clipboard.writeText(finalReport); } catch (_err) {} this.setBtnState(this.testsBtn, "fail", "⚠️ Échec déjà envoyé"); }
-      else if (this.chat.insertTestResults(compactPayload, { minDelayMs: 900, maxWaitMs: 5500 })) { this.budget?.recordPayload(compactPayload); this.lastSentFailureSig = sig; this.lastFailureEventSnapshot = curEv; this.resetTestsButton(); }
+      else if (this.chat.insertTestResults(compactPayload, { minDelayMs: 900, maxWaitMs: 5500 })) { this.budget?.recordPayload(compactPayload); this.lastSentFailureSig = sig; this.lastFailureEventSnapshot = curEv; this.resetTestsButton(); this.panel.close(); }
       else { try { await navigator.clipboard.writeText(finalReport); } catch (_err) {} this.setBtnState(this.testsBtn, "fail", "⚠️ Échecs copiés"); }
     } else this.setBtnState(this.testsBtn, "fail", "⚠️ Échecs (vide)");
     this.onRefreshUi();

@@ -114,7 +114,6 @@ class TestOutputPanelManager {
     this.sendBtnEl.textContent = isGreen ? "🔀 git status et fermer" : "→ Envoyer à l'IA";
     this.sendBtnEl.title = isGreen ? "Fermer ce rapport et ouvrir la fenêtre Git status" : "Transmettre ce rapport à l'IA";
   }
-
   /** Construit la barre de boutons d'action (Arrêter, Copier, Envoyer/Git, Fermer). */
   buildPanelActions() {
     const actions = document.createElement("div");
@@ -151,6 +150,7 @@ class TestOutputPanelManager {
       if (txt) {
         this.chat.insertTestResults(txt, true);
         if (typeof this.onSend === "function") this.onSend();
+        if (!this.passed) { this.close(); return; }
         sendBtn.textContent = "✅ Envoyé";
         setTimeout(() => { this.syncPrimaryActionButton(); }, 1400);
       }
@@ -166,6 +166,7 @@ class TestOutputPanelManager {
     this.syncPrimaryActionButton();
     return actions;
   }
+
   /** Construit et affiche le panneau flottant sans fermeture automatique. */
   open(titleText = "⏳ Exécution des tests en cours...", initialText = "", running = false, runLabel = null, projectName = null) {
     this.close();

@@ -8,7 +8,7 @@ const vm = require("node:vm");
 
 const EXTENSION_DIR = path.resolve(__dirname, "..");
 
-test("TestOutputPanelManager streame, réinitialise fullReport au redémarrage, déplace, arrête et garde ouvert jusqu'au clic Fermer", () => {
+test("TestOutputPanelManager streame, réinitialise fullReport au redémarrage, déplace, arrête et ferme à l'envoi d'un échec", () => {
   const appended = []; let copiedText = ""; let sentPayload = null; let stopCalls = 0; let sendCalls = 0;
   const docListeners = {};
   const makeDomNode = (tag) => ({
@@ -58,12 +58,13 @@ test("TestOutputPanelManager streame, réinitialise fullReport au redémarrage, 
   mgr.open("⏳ Nouvelle exécution...", "", true);
   assert.equal(mgr.fullReport, "");
   assert.equal(mgr.passed, false);
-  mgr.finish(true, "Nouveau rapport", false);
+  mgr.finish(false, "FAIL: test_demo", false);
+  appended.at(-1).children.at(2).children.at(2).listeners.click();
+  assert.equal(mgr.panelEl, null);
   mgr.open("Nouveau rapport", "OK", false);
   assert.equal(mgr.panelEl.style.left, "400px");
   assert.equal(mgr.panelEl.style.top, "100px");
 });
-
 test("ChatInjector.insertPrompt utilise focus({ preventScroll: true }) sans scrollTo", () => {
   const scrollHistory = [];
   let focusOpts = null;
@@ -91,6 +92,7 @@ test("ChatInjector.insertPrompt utilise focus({ preventScroll: true }) sans scro
   assert.equal(focusOpts?.preventScroll, true);
   assert.equal(scrollHistory.length, 0);
 });
+
 test("SvgPreviewManager préserve les animations SVG/CSS tout en bloquant scripts et onclick", () => {
   const appended = []; const downloaded = [];
   const makeNode = (tag) => ({

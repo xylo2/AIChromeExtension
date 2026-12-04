@@ -86,8 +86,7 @@ test("En-têtes projet sur les popins, fermeture auto Export/Git et détection �
   const blockEl = { tagName: "PRE", closest: () => turnNode };
   assert.equal(verifier.hasSuitePromptAfterBlock({ el: blockEl }), true);
 });
-
-test("Bouton 'git status et fermer' au vert, arrêt neutre et préservation des KO sur copie", async () => {
+test("Bouton 'git status et fermer' au vert, fermeture sur envoi échec, arrêt neutre et préservation des KO sur copie", async () => {
   let watcherState = { running: true, hasRunTestsClip: true, activeProject: "tools", lastEvent: "[OK] app.py" };
   let resetBtnCalls = 0;
   let gitOpenedCalls = 0;
@@ -145,7 +144,7 @@ test("Bouton 'git status et fermer' au vert, arrêt neutre et préservation des 
 
   ctrl.panel.open("⏳ Tests...", "", true, "Suite complète", "tools");
   await ctrl.finalizeTestRun({ ok: true, passed: false, output: "FAIL: test_demo" });
-  assert.equal(ctrl.panel.sendBtnEl.textContent, "→ Envoyer à l'IA");
+  assert.equal(ctrl.panel.panelEl, null);
   assert.deepEqual(Array.from(ctrl.getFailedTests()), ["test_demo"]);
   assert.equal(rerunFailedBtn.style.display, "inline-flex");
 
