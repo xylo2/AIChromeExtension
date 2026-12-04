@@ -8,18 +8,20 @@ const vm = require("node:vm");
 
 const EXTENSION_DIR = path.resolve(__dirname, "..");
 
-test("Cycle automatique complet, blocage sur bloc rouge, notification Auto-fix (max 2) et compaction DOM/tours", async () => {
-  const prompts = []; const timers = []; let testsClicked = 0; let copyAllCalls = 0; let unpurgedList = [];
+test("Cycle automatique complet, gestion bloc rouge/syntaxe, directives IA, Auto-fix (max 2) et compaction DOM", async () => {
+  const prompts = []; const timers = []; const bgMsgs = [];
+  let testsClicked = 0; let copyAllCalls = 0; let unpurgedList = []; let proseText = "";
   const makeBtn = () => ({ textContent: "", disabled: false, style: {}, listeners: {}, children: [], get firstChild() { return this.children.at(0) || null; }, removeChild(c) { this.children = this.children.filter((x) => x !== c); }, append(...items) { this.children.push(...items); }, appendChild(c) { this.children.push(c); }, setAttribute() {}, classList: { set: new Set(), toggle(c, f) { f ? this.set.add(c) : this.set.delete(c); }, remove() {}, add() {} }, addEventListener(ev, fn) { this.listeners[ev] = fn; }, click() { testsClicked += 1; }, remove() {} });
+  const makeProseTurn = () => ({ closest: () => null, children: [], querySelectorAll: () => [], get textContent() { return proseText; } });
   const sandbox = {
     window: {}, Node: { ELEMENT_NODE: 1, TEXT_NODE: 3 },
     navigator: { clipboard: { writeText: async () => {} } },
-    document: { addEventListener() {}, createElement: makeBtn, body: { appendChild() {} }, querySelectorAll: () => [] },
+    document: { addEventListener() {}, createElement: makeBtn, body: { appendChild() {} }, querySelectorAll: (sel) => (sel.includes(".ds-markdown") && proseText ? [makeProseTurn()] : []) },
     chrome: { storage: { local: { get: (_k, cb) => cb({ gmcAutoCycle: true, gmcAutoFix: true }), set() {} } } },
     setTimeout(fn) { timers.push(fn); return timers.length; }, clearTimeout() {}
   };
   vm.createContext(sandbox);
-  for (const mod of ["spill_heuristics.js", "spill_detector.js", "git_panel.js", "event_history_panel.js", "test_panel.js", "test_actions.js", "block_verifier.js", "block_controls_ui.js", "block_manager.js", "content_automation.js", "content_events.js"]) {
+  for (const mod of ["spill_heuristics.js", "spill_detector.js", "git_panel.js", "event_history_panel.js", "test_panel.js", "test_actions.js", "block_verifier.js", "block_controls_ui.js", "block_manager.js", "cycle_automation.js", "content_automation.js", "content_events.js"]) {
     vm.runInContext(fs.readFileSync(path.join(EXTENSION_DIR, mod), "utf-8"), sandbox);
   }
   const els = { statusPill: makeBtn(), autoSyntaxBtn: makeBtn(), autoTestBtn: makeBtn(), purgeBtn: makeBtn(), eventPill: makeBtn(), commitMsgBtn: makeBtn(), gitBtn: makeBtn(), exportBtn: makeBtn(), testsBtn: makeBtn(), testLogBtn: makeBtn(), yesBtn: makeBtn(), nextBtn: makeBtn(), excuseBtn: makeBtn() };
@@ -27,6 +29,7 @@ test("Cycle automatique complet, blocage sur bloc rouge, notification Auto-fix (
   const gitMgr = new sandbox.window.GmcGitPanelManager(new sandbox.window.GmcSpillDetector(), fakeChat);
   let state = { running: true, hasGit: true, hasRunTestsClip: true, hasSyntaxError: false, lastEvent: "[OK] app.py", recentEvents: ["[OK] app.py"] };
   const sendBg = (msg, cb) => {
+    bgMsgs.push(msg);
     if (msg.type === "GET_SYNTAX_ERROR") cb({ ok: true, syntax_error: { file: "bad.py", message: "SyntaxError", snippet: "> 1: def x(" } });
   };
   const historyPanel = new sandbox.window.GmcEventHistoryPanelManager(fakeChat, sendBg);
@@ -37,6 +40,7 @@ test("Cycle automatique complet, blocage sur bloc rouge, notification Auto-fix (
       copyAndPurgeAll() { copyAllCalls += 1; },
       purgeAll() {},
       getUnpurgedBlocks: () => unpurgedList,
+      getUnpurgedCount: () => unpurgedList.length,
       isSpilledItem: (b) => Boolean(b.hasSpill)
     },
     chatInjector: fakeChat, gitManager: gitMgr,
@@ -52,21 +56,33 @@ test("Cycle automatique complet, blocage sur bloc rouge, notification Auto-fix (
   ctrl.processScannedBlocks();
   timers.at(-1)();
   assert.equal(copyAllCalls, 1);
-
+  unpurgedList = [];
+  ctrl.handleStateUpdate({ running: true, hasRunTestsClip: true, hasSyntaxError: false, lastEvent: "[OK] clean.py", recentEvents: ["[OK] clean.py"] });
   unpurgedList = [{ headerName: "rouge.py", hasSpill: true }];
   ctrl.processScannedBlocks();
-  assert.equal(copyAllCalls, 1);
+  assert.equal(copyAllCalls, 2);
+  unpurgedList = [];
+  ctrl.handleStateUpdate({ running: true, hasRunTestsClip: true, hasSyntaxError: true, lastEvent: "[SYNTAXE] rouge.py (ligne 1)", recentEvents: ["[SYNTAXE] rouge.py (ligne 1)"] });
   assert.equal(ctrl.auto.autoCycleEnabled, false);
   assert.equal(els.autoTestBtn.textContent, "🔄 Cycle OFF");
   assert.ok(prompts.at(-1).txt.includes("rouge.py"));
+  assert.ok(prompts.at(-1).txt.includes("corrompu"));
   assert.ok(prompts.at(-1).txt.includes("redécouper"));
+  assert.equal(bgMsgs.at(-1).type, "RESET_FILE_EVENT");
+  assert.equal(bgMsgs.at(-1).subject, "rouge.py");
 
-  unpurgedList = [];
   els.autoTestBtn.listeners.click();
   assert.equal(ctrl.auto.autoCycleEnabled, true);
-  ctrl.handleStateUpdate(state);
-  ctrl.handleStateUpdate(state);
+  const okState = { running: true, hasGit: true, hasRunTestsClip: true, hasSyntaxError: false, lastEvent: "[OK] app.py", recentEvents: ["[OK] app.py"] };
+  proseText = "Réponds Continue pour recevoir la partie suivante.";
+  ctrl.handleStateUpdate(okState);
+  assert.deepEqual(prompts.at(-1), { txt: "Continue", auto: true });
+
+  proseText = "Tous les fichiers sont prêts, tu peux maintenant lancer les tests.";
+  ctrl.handleStateUpdate(okState);
   assert.equal(testsClicked, 1);
+  proseText = "";
+
   ctrl.handleStateUpdate({ running: true, hasSyntaxError: true, lastEvent: "[SYNTAXE] bad.py (ligne 1)", recentEvents: ["[SYNTAXE] bad.py (ligne 1)"] });
   assert.ok(els.autoSyntaxBtn.textContent.includes("Fix envoyé (bad.py 1/2)"));
   assert.equal(ctrl.isAutoFixHandlingCurrentError(), true);
@@ -77,7 +93,6 @@ test("Cycle automatique complet, blocage sur bloc rouge, notification Auto-fix (
   els.eventPill.listeners.click({});
   assert.notEqual(historyPanel.panelEl, null);
   historyPanel.sendBtnEl.listeners.click({ stopPropagation() {} });
-
   let lastTurnSelector = "";
   const insertedPills = [];
   const makeTurn = (idx, txt) => ({
@@ -108,6 +123,7 @@ test("Cycle automatique complet, blocage sur bloc rouge, notification Auto-fix (
   assert.equal(turns.at(0).classList.contains("gmc-collapsed-turn"), false);
   assert.equal(insertedPills.at(0).removed, true);
 });
+
 test("ExportMenuManager place TODO.md dans les dossiers et affiche un bloc Interfaces avec les noms de projets", () => {
   const appended = [];
   const previewMsgs = [];

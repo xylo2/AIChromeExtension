@@ -2,23 +2,30 @@
 // Copyright (C) 2026 Utilisateur_A
 
 /**
- * Automatisation des corrections syntaxiques et du cycle complet (copie -> Continue -> tests).
+ * Automatisation des corrections syntaxiques et délégation du cycle complet.
  */
 class ContentAutomationHelper {
-  /** Initialise les compteurs d'auto-fix et de cycle automatique. */
+  /** Initialise les compteurs d'auto-fix et l'assistant de cycle automatique. */
   constructor(ctx) {
     this.ctx = ctx;
     this.autoFixEnabled = true;
-    this.autoCycleEnabled = false;
+    this.cycle = window.GmcCycleAutomationHelper ? new window.GmcCycleAutomationHelper(this) : null;
     this.lastAutoSyntaxSig = "";
     this.lastAutoPathSig = "";
     this.autoSyntaxAttemptsByFile = new Map();
     this.MAX_AUTO_SYNTAX_PER_FILE = 2;
-    this.lastAutoTestEventSig = "";
-    this.lastCycleRedBlockSig = "";
-    this.autoCycleCopyTimer = null;
     this.autoFixNoticeTimer = null;
     this.autoFixNoticeLabel = "";
+  }
+
+  /** Indique si le mode Cycle automatique est actif. */
+  get autoCycleEnabled() {
+    return Boolean(this.cycle?.enabled);
+  }
+
+  /** Active ou désactive le mode Cycle automatique. */
+  set autoCycleEnabled(val) {
+    if (this.cycle) this.cycle.enabled = Boolean(val);
   }
 
   /** Réactive et réinitialise le compteur auto-fix au démarrage du watcher. */
@@ -43,18 +50,17 @@ class ContentAutomationHelper {
       this.syncToggleButtons();
     });
   }
-
   /** Arrête immédiatement le cycle automatique complet et met à jour l'interface. */
   stopAutoCycle() {
-    this.autoCycleEnabled = false;
-    if (this.autoCycleCopyTimer) { clearTimeout(this.autoCycleCopyTimer); this.autoCycleCopyTimer = null; }
-    chrome.storage?.local?.set?.({ gmcAutoCycle: false });
-    this.syncToggleButtons();
+    this.cycle?.stop();
   }
 
   /** Annule le minuteur de notification visuelle d'envoi auto-fix. */
   clearAutoFixNotice() {
-    if (this.autoFixNoticeTimer) { clearTimeout(this.autoFixNoticeTimer); this.autoFixNoticeTimer = null; }
+    if (this.autoFixNoticeTimer) {
+      clearTimeout(this.autoFixNoticeTimer);
+      this.autoFixNoticeTimer = null;
+    }
     this.autoFixNoticeLabel = "";
   }
 
@@ -65,8 +71,13 @@ class ContentAutomationHelper {
     this.clearAutoFixNotice();
     this.autoFixNoticeLabel = `⚡ Fix envoyé (${shortName} ${attemptNum}/${maxTries})`;
     this.syncToggleButtons();
-    this.autoFixNoticeTimer = setTimeout(() => { this.autoFixNoticeTimer = null; this.autoFixNoticeLabel = ""; this.syncToggleButtons(); }, 6500);
+    this.autoFixNoticeTimer = setTimeout(() => {
+      this.autoFixNoticeTimer = null;
+      this.autoFixNoticeLabel = "";
+      this.syncToggleButtons();
+    }, 6500);
   }
+
   /** Indique si l'auto-fix prend déjà en charge l'erreur syntaxique courante. */
   isHandlingCurrentError() {
     const st = this.ctx.getWatcherState?.();
@@ -92,7 +103,6 @@ class ContentAutomationHelper {
       els.autoTestBtn.classList.toggle("state-pass", this.autoCycleEnabled);
     }
   }
-
   /** Extrait le nom de fichier depuis un événement de type [SYNTAXE]. */
   extractSyntaxEventFile(evSig) {
     const m = String(evSig || "").match(/^\[SYNTAXE\]\s+([^\s(]+)/);
@@ -127,6 +137,7 @@ class ContentAutomationHelper {
       updateIndicators?.();
     });
   }
+
   /** Signale à l'IA que les emplacements de fichiers fournis sont hors workspace. */
   sendPathErrorToAi(fallbackText = "") {
     const { blockManager, sendBgMessage, chatInjector, tokenBudget, updateIndicators } = this.ctx;
@@ -145,71 +156,46 @@ class ContentAutomationHelper {
     });
   }
 
-  /** Vérifie les blocs détectés en mode Cycle ON : bloque sur bloc rouge ou copie/purge. */
+  /** Délègue le traitement des blocs scannés au gestionnaire de cycle. */
   processScannedBlocks(blockManager) {
-    if (!this.autoCycleEnabled || !blockManager) return;
-    const unpurged = blockManager.getUnpurgedBlocks?.() || [];
-    if (unpurged.length === 0) return;
-    const redBlocks = unpurged.filter((b) => blockManager.isSpilledItem?.(b));
-    if (redBlocks.length > 0) {
-      const names = redBlocks.map((b) => "\x60" + (b.headerName || "bloc") + "\x60").join(", ");
-      const sig = redBlocks.map((b) => b.headerName).join("|");
-      if (sig !== this.lastCycleRedBlockSig) {
-        this.lastCycleRedBlockSig = sig;
-        blockManager.resetAutoSuiteQuota?.();
-        const prompt = `⚠️ Problème détecté sur la dernière génération de fichiers : le bloc rouge ${names} présente un débordement hors bloc. Ce bloc n'a pas été copié : merci de redécouper le fichier en blocs plus courts (<= 65 lignes par bloc Markdown) et de le régénérer intégralement.`;
-        this.ctx.tokenBudget?.recordPayload?.(prompt);
-        this.ctx.chatInjector?.insertPrompt?.(prompt, { minDelayMs: 650, maxWaitMs: 5500 });
-      }
-      this.stopAutoCycle();
-      this.ctx.updateIndicators?.();
-      return;
-    }
-    if (this.autoCycleCopyTimer) clearTimeout(this.autoCycleCopyTimer);
-    this.autoCycleCopyTimer = setTimeout(() => {
-      this.autoCycleCopyTimer = null;
-      if (!this.autoCycleEnabled) return;
-      const freshUnpurged = blockManager.getUnpurgedBlocks?.() || [];
-      if (freshUnpurged.some((b) => blockManager.isSpilledItem?.(b))) { this.processScannedBlocks(blockManager); return; }
-      if (freshUnpurged.length > 0) blockManager.copyAndPurgeAll?.();
-    }, 900);
+    this.cycle?.processScannedBlocks(blockManager);
   }
 
-  /** Évalue les événements entrants pour déclencher auto-fix, alerte chemin ou tests du cycle. */
+  /** Traite l'événement [SYNTAXE] entrant (cycle corrompu ou auto-fix classique). */
+  handleSyntaxStateEvent(evSig) {
+    if (!this.autoFixEnabled || !evSig || evSig === this.lastAutoSyntaxSig) return;
+    this.lastAutoSyntaxSig = evSig;
+    const fk = this.extractSyntaxEventFile(evSig) || "__default__";
+    if (this.cycle?.handleCorruptRedFile(fk)) return;
+    const tries = this.autoSyntaxAttemptsByFile.get(fk) || 0;
+    if (tries >= this.MAX_AUTO_SYNTAX_PER_FILE) {
+      this.clearAutoFixNotice();
+      if (this.ctx.els.autoSyntaxBtn) this.ctx.els.autoSyntaxBtn.textContent = "⏸️ Fix max (" + fk + ")";
+      this.ctx.updateIndicators();
+      return;
+    }
+    const nextTry = tries + 1;
+    this.autoSyntaxAttemptsByFile.set(fk, nextTry);
+    this.sendSyntaxErrorToAi(evSig, (rf) => this.notifyAutoFixTriggered(rf || fk, nextTry));
+  }
+
+  /** Évalue les événements entrants pour gérer les erreurs de syntaxe, de chemin et le cycle. */
   evaluateState(nextState) {
     const evSig = String(nextState?.lastEvent || "");
     const okMatch = evSig.match(/^\[(?:OK|COMPLET)\]\s+([^\s(]+)/);
-    if (okMatch) this.autoSyntaxAttemptsByFile.delete(okMatch.at(1));
+    if (okMatch) {
+      const okFile = okMatch.at(1);
+      this.autoSyntaxAttemptsByFile.delete(okFile);
+      this.cycle?.onFileVerified(okFile);
+    }
     if (nextState?.hasPathError && /^\[BLOQU[EÉ]\]/.test(evSig)) {
       if (evSig !== this.lastAutoPathSig) { this.lastAutoPathSig = evSig; this.sendPathErrorToAi(evSig); }
       return;
     }
     if (!nextState?.hasPathError) this.lastAutoPathSig = "";
-    if (this.autoFixEnabled && nextState?.hasSyntaxError && evSig) {
-      if (evSig !== this.lastAutoSyntaxSig) {
-        this.lastAutoSyntaxSig = evSig;
-        const fk = this.extractSyntaxEventFile(evSig) || "__default__";
-        const tries = this.autoSyntaxAttemptsByFile.get(fk) || 0;
-        if (tries >= this.MAX_AUTO_SYNTAX_PER_FILE) {
-          this.clearAutoFixNotice();
-          if (this.ctx.els.autoSyntaxBtn) this.ctx.els.autoSyntaxBtn.textContent = "⏸️ Fix max (" + fk + ")";
-          this.ctx.updateIndicators();
-          return;
-        }
-        const nextTry = tries + 1;
-        this.autoSyntaxAttemptsByFile.set(fk, nextTry);
-        this.sendSyntaxErrorToAi(evSig, (rf) => this.notifyAutoFixTriggered(rf || fk, nextTry));
-      }
-      return;
-    }
-    if (!nextState?.hasSyntaxError) this.lastAutoSyntaxSig = "";
-    if (this.autoCycleEnabled && nextState?.running && nextState?.hasRunTestsClip && !nextState?.hasSyntaxError && /^\[(?:OK|COMPLET)\]/.test(evSig)) {
-      if (evSig !== this.lastAutoTestEventSig && !this.ctx.testActions?.panel?.isRunning) {
-        this.lastAutoTestEventSig = evSig;
-        if (typeof this.ctx.testActions?.startTestExecution === "function") this.ctx.testActions.startTestExecution(false, false);
-        else this.ctx.els.testsBtn?.click();
-      }
-    }
+    if (nextState?.hasSyntaxError) { this.handleSyntaxStateEvent(evSig); return; }
+    this.lastAutoSyntaxSig = "";
+    this.cycle?.evaluateDirectives(this.ctx.blockManager);
   }
 }
 window.GmcContentAutomationHelper = ContentAutomationHelper;

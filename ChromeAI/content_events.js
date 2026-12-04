@@ -38,7 +38,6 @@ class ContentEventsController {
   processScannedBlocks() {
     this.auto?.processScannedBlocks(this.ctx.blockManager);
   }
-
   /** Crée ou retourne le panneau de sortie dédié au script build_package.py. */
   ensureBuildPanel() {
     if (!this.buildPanel && window.GmcTestOutputPanelManager) {
@@ -50,6 +49,7 @@ class ContentEventsController {
     }
     return this.buildPanel;
   }
+
   /** Finalise l'affichage de build_package.py (succès, arrêt ou erreur). */
   finalizeBuildPackage(res) {
     const { els, setBtnState, chatInjector, tokenBudget, updateIndicators } = this.ctx;
@@ -76,7 +76,6 @@ class ContentEventsController {
     if (chatInjector?.insertPrompt?.(prompt, true)) tokenBudget?.recordPayload(prompt);
     updateIndicators?.();
   }
-
   /** Démarre la génération du package en streaming et suit sa progression. */
   triggerBuildPackage() {
     const { els, sendBgMessage, setBtnState, updateIndicators } = this.ctx;
@@ -120,6 +119,7 @@ class ContentEventsController {
       this.ctx.clearCommitMsgFlag();
     }
   }
+
   /** Met à jour l'état du watcher et délègue les automatisations. */
   handleStateUpdate(nextState) {
     const isNowRunning = Boolean(nextState?.running);
@@ -129,7 +129,6 @@ class ContentEventsController {
     this.ctx.updateIndicators();
     this.auto?.evaluateState(nextState);
   }
-
   /** Ouvre une nouvelle conversation vierge après confirmation. */
   openFreshChat() {
     if (typeof window.confirm === "function" && !window.confirm("Ouvrir un nouveau chat ?\nLa discussion actuelle sera perdue.")) return;
@@ -209,7 +208,7 @@ class ContentEventsController {
     els.newChatBtn?.addEventListener("click", () => this.openFreshChat());
     els.guidedBtn?.addEventListener("click", () => this.executeGuidedAction());
     els.autoSyntaxBtn?.addEventListener("click", () => { if (!this.auto) return; this.auto.autoFixEnabled = !this.auto.autoFixEnabled; this.auto.resetSyntaxAttempts(""); chrome.storage?.local?.set?.({ gmcAutoFix: this.auto.autoFixEnabled }); if (this.auto.autoFixEnabled && this.ctx.getWatcherState()?.hasSyntaxError) this.handleStateUpdate(this.ctx.getWatcherState()); updateIndicators?.(); });
-    els.autoTestBtn?.addEventListener("click", () => { if (!this.auto) return; this.auto.autoCycleEnabled = !this.auto.autoCycleEnabled; this.auto.lastCycleRedBlockSig = ""; chrome.storage?.local?.set?.({ gmcAutoCycle: this.auto.autoCycleEnabled }); this.syncToggleButtons(); if (this.auto.autoCycleEnabled) this.processScannedBlocks(); });
+    els.autoTestBtn?.addEventListener("click", () => { if (!this.auto) return; this.auto.autoCycleEnabled = !this.auto.autoCycleEnabled; if (this.auto.cycle) { this.auto.cycle.lastRedBlockSig = ""; this.auto.cycle.lastPromptSig = ""; } chrome.storage?.local?.set?.({ gmcAutoCycle: this.auto.autoCycleEnabled }); this.syncToggleButtons(); if (this.auto.autoCycleEnabled) this.processScannedBlocks(); });
     els.statusPill?.addEventListener("click", () => { if (this.ctx.getWatcherState()?.running || this.ctx.isStarting()) return; this.auto?.enableAutoFixOnStart(); this.ctx.setStarting(true); els.statusPill.textContent = "⏳ Démarrage..."; chrome.storage?.local?.get?.(["savedExtraArgs"], (res) => { sendBgMessage({ type: "START_WATCHER", targetDir: ".", extraArgs: (res.savedExtraArgs || "").trim() }, (reply) => { this.ctx.setStarting(false); if (reply?.state) this.handleStateUpdate(reply.state); else this.ctx.updateIndicators(); }); }); });
     els.commitMsgBtn?.addEventListener("click", () => { const p = gitManager.buildCommitMessageOnlyPrompt(); blockManager.resetAutoSuiteQuota(); tokenBudget?.recordPayload(p); chatInjector.insertPrompt(p, true); this.ctx.clearCommitMsgFlag(); });
     els.eventPill?.addEventListener("click", (e) => { e?.preventDefault?.(); e?.stopPropagation?.(); eventHistoryPanel?.toggle(() => this.ctx.getWatcherState()); });

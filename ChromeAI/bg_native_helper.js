@@ -101,8 +101,8 @@ class BgNativeHelper {
       "export_chunk_sender.js", "git_commit_ui.js", "git_panel.js", "event_history_panel.js",
       "todo_panel.js", "test_panel.js", "test_args_menu.js", "test_actions.js",
       "svg_sanitizer.js", "svg_preview.js", "block_verifier.js", "block_controls_ui.js",
-      "block_manager.js", "floating_bar_ui.js", "content_automation.js",
-      "content_events.js", "content.js"
+      "block_manager.js", "floating_bar_ui.js", "cycle_automation.js",
+      "content_automation.js", "content_events.js", "content.js"
     ];
     try {
       for (const tab of await chrome.tabs.query({ url: urls })) {

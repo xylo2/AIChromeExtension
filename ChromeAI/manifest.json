@@ -57,6 +57,7 @@
         "block_controls_ui.js",
         "block_manager.js",
         "floating_bar_ui.js",
+        "cycle_automation.js",
         "content_automation.js",
         "content_events.js",
         "content.js"
