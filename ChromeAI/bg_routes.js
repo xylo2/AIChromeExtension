@@ -111,6 +111,8 @@ class BgMessageRouter {
       STOP_BUILD_PACKAGE: () => this.postJson("/build-package-stop", {}, 8000, "Arrêt build KO."),
       GET_SYNTAX_ERROR: () => this.getJson("/last-syntax-error", 5000, "Erreur syntaxe indisponible."),
       GET_PATH_ERROR: () => this.getJson("/last-path-error", 5000, "Erreur emplacement indisponible."),
+      RESET_FILE_EVENT: () => this.postJson("/reset-file-event", { subject: String(message.subject || "") }, 5000, "Réinitialisation KO."),
+      IGNORE_FILE_EVENT: () => this.postJson("/ignore-file-event", { subject: String(message.subject || "") }, 5000, "Ignorer KO."),
       READ_SAVED_FILE: () => this.getJson("/read-file?header=" + enc(message.header || ""), 5000, "Lecture KO."),
       EXPORT_FOLDERS: () => this.getWithProject("/export-folders", msgProj),
       EXPORT_PREVIEW: () => this.getWithProject("/export-preview" + prevQuery, msgProj),

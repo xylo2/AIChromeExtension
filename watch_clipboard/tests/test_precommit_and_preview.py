@@ -32,6 +32,7 @@ class TestPrecommitAndExportPreview(unittest.TestCase):
 
             proj = root / "sample"
             (proj / "tests").mkdir(parents=True)
+            (proj / ".gitignore").write_text("TODO.md\n", encoding="utf-8")
             (proj / "README.md").write_text("# Sample\n", encoding="utf-8")
             (proj / "TODO.md").write_text("- [ ] Tache\n", encoding="utf-8")
             (proj / "app.py").write_text("def hello():\n    return 'world'\n", encoding="utf-8")

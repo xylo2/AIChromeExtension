@@ -10,7 +10,7 @@ const vm = require("node:vm");
 
 const EXTENSION_DIR = path.resolve(__dirname, "..");
 
-test("EventHistoryPanelManager affiche le dernier statut par fichier (max 10), envoie les KO à l'IA et reste ouvert jusqu'au clic Fermer", () => {
+test("EventHistoryPanelManager affiche le dernier statut par fichier, gère Réinitialiser/Ignorer par ligne et épure la pastille d'état", () => {
   const prompts = [];
   const bgSent = [];
   const bodyChildren = [];
@@ -32,18 +32,17 @@ test("EventHistoryPanelManager affiche le dernier statut par fichier (max 10), e
     setTimeout: () => 1, clearTimeout() {}
   };
   vm.createContext(sandbox);
-  for (const mod of ["event_history_panel.js", "test_panel.js", "test_actions.js", "content_events.js"]) {
+  for (const mod of ["floating_bar_ui.js", "event_history_panel.js", "test_panel.js", "test_actions.js", "content_events.js"]) {
     vm.runInContext(fs.readFileSync(path.join(EXTENSION_DIR, mod), "utf-8"), sandbox);
   }
 
+  const pillSynth = sandbox.window.GmcFloatingBarUiHelper.formatCleanEventPill({ hasSyntaxError: true, lastEvent: "[SYNTAXE] secret_file.py (ligne 1)" });
+  assert.equal(pillSynth.text, "⚠️ [SYNTAXE]");
+  assert.equal(pillSynth.text.includes("secret_file.py"), false);
+  assert.equal(sandbox.window.GmcFloatingBarUiHelper.formatCleanEventPill({ lastEvent: "[ATTENTE] a.py (1/2)" }).text, "⏳ [EN ATTENTE]");
+  assert.equal(sandbox.window.GmcFloatingBarUiHelper.formatCleanEventPill({ lastEvent: "[COMPLET] a.py (2/2)" }).text, "✅ [COMPLET]");
+
   const fakeChat = { insertPrompt: (txt, auto) => { prompts.push({ txt, auto }); return true; } };
-  const sendBg = (msg, cb) => {
-    bgSent.push(msg);
-    if (msg.type === "GET_SYNTAX_ERROR") {
-      cb({ ok: true, syntax_error: { file: "bad.py", message: "SyntaxError", snippet: "> 1: def x(" } });
-    }
-  };
-  const historyPanel = new sandbox.window.GmcEventHistoryPanelManager(fakeChat, sendBg);
   let state = {
     running: true,
     hasRunTestsClip: true,
@@ -56,7 +55,16 @@ test("EventHistoryPanelManager affiche le dernier statut par fichier (max 10), e
       "[SYNTAXE] bad.py (ligne 1)"
     ]
   };
-
+  const sendBg = (msg, cb) => {
+    bgSent.push(msg);
+    if (msg.type === "GET_SYNTAX_ERROR") {
+      cb({ ok: true, syntax_error: { file: "bad.py", message: "SyntaxError", snippet: "> 1: def x(" } });
+    } else if (msg.type === "RESET_FILE_EVENT" || msg.type === "IGNORE_FILE_EVENT") {
+      const rem = state.recentEvents.filter((e) => historyPanel.extractEventSubject(e) !== msg.subject);
+      cb({ ok: true, last_event: rem.at(-1) || null, recent_events: rem });
+    }
+  };
+  const historyPanel = new sandbox.window.GmcEventHistoryPanelManager(fakeChat, sendBg);
   const els = {
     statusPill: makeNode(), autoSyntaxBtn: makeNode(), autoTestBtn: makeNode(),
     eventPill: makeNode(), testsBtn: makeNode(), rerunFailedBtn: makeNode(),
@@ -79,17 +87,15 @@ test("EventHistoryPanelManager affiche le dernier statut par fichier (max 10), e
   assert.equal(prompts.length, 0);
   assert.equal(bodyChildren.length, 1);
   assert.equal(historyPanel.listEl.children.length, 3);
-  assert.equal(historyPanel.listEl.children.at(2).textContent, "✅ [COMPLET] a.py (2/2)");
+  const lastRow = historyPanel.listEl.children.at(2);
+  assert.equal(lastRow.children.at(0).textContent, "✅ [COMPLET] a.py (2/2)");
   assert.ok(historyPanel.sendBtnEl.textContent.includes("(2)"));
 
-  historyPanel.sendBtnEl.listeners.click({ stopPropagation() {} });
-  assert.equal(prompts.length, 1);
-  assert.ok(prompts.at(0).txt.includes("[ATTENTE] part.py"));
-  assert.ok(prompts.at(0).txt.includes("[SYNTAXE] bad.py"));
-  assert.equal(prompts.at(0).txt.includes("a.py"), false);
-  assert.equal(bodyChildren.length, 1);
-  historyPanel.panelEl.children.at(2).children.at(1).listeners.click({ stopPropagation() {} });
-  assert.equal(bodyChildren.length, 0);
+  const firstRowBtns = historyPanel.listEl.children.at(0).children.at(1).children;
+  firstRowBtns.at(0).listeners.click({ stopPropagation() {} });
+  assert.equal(bgSent.at(-2).type, "RESET_FILE_EVENT");
+  assert.equal(bgSent.at(-2).subject, "bad.py");
+  assert.equal(historyPanel.listEl.children.length, 2);
 
   const testCtrl = new sandbox.window.GmcTestActionsController(
     fakeChat, sendBg, (btn, st, lbl) => { btn.state = st; btn.textContent = lbl; },
@@ -100,4 +106,13 @@ test("EventHistoryPanelManager affiche le dernier statut par fichier (max 10), e
   assert.equal(els.testsBtn.state, "fail");
   assert.equal(els.testsBtn.textContent, "⛔ Problème fichier");
   assert.equal(bgSent.some((m) => m.type === "START_PROJECT_TESTS"), false);
+
+  const nextRowBtns = historyPanel.listEl.children.at(0).children.at(1).children;
+  nextRowBtns.at(1).listeners.click({ stopPropagation() {} });
+  assert.equal(bgSent.at(-2).type, "IGNORE_FILE_EVENT");
+  assert.equal(bgSent.at(-2).subject, "part.py");
+  assert.equal(historyPanel.listEl.children.length, 1);
+
+  historyPanel.panelEl.children.at(2).children.at(1).listeners.click({ stopPropagation() {} });
+  assert.equal(bodyChildren.length, 0);
 });

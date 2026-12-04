@@ -41,8 +41,6 @@ def _handle_post_build_or_export(handler: Any, path: str) -> bool:
         handler._send_json(200 if ok else 500, {"ok": ok, "filename": filename, "content": payload_or_err, "file_count": count, "estimated_tokens": est_tokens, "mode": export_mode} if ok else {"ok": False, "error": payload_or_err})
         return True
     return False
-
-
 def _handle_post_git(handler: Any, path: str) -> bool:
     """Traite les routes POST liées aux opérations Git (diff, commit, push)."""
     if path == "/git-diff":
@@ -68,8 +66,23 @@ def _handle_post_git(handler: Any, path: str) -> bool:
     return False
 
 
+def _handle_post_file_event(handler: Any, path: str) -> bool:
+    """Traite la réinitialisation ou l'ignorance d'une entrée d'historique fichier."""
+    if path not in ("/reset-file-event", "/ignore-file-event"):
+        return False
+    body = handler._read_json_body()
+    subject: str = str(body.get("subject", "")).strip()
+    if handler.assembler_ref is not None:
+        if path == "/reset-file-event" and hasattr(handler.assembler_ref, "reset_event_entry"):
+            handler.assembler_ref.reset_event_entry(subject)
+        elif path == "/ignore-file-event" and hasattr(handler.assembler_ref, "ignore_event_entry"):
+            handler.assembler_ref.ignore_event_entry(subject)
+    handler._send_json(200, {"ok": True, "last_event": getattr(handler.assembler_ref, "last_event", None), "recent_events": list(getattr(handler.assembler_ref, "recent_events", []))})
+    return True
+
+
 def handle_post_request(handler: Any) -> None:
-    """Traite les routes HTTP POST (arrêt, build, export, git et exécution de tests)."""
+    """Traite les routes HTTP POST (arrêt, build, export, git, suivi et tests)."""
     if not handler._is_authorized():
         handler._drain_unread_body()
         handler._send_json(401, {"ok": False, "error": "unauthorized"})
@@ -80,7 +93,7 @@ def handle_post_request(handler: Any) -> None:
         handler._send_json(200, {"status": "stopping", "pid": os.getpid()})
         threading.Timer(0.15, lambda: os.kill(os.getpid(), signal.SIGINT)).start()
         return
-    if _handle_post_build_or_export(handler, path) or _handle_post_git(handler, path):
+    if _handle_post_build_or_export(handler, path) or _handle_post_git(handler, path) or _handle_post_file_event(handler, path):
         return
     if path == "/run-tests-stop":
         handler._drain_unread_body()

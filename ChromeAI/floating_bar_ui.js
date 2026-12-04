@@ -22,6 +22,18 @@ class FloatingBarUiHelper {
     return el;
   }
 
+  /** Formate un libellé d'état synthétique sans exposer de nom de fichier. */
+  static formatCleanEventPill(watcherState) {
+    const evStr = String(watcherState?.lastEvent || "").trim();
+    const isNonFunc = Boolean(watcherState?.hasSyntaxError || /^\[(?:SYNTAXE|ATTENTE|BLOQU[EÉ]|TAILLE)\]/i.test(evStr));
+    if (watcherState?.hasSyntaxError || /^\[SYNTAXE\]/i.test(evStr)) return { text: "⚠️ [SYNTAXE]", isNonFunc: true };
+    if (/^\[BLOQU[EÉ]\]/i.test(evStr)) return { text: "⛔ [BLOQUÉ]", isNonFunc: true };
+    if (/^\[TAILLE\]/i.test(evStr)) return { text: "⚠️ [TAILLE >250l]", isNonFunc: true };
+    if (/^\[ATTENTE\]/i.test(evStr)) return { text: "⏳ [EN ATTENTE]", isNonFunc: true };
+    if (/^\[COMPLET\]/i.test(evStr)) return { text: "✅ [COMPLET]", isNonFunc: false };
+    return { text: "✅ [OK]", isNonFunc };
+  }
+
   /** Initialise la barre flottante, ses 3 rangées, le sélecteur projet et tous ses boutons. */
   static buildBarElements() {
     let floatingBar = document.querySelector(".gmc-floating-bar");
@@ -63,13 +75,14 @@ class FloatingBarUiHelper {
       rerunFailedBtn: mk(projectRow, "gmc-rerun-failed-btn", "🎯 Relancer KO (0)", "Relancer uniquement les tests KO", true, "Relancer les tests en échec"),
       testLogBtn: mk(projectRow, "gmc-test-log-btn", "📋 Sortie tests", "Afficher le rapport complet des tests", true, "Afficher le rapport des tests"),
       coverageBtn: mk(projectRow, "gmc-coverage-btn", "📊 Couverture", "Insérer le rapport de couverture", true, "Afficher la couverture"),
-      eventPill: mk(domRow, "gmc-global-event-pill", "", "Afficher les 10 derniers statuts de fichiers", true, "Dernier statut de fichier assemblé"),
+      eventPill: mk(domRow, "gmc-global-event-pill", "", "Afficher le suivi d'assemblage des fichiers", true, "Statut d'assemblage"),
       purgeBtn: mk(domRow, "gmc-purge-all-btn", "🧹 Purger DOM", "Purger tous les blocs de code du DOM", true, "Purger tous les blocs de code du DOM")
     };
     els.eventPill.setAttribute?.("aria-live", "polite");
     if (els.projectSelect.parentElement !== serviceRow) serviceRow.insertBefore(els.projectSelect, els.budgetPill);
     return { floatingBar, serviceRow, projectRow, domRow, els };
   }
+
   /** Attache les boutons rapides près du compositeur (Continue, jamais Suite seul -> erreurs serveur IA). */
   static attachQuickButtons(composerUi, els) {
     const mkQuick = (cls, text, title = "", hidden = false) => {
@@ -111,7 +124,6 @@ class FloatingBarUiHelper {
     }
     selectEl.value = cleanActive;
   }
-
   /** Synchronise la visibilité des boutons, badges et rangées de la barre flottante. */
   static syncBarVisibility(ctx) {
     const { floatingBar, projectRow, domRow, els, watcherState, isStartingWatcher, tokenBudget, setBtnState, blockManager, canRequestCommitMsg, todoPanel, testActions, eventsCtrl, eventHistoryPanel } = ctx;
@@ -149,10 +161,9 @@ class FloatingBarUiHelper {
     testActions.renderCoverageIndicator();
     els.eventPill.style.display = running && watcherState.lastEvent ? "inline-flex" : "none";
     if (running && watcherState.lastEvent) {
-      const evStr = String(watcherState.lastEvent);
-      const isNonFunc = Boolean(watcherState.hasSyntaxError || /^\[(?:SYNTAXE|ATTENTE|BLOQU[EÉ]|TAILLE)\]/i.test(evStr));
-      els.eventPill.classList.toggle("state-fail", isNonFunc);
-      els.eventPill.textContent = isNonFunc ? "⚠️ " + evStr : evStr;
+      const pillInfo = FloatingBarUiHelper.formatCleanEventPill(watcherState);
+      els.eventPill.classList.toggle("state-fail", pillInfo.isNonFunc);
+      els.eventPill.textContent = pillInfo.text;
       els.eventPill.title = "Cliquer pour afficher les 10 derniers statuts de fichiers";
       eventHistoryPanel?.refresh(watcherState);
     } else eventHistoryPanel?.close();
@@ -160,6 +171,7 @@ class FloatingBarUiHelper {
     toggleRow(projectRow, [els.newChatBtn, els.todoBtn, els.exportBtn, els.buildBtn, els.buildLogBtn, els.gitBtn, els.commitMsgBtn, els.testsBtn, els.rerunFailedBtn, els.testLogBtn, els.coverageBtn]);
     toggleRow(domRow, [els.eventPill, els.purgeBtn]);
   }
+
   /** Attache les écouteurs Chrome/DOM de cycle de vie et la boucle de scrutin. */
   static bindPageLifecycle(opts) {
     const { isAlive, eventsCtrl, chatInjector, getWatcherState, refreshState, scanAll, floatingBar, stopOrphanedInstance, tokenBudget, updateIndicators, composerUi, chunkSender } = opts;

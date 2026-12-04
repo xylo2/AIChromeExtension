@@ -47,7 +47,6 @@ class TestFileAssembler(unittest.TestCase):
             content: str = f.read()
         self.assertIn("return 1", content)
         self.assertIn("return 42", content)
-
     def test_safe_join_and_part_bounds_validation(self) -> None:
         with self.assertRaises(UnsafePathError):
             self.assembler.resolve_target_path("/etc/passwd")
@@ -56,6 +55,21 @@ class TestFileAssembler(unittest.TestCase):
         self.assertEqual(self.assembler.process_text("=== FILE_PART: app/x.py | 0/2 ===\nx = 1\n"), 0)
         assert self.assembler.last_event is not None
         self.assertTrue(self.assembler.last_event.startswith("[BLOQUÉ]"))
+
+    def test_reset_and_ignore_event_entries_purge_cache(self) -> None:
+        self.assembler.process_text("=== FILE_PART: app/wip.py | 1/2 ===\nx = 1\n")
+        part1_cache: str = os.path.join(self.base_dir, ".watch_clipboard", "app", "wip.py.part1")
+        self.assertTrue(os.path.exists(part1_cache))
+        self.assembler.reset_event_entry("app/wip.py")
+        self.assertFalse(os.path.exists(part1_cache))
+        self.assertEqual(self.assembler.recent_events, [])
+        self.assertIsNone(self.assembler.last_event)
+
+        self.assembler.process_text("=== FILE: fake/not_a_file.txt ===\nhello\n")
+        self.assertEqual(len(self.assembler.recent_events), 1)
+        self.assembler.ignore_event_entry("fake/not_a_file.txt")
+        self.assertEqual(self.assembler.recent_events, [])
+        self.assertEqual(self.assembler.process_text("=== FILE: fake/not_a_file.txt ===\nagain\n"), 0)
 
     def test_history_deduplicates_per_file_and_caps_ten_distinct_files(self) -> None:
         self.assembler.process_text("=== FILE_PART: multi.py | 1/2 ===\nx = 1\n")

@@ -22,7 +22,7 @@ class ProjectExportRunner:
         "from pathlib import Path",
         "from project_exporter.config import ExporterConfig",
         "from project_exporter.exporter import ProjectExporter",
-        "from project_exporter.skeleton import collect_sibling_interface_paths",
+        "from project_exporter.skeleton import collect_sibling_interface_docs",
         "logger = logging.getLogger('export'); logger.addHandler(logging.NullHandler())",
         "_, exp_s, target_s, sub_json, ext_json = sys.argv",
         "exp_root, target, subs = Path(exp_s), Path(target_s), json.loads(sub_json)",

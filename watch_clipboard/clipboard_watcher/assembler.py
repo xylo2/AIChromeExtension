@@ -5,9 +5,9 @@
 """Module assembler.py."""
 import os
 import re
-from typing import Dict, List, Optional
+from typing import Dict, List, Optional, Set
 from clipboard_watcher.config import WatcherConfig
-from clipboard_watcher.part_assembler import assemble_partial_file, cleanup_excess_parts
+from clipboard_watcher.part_assembler import assemble_partial_file, cleanup_excess_parts, reset_assembler_event
 from clipboard_watcher.project_resolver import list_workspace_projects
 from clipboard_watcher.syntax_checker import SyntaxChecker
 
@@ -36,6 +36,7 @@ class FileAssembler:
         self.active_project: str = ""
         self.last_event: Optional[str] = None
         self.recent_events: List[str] = []
+        self.ignored_headers: Set[str] = set()
         self.last_syntax_error: Optional[Dict[str, object]] = None
         self.last_path_error: Optional[Dict[str, object]] = None
     def set_active_project(self, project: str) -> None:
@@ -79,6 +80,7 @@ class FileAssembler:
                 f"Répertoire racine '{parts[0]}' absent du workspace (attendus : {allowed_str}) pour '{rel_clean}'"
             )
         raise UnsafePathError(f"Chemin sans dossier projet racine du workspace : '{rel_clean}'")
+
     def _safe_join(self, root_dir: str, rel_path: str) -> str:
         """Résout un chemin relatif sous root_dir après validation du projet cible."""
         sep_back: str = chr(92)
@@ -95,7 +97,6 @@ class FileAssembler:
         if common != root_dir or candidate == root_dir:
             raise UnsafePathError(f"Tentative de traversée de répertoire bloquée : '{rel_path}'")
         return candidate
-
     def has_file_tags(self, raw: str) -> bool:
         """Indique si le texte brut contient au moins une balise FILE ou FILE_PART."""
         clean_raw: str = raw.replace("\u00a0", " ").replace("\r\n", "\n").replace("\r", "\n")
@@ -132,6 +133,7 @@ class FileAssembler:
         """Extrait le chemin de fichier d'un événement pour dédupliquer son statut."""
         m = re.match(r"^\[[^\]]+\]\s+([^\s(]+)", event_text.strip())
         return m.group(1) if m else event_text.strip()
+
     def _push_history(self, event_text: str) -> None:
         """Conserve uniquement le dernier statut de chacun des 10 derniers fichiers."""
         self.last_event = event_text
@@ -161,7 +163,6 @@ class FileAssembler:
             return count if count > self.MAX_SOURCE_LINES else None
         except OSError:
             return None
-
     def _purge_file_cache(self, rel_display: str) -> None:
         """Supprime tous les fragments et métadonnées du fichier dans .watch_clipboard."""
         try:
@@ -169,6 +170,18 @@ class FileAssembler:
             cleanup_excess_parts(temp_base, 1, self.config.max_parts)
         except (UnsafePathError, ValueError, OSError):
             pass
+
+    def reset_event_entry(self, subject: str) -> None:
+        """Réinitialise le statut d'un fichier, purge son cache et efface ses erreurs."""
+        reset_assembler_event(self, subject)
+
+    def ignore_event_entry(self, subject: str) -> None:
+        """Marque une entrée comme ignorée et nettoie son historique et son cache."""
+        clean_sub: str = self._extract_event_subject(subject)
+        if not clean_sub:
+            return
+        self.ignored_headers.add(clean_sub.replace("\\", "/").lower())
+        reset_assembler_event(self, clean_sub)
 
     def _verify_written_syntax(self, target_path: str, ok_tag: str = "OK", ok_detail: str = "") -> None:
         """Contrôle la syntaxe et la taille du fichier écrit puis met à jour l'historique."""
@@ -210,6 +223,9 @@ class FileAssembler:
         updated, blocked_event, invalid_headers = 0, None, []
         for idx in range(1, len(parts), 2):
             header: str = parts[idx].strip()
+            rel_key: str = header.split("|", 1)[0].strip().replace("\\", "/").lower()
+            if rel_key in self.ignored_headers:
+                continue
             clean_code: str = self._clean_block_lines(parts[idx + 1])
             try:
                 if "|" in header:

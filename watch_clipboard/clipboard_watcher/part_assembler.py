@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Copyright (C) 2026 Utilisateur_A
-# Sauvegarde des fragments .partN et assemblage sécurisé des fichiers multi-parties.
+# Sauvegarde des fragments .partN, réinitialisation et assemblage des fichiers multi-parties.
 
 """Module part_assembler.py."""
 import os
@@ -25,6 +25,21 @@ def cleanup_excess_parts(temp_base_path: str, start: int, end: int) -> None:
         meta_path: str = f"{temp_base_path}.meta"
         if os.path.exists(meta_path):
             os.remove(meta_path)
+
+
+def reset_assembler_event(assembler: Any, subject: str) -> None:
+    """Purge le cache, l'historique et les erreurs associés à subject."""
+    clean_sub: str = assembler._extract_event_subject(subject)
+    if not clean_sub:
+        return
+    assembler._purge_file_cache(clean_sub)
+    assembler.recent_events = [ev for ev in assembler.recent_events if assembler._extract_event_subject(ev) != clean_sub]
+    if assembler.last_syntax_error and assembler.last_syntax_error.get("file") == clean_sub:
+        assembler.last_syntax_error = None
+    if assembler.last_path_error and isinstance(assembler.last_path_error.get("headers"), list):
+        rem_hdrs = [h for h in assembler.last_path_error["headers"] if str(h).split("|", 1)[0].strip() != clean_sub]
+        assembler.last_path_error = {**assembler.last_path_error, "headers": rem_hdrs} if rem_hdrs else None
+    assembler.last_event = assembler.recent_events[-1] if assembler.recent_events else None
 def _sync_batch_total(temp_base_path: str, total_parts: Optional[int], max_parts: int) -> None:
     """Purge les anciens fragments si le nombre total de parties du fichier a changé."""
     meta_path: str = f"{temp_base_path}.meta"
@@ -64,6 +79,8 @@ def assemble_partial_file(assembler: Any, header: str, clean_code: str) -> None:
     if total_parts:
         cleanup_excess_parts(temp_base_path, total_parts + 1, assembler.config.max_parts)
     try_assemble_parts(assembler, target_path, temp_base_path, part_num, total_parts)
+
+
 def try_assemble_parts(
     assembler: Any,
     target_path: str,
