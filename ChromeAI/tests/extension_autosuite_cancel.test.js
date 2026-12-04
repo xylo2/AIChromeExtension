@@ -30,7 +30,7 @@ test("CodeBlockManager active auto-Continue uniquement en Cycle ON et annule sur
     clearTimeout(id) { cleared.push(id); }, setInterval: () => 1, clearInterval() {}
   };
   vm.createContext(sandbox);
-  for (const mod of ["spill_heuristics.js", "spill_detector.js", "block_verifier.js", "block_manager.js"]) {
+  for (const mod of ["spill_heuristics.js", "spill_detector.js", "suite_banner.js", "suite_prompt_detector.js", "block_verifier.js", "turn_compactor.js", "block_manager.js"]) {
     vm.runInContext(fs.readFileSync(path.join(EXTENSION_DIR, mod), "utf-8"), sandbox);
   }
   const spill = new sandbox.window.GmcSpillDetector();
@@ -60,11 +60,11 @@ test("CodeBlockManager active auto-Continue uniquement en Cycle ON et annule sur
   assert.equal(bodyChildren.length, 1);
 
   docListeners.keydown({ type: "keydown", isTrusted: true, ctrlKey: false, metaKey: false, altKey: false });
-  assert.equal(mgr.pendingSuiteTimer, null);
+  assert.equal(mgr.suiteHelper.pendingSuiteTimer, null);
   assert.equal(bodyChildren.length, 0);
   assert.ok(cleared.includes(1));
 
-  mgr.autoSentSuiteForTurn = null;
+  mgr.suiteHelper.autoSentSuiteForTurn = null;
   assert.equal(mgr.maybeAutoSendSuite({ el: blockEl }), true);
   scheduled.at(-1).fn();
   assert.deepEqual(insertedPrompts, [{ txt: "Continue", auto: true }]);

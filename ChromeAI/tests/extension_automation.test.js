@@ -8,20 +8,28 @@ const vm = require("node:vm");
 
 const EXTENSION_DIR = path.resolve(__dirname, "..");
 
-test("Cycle automatique complet (1re copie manuelle, fichiers en attente, max 4 échecs tests) et Auto-fix", async () => {
+test("Cycle automatique complet (1re copie manuelle, streaming, budget 75%, 12 tours, Tests OK, 4 KO) et Auto-fix", async () => {
   const prompts = []; const timers = []; const bgMsgs = [];
   let testsClicked = 0; let copyAllCalls = 0; let unpurgedList = []; let proseText = "";
+  let streamingActive = false; let budgetRatio = 0.2;
   const makeBtn = () => ({ textContent: "", disabled: false, style: {}, listeners: {}, children: [], get firstChild() { return this.children.at(0) || null; }, removeChild(c) { this.children = this.children.filter((x) => x !== c); }, append(...items) { this.children.push(...items); }, appendChild(c) { this.children.push(c); }, setAttribute() {}, classList: { set: new Set(), toggle(c, f) { f ? this.set.add(c) : this.set.delete(c); }, remove() {}, add() {} }, addEventListener(ev, fn) { this.listeners[ev] = fn; }, click() { testsClicked += 1; }, remove() {} });
   const makeProseTurn = () => ({ closest: () => null, children: [], querySelectorAll: () => (proseText ? [{ textContent: proseText, closest: () => null, children: [] }] : []), get textContent() { return proseText; } });
+  const stopStreamBtn = { offsetParent: {}, disabled: false, closest: () => null };
   const sandbox = {
     window: {}, Node: { ELEMENT_NODE: 1, TEXT_NODE: 3 },
     navigator: { clipboard: { writeText: async () => {} } },
-    document: { addEventListener() {}, createElement: makeBtn, body: { appendChild() {} }, querySelectorAll: (sel) => (sel.includes(".ds-markdown") && proseText ? [makeProseTurn()] : []) },
+    document: {
+      addEventListener() {}, createElement: makeBtn, body: { appendChild() {} },
+      querySelectorAll: (sel) => {
+        if (sel.includes("Arrêter")) return streamingActive ? [stopStreamBtn] : [];
+        return (sel.includes(".ds-markdown") && proseText) ? [makeProseTurn()] : [];
+      }
+    },
     chrome: { storage: { local: { get: (_k, cb) => cb({ gmcAutoCycle: true, gmcAutoFix: true }), set() {} } } },
     setTimeout(fn) { timers.push(fn); return timers.length; }, clearTimeout() {}
   };
   vm.createContext(sandbox);
-  for (const mod of ["spill_heuristics.js", "spill_detector.js", "git_panel.js", "event_history_panel.js", "test_panel.js", "test_actions.js", "block_verifier.js", "block_controls_ui.js", "block_manager.js", "cycle_automation.js", "content_automation.js", "content_events.js"]) {
+  for (const mod of ["spill_heuristics.js", "spill_detector.js", "git_panel.js", "event_history_panel.js", "test_panel.js", "test_actions.js", "suite_banner.js", "block_verifier.js", "block_controls_ui.js", "block_manager.js", "cycle_directives.js", "cycle_automation.js", "content_automation.js", "build_package_runner.js", "content_events.js"]) {
     vm.runInContext(fs.readFileSync(path.join(EXTENSION_DIR, mod), "utf-8"), sandbox);
   }
   const els = { statusPill: makeBtn(), autoSyntaxBtn: makeBtn(), autoTestBtn: makeBtn(), purgeBtn: makeBtn(), eventPill: makeBtn(), commitMsgBtn: makeBtn(), gitBtn: makeBtn(), exportBtn: makeBtn(), testsBtn: makeBtn(), testLogBtn: makeBtn(), yesBtn: makeBtn(), nextBtn: makeBtn(), excuseBtn: makeBtn() };
@@ -34,7 +42,7 @@ test("Cycle automatique complet (1re copie manuelle, fichiers en attente, max 4 
   };
   const historyPanel = new sandbox.window.GmcEventHistoryPanelManager(fakeChat, sendBg);
   const ctrl = new sandbox.window.GmcContentEventsController({
-    els,
+    els, tokenBudget: { getUsageRatio: () => budgetRatio, recordPayload() {} },
     blockManager: {
       resetAutoSuiteQuota() {}, copyAndPurgeAll() { copyAllCalls += 1; }, purgeAll() {},
       getUnpurgedBlocks: () => unpurgedList, getUnpurgedCount: () => unpurgedList.length, isSpilledItem: (b) => Boolean(b.hasSpill)
@@ -50,9 +58,11 @@ test("Cycle automatique complet (1re copie manuelle, fichiers en attente, max 4 
   unpurgedList = [{ headerName: "old.py", hasSpill: false }];
   ctrl.processScannedBlocks();
   assert.equal(copyAllCalls, 0);
+  streamingActive = true;
   unpurgedList = [{ headerName: "clean.py", hasSpill: false }];
   ctrl.auto.notifyManualBlockCopy();
-  assert.equal(els.autoTestBtn.textContent, "🔄 Cycle ON");
+  assert.equal(copyAllCalls, 0);
+  streamingActive = false;
   timers.at(-1)();
   assert.equal(copyAllCalls, 1);
   unpurgedList = [];
@@ -65,21 +75,43 @@ test("Cycle automatique complet (1re copie manuelle, fichiers en attente, max 4 
   ctrl.handleStateUpdate({ ...okState, lastEvent: "[ATTENTE] part.py (1/2, manque [2])", recentEvents: ["[ATTENTE] part.py (1/2, manque [2])"] });
   assert.equal(testsClicked, 0);
   assert.ok(prompts.at(-1).txt.includes("part.py"));
-  assert.ok(prompts.at(-1).txt.includes("manquants"));
 
   proseText = "Tous les fichiers sont prêts, tu peux maintenant lancer les tests.";
   ctrl.handleStateUpdate(okState);
   assert.equal(testsClicked, 1);
   proseText = "";
 
+  ctrl.auto.cycle.onAutoTestRunResult(true);
+  assert.equal(ctrl.auto.autoCycleEnabled, false);
+  assert.equal(els.autoTestBtn.textContent, "🔄 Cycle OFF");
+
+  els.autoTestBtn.listeners.click();
+  ctrl.auto.notifyManualBlockCopy();
   for (let failIdx = 1; failIdx <= 3; failIdx += 1) {
     assert.equal(ctrl.auto.cycle.onAutoTestRunResult(false), false);
     assert.equal(ctrl.auto.autoCycleEnabled, true);
   }
   assert.equal(ctrl.auto.cycle.onAutoTestRunResult(false), true);
   assert.equal(ctrl.auto.autoCycleEnabled, false);
-  assert.equal(els.autoTestBtn.textContent, "🔄 Cycle OFF");
   assert.ok(prompts.at(-1).txt.includes("4e échec consécutif"));
+  els.autoTestBtn.listeners.click();
+  ctrl.auto.notifyManualBlockCopy();
+  budgetRatio = 0.76;
+  proseText = "Dis-moi Continue pour la suite.";
+  ctrl.handleStateUpdate(okState);
+  assert.equal(ctrl.auto.autoCycleEnabled, false);
+  assert.ok(prompts.at(-1).txt.includes("75 %"));
+  budgetRatio = 0.2;
+
+  els.autoTestBtn.listeners.click();
+  ctrl.auto.notifyManualBlockCopy();
+  ctrl.auto.cycle.autoTurnsCount = 12;
+  proseText = "Réponds Continue pour avancer.";
+  ctrl.handleStateUpdate(okState);
+  assert.equal(ctrl.auto.autoCycleEnabled, false);
+  assert.ok(prompts.at(-1).txt.includes("12 tours automatiques"));
+  proseText = "";
+
   els.autoTestBtn.listeners.click();
   ctrl.auto.notifyManualBlockCopy();
   unpurgedList = [{ headerName: "rouge.py", hasSpill: true }];

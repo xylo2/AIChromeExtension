@@ -75,7 +75,7 @@ class BgNativeHelper {
   buildTabResetFunction() {
     return () => {
       window.__gmcInitialized = false;
-      document.querySelectorAll(".gmc-floating-bar, .gmc-composer-quick-group, .gmc-placeholder, .gmc-purge-btn, .gmc-git-panel, .gmc-commit-action-bar, .gmc-svg-preview-tooltip, .gmc-autosuite-banner").forEach((n) => n.remove());
+      document.querySelectorAll(".gmc-floating-bar, .gmc-composer-quick-group, .gmc-budget-pill, .gmc-placeholder, .gmc-purge-btn, .gmc-git-panel, .gmc-commit-action-bar, .gmc-svg-preview-tooltip, .gmc-autosuite-banner").forEach((n) => n.remove());
       document.querySelectorAll("[data-gmc-processed], [data-gmc-commit-processed], [data-gmc-svg-bound]").forEach((el) => {
         el.removeAttribute("data-gmc-processed");
         el.removeAttribute("data-gmc-commit-processed");
@@ -97,12 +97,14 @@ class BgNativeHelper {
     const urls = [...["com/*", "fr/*"].map((tld) => `*://*.google.${tld}`), dsApex, dsSub];
     const scripts = [
       "spill_heuristics.js", "spill_detector.js", "file_attacher.js", "chat_injector.js",
-      "token_budget.js", "panel_drag_helper.js", "composer_ui.js", "export_menu.js",
+      "token_budget_storage.js", "token_budget.js", "panel_drag_helper.js",
+      "composer_ui.js", "composer_buttons.js", "export_prompt_helper.js", "export_menu.js",
       "export_chunk_sender.js", "git_commit_ui.js", "git_panel.js", "event_history_panel.js",
       "todo_panel.js", "test_panel.js", "test_args_menu.js", "test_actions.js",
-      "svg_sanitizer.js", "svg_preview.js", "block_verifier.js", "block_controls_ui.js",
-      "block_manager.js", "floating_bar_ui.js", "cycle_automation.js",
-      "content_automation.js", "content_events.js", "content.js"
+      "build_package_runner.js", "svg_sanitizer.js", "svg_preview.js", "suite_banner.js",
+      "suite_prompt_detector.js", "block_verifier.js", "block_controls_ui.js",
+      "turn_compactor.js", "turn_grouper.js", "block_manager.js", "floating_bar_ui.js",
+      "cycle_directives.js", "cycle_automation.js", "content_automation.js", "content_events.js", "content.js"
     ];
     try {
       for (const tab of await chrome.tabs.query({ url: urls })) {

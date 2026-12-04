@@ -7,6 +7,7 @@ Consulter `docs/TOOLS_ENVIRONMENT_INTERFACE.md` (ou `../tools/docs/TOOLS_ENVIRON
   - Lire et respecter ce fichier **à chaque nouvelle conversation** avant toute génération de code.
   - Lire `TODO.md` à la racine du projet actif (s'il existe) et traiter les tâches **par ordre décroissant de criticité**, puis supprimer chaque tâche une fois validée par les tests.
   - **Interdiction absolue de modifier ou supprimer des tests existants** pour faire passer une régression : la correction doit toujours porter sur le code applicatif (sauf évolution de comportement explicitement demandée).
+  - **Demander un export ciblé dès qu'un contexte est incomplet** : si un `git diff` ou un rapport d'erreurs référence des fichiers non suivis, des sous-modules extraits ou des fichiers de tests absents du contexte, demander immédiatement à l'utilisateur un export ciblé (`modified`, `code` ou `tests` sur le dossier concerné) avant de proposer des correctifs, plutôt que d'inférer le contenu manquant à l'aveugle.
 * **Initialisation obligatoire d'un nouveau projet Python** :
   1. Partager ce fichier via lien physique : `New-Item -ItemType HardLink -Path "c:\git\<Projet>\INSTRUCTIONS_IA.md" -Target "c:\git\shared\INSTRUCTIONS_IA.md"` et créer `.github/copilot-instructions.md` qui y renvoie.
   2. Générer **systématiquement** dès la création du dépôt ses deux scripts autonomes adaptés à ses dossiers sources : **`tools/check_code_rules.py`** (SPDX, docstrings, backticks) et **`tools/run_tests_clip.py`** (`--report-file`, `--coverage-file`, `--failed-tests`, échec sur warnings).

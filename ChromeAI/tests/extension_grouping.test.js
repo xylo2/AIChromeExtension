@@ -93,7 +93,7 @@ test("CodeBlockManager regroupe les blocs d'un tour malgré des data-turn-id ind
     setTimeout: () => {}, clearTimeout: () => {}
   };
   vm.createContext(sandbox);
-  for (const mod of ["spill_heuristics.js", "spill_detector.js", "block_verifier.js", "block_controls_ui.js", "block_manager.js"]) {
+  for (const mod of ["spill_heuristics.js", "spill_detector.js", "suite_banner.js", "suite_prompt_detector.js", "block_verifier.js", "block_controls_ui.js", "turn_compactor.js", "turn_grouper.js", "block_manager.js"]) {
     vm.runInContext(fs.readFileSync(path.join(EXTENSION_DIR, mod), "utf-8"), sandbox);
   }
   const fakeChat = {

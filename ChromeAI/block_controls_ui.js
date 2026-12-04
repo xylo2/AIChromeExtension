@@ -2,7 +2,7 @@
 // Copyright (C) 2026 Utilisateur_A
 
 /**
- * Création des placeholders, boutons d'en-tête et synchronisation visuelle.
+ * Création des placeholders, boutons d'en-tête, synchronisation visuelle et purge DOM.
  */
 class BlockControlsUiHelper {
   /** Initialise l'assistant UI avec le détecteur et l'aperçu SVG. */
@@ -116,6 +116,26 @@ class BlockControlsUiHelper {
     }
   }
 
+  /** Applique la purge DOM sur un bloc suivi tout en préservant son cache. */
+  applyDomPurge(item, customMessage) {
+    const { el, labelEl, purgeButtons, verifyBtn, headerName, spilledNodes } = item;
+    const codeNode = el.tagName === "CODE" ? el : (el.querySelector("code") || el);
+    codeNode.textContent = headerName ? `${headerName} — ${customMessage}` : customMessage;
+    item.purged = true;
+    item.purgeMessage = customMessage;
+    el.setAttribute("data-gmc-purged", "true");
+    el.classList.add("gmc-purged-code");
+    (spilledNodes || []).forEach((n) => n.remove());
+    item.spilledNodes = [];
+    if (labelEl) labelEl.textContent = `✅ ${headerName || "Bloc"} — ${customMessage}`;
+    (purgeButtons || []).forEach((btn) => {
+      btn.disabled = true;
+      btn.classList.add("gmc-purged-btn");
+    });
+    if (verifyBtn && !verifyBtn.disabled) verifyBtn.title = "Vérifier ce bloc avec l'IA";
+    return true;
+  }
+
   /** Délègue la création d'icônes SVG à GmcSvgSanitizerHelper (avec repli minimal). */
   createIconSvg(kind) {
     if (window.GmcSvgSanitizerHelper?.buildIconSvg) {
@@ -142,7 +162,6 @@ class BlockControlsUiHelper {
     const btn = this.createCardActionBtn("gmc-purge-btn", "", "Copier dans watch_clipboard et purger du DOM", () => onPurgeFn(item));
     btn.appendChild?.(this.createIconSvg("copy")); item.purgeButtons.push(btn); return btn;
   }
-
   /** Instancie l'objet de suivi d'un <pre> et sa carte placeholder associée. */
   buildTrackedBlockItem(pre, headerName, preExisting, mgr) {
     const placeholderEl = document.createElement("div"); placeholderEl.className = "gmc-placeholder";
@@ -160,6 +179,7 @@ class BlockControlsUiHelper {
     mainRow.append(labelEl, actionsEl); placeholderEl.append(mainRow, groupListEl);
     return item;
   }
+
   /** Attache le bouton bleu Copier & purger et l'icône Vérifier dans l'en-tête du bloc. */
   attachHeaderControls(pre, item) {
     if (item.isSecondaryInGroup) return;

@@ -68,6 +68,7 @@ class TestStatusServer(unittest.TestCase):
                 with self.assertRaises(urllib.error.HTTPError) as ctx:
                     opener.open(unauth_req, timeout=2.0)
                 self.assertEqual(ctx.exception.code, 401)
+                ctx.exception.close()
 
                 auth_headers = {"X-Watcher-Token": secret_token}
                 req_post = urllib.request.Request(
@@ -86,6 +87,7 @@ class TestStatusServer(unittest.TestCase):
                 with self.assertRaises(urllib.error.HTTPError) as stop_err:
                     opener.open(unauth_stop, timeout=2.0)
                 self.assertEqual(stop_err.exception.code, 401)
+                stop_err.exception.close()
 
                 with patch("os.kill") as mock_kill, patch("threading.Timer") as mock_timer:
                     mock_timer.side_effect = lambda _delay, fn: type("T", (), {"start": lambda self: fn()})()
@@ -132,6 +134,7 @@ class TestStatusServer(unittest.TestCase):
                 with self.assertRaises(urllib.error.HTTPError) as err_ctx:
                     opener.open(f"http://127.0.0.1:{port}/read-file?header={q_bad}", timeout=2.0)
                 self.assertEqual(err_ctx.exception.code, 404)
+                err_ctx.exception.close()
             finally:
                 server.stop()
 

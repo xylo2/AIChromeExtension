@@ -9,7 +9,7 @@ const vm = require("node:vm");
 
 const EXTENSION_DIR = path.resolve(__dirname, "..");
 
-test("ChromeAI supporte deepseek.com, chat.deepseek.com et le découpage en lots <= 22k tokens", () => {
+test("ChromeAI supporte deepseek.com, https://deepseek.com et le découpage en lots <= 22k tokens", () => {
   const dsRoot = ["deepseek", "com"].join(".");
   const dsHost = "chat." + dsRoot;
   const dsOrigin = "https://" + dsHost;
@@ -91,7 +91,7 @@ test("ChromeAI supporte deepseek.com, chat.deepseek.com et le découpage en lots
     }
   };
   vm.createContext(sandbox);
-  for (const mod of ["spill_heuristics.js", "spill_detector.js", "file_attacher.js", "chat_injector.js", "token_budget.js", "composer_ui.js", "export_menu.js", "git_commit_ui.js", "git_panel.js", "svg_sanitizer.js", "svg_preview.js", "block_verifier.js", "block_controls_ui.js", "block_manager.js", "test_panel.js", "test_actions.js", "content_events.js", "content.js", "bg_native_helper.js"]) {
+  for (const mod of ["spill_heuristics.js", "spill_detector.js", "file_attacher.js", "chat_injector.js", "token_budget_storage.js", "token_budget.js", "composer_ui.js", "export_prompt_helper.js", "export_menu.js", "git_commit_ui.js", "git_panel.js", "svg_sanitizer.js", "svg_preview.js", "suite_banner.js", "suite_prompt_detector.js", "block_verifier.js", "block_controls_ui.js", "turn_compactor.js", "block_manager.js", "test_panel.js", "test_actions.js", "content_events.js", "content.js", "bg_native_helper.js"]) {
     vm.runInContext(fs.readFileSync(path.join(EXTENSION_DIR, mod), "utf-8"), sandbox);
   }
 

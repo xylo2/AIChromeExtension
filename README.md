@@ -1,28 +1,33 @@
-# AIChromeExtension (`ChromeAI` & `watch_clipboard`)
+# AIChromeExtension (`ChromeAI`, `watch_clipboard` & `export`)
 
 [![CI][ci-badge]][ci-url]
 [![License: GPL v3][lic-badge]](LICENSE)
 
-Extension Chromium (Manifest V3) et service local Python permettant de collaborer efficacement avec les assistants IA web (Google AI Mode, DeepSeek) pour générer, assembler, vérifier et tester du code localement sans transfert réseau externe.
+Extension Chromium (Manifest V3) et service local Python permettant de collaborer efficacement avec les assistants IA web (Google AI Mode, DeepSeek) pour générer, assembler, vérifier, tester et versionner du code localement sans transfert réseau externe.
 
 ## Fonctionnalités principales
 
 - **Extension `ChromeAI`** :
-  - Repliage et regroupement automatique par tour des blocs de code (`=== FILE: ... ===` et `=== FILE_PART: ... | k/N ===`).
-  - Récupération des débordements hors bloc, purge DOM à la demande et aperçu/téléchargement sécurisé des images SVG.
-  - Barre flottante d'actions rapides : sélecteur de projet actif, suivi du budget de tokens, correction syntaxique automatique (`⚡ Fix ON`), exécution et streaming en direct des tests unitaires (`🧪 Tests`, `🎯 Relancer KO`, `📊 Couverture`), panneau `Git` (`status`, `diff -U2`, `commit`, `push`), consultation de `TODO.md` et export consolidé par lots.
+  - Repliage, regroupement par tour et purge DOM à la demande des blocs de code (`=== FILE: ... ===` et `=== FILE_PART: ... | k/N ===`), récupération des débordements hors bloc, repliage manuel des anciens tours et aperçu/téléchargement sécurisé des images SVG.
+  - Barre flottante modulaire : sélecteur de projet actif, jauge de contexte monotone par conversation (`1M` Google AI / `128k` DeepSeek) avec teinte progressive du compositeur, correction syntaxique automatique (`⚡ Fix ON`), cycle automatique sécurisé (`🔄 Cycle ON/OFF`), fenêtre interactive des options CLI de tests, exécution et streaming en direct (`🧪 Lancer les tests`, `🎯 Relancer les tests KO`, `📊 Couverture de tests`), panneau `Git` (`Diff seul` / `Diff + Commit`, `commit`, `push`), éditeur `TODO.md`, `🔨 Générer le package` et export consolidé par lots.
 - **Service local `watch_clipboard`** :
-  - Surveillance continue du presse-papiers système et assemblage multi-parties vers le répertoire cible avec garde-fou anti-traversée de chemin.
-  - Validation syntaxique automatique après écriture (`.py`, `.json`, `.js`) et contrôle de taille des fichiers/fonctions.
-  - Micro-serveur HTTP local (`127.0.0.1:18765`) authentifié par jeton de session et hôte Native Messaging (`com.watch_clipboard.host`).
+  - Surveillance continue du presse-papiers système (sans verrouillage Win32 via `GetClipboardSequenceNumber`) et assemblage multi-parties vers le répertoire cible avec garde-fou anti-traversée de chemin et validation des projets du workspace.
+  - Validation syntaxique automatique après écriture (`.py`, `.json`, `.js`), contrôle du plafond de 250 lignes par fichier source, purge automatique du cache partiel en cas d'erreur de syntaxe et historique dédupliqué des 10 derniers fichiers.
+  - Micro-serveur HTTP local (`127.0.0.1:18765`) authentifié par jeton de session (`X-Watcher-Token`) et hôte Native Messaging (`com.watch_clipboard.host`).
 - **Outil d'export `export` (`ProjectExporter`)** :
-  - Consolidation d'un projet selon 5 périmètres (`full`, `code`, `tests`, `modified`, `skeleton`) en respectant `.gitignore` et les contrats d'interface des projets frères.
+  - Consolidation d'un projet selon 5 périmètres (`modified`, `skeleton`, `code`, `tests`, `full`) avec filtrage par sous-dossiers, inclusion optionnelle de `TODO.md` et des contrats d'interface des projets frères (`*_interface.md`).
+
+## Documentation
+
+- [`docs/SPECIFICATIONS_FONCTIONNELLES.md`](docs/SPECIFICATIONS_FONCTIONNELLES.md) : spécifications fonctionnelles détaillées de l'ensemble du système (`ChromeAI`, `watch_clipboard`, `export`).
+- [`docs/TOOLS_ENVIRONMENT_INTERFACE.md`](docs/TOOLS_ENVIRONMENT_INTERFACE.md) : contrat d'interface partagé avec les projets frères du workspace.
+
 ## Architecture du dépôt
 
-- `ChromeAI/` : extension navigateur Manifest V3 (`manifest.json`, `background.js`, scripts d'interface et suite de tests `node --test`).
-- `watch_clipboard/` : démon Python de surveillance presse-papiers, serveur HTTP local, hôte Native Messaging et lanceur de tests.
+- `ChromeAI/` : extension navigateur Manifest V3 (`manifest.json`, `background.js`, modules UI/automatisation et suite de tests `node --test`).
+- `watch_clipboard/` : démon Python de surveillance presse-papiers, serveur HTTP local, hôte Native Messaging et lanceurs de tests.
 - `export/` : utilitaire CLI et bibliothèque `project_exporter` d'export consolidé.
-- `docs/` : contrats d'interface et documentation technique (`TOOLS_ENVIRONMENT_INTERFACE.md`).
+- `docs/` : spécifications fonctionnelles et contrats d'interface.
 
 ## Installation et démarrage rapide
 
@@ -33,7 +38,7 @@ Extension Chromium (Manifest V3) et service local Python permettant de collabore
   - Windows PowerShell : `.venv\Scripts\Activate.ps1`
   - Linux / macOS : `source .venv/bin/activate`
 - Installer les dépendances :
-  - `pip install -r requirements.txt`
+  - `pip install -e .`
 
 ### 2. Installation de l'extension et de l'hôte Native Messaging
 

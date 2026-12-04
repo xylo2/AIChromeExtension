@@ -47,7 +47,7 @@ test("En-têtes projet sur les popins, fermeture auto Export/Git (Diff seul vs C
     setTimeout: () => 1, clearTimeout() {}
   };
   vm.createContext(sandbox);
-  for (const mod of ["spill_heuristics.js", "spill_detector.js", "panel_drag_helper.js", "export_menu.js", "git_panel.js", "todo_panel.js", "event_history_panel.js", "test_args_menu.js", "block_verifier.js"]) {
+  for (const mod of ["spill_heuristics.js", "spill_detector.js", "panel_drag_helper.js", "export_menu.js", "git_panel.js", "todo_panel.js", "event_history_panel.js", "test_args_menu.js", "suite_banner.js", "suite_prompt_detector.js", "block_verifier.js"]) {
     vm.runInContext(fs.readFileSync(path.join(EXTENSION_DIR, mod), "utf-8"), sandbox);
   }
   const fakeChat = { dropFile() {}, insertPrompt(txt) { sentPrompts.push(txt); return true; } };

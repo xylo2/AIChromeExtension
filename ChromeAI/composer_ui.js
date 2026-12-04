@@ -6,7 +6,7 @@
  * (à droite près du micro), suivi des pièces jointes manuelles et teinte progressive.
  */
 class ComposerQuickButtonsManager {
-  /** Initialise la liste d'excuses, le groupe de boutons rapides et la pastille tokens. */
+  /** Initialise la liste d'excuses, le groupe rapide et la pastille tokens. */
   constructor(chatInjector, bottomRow, exportBtn, tokenBudget = null) {
     this.chat = chatInjector;
     this.bottomRow = bottomRow;
@@ -30,16 +30,23 @@ class ComposerQuickButtonsManager {
     this.tokenPillEl.className = "gmc-budget-pill";
     this.tokenPillEl.textContent = "📊 0 / 1M tok";
     this.tokenPillEl.addEventListener?.("click", () => {
-      if (this.budget) { this.budget.reset(); this.syncTokenPillDisplay(); }
+      if (this.budget) {
+        this.budget.reset();
+        this.syncTokenPillDisplay();
+      }
     });
   }
 
   /** Tire aléatoirement une excuse humoristique de développeur. */
-  pickExcuse() { return this.EXCUSES.at(Math.floor(Math.random() * this.EXCUSES.length)); }
+  pickExcuse() {
+    return this.EXCUSES.at(Math.floor(Math.random() * this.EXCUSES.length));
+  }
 
-  /** Met à jour le texte, la couleur et l'infobulle de tokenPillEl depuis this.budget. */
+  /** Met à jour le texte, la couleur et l'infobulle de tokenPillEl. */
   syncTokenPillDisplay(explicitLevel = null) {
-    const info = this.budget ? this.budget.formatBadgeState() : { level: "pass", label: "📊 0 / 1M tok", title: "" };
+    const info = this.budget
+      ? this.budget.formatBadgeState()
+      : { level: "pass", label: "📊 0 / 1M tok", title: "" };
     const lvl = explicitLevel || info.level || "pass";
     this.tokenPillEl.textContent = info.label;
     if (info.title) this.tokenPillEl.title = info.title;
@@ -48,7 +55,7 @@ class ComposerQuickButtonsManager {
     return lvl;
   }
 
-  /** Détermine l'action prioritaire suggérée dans la barre de conversation (hors tests). */
+  /** Détermine l'action prioritaire suggérée dans la barre de conversation. */
   resolveGuidedAction({ watcherState, canCommitMsg }) {
     if (!watcherState?.running) return null;
     const rawEv = String(watcherState.lastEvent || "").trim();
@@ -62,12 +69,13 @@ class ComposerQuickButtonsManager {
     return null;
   }
 
-  /** Indique si la conversation AI est démarrée ou si le compositeur est en bas de page. */
+  /** Indique si la conversation AI est démarrée ou si le compositeur est en bas. */
   hasStartedConversation() {
     if (document.querySelector("[data-scope-id='turn'], [data-aim-turn], [data-turn-id], message-content, model-response, user-query, .conversation-container, .ds-message, .ds-markdown")) return true;
     const inputEl = this.chat.findChatInputElement();
     return Boolean(inputEl && this.isBottomComposer(inputEl));
   }
+
   /** Insère le groupe de boutons rapides dans la barre flottante en repli. */
   attachToFloatingBar() {
     this.groupEl.classList.remove("gmc-composer-below");
@@ -76,7 +84,7 @@ class ComposerQuickButtonsManager {
     }
   }
 
-  /** Vérifie que le champ de saisie appartient bien au compositeur inférieur du chat. */
+  /** Vérifie que le champ de saisie appartient bien au compositeur inférieur. */
   isBottomComposer(inputEl) {
     if (!inputEl || inputEl.closest('form[action="/search"], [role="search"]')) return false;
     if (typeof inputEl.getBoundingClientRect !== "function") return true;
@@ -85,8 +93,7 @@ class ComposerQuickButtonsManager {
     if (rect.height === 0 && document.hidden) return true;
     return rect.height > 0 && (viewH === 0 || rect.top >= viewH * 0.45);
   }
-
-  /** Localise le bouton d'ajout/trombone du compositeur (Google AI ou DeepSeek). */
+  /** Localise le bouton d'ajout/trombone du compositeur. */
   findComposerAttachButton(box, inputEl) {
     const candidates = Array.from(box.querySelectorAll("button, [role='button']")).filter(
       (btn) => !btn.closest(".gmc-composer-quick-group") && !String(btn.className || "").includes("gmc-")
@@ -108,37 +115,27 @@ class ComposerQuickButtonsManager {
     const candidates = Array.from(box.querySelectorAll?.("button, [role='button']") || []).filter(
       (b) => !String(b.className || "").includes("gmc-") && !b.closest?.(".gmc-composer-quick-group")
     );
-    return candidates.find((btn) => {
-      const meta = `${btn.getAttribute?.("aria-label") || ""} ${btn.getAttribute?.("title") || ""} ${btn.textContent || ""}`.toLowerCase();
-      return /\b(?:micro|microphone|dict[eé]e|voice|vocal|speech|audio)\b/.test(meta);
-    }) || null;
+    return candidates.find((btn) => /\b(?:micro|microphone|dict[eé]e|voice|vocal|speech|audio)\b/.test(
+      `${btn.getAttribute?.("aria-label") || ""} ${btn.getAttribute?.("title") || ""} ${btn.textContent || ""}`.toLowerCase()
+    )) || null;
   }
 
-  /** Compte les fichiers joints manuellement via input[type=file] ou puces du compositeur. */
-  trackManualAttachments(composerBox) {
-    if (!this.budget || typeof document === "undefined") return;
-    if (!this.manualFileListenerBound && typeof document.addEventListener === "function") {
-      this.manualFileListenerBound = true;
-      document.addEventListener("change", (ev) => {
-        const inp = ev?.target;
-        if (!inp || inp.tagName !== "INPUT" || inp.type !== "file" || !inp.files?.length) return;
-        for (const f of Array.from(inp.files)) {
-          if (f?.name && f.name === this.chat?.pendingAttachmentName) continue;
-          this.budget.recordManualAttachment?.(`input:${f?.name || "file"}:${f?.size || 0}`, Number(f?.size || 0));
-        }
-        this.syncTokenPillDisplay();
-      }, true);
-    }
-    const chipSel = "[data-file-name], [data-testid*='file'], [data-testid*='attachment'], .ds-file-card, [class*='file-card'], [class*='attachment-card']";
-    for (const chip of Array.from(composerBox?.querySelectorAll?.(chipSel) || [])) {
-      if (String(chip.className || "").includes("gmc-") || chip.tagName === "INPUT") continue;
-      const lbl = String(chip.getAttribute?.("data-file-name") || chip.textContent || "").trim();
-      if (lbl && !(this.chat?.pendingAttachmentName && lbl.includes(this.chat.pendingAttachmentName))) {
-        this.budget.recordManualAttachment?.(`dom:${lbl}`, 0);
+  /** Compte les fichiers joints manuellement dans le compositeur. */
+  trackManualAttachments() {
+    if (!this.budget || typeof document === "undefined" || this.manualFileListenerBound || typeof document.addEventListener !== "function") return;
+    this.manualFileListenerBound = true;
+    document.addEventListener("change", (ev) => {
+      const inp = ev?.target;
+      if (!inp || inp.tagName !== "INPUT" || inp.type !== "file" || !inp.files?.length) return;
+      for (const f of Array.from(inp.files)) {
+        if (f?.name && f.name === this.chat?.pendingAttachmentName) continue;
+        this.budget.recordManualAttachment?.(`input:${f?.name || "file"}:${f?.size || 0}`, Number(f?.size || 0));
       }
-    }
+      this.syncTokenPillDisplay();
+    }, true);
   }
-  /** Applique la teinte progressive (vert/orange/rouge) directement sur la boîte du compositeur. */
+
+  /** Applique la teinte progressive (vert/orange/rouge) sur le compositeur. */
   applyComposerTint(composerBox, level = "pass") {
     if (this.tintedComposerEl && this.tintedComposerEl !== composerBox) {
       this.tintedComposerEl.classList?.remove("gmc-composer-tinted", "gmc-composer-budget-green", "gmc-composer-budget-orange", "gmc-composer-budget-red");
@@ -147,12 +144,11 @@ class ComposerQuickButtonsManager {
     if (!composerBox || !composerBox.classList) return;
     composerBox.classList.add("gmc-composer-tinted");
     composerBox.classList.remove("gmc-composer-budget-green", "gmc-composer-budget-orange", "gmc-composer-budget-red");
-    const cls = level === "fail" ? "gmc-composer-budget-red" : (level === "warn" ? "gmc-composer-budget-orange" : "gmc-composer-budget-green");
-    composerBox.classList.add(cls);
+    composerBox.classList.add(level === "fail" ? "gmc-composer-budget-red" : (level === "warn" ? "gmc-composer-budget-orange" : "gmc-composer-budget-green"));
     this.tintedComposerEl = composerBox;
   }
 
-  /** Positionne la pastille budget à droite juste avant le micro dans composerBox. */
+  /** Positionne la pastille budget à droite juste avant le micro. */
   mountBudgetPillNearMic(composerBox, pillEl) {
     if (!composerBox || !pillEl) return;
     if (pillEl.style) pillEl.style.display = "inline-flex";
@@ -161,39 +157,40 @@ class ComposerQuickButtonsManager {
       (b) => !String(b.className || "").includes("gmc-") && !b.closest?.(".gmc-composer-quick-group")
     );
     const rightTarget = micBtn || (allBtns.length >= 2 ? allBtns.at(-1) : null);
-    if (rightTarget?.parentElement) {
-      let anchor = rightTarget;
-      while (anchor.parentElement && anchor.parentElement !== composerBox && anchor.parentElement.children.length <= 1) anchor = anchor.parentElement;
-      if (anchor.parentElement && (pillEl.parentElement !== anchor.parentElement || pillEl.nextSibling !== anchor)) {
-        anchor.parentElement.insertBefore(pillEl, anchor);
-      }
+    if (!rightTarget?.parentElement) return;
+    let anchor = rightTarget;
+    while (anchor.parentElement && anchor.parentElement !== composerBox && anchor.parentElement.children.length <= 1) {
+      anchor = anchor.parentElement;
+    }
+    if (anchor.parentElement && (pillEl.parentElement !== anchor.parentElement || pillEl.nextSibling !== anchor)) {
+      anchor.parentElement.insertBefore(pillEl, anchor);
     }
   }
 
-  /** Insère le groupe de boutons rapides à côté du bouton + dans la barre du compositeur. */
+  /** Insère le groupe de boutons rapides à côté du bouton +. */
   insertQuickGroupNearPlus(box, plusBtn, inputEl) {
     let anchor = plusBtn;
     while (anchor.parentElement && anchor.parentElement !== box && !anchor.parentElement.contains(inputEl)) {
       const parent = anchor.parentElement;
-      const isControlShell = anchor.tagName === "BUTTON" || anchor.getAttribute?.("role") === "button" || parent.children.length <= 2;
-      if (!isControlShell) break;
+      const isShell = anchor.tagName === "BUTTON" || anchor.getAttribute?.("role") === "button" || parent.children.length <= 2;
+      if (!isShell) break;
       anchor = parent;
     }
-    const rowContainer = anchor.parentElement, siblingInputBox = anchor.nextElementSibling;
-    if (siblingInputBox && siblingInputBox.contains(inputEl) && box.parentElement) {
+    const row = anchor.parentElement;
+    if (anchor.nextElementSibling?.contains?.(inputEl) && box.parentElement) {
       if (this.groupEl.parentElement !== box.parentElement || box.nextSibling !== this.groupEl) {
         this.groupEl.classList.add("gmc-composer-below");
         box.parentElement.insertBefore(this.groupEl, box.nextSibling);
       }
       return;
     }
-    if (rowContainer && (this.groupEl.parentElement !== rowContainer || anchor.nextSibling !== this.groupEl)) {
+    if (row && (this.groupEl.parentElement !== row || anchor.nextSibling !== this.groupEl)) {
       this.groupEl.classList.remove("gmc-composer-below");
-      rowContainer.insertBefore(this.groupEl, anchor.nextSibling);
+      row.insertBefore(this.groupEl, anchor.nextSibling);
     }
   }
 
-  /** Localise le conteneur global du compositeur englobant +, la saisie et le micro à droite. */
+  /** Localise le conteneur global du compositeur englobant +, saisie et micro. */
   findFullComposerBox(inputEl) {
     let box = inputEl.parentElement;
     let firstWithPlus = null;
@@ -214,7 +211,7 @@ class ComposerQuickButtonsManager {
     return firstWithPlus;
   }
 
-  /** Monte les boutons rapides près du +, teinte composerBox et place la pastille près du micro. */
+  /** Monte les boutons rapides près du +, teinte le compositeur et place la pastille près du micro. */
   mount(externalPill = null, explicitLevel = null) {
     document.querySelectorAll(".gmc-composer-quick-group").forEach((el) => { if (el !== this.groupEl) el.remove?.(); });
     const pillEl = externalPill || this.tokenPillEl;
@@ -224,7 +221,7 @@ class ComposerQuickButtonsManager {
     if (!this.isBottomComposer(inputEl)) { this.attachToFloatingBar(); return; }
     const found = this.findFullComposerBox(inputEl);
     if (found?.plusBtn?.parentElement && found.box.contains(found.plusBtn)) {
-      this.trackManualAttachments(found.box);
+      this.trackManualAttachments();
       const lvl = this.syncTokenPillDisplay(explicitLevel);
       if (externalPill && externalPill !== this.tokenPillEl) { externalPill.textContent = this.tokenPillEl.textContent; externalPill.title = this.tokenPillEl.title; }
       this.applyComposerTint(found.box, lvl);

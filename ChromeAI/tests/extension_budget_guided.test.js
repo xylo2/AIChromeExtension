@@ -8,152 +8,138 @@ const vm = require("node:vm");
 
 const EXTENSION_DIR = path.resolve(__dirname, "..");
 
-test("TokenBudgetManager persiste par conversation et migre un export récent", () => {
-  const baseSearch = ["https:/", "://google.com", "search"].join("/");
-  let storageData = { gmcTokenBudgets: {} };
-  let turnNodes = [];
-  const mainNode = { textContent: "x".repeat(400) };
-
+test("TokenBudgetManager persiste, reste monotone sur transition SPA/2e export et gère DeepSeek 128k", () => {
+  const store = {};
+  const loc = { href: "https://www.google.com", host: "https://www.google.com", hostname: "https://www.google.com", pathname: "/search" };
   const sandbox = {
-    window: { location: { href: baseSearch + "?udm=50&mstk=thread1" } },
-    document: { querySelectorAll: () => turnNodes, querySelector: () => mainNode },
+    window: { location: loc },
+    document: { querySelectorAll: () => [] },
     chrome: {
       storage: {
         local: {
-          get: (_k, cb) => cb({ ...storageData }),
-          set: (obj) => { Object.assign(storageData, obj); },
-          remove: (k) => { delete storageData[k]; }
+          get: (keys, cb) => {
+            const list = Array.isArray(keys) ? keys : [keys];
+            const out = {};
+            for (const k of list) out[k] = store[k];
+            cb(out);
+          },
+          set: (obj, cb) => { Object.assign(store, obj); if (cb) cb(); },
+          remove: (k, cb) => { delete store[k]; if (cb) cb(); }
         }
       }
     }
   };
   vm.createContext(sandbox);
+  vm.runInContext(fs.readFileSync(path.join(EXTENSION_DIR, "token_budget_storage.js"), "utf-8"), sandbox);
   vm.runInContext(fs.readFileSync(path.join(EXTENSION_DIR, "token_budget.js"), "utf-8"), sandbox);
 
-  const budget = new sandbox.window.GmcTokenBudgetManager();
-  const thread1Key = budget.getConversationKey();
-  storageData.gmcTokenBudgets[thread1Key] = 12000;
-  budget.syncFromStorage();
-  assert.equal(budget.sessionTokens, 12000);
-  assert.equal(budget.estimateConversationDomTokens(), 100);
-  assert.equal(budget.getTotalEstimatedTokens(), 12100);
+  const mgr = new sandbox.window.GmcTokenBudgetManager();
+  assert.equal(mgr.getMaxContextTokens(), 1000000);
+  mgr.syncFromStorage();
+  mgr.recordPayload("x".repeat(35000));
+  const afterFirstExport = mgr.getTotalTokens();
+  assert.ok(afterFirstExport >= 11000);
 
-  budget.recordPayload("y".repeat(400));
-  assert.equal(storageData.gmcTokenBudgets[thread1Key], 12100);
+  loc.href = "https://www.google.com";
+  mgr.syncFromStorage();
+  assert.equal(mgr.getTotalTokens(), afterFirstExport);
 
-  sandbox.window.location.href = baseSearch + "?udm=50";
-  budget.syncFromStorage();
-  budget.recordPayload("z".repeat(400), 130500);
-  assert.equal(storageData.gmcPendingBudget.tokens, 130500);
+  mgr.recordPayload("x".repeat(35000));
+  const afterSecondExport = mgr.getTotalTokens();
+  assert.ok(afterSecondExport > afterFirstExport);
 
-  sandbox.window.location.href = baseSearch + "?udm=50&mstk=newThread";
-  const newThreadKey = budget.getConversationKey();
-  budget.syncFromStorage();
-  assert.equal(budget.sessionTokens, 130500);
-  assert.equal(storageData.gmcTokenBudgets[newThreadKey], 130500);
+  mgr.syncFromStorage();
+  assert.equal(mgr.getTotalTokens(), afterSecondExport);
+  assert.ok(mgr.buildVerificationPrompt().includes("tokens"));
+
+  mgr.recordPurgedBlock("file_a.py|14000", 14000);
+  const afterPurge = mgr.getTotalTokens();
+  mgr.recordPurgedBlock("file_a.py|14000", 14000);
+  assert.equal(mgr.getTotalTokens(), afterPurge);
+
+  const dsRoot = ["deepseek", "com"].join(".");
+  loc.hostname = "chat." + dsRoot;
+  loc.href = "https://" + loc.hostname + "/a/chat/s/thread-1";
+  assert.equal(mgr.getMaxContextTokens(), 128000);
+  assert.ok(mgr.formatBadgeState().label.includes("/ 128k"));
+
+  loc.hostname = "https://www.google.com";
+  loc.href = "https://www.google.com";
+  const mgr2 = new sandbox.window.GmcTokenBudgetManager();
+  mgr2.recordPendingFreshExport("y".repeat(70000));
+  mgr2.syncFromStorage();
+  assert.ok(mgr2.getTotalTokens() >= 21000);
+  assert.equal(mgr2.formatBadgeState().level, "pass");
 });
-test("ExportMenuManager, TestActionsController et ComposerQuickButtonsManager", async () => {
-  let turnCount = 3, confirmCalls = 0, confirmReply = false;
-  const prompts = [], timers = [], bgMsgs = [];
-  const makeNode = (tag = "DIV") => ({
-    tagName: tag, type: "", className: "", textContent: "", title: "",
-    disabled: false, checked: false, dataset: {}, style: {},
-    scrollTop: 0, scrollHeight: 100, children: [], listeners: {},
-    parentElement: null, nextSibling: null, nextElementSibling: null,
-    classList: {
-      set: new Set(),
-      add(...cs) { cs.forEach((c) => this.set.add(c)); },
-      remove(...cs) { cs.forEach((c) => this.set.delete(c)); },
-      toggle(c, f) { f ? this.set.add(c) : this.set.delete(c); },
-      contains(c) { return this.set.has(c); }
-    },
-    getBoundingClientRect: () => ({ top: 680, width: 640, height: 80 }),
-    getAttribute: () => "", closest: () => null,
-    querySelector: () => null, querySelectorAll: () => [],
-    contains(t) { return t === this || this.children.some((c) => c.contains?.(t)); },
-    append(...items) { items.forEach((it) => { it.parentElement = this; this.children.push(it); }); },
-    appendChild(n) { n.parentElement = this; this.children.push(n); return n; },
-    insertBefore(n, ref) {
-      n.parentElement = this; n.nextSibling = ref || null;
-      const idx = this.children.indexOf(ref);
-      if (idx >= 0) this.children.splice(idx, 0, n); else this.children.push(n);
-    },
+test("ExportMenuManager, TestActionsController, clic pastille budget et ComposerQuickButtonsManager", () => {
+  const appended = []; const prompts = []; const sentBg = [];
+  const makeEl = (tag = "DIV") => ({
+    tagName: tag, className: "", textContent: "", title: "", type: "", checked: false, disabled: false, style: {}, children: [], listeners: {},
+    classList: { set: new Set(), add(c) { this.set.add(c); }, remove(c) { this.set.delete(c); }, toggle(c, f) { f ? this.set.add(c) : this.set.delete(c); }, contains(c) { return this.set.has(c); } },
+    append(...items) { items.forEach((it) => this.appendChild(it)); },
+    appendChild(c) { this.children.push(c); return c; },
     addEventListener(ev, fn) { this.listeners[ev] = fn; },
-    remove() { this.parentElement = null; }
+    remove() { const i = appended.indexOf(this); if (i >= 0) appended.splice(i, 1); }
   });
   const sandbox = {
-    window: { innerHeight: 800, confirm: () => { confirmCalls += 1; return confirmReply; } },
-    Node: { ELEMENT_NODE: 1, TEXT_NODE: 3 },
-    setTimeout(fn, ms) { timers.push({ fn, ms }); return timers.length; }, clearTimeout() {},
-    document: {
-      hidden: false, createElement: makeNode, createTextNode: (t) => ({ textContent: t }),
-      body: { appendChild() {} }, querySelector: () => null,
-      querySelectorAll: () => new Array(turnCount).fill({})
-    },
-    chrome: {
-      runtime: {
-        id: "ext-id",
-        sendMessage(msg, cb) {
-          if (msg.type === "EXPORT_PREVIEW") {
-            cb({ ok: true, modes: { skeleton: { files: 10, tokens: 2000 }, code: { files: 10, tokens: 20000 }, tests: { files: 5, tokens: 10000 }, full: { files: 15, tokens: 65000 } } });
-          }
-        }
-      }
-    }
+    window: { location: { href: "https://www.google.com", host: "https://www.google.com", pathname: "/search" } },
+    document: { createElement: makeEl, body: { appendChild(el) { appended.push(el); } }, addEventListener() {}, querySelectorAll: () => [] },
+    chrome: { storage: { local: { get: (_k, cb) => cb?.({}), set() {} } } },
+    setTimeout: () => {}, clearTimeout: () => {}, setInterval: () => {}, clearInterval: () => {}
   };
   vm.createContext(sandbox);
-  for (const mod of ["spill_heuristics.js", "spill_detector.js", "token_budget.js", "composer_ui.js", "export_menu.js", "test_panel.js", "test_actions.js", "block_controls_ui.js"]) {
+  for (const mod of ["token_budget_storage.js", "token_budget.js", "export_prompt_helper.js", "export_menu.js", "test_panel.js", "test_actions.js", "composer_buttons.js", "cycle_directives.js", "cycle_automation.js", "content_automation.js", "build_package_runner.js", "content_events.js"]) {
     vm.runInContext(fs.readFileSync(path.join(EXTENSION_DIR, mod), "utf-8"), sandbox);
   }
   const budget = new sandbox.window.GmcTokenBudgetManager();
+  assert.equal(budget.getRecommendedExportMode(), "full");
+  budget.recordPayload("z".repeat(1800000));
   assert.equal(budget.getRecommendedExportMode(), "skeleton");
-  assert.equal(budget.shouldConfirmHeavyExport(65000), true);
-  assert.equal(budget.formatBadgeState().level, "pass");
-  assert.ok(budget.formatBadgeState().label.includes("/ 1M tok"));
-  budget.recordPayload("x".repeat(1650000));
-  assert.equal(budget.formatBadgeState().level, "warn");
-  budget.recordPayload("x".repeat(1200000));
-  assert.equal(budget.formatBadgeState().level, "fail");
-  budget.reset();
+  budget.recordPayload("z".repeat(800000));
+  assert.equal(budget.getRecommendedExportMode(), "modified");
 
-  let selectedMode = null;
   const menu = new sandbox.window.GmcExportMenuManager(budget);
-  menu.toggle((m) => { selectedMode = m; }, []);
-  menu.menuEl.children.at(1).children.at(3).listeners.click({ stopPropagation() {} });
-  assert.equal(confirmCalls, 1);
-  assert.equal(selectedMode, null);
-
-  const outerCard = makeNode("DIV"), leftRow = makeNode("DIV"), rightRow = makeNode("DIV");
-  const plusBtn = makeNode("BUTTON"); plusBtn.textContent = "+";
-  const micBtn = makeNode("BUTTON"); micBtn.getAttribute = (k) => (k === "aria-label" ? "Microphone" : "");
-  const sendBtn = makeNode("BUTTON"); sendBtn.getAttribute = (k) => (k === "aria-label" ? "Envoyer" : "");
-  const inputEl = makeNode("TEXTAREA");
-  leftRow.append(plusBtn); rightRow.append(micBtn, sendBtn);
-  outerCard.append(inputEl, leftRow, rightRow);
-  outerCard.querySelectorAll = (sel) => (sel.includes("button") ? [plusBtn, micBtn, sendBtn] : []);
-
+  let chosen = null;
+  menu.toggle((mode, subs) => { chosen = { mode, subs: Array.from(subs) }; }, ["src", "tests"], "MonProj");
+  assert.equal(appended.length, 1);
+  appended.at(0).children.at(2).children.at(0).listeners.click();
+  assert.deepEqual(chosen, { mode: "modified", subs: [] });
+  const testsBtn = makeEl("BUTTON");
+  const covBtn = makeEl("BUTTON");
   const fakeChat = {
-    findChatInputElement: () => inputEl, getInputText: () => "",
-    insertPrompt: (t, auto) => { prompts.push({ t, auto }); return true; },
-    insertTestResults: (t, auto) => { prompts.push({ t, auto }); return true; }
+    insertPrompt(txt, auto) { prompts.push({ txt, auto }); return true; },
+    insertTestResults(txt, auto) { prompts.push({ txt, auto }); return true; }
   };
-  const composerUi = new sandbox.window.GmcComposerQuickButtonsManager(fakeChat, makeNode(), makeNode(), budget);
-  budget.recordPayload("x".repeat(1650000));
-  composerUi.mount();
-  assert.equal(outerCard.classList.contains("gmc-composer-budget-orange"), true);
-  assert.equal(composerUi.tokenPillEl.parentElement, rightRow);
-  assert.equal(composerUi.tokenPillEl.nextSibling, micBtn);
-  assert.equal(composerUi.groupEl.parentElement, outerCard);
-
-  const testsBtn = makeNode("BUTTON"), rerunBtn = makeNode("BUTTON");
-  let testCtrl = null;
-  testCtrl = new sandbox.window.GmcTestActionsController(
-    fakeChat, (msg) => { bgMsgs.push(msg); }, () => {},
-    { testsBtn, rerunFailedBtn: rerunBtn, coverageBtn: makeNode() },
-    () => ({ running: true, hasRunTestsClip: true, lastEvent: "[OK] a.py" }),
-    () => { testCtrl?.renderCoverageIndicator(); }, budget
+  const testCtrl = new sandbox.window.GmcTestActionsController(
+    fakeChat, (m, cb) => { sentBg.push(m); if (cb) cb({ ok: true, args: [] }); }, () => {},
+    { testsBtn, coverageBtn: covBtn }, () => ({ running: true, hasRunTestsClip: true }), () => {}, budget
   );
-  await testCtrl.finalizeTestRun({ ok: true, passed: false, output: "FAIL: test_draft (t.S)" });
-  assert.equal(rerunBtn.style.display, "inline-flex");
-  assert.equal(composerUi.resolveGuidedAction({ watcherState: { running: true, hasSyntaxError: true }, canCommitMsg: true }).id, "fix_syntax");
+  testCtrl.lastUncoveredReport = "COUVERTURE GLOBALE : 82.0%\n- app.py : 10-12";
+  testCtrl.lastTestsPassed = true;
+  testCtrl.renderCoverageIndicator();
+  assert.equal(covBtn.style.display, "inline-flex");
+  covBtn.listeners.click();
+  assert.equal(prompts.length, 1);
+  assert.equal(covBtn.style.display, "none");
+
+  const budgetPill = makeEl("BUTTON");
+  const els = { budgetPill, statusPill: makeEl("SPAN"), autoSyntaxBtn: makeEl("BUTTON"), autoTestBtn: makeEl("BUTTON"), purgeBtn: makeEl("BUTTON"), eventPill: makeEl("SPAN"), commitMsgBtn: makeEl("BUTTON"), gitBtn: makeEl("BUTTON"), exportBtn: makeEl("BUTTON"), testsBtn, testLogBtn: makeEl("BUTTON"), yesBtn: makeEl("BUTTON"), nextBtn: makeEl("BUTTON"), excuseBtn: makeEl("BUTTON") };
+  const evCtrl = new sandbox.window.GmcContentEventsController({
+    els, blockManager: { resetAutoSuiteQuota() {}, purgeAll() {} }, chatInjector: fakeChat,
+    gitManager: { buildCommitMessageOnlyPrompt: () => "" }, exportMenu: null, testActions: testCtrl,
+    composerUi: { pickExcuse: () => "" }, eventHistoryPanel: null, tokenBudget: budget,
+    sendBgMessage() {}, setBtnState() {}, triggerProjectExport() {}, updateIndicators() {},
+    getWatcherState: () => ({ running: true }), setWatcherState() {}, isStarting: () => false,
+    setStarting() {}, canRequestCommitMsg: () => false, clearCommitMsgFlag() {}
+  });
+  evCtrl.bindAll();
+  const beforeClickTokens = budget.getTotalTokens();
+  budgetPill.listeners.click();
+  assert.ok(budget.getTotalTokens() >= beforeClickTokens);
+  assert.ok(prompts.at(-1).txt.includes("estimation"));
+
+  const quickMgr = new sandbox.window.GmcComposerQuickButtonsManager(fakeChat, null, null, budget);
+  assert.equal(quickMgr.resolveGuidedAction({ watcherState: { running: true, hasSyntaxError: true } }).id, "fix_syntax");
+  assert.equal(quickMgr.resolveGuidedAction({ watcherState: { running: true }, canCommitMsg: true }).id, "commit_msg");
+  assert.equal(quickMgr.resolveGuidedAction({ watcherState: { running: true, hasRunTestsClip: true } }), null);
 });

@@ -23,6 +23,7 @@ class ClipboardWatcher:
         self.config: WatcherConfig = config
         self._root: Optional[tk.Tk] = None
         self._last_seq_num: Optional[int] = None
+        self._consecutive_read_errors: int = 0
         self._browser_exe: str = os.environ.get("WATCH_CLIPBOARD_BROWSER_EXE", "").strip()
         self._started_at: float = time.monotonic()
         self._last_browser_check: float = self._started_at
@@ -49,20 +50,40 @@ class ClipboardWatcher:
             return int(ctypes.windll.user32.GetClipboardSequenceNumber())
         except Exception:
             return None
+    def _recreate_tk_root(self) -> None:
+        """Recrée la fenêtre Tk cachée si la boucle Win32 du presse-papiers est figée."""
+        if self._root is not None:
+            try:
+                self._root.destroy()
+            except Exception:
+                pass
+        try:
+            new_root = tk.Tk()
+            new_root.withdraw()
+            self._root = new_root
+            self._consecutive_read_errors = 0
+        except Exception:
+            self._root = None
 
     def _get_clipboard_text(self, retries: int = 3) -> Optional[str]:
-        """Lit le contenu texte du presse-papiers avec tentatives en cas de contention."""
+        """Lit le contenu texte du presse-papiers avec tentatives et réinitialisation Tk."""
         if self._root is None:
             return ""
         for attempt in range(retries):
             try:
-                return self._root.clipboard_get()
+                text: str = self._root.clipboard_get()
+                self._consecutive_read_errors = 0
+                return text
             except tk.TclError as exc:
                 err_msg: str = str(exc).lower()
                 if "doesn't exist" in err_msg or "selection" in err_msg:
+                    self._consecutive_read_errors = 0
                     return ""
                 if attempt < retries - 1:
                     time.sleep(0.015)
+        self._consecutive_read_errors += 1
+        if self._consecutive_read_errors >= 5:
+            self._recreate_tk_root()
         return None
 
     def _clear_clipboard_once(self) -> None:
@@ -82,7 +103,6 @@ class ClipboardWatcher:
                 self._root.update()
             except tk.TclError:
                 pass
-
     def _restore_clipboard_text(self, previous_text: str) -> None:
         """Restaure le contenu précédent dans le presse-papiers ou le vide s'il était vide."""
         if not previous_text:
@@ -100,29 +120,38 @@ class ClipboardWatcher:
         """Exécute la boucle infinie de scrutation du presse-papiers jusqu'à interruption."""
         last_seen: str = initial_last_seen
         saved_user_clip: str = initial_last_seen if (initial_last_seen and not self.assembler.has_file_tags(initial_last_seen)) else ""
+        empty_seq_seen: Optional[int] = None
         while True:
             if self._should_exit_with_browser():
                 print(f"\nNavigateur ({self._browser_exe}) fermé : arrêt automatique de watch_clipboard.")
                 break
-            seq_num: Optional[int] = self._get_win32_sequence_number()
-            if seq_num is not None and seq_num == self._last_seq_num:
-                time.sleep(self.config.poll_interval)
-                continue
-            current: Optional[str] = self._get_clipboard_text()
-            if current is not None:
-                if seq_num is not None:
-                    self._last_seq_num = seq_num
-                if current and current != last_seen:
-                    if not self.assembler.has_file_tags(current):
-                        saved_user_clip = current
-                        last_seen = current
-                    elif self.assembler.process_text(current) > 0:
-                        self._restore_clipboard_text(saved_user_clip)
-                        last_seen = saved_user_clip
-                        self._last_seq_num = self._get_win32_sequence_number()
-                        print("--> Bloc(s) traité(s).\n", flush=True)
-                    else:
-                        last_seen = current
+            try:
+                seq_num: Optional[int] = self._get_win32_sequence_number()
+                if seq_num is not None and seq_num == self._last_seq_num:
+                    time.sleep(self.config.poll_interval)
+                    continue
+                current: Optional[str] = self._get_clipboard_text()
+                if current == "" and seq_num is not None and empty_seq_seen != seq_num:
+                    empty_seq_seen = seq_num
+                    time.sleep(0.05)
+                    continue
+                if current is not None:
+                    empty_seq_seen = None
+                    if seq_num is not None:
+                        self._last_seq_num = seq_num
+                    if current and current != last_seen:
+                        if not self.assembler.has_file_tags(current):
+                            saved_user_clip = current
+                            last_seen = current
+                        elif self.assembler.process_text(current) > 0:
+                            self._restore_clipboard_text(saved_user_clip)
+                            last_seen = saved_user_clip
+                            self._last_seq_num = self._get_win32_sequence_number()
+                            print("--> Bloc(s) traité(s).\n", flush=True)
+                        else:
+                            last_seen = current
+            except Exception as exc:
+                print(f"[AVERTISSEMENT] Erreur transitoire presse-papiers : {exc}", flush=True)
             time.sleep(self.config.poll_interval)
 
     def start(self) -> None:
