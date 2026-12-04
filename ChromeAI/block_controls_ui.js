@@ -118,13 +118,13 @@ class BlockControlsUiHelper {
 
   /** Applique la purge DOM sur un bloc suivi tout en préservant son cache. */
   applyDomPurge(item, customMessage) {
-    const { el, labelEl, purgeButtons, verifyBtn, headerName, spilledNodes } = item;
+    const { el, labelEl, purgeButtons, verifyBtn, batchBtn, headerName, spilledNodes } = item;
     const codeNode = el.tagName === "CODE" ? el : (el.querySelector("code") || el);
     codeNode.textContent = headerName ? `${headerName} — ${customMessage}` : customMessage;
     item.purged = true;
     item.purgeMessage = customMessage;
     el.setAttribute("data-gmc-purged", "true");
-    el.classList.add("gmc-purged-code");
+    el.classList.add("gmc-purged-code", "gmc-collapsed-code");
     (spilledNodes || []).forEach((n) => n.remove());
     item.spilledNodes = [];
     if (labelEl) labelEl.textContent = `✅ ${headerName || "Bloc"} — ${customMessage}`;
@@ -132,6 +132,10 @@ class BlockControlsUiHelper {
       btn.disabled = true;
       btn.classList.add("gmc-purged-btn");
     });
+    if (batchBtn?.style) {
+      batchBtn.disabled = true;
+      batchBtn.style.display = "none";
+    }
     if (verifyBtn && !verifyBtn.disabled) verifyBtn.title = "Vérifier ce bloc avec l'IA";
     return true;
   }
