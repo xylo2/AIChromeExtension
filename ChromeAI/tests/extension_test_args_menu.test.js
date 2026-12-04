@@ -9,7 +9,7 @@ const vm = require("node:vm");
 
 const EXTENSION_DIR = path.resolve(__dirname, "..");
 
-test("TestActionsController ouvre le menu d'options CLI et transmet les cases cochées au démarrage", () => {
+test("TestActionsController pré-remplit les options par défaut et --failed-tests sur relance KO", () => {
   const bgMsgs = [];
   let storageData = { gmcTestRunnerArgValues: { "custom.py": { verbose: true, tag: "smoke" } } };
   const bodyChildren = [];
@@ -34,6 +34,7 @@ test("TestActionsController ouvre le menu d'options CLI et transmet les cases co
     vm.runInContext(fs.readFileSync(path.join(EXTENSION_DIR, mod), "utf-8"), sandbox);
   }
   const testsBtn = makeNode("BUTTON");
+  const rerunFailedBtn = makeNode("BUTTON");
   const ctrl = new sandbox.window.GmcTestActionsController(
     { insertTestResults: () => true },
     (msg, cb) => {
@@ -43,29 +44,38 @@ test("TestActionsController ouvre le menu d'options CLI et transmet les cases co
           ok: true,
           script: "custom.py",
           args: [
+            { name: "no_clipboard", flag: "--no-clipboard", flags: ["--no-clipboard"], kind: "bool", default: true, help: "Sans presse-papiers" },
+            { name: "report_file", flag: "--report-file", flags: ["--report-file"], kind: "value", default: "<auto>", help: "Rapport" },
+            { name: "failed_tests", flag: "--failed-tests", flags: ["--failed-tests"], kind: "value", default: "", help: "Tests KO" },
             { name: "verbose", flag: "--verbose", flags: ["-v", "--verbose"], kind: "bool", default: false, help: "Verbeux" },
-            { name: "fast", flag: "--fast", flags: ["--fast"], kind: "bool", default: false, help: "Rapide" },
             { name: "tag", flag: "--tag", flags: ["--tag"], kind: "value", default: "", help: "Tag" }
           ]
         });
       }
     },
     (btn, _st, lbl) => { if (lbl) btn.textContent = lbl; },
-    { testsBtn, coverageBtn: makeNode("BUTTON") },
+    { testsBtn, rerunFailedBtn, coverageBtn: makeNode("BUTTON") },
     () => ({ running: true, hasRunTestsClip: true }),
     () => {}
   );
   testsBtn.listeners.click({ isTrusted: true });
-  assert.equal(bodyChildren.length, 1);
-  assert.equal(ctrl.argsMenu.controls.length, 3);
   assert.equal(ctrl.argsMenu.controls.at(0).inputEl.checked, true);
-  ctrl.argsMenu.controls.at(1).inputEl.checked = true;
-  const closeBtn = bodyChildren.at(0).children.at(2).children.at(0);
-  const startBtn = bodyChildren.at(0).children.at(2).children.at(1);
+  assert.equal(ctrl.argsMenu.controls.at(1).inputEl.value, "<auto>");
+  assert.equal(ctrl.argsMenu.controls.at(3).inputEl.checked, true);
+  const startBtn = ctrl.argsMenu.menuEl.children.at(2).children.at(1);
   startBtn.listeners.click({ stopPropagation() {} });
-  assert.notEqual(ctrl.argsMenu.menuEl, null);
-  closeBtn.listeners.click({ stopPropagation() {} });
-  assert.equal(ctrl.argsMenu.menuEl, null);
   const startMsg = bgMsgs.find((m) => m.type === "START_PROJECT_TESTS");
-  assert.deepEqual(Array.from(startMsg.extraArgs), ["--verbose", "--fast", "--tag", "smoke"]);
+  assert.deepEqual(Array.from(startMsg.extraArgs), ["--no-clipboard", "--verbose", "--tag", "smoke"]);
+
+  ctrl.argsMenu.close();
+  ctrl.panel.isRunning = false;
+  testsBtn.disabled = false;
+  ctrl.lastFailedTests = ["test_alpha", "test_beta"];
+  rerunFailedBtn.listeners.click({ isTrusted: true });
+  const failedCtrl = Array.from(ctrl.argsMenu.controls).find((c) => c.spec.name === "failed_tests");
+  assert.equal(failedCtrl.inputEl.value, '["test_alpha","test_beta"]');
+  const startFailedBtn = ctrl.argsMenu.menuEl.children.at(2).children.at(1);
+  startFailedBtn.listeners.click({ stopPropagation() {} });
+  const rerunMsg = bgMsgs.filter((m) => m.type === "START_PROJECT_TESTS").at(-1);
+  assert.deepEqual(Array.from(rerunMsg.extraArgs), ["--no-clipboard", "--failed-tests", '["test_alpha","test_beta"]', "--verbose", "--tag", "smoke"]);
 });

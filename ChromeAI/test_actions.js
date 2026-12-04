@@ -177,18 +177,32 @@ class TestActionsController {
     this.setBtnState(this.isTargetedRun ? (this.rerunFailedBtn || this.testsBtn) : this.testsBtn, "running", `${this.isTargetedRun ? "⏳ KO" : "⏳ Tests"} (${countLabel})...`);
     if (this.panel.headerEl) this.panel.headerEl.textContent = this.panel.formatHeaderTitle(`⏳ Tests (${countLabel})${cur ? ` — ${cur}` : ""}`);
   }
+  /** Construit les surcharges transitoires d'options CLI pour une relance ciblée KO. */
+  buildFailedOverrides(argSpecs, failedList) {
+    if (!Array.isArray(failedList) || failedList.length === 0) return {};
+    const serialized = JSON.stringify(failedList);
+    const names = new Set((argSpecs || []).map((s) => s.name));
+    const overrides = {};
+    if (names.has("failed_tests")) overrides.failed_tests = serialized;
+    if (names.has("test_name_pattern")) overrides.test_name_pattern = failedList.join("|");
+    return overrides;
+  }
+
   /** Interroge les options CLI du script et ouvre la fenêtre de sélection avant lancement. */
-  openTestArgsOrStart(isTrustedClick = true) {
+  openTestArgsOrStart(isTrustedClick = true, onlyFailed = false) {
     if (this.testsBtn.disabled || this.panel.isRunning) { if (this.panel.isRunning && !this.panel.panelEl) this.panel.toggle(); return; }
+    const targetFailed = onlyFailed ? this.getFailedTests() : [];
+    if (onlyFailed && targetFailed.length === 0) return;
     const blockingReason = this.getBlockingStatusReason();
-    if (blockingReason || !this.argsMenu) { this.startTestExecution(false, isTrustedClick, []); return; }
+    if (blockingReason || !this.argsMenu) { this.startTestExecution(onlyFailed, isTrustedClick, []); return; }
     if (this.argsMenu.menuEl) { this.argsMenu.close(); return; }
     const activeProj = String(this.getWatcherState?.()?.activeProject || "").trim();
     this.sendBgMessage({ type: "GET_TEST_RUNNER_ARGS" }, (res) => {
       const specs = Array.isArray(res?.args) ? res.args : [];
-      if (!res?.ok || specs.length === 0) { this.startTestExecution(false, isTrustedClick, []); return; }
+      if (!res?.ok || specs.length === 0) { this.startTestExecution(onlyFailed, isTrustedClick, []); return; }
       const sName = res.script || "tests";
-      const launch = (savedMap) => this.argsMenu.open(sName, specs, savedMap, (chosen) => this.startTestExecution(false, isTrustedClick, chosen), activeProj);
+      const overrides = this.buildFailedOverrides(specs, targetFailed);
+      const launch = (savedMap) => this.argsMenu.open(sName, specs, savedMap, (chosen) => this.startTestExecution(onlyFailed, isTrustedClick, chosen), activeProj, overrides);
       if (typeof chrome !== "undefined" && chrome.storage?.local?.get) {
         chrome.storage.local.get("gmcTestRunnerArgValues", (st) => launch(st?.gmcTestRunnerArgValues?.[sName] || {}));
       } else launch({});
@@ -275,8 +289,8 @@ class TestActionsController {
       this.chat.insertPrompt("Voici le bilan de couverture et les lignes non encore couvertes par les tests unitaires :\n\x60\x60\x60text\n" + compactCov + "\n\x60\x60\x60\nPeux-tu ajouter ou compléter les tests unitaires pour améliorer la couverture ?\n", !this.hasUserDraftInComposer());
       this.budget?.recordPayload(compactCov); this.lastUncoveredReport = ""; this.lastCoveragePercent = null; this.lastTestsPassed = false; this.lastPassedEventSnapshot = null; this.renderCoverageIndicator();
     });
-    this.testsBtn.addEventListener("click", (ev) => this.openTestArgsOrStart(ev?.isTrusted !== false));
-    this.rerunFailedBtn?.addEventListener("click", (ev) => this.startTestExecution(true, ev?.isTrusted !== false));
+    this.testsBtn.addEventListener("click", (ev) => this.openTestArgsOrStart(ev?.isTrusted !== false, false));
+    this.rerunFailedBtn?.addEventListener("click", (ev) => this.openTestArgsOrStart(ev?.isTrusted !== false, true));
   }
 }
 window.GmcTestActionsController = TestActionsController;

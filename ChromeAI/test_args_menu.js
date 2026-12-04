@@ -31,19 +31,20 @@ class TestArgsMenuManager {
         continue;
       }
       const val = String(inputEl.value || "").trim();
-      if (!val) continue;
+      if (!val || (spec.default === "<auto>" && val === "<auto>")) continue;
       if (spec.positional) argv.push(val);
       else if (spec.flag) argv.push(spec.flag, val);
     }
     return argv;
   }
 
-  /** Mémorise les choix utilisateur par script dans chrome.storage.local. */
+  /** Mémorise les choix utilisateur par script dans chrome.storage.local (hors options KO). */
   saveChoices(scriptName) {
     if (typeof chrome === "undefined" || !chrome.storage?.local?.get) return;
     const key = String(scriptName || "default");
     const snapshot = {};
     for (const item of this.controls) {
+      if (item.isTransient) continue;
       snapshot[item.spec.name] = item.spec.kind === "bool"
         ? Boolean(item.inputEl.checked)
         : String(item.inputEl.value || "");
@@ -56,16 +57,17 @@ class TestArgsMenuManager {
     });
   }
   /** Construit une ligne de contrôle (case à cocher booléenne ou champ valeur). */
-  buildOptionRow(spec, savedMap) {
+  buildOptionRow(spec, savedMap, overridesMap = {}) {
     const row = document.createElement("label");
     row.className = "gmc-git-item-row";
     row.style.flexDirection = spec.kind === "bool" ? "row" : "column";
     row.style.alignItems = spec.kind === "bool" ? "center" : "stretch";
     const inputEl = document.createElement("input");
+    const hasOverride = overridesMap && Object.prototype.hasOwnProperty.call(overridesMap, spec.name);
     const hasSaved = savedMap && Object.prototype.hasOwnProperty.call(savedMap, spec.name);
     if (spec.kind === "bool") {
       inputEl.type = "checkbox";
-      inputEl.checked = hasSaved ? Boolean(savedMap[spec.name]) : Boolean(spec.default);
+      inputEl.checked = hasOverride ? Boolean(overridesMap[spec.name]) : (hasSaved ? Boolean(savedMap[spec.name]) : Boolean(spec.default));
       const code = document.createElement("span");
       code.className = "gmc-git-status-code";
       code.textContent = (spec.flags || [spec.flag]).filter(Boolean).join(", ");
@@ -75,7 +77,8 @@ class TestArgsMenuManager {
       row.append(inputEl, code, desc);
     } else {
       inputEl.type = "text";
-      inputEl.value = hasSaved ? String(savedMap[spec.name] || "") : String(spec.default || "");
+      const rawVal = hasOverride ? overridesMap[spec.name] : (hasSaved ? savedMap[spec.name] : spec.default);
+      inputEl.value = rawVal === null || rawVal === undefined ? "" : String(rawVal);
       inputEl.placeholder = spec.help || spec.name;
       const top = document.createElement("span");
       top.className = "gmc-git-item-path";
@@ -83,12 +86,12 @@ class TestArgsMenuManager {
       top.textContent = spec.help ? `${lbl} — ${spec.help}` : lbl;
       row.append(top, inputEl);
     }
-    this.controls.push({ spec, inputEl });
+    this.controls.push({ spec, inputEl, isTransient: hasOverride });
     return row;
   }
 
   /** Affiche la liste déplaçable des options du script sans fermeture automatique. */
-  open(scriptName, argSpecs, savedMap, onStart, projectName = "") {
+  open(scriptName, argSpecs, savedMap, onStart, projectName = "", overridesMap = {}) {
     this.close();
     const panel = document.createElement("div");
     panel.className = "gmc-git-panel gmc-test-args-panel";
@@ -105,7 +108,7 @@ class TestArgsMenuManager {
       empty.textContent = "Aucun paramètre CLI supplémentaire détecté.";
       list.appendChild(empty);
     } else {
-      for (const spec of specs) list.appendChild(this.buildOptionRow(spec, savedMap));
+      for (const spec of specs) list.appendChild(this.buildOptionRow(spec, savedMap, overridesMap));
     }
     const actions = document.createElement("div");
     actions.className = "gmc-git-panel-actions";

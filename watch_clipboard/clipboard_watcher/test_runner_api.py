@@ -91,6 +91,30 @@ class LiveTestManager:
             })
             return True
 
+    @staticmethod
+    def _build_runner_cmd(
+        test_script: str,
+        is_clip_runner: bool,
+        report_path: str,
+        coverage_path: str,
+        clean_failed: List[str],
+        clean_extra: List[str],
+    ) -> List[str]:
+        """Construit la ligne de commande en fusionnant options par défaut et choix CLI."""
+        cmd: List[str] = [sys.executable, "-u", test_script]
+        if is_clip_runner:
+            provided_flags: set[str] = {tok.split("=", 1)[0] for tok in clean_extra if tok.startswith("-")}
+            if "--no-clipboard" not in provided_flags:
+                cmd.append("--no-clipboard")
+            if "--report-file" not in provided_flags:
+                cmd.extend(["--report-file", report_path])
+            if "--coverage-file" not in provided_flags:
+                cmd.extend(["--coverage-file", coverage_path])
+            if clean_failed and "--failed-tests" not in provided_flags:
+                cmd.extend(["--failed-tests", json.dumps(clean_failed, ensure_ascii=False)])
+        cmd.extend(clean_extra)
+        return cmd
+
     def execute_streaming(
         self,
         test_script: str,
@@ -108,12 +132,9 @@ class LiveTestManager:
         with tempfile.TemporaryDirectory(prefix="watch_clip_tests_") as tmp_dir:
             report_path: str = os.path.join(tmp_dir, "compact_report.txt")
             coverage_path: str = os.path.join(tmp_dir, "coverage_report.txt")
-            cmd: List[str] = [sys.executable, "-u", test_script]
-            if is_clip_runner:
-                cmd.extend(["--no-clipboard", "--report-file", report_path, "--coverage-file", coverage_path])
-                if clean_failed:
-                    cmd.extend(["--failed-tests", json.dumps(clean_failed, ensure_ascii=False)])
-            cmd.extend(clean_extra)
+            cmd: List[str] = self._build_runner_cmd(
+                test_script, is_clip_runner, report_path, coverage_path, clean_failed, clean_extra
+            )
             popen_kwargs: Dict[str, Any] = {
                 "cwd": os.path.realpath(target_dir), "env": env,
                 "stdout": subprocess.PIPE, "stderr": subprocess.STDOUT,

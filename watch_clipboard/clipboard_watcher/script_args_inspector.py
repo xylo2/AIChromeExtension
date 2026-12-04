@@ -1,17 +1,19 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Copyright (C) 2026 Utilisateur_A
-# Découverte statique (AST) des arguments CLI d'un script Python.
+"""Inspection statique via AST des arguments CLI d'un script Python."""
 
-"""Module script_args_inspector.py."""
 import ast
 import os
 from typing import Any, Dict, List, Set
 
-INTERNAL_RUNNER_FLAGS: Set[str] = {
-    "--no-clipboard", "--report-file", "--coverage-file",
-    "--failed-tests", "-h", "--help",
-}
+HELP_FLAGS: Set[str] = {"-h", "--help"}
 BOOL_ACTIONS: Set[str] = {"store_true", "store_false", "count"}
+MANAGED_DEFAULTS: Dict[str, Any] = {
+    "--no-clipboard": True,
+    "--report-file": "<auto>",
+    "--coverage-file": "<auto>",
+    "--failed-tests": "",
+}
 
 
 def _extract_const_str(node: ast.AST) -> str:
@@ -27,7 +29,7 @@ def _parse_add_argument_call(call: ast.Call) -> Dict[str, Any]:
     if not flags:
         return {}
     primary_flag: str = next((f for f in flags if f.startswith("--")), next(iter(flags)))
-    if primary_flag in INTERNAL_RUNNER_FLAGS or any(f in INTERNAL_RUNNER_FLAGS for f in flags):
+    if primary_flag in HELP_FLAGS or any(f in HELP_FLAGS for f in flags):
         return {}
     kw_map: Dict[str, ast.AST] = {kw.arg: kw.value for kw in call.keywords if kw.arg}
     action_val: str = _extract_const_str(kw_map["action"]) if "action" in kw_map else ""
@@ -40,6 +42,8 @@ def _parse_add_argument_call(call: ast.Call) -> Dict[str, Any]:
             default_val = bool(raw_def) if is_bool else str(raw_def)
     if action_val == "store_false" and "default" not in kw_map:
         default_val = True
+    if primary_flag in MANAGED_DEFAULTS:
+        default_val = MANAGED_DEFAULTS[primary_flag]
     is_positional: bool = not primary_flag.startswith("-")
     return {
         "name": primary_flag.lstrip("-").replace("-", "_"),
@@ -50,6 +54,8 @@ def _parse_add_argument_call(call: ast.Call) -> Dict[str, Any]:
         "default": default_val,
         "help": help_txt,
     }
+
+
 def _collect_sys_argv_flags(tree: ast.AST) -> List[Dict[str, Any]]:
     """Détecte les drapeaux booléens testés directement via '--flag' in sys.argv."""
     found: List[Dict[str, Any]] = []
@@ -58,7 +64,7 @@ def _collect_sys_argv_flags(tree: ast.AST) -> List[Dict[str, Any]]:
         if not isinstance(node, ast.Compare):
             continue
         left_flag: str = _extract_const_str(node.left)
-        if not left_flag.startswith("-") or left_flag in INTERNAL_RUNNER_FLAGS:
+        if not left_flag.startswith("-") or left_flag in HELP_FLAGS:
             continue
         has_in_op: bool = any(isinstance(op, (ast.In, ast.NotIn)) for op in node.ops)
         if not has_in_op or left_flag in seen:
@@ -73,7 +79,7 @@ def _collect_sys_argv_flags(tree: ast.AST) -> List[Dict[str, Any]]:
                     "flags": [left_flag],
                     "kind": "bool",
                     "positional": False,
-                    "default": False,
+                    "default": bool(MANAGED_DEFAULTS.get(left_flag, False)),
                     "help": "",
                 })
                 break
@@ -88,7 +94,7 @@ def inspect_python_script_args(script_path: str) -> List[Dict[str, Any]]:
         with open(script_path, "r", encoding="utf-8", errors="replace") as f_src:
             source: str = f_src.read()
         tree: ast.AST = ast.parse(source, filename=script_path)
-    except Exception:
+    except (OSError, SyntaxError):
         return []
     options: List[Dict[str, Any]] = []
     seen_names: Set[str] = set()

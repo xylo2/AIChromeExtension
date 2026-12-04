@@ -6,7 +6,7 @@ import json
 import os
 import tempfile
 import unittest
-from urllib.request import urlopen
+import urllib.request
 
 from clipboard_watcher.assembler import FileAssembler
 from clipboard_watcher.config import WatcherConfig
@@ -77,6 +77,7 @@ class WorkspaceRootGuardTests(unittest.TestCase):
 
     def test_status_and_last_path_error_endpoints(self) -> None:
         """/status signale has_path_error et /last-path-error expose les dossiers valides."""
+        opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
         with tempfile.TemporaryDirectory() as tmp_dir:
             os.makedirs(os.path.join(tmp_dir, "MonProjet"), exist_ok=True)
             asm = FileAssembler(base_dir=tmp_dir, config=WatcherConfig(config_path="absent.ini"))
@@ -87,11 +88,13 @@ class WorkspaceRootGuardTests(unittest.TestCase):
             assert srv._httpd is not None
             port: int = srv._httpd.server_address[1]
             try:
-                with urlopen(f"http://127.0.0.1:{port}/status", timeout=3) as r_st:
+                req_st = urllib.request.Request(f"http://127.0.0.1:{port}/status", headers={"Connection": "close"})
+                with opener.open(req_st, timeout=3) as r_st:
                     st_data = json.loads(r_st.read().decode("utf-8"))
                 self.assertTrue(st_data["has_path_error"])
 
-                with urlopen(f"http://127.0.0.1:{port}/last-path-error", timeout=3) as r_err:
+                req_err = urllib.request.Request(f"http://127.0.0.1:{port}/last-path-error", headers={"Connection": "close"})
+                with opener.open(req_err, timeout=3) as r_err:
                     err_data = json.loads(r_err.read().decode("utf-8"))
                 self.assertTrue(err_data["ok"])
                 self.assertEqual(err_data["path_error"]["allowed_projects"], ["MonProjet"])
