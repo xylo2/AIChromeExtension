@@ -2,7 +2,8 @@
 // Copyright (C) 2026 Utilisateur_A
 
 /**
- * Panneau d'affichage en direct et complet des sorties (tests et build) déplaçable à la souris.
+ * Panneau d'affichage en direct et complet des sorties (tests et build) déplaçable à la souris,
+ * avec basculement entre vue synthèse et détail complet de l'exécution.
  */
 class TestOutputPanelManager {
   /** Initialise les rappels d'arrêt/envoi/git et l'état du panneau flottant de sortie. */
@@ -15,10 +16,13 @@ class TestOutputPanelManager {
     this.preEl = null;
     this.headerEl = null;
     this.stopBtnEl = null;
+    this.viewToggleBtnEl = null;
     this.sendBtnEl = null;
     this.actionsEl = null;
     this.artifactViewerEl = null;
     this.fullReport = "";
+    this.detailedReport = "";
+    this.viewMode = "summary";
     this.artifacts = [];
     this.passed = false;
     this.hasWarning = false;
@@ -37,7 +41,6 @@ class TestOutputPanelManager {
       this.artifactViewerEl = null;
     }
   }
-
   /** Ferme le panneau de sortie et réinitialise les références aux éléments DOM. */
   close() {
     this.closeArtifactViewer();
@@ -47,6 +50,7 @@ class TestOutputPanelManager {
       this.preEl = null;
       this.headerEl = null;
       this.stopBtnEl = null;
+      this.viewToggleBtnEl = null;
       this.sendBtnEl = null;
       this.actionsEl = null;
     }
@@ -65,6 +69,45 @@ class TestOutputPanelManager {
   detectReportWarning(text) {
     return /\[TAILLE\]\[WARN\]/.test(String(text || ""));
   }
+
+  /** Indique si une sortie détaillée distincte de la synthèse est disponible. */
+  hasDistinctDetailView() {
+    const det = String(this.detailedReport || "").trim();
+    const sum = String(this.fullReport || "").trim();
+    return Boolean(det && det !== sum);
+  }
+
+  /** Retourne le texte correspondant au mode d'affichage actif (synthèse ou détail). */
+  getDisplayedText() {
+    if (this.viewMode === "detail" && this.hasDistinctDetailView()) {
+      return this.detailedReport;
+    }
+    return this.fullReport || this.detailedReport || "";
+  }
+  /** Bascule entre l'affichage de la synthèse et le détail complet de l'exécution. */
+  toggleViewMode() {
+    if (!this.hasDistinctDetailView()) return;
+    this.viewMode = this.viewMode === "detail" ? "summary" : "detail";
+    if (this.preEl) {
+      this.preEl.textContent = this.getDisplayedText();
+      this.preEl.scrollTop = 0;
+    }
+    this.syncViewToggleButton();
+  }
+
+  /** Met à jour la visibilité et le libellé du bouton Synthèse / Détail. */
+  syncViewToggleButton() {
+    if (!this.viewToggleBtnEl) return;
+    const show = !this.isRunning && this.hasFinished && this.hasDistinctDetailView();
+    this.viewToggleBtnEl.style.display = show ? "inline-flex" : "none";
+    if (!show) return;
+    const isDetail = this.viewMode === "detail";
+    this.viewToggleBtnEl.textContent = isDetail ? "📋 Voir synthèse" : "🔍 Voir détail";
+    this.viewToggleBtnEl.title = isDetail
+      ? "Afficher la synthèse compacte des résultats"
+      : "Afficher la trace détaillée complète de l'exécution";
+  }
+
   /** Applique la coloration verte (succès), orange (warning taille), rouge (échec) ou neutre (arrêt). */
   applyStatusTheme() {
     if (!this.panelEl || !this.panelEl.classList) return;
@@ -92,34 +135,7 @@ class TestOutputPanelManager {
       panel.style.right = "auto";
       panel.style.bottom = "auto";
     }
-    handle.addEventListener("mousedown", (ev) => {
-      if (ev.button !== 0 || typeof panel.getBoundingClientRect !== "function") return;
-      ev.preventDefault();
-      const rect = panel.getBoundingClientRect();
-      const offsetX = ev.clientX - rect.left;
-      const offsetY = ev.clientY - rect.top;
-      panel.style.left = `${rect.left}px`;
-      panel.style.top = `${rect.top}px`;
-      panel.style.right = "auto";
-      panel.style.bottom = "auto";
-      const onMove = (moveEv) => {
-        const maxLeft = Math.max(8, (window.innerWidth || 1200) - (rect.width || 320) - 8);
-        const maxTop = Math.max(8, (window.innerHeight || 800) - 48);
-        const nextLeft = Math.min(maxLeft, Math.max(8, moveEv.clientX - offsetX));
-        const nextTop = Math.min(maxTop, Math.max(8, moveEv.clientY - offsetY));
-        panel.style.left = `${nextLeft}px`;
-        panel.style.top = `${nextTop}px`;
-        this.savedPosition = { left: nextLeft, top: nextTop };
-      };
-      const onUp = () => {
-        document.removeEventListener?.("mousemove", onMove);
-        document.removeEventListener?.("mouseup", onUp);
-      };
-      document.addEventListener?.("mousemove", onMove);
-      document.addEventListener?.("mouseup", onUp);
-    });
   }
-
   /** Synchronise le libellé du bouton principal (git status si succès, sinon Envoyer à l'IA). */
   syncPrimaryActionButton() {
     if (!this.sendBtnEl) return;
@@ -127,6 +143,7 @@ class TestOutputPanelManager {
     this.sendBtnEl.textContent = isGreen ? "🔀 git status et fermer" : "→ Envoyer à l'IA";
     this.sendBtnEl.title = isGreen ? "Fermer ce rapport et ouvrir la fenêtre Git status" : "Transmettre ce rapport à l'IA";
   }
+
   /** Ouvre la fenêtre déplaçable d'aperçu d'un fichier --report-file / --coverage-file. */
   openArtifactViewer(artifact) {
     this.closeArtifactViewer();
@@ -171,7 +188,6 @@ class TestOutputPanelManager {
     this.makeDraggable(modal, header, "test_artifact_viewer");
     this.artifactViewerEl = modal;
   }
-
   /** Ajoute dans la barre d'actions un bouton de consultation par fichier généré. */
   renderArtifactButtons() {
     if (!this.actionsEl) return;
@@ -189,7 +205,8 @@ class TestOutputPanelManager {
       this.actionsEl.insertBefore(btn, anchor);
     }
   }
-  /** Construit la barre de boutons d'action (Arrêter, Copier, Envoyer/Git, Fermer). */
+
+  /** Construit la barre de boutons d'action (Arrêter, Synthèse/Détail, Copier, Envoyer/Git, Fermer). */
   buildPanelActions() {
     const actions = document.createElement("div");
     actions.className = "gmc-git-panel-actions";
@@ -197,50 +214,35 @@ class TestOutputPanelManager {
     stopBtn.type = "button";
     stopBtn.className = "gmc-git-btn-stop";
     stopBtn.textContent = "⏹️ Arrêter";
-    stopBtn.title = "Interrompre l'exécution en cours";
     stopBtn.style.display = this.isRunning ? "inline-flex" : "none";
-    stopBtn.addEventListener("click", () => {
-      if (!this.isRunning) return;
-      stopBtn.disabled = true;
-      stopBtn.textContent = "⏳ Arrêt...";
-      if (typeof this.onStop === "function") this.onStop();
-    });
+    stopBtn.addEventListener("click", () => { if (!this.isRunning) return; stopBtn.disabled = true; stopBtn.textContent = "⏳ Arrêt..."; if (typeof this.onStop === "function") this.onStop(); });
+    const viewToggleBtn = document.createElement("button");
+    viewToggleBtn.type = "button";
+    viewToggleBtn.className = "gmc-git-btn-verify";
+    viewToggleBtn.style.display = "none";
+    viewToggleBtn.addEventListener("click", (e) => { e?.stopPropagation?.(); this.toggleViewMode(); });
     const copyBtn = document.createElement("button");
     copyBtn.type = "button";
     copyBtn.className = "gmc-git-btn-verify";
     copyBtn.textContent = "📋 Copier";
-    copyBtn.addEventListener("click", async () => {
-      const txt = this.fullReport || this.preEl?.textContent || "";
-      try { await navigator.clipboard.writeText(txt); } catch (_err) {}
-      copyBtn.textContent = "✅ Copié !";
-      setTimeout(() => { copyBtn.textContent = "📋 Copier"; }, 1400);
-    });
+    copyBtn.addEventListener("click", async () => { const txt = this.getDisplayedText() || this.preEl?.textContent || ""; try { await navigator.clipboard.writeText(txt); } catch (_err) {} copyBtn.textContent = "✅ Copié !"; setTimeout(() => { copyBtn.textContent = "📋 Copier"; }, 1400); });
     const sendBtn = document.createElement("button");
     sendBtn.type = "button";
     sendBtn.className = "gmc-git-btn-validate";
     sendBtn.addEventListener("click", () => {
       const isGreen = !this.isRunning && this.hasFinished && this.passed && !this.wasStopped && typeof this.onGitStatus === "function";
       if (isGreen) { this.close(); this.onGitStatus(); return; }
-      const txt = this.fullReport || this.preEl?.textContent || "";
-      if (txt) {
-        this.chat.insertTestResults(txt, true);
-        if (typeof this.onSend === "function") this.onSend();
-        if (!this.passed) { this.close(); return; }
-        sendBtn.textContent = "✅ Envoyé";
-        setTimeout(() => { this.syncPrimaryActionButton(); }, 1400);
-      }
+      const txt = this.getDisplayedText() || this.preEl?.textContent || "";
+      if (txt) { this.chat.insertTestResults(txt, true); if (typeof this.onSend === "function") this.onSend(); if (!this.passed) { this.close(); return; } sendBtn.textContent = "✅ Envoyé"; setTimeout(() => { this.syncPrimaryActionButton(); }, 1400); }
     });
     const closeBtn = document.createElement("button");
     closeBtn.type = "button";
     closeBtn.className = "gmc-git-btn-close";
     closeBtn.textContent = "Fermer";
     closeBtn.addEventListener("click", () => this.close());
-    actions.append(stopBtn, copyBtn, sendBtn, closeBtn);
-    this.stopBtnEl = stopBtn;
-    this.sendBtnEl = sendBtn;
-    this.actionsEl = actions;
-    this.syncPrimaryActionButton();
-    this.renderArtifactButtons();
+    actions.append(stopBtn, viewToggleBtn, copyBtn, sendBtn, closeBtn);
+    this.stopBtnEl = stopBtn; this.viewToggleBtnEl = viewToggleBtn; this.sendBtnEl = sendBtn; this.actionsEl = actions;
+    this.syncViewToggleButton(); this.syncPrimaryActionButton(); this.renderArtifactButtons();
     return actions;
   }
 
@@ -250,29 +252,19 @@ class TestOutputPanelManager {
     this.isRunning = Boolean(running);
     if (typeof runLabel === "string") this.runLabel = runLabel;
     if (typeof projectName === "string") this.projectName = projectName;
-    if (this.isRunning) {
-      this.fullReport = String(initialText || "");
-      this.artifacts = [];
-      this.passed = false;
-      this.hasWarning = false;
-      this.hasFinished = false;
-      this.wasStopped = false;
-    }
+    if (this.isRunning) { this.fullReport = String(initialText || ""); this.detailedReport = ""; this.viewMode = "summary"; this.artifacts = []; this.passed = false; this.hasWarning = false; this.hasFinished = false; this.wasStopped = false; }
     const panel = document.createElement("div");
     panel.className = "gmc-git-panel gmc-test-output-panel";
     const header = document.createElement("div");
     header.className = "gmc-git-panel-header";
-    header.title = "Cliquer-glisser pour déplacer cette fenêtre";
     header.textContent = this.formatHeaderTitle(titleText);
     const pre = document.createElement("pre");
     pre.className = "gmc-test-output-pre";
-    pre.textContent = initialText;
+    pre.textContent = this.isRunning ? initialText : (this.getDisplayedText() || initialText);
     const actions = this.buildPanelActions();
     panel.append(header, pre, actions);
     document.body.appendChild(panel);
-    this.panelEl = panel;
-    this.headerEl = header;
-    this.preEl = pre;
+    this.panelEl = panel; this.headerEl = header; this.preEl = pre;
     this.applyStatusTheme();
     this.makeDraggable(panel, header);
   }
@@ -280,20 +272,18 @@ class TestOutputPanelManager {
   /** Ajoute un segment de log en direct et fait défiler la sortie vers le bas. */
   appendChunk(chunk) {
     if (!chunk) return;
-    this.fullReport += chunk;
-    if (this.preEl) {
-      this.preEl.textContent += chunk;
-      this.preEl.scrollTop = this.preEl.scrollHeight;
-    }
+    this.fullReport += chunk; this.detailedReport += chunk;
+    if (this.preEl) { this.preEl.textContent += chunk; this.preEl.scrollTop = this.preEl.scrollHeight; }
   }
 
-  /** Clôture l'affichage de l'exécution avec le statut final (succès, warning, échec ou arrêt). */
-  finish(passed, finalText, stopped = false, artifacts = null) {
-    this.isRunning = false;
-    this.hasFinished = true;
-    this.wasStopped = Boolean(stopped);
-    this.passed = Boolean(passed) && !this.wasStopped;
+  /** Clôture l'affichage de l'exécution avec synthèse, détail éventuel et statut final. */
+  finish(passed, finalText, stopped = false, artifacts = null, rawDetailText = null) {
+    const streamedRaw = this.detailedReport || this.fullReport;
+    this.isRunning = false; this.hasFinished = true; this.wasStopped = Boolean(stopped); this.passed = Boolean(passed) && !this.wasStopped;
+    if (typeof rawDetailText === "string" && rawDetailText.trim()) this.detailedReport = rawDetailText.trim();
+    else if (streamedRaw && streamedRaw.trim()) this.detailedReport = streamedRaw.trim();
     if (finalText) this.fullReport = finalText;
+    this.viewMode = "summary";
     if (Array.isArray(artifacts)) this.artifacts = artifacts;
     this.hasWarning = this.passed && this.detectReportWarning(this.fullReport);
     if (this.stopBtnEl) this.stopBtnEl.style.display = "none";
@@ -301,21 +291,16 @@ class TestOutputPanelManager {
       const base = this.wasStopped ? "⏹️ Exécution interrompue" : (this.passed ? (this.hasWarning ? "⚠️ Rapport complet (avertissements)" : "✅ Rapport complet") : "⚠️ Rapport complet des échecs");
       this.headerEl.textContent = this.formatHeaderTitle(base);
     }
-    if (this.preEl && finalText) {
-      this.preEl.textContent = finalText;
-      this.preEl.scrollTop = this.preEl.scrollHeight;
-    }
-    this.syncPrimaryActionButton();
-    this.renderArtifactButtons();
-    this.applyStatusTheme();
+    if (this.preEl) { this.preEl.textContent = this.getDisplayedText(); this.preEl.scrollTop = this.preEl.scrollHeight; }
+    this.syncViewToggleButton(); this.syncPrimaryActionButton(); this.renderArtifactButtons(); this.applyStatusTheme();
   }
 
   /** Ouvre ou ferme le panneau de sortie si un rapport ou une exécution existe. */
   toggle() {
     if (this.panelEl) { this.close(); return; }
-    if (!this.fullReport && !this.isRunning) return;
+    if (!this.fullReport && !this.detailedReport && !this.isRunning) return;
     const title = this.isRunning ? "⏳ Exécution en cours..." : (this.wasStopped ? "⏹️ Exécution interrompue" : (this.passed ? (this.hasWarning ? "⚠️ Rapport complet (avertissements)" : "✅ Rapport complet") : "⚠️ Rapport complet des échecs"));
-    this.open(title, this.fullReport, this.isRunning);
+    this.open(title, this.getDisplayedText(), this.isRunning);
   }
 }
 window.GmcTestOutputPanelManager = TestOutputPanelManager;

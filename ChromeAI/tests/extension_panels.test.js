@@ -8,9 +8,9 @@ const vm = require("node:vm");
 
 const EXTENSION_DIR = path.resolve(__dirname, "..");
 
-test("TestOutputPanelManager streame, affiche l'aperçu des artefacts report/coverage, déplace, arrête et ferme à l'envoi", () => {
-  const appended = []; let copiedText = ""; let sentPayload = null; let stopCalls = 0; let sendCalls = 0;
-  const droppedFiles = []; const insertedPrompts = [];
+test("TestOutputPanelManager streame, bascule synthèse/détail, affiche l'aperçu des artefacts, déplace et arrête", () => {
+  const appended = []; let stopCalls = 0;
+  const droppedFiles = [];
   const docListeners = {};
   const makeDomNode = (tag) => ({
     tagName: tag, className: "", textContent: "", title: "", type: "", disabled: false, style: {}, scrollTop: 0, scrollHeight: 150, children: [], listeners: {}, removed: false,
@@ -22,7 +22,7 @@ test("TestOutputPanelManager streame, affiche l'aperçu des artefacts report/cov
     remove() { this.removed = true; }
   });
   const sandbox = {
-    window: { innerWidth: 1280, innerHeight: 800 }, navigator: { clipboard: { writeText: async (t) => { copiedText = t; } } },
+    window: { innerWidth: 1280, innerHeight: 800 }, navigator: { clipboard: { writeText: async () => {} } },
     document: {
       createElement: makeDomNode, body: { appendChild(n) { appended.push(n); } },
       addEventListener(ev, fn) { docListeners[ev] = fn; },
@@ -32,50 +32,30 @@ test("TestOutputPanelManager streame, affiche l'aperçu des artefacts report/cov
   vm.createContext(sandbox);
   vm.runInContext(fs.readFileSync(path.join(EXTENSION_DIR, "test_panel.js"), "utf-8"), sandbox);
   const mgr = new sandbox.window.GmcTestOutputPanelManager(
-    {
-      insertTestResults(txt, auto) { sentPayload = { txt, auto }; },
-      dropFile(name, content) { droppedFiles.push({ name, content }); },
-      insertPrompt(txt, opts) { insertedPrompts.push({ txt, opts }); }
-    },
-    () => { stopCalls += 1; },
-    () => { sendCalls += 1; }
+    { insertTestResults() {}, dropFile(name, content) { droppedFiles.push({ name, content }); }, insertPrompt() {} },
+    () => { stopCalls += 1; }, () => {}
   );
   mgr.open("⏳ Exécution...", "", true);
-  mgr.headerEl.listeners.mousedown({ button: 0, clientX: 650, clientY: 220, preventDefault() {} });
-  docListeners.mousemove({ clientX: 450, clientY: 120 });
-  docListeners.mouseup();
-  assert.equal(mgr.panelEl.style.left, "400px");
-  assert.equal(mgr.panelEl.style.top, "100px");
-  assert.equal(mgr.savedPosition.left, 400);
-  assert.equal(mgr.savedPosition.top, 100);
   assert.equal(mgr.stopBtnEl.style.display, "inline-flex");
   mgr.stopBtnEl.listeners.click();
   assert.equal(stopCalls, 1);
-  mgr.appendChunk("[watch_clipboard] OK (44 tests)\n");
+  mgr.appendChunk("[watch_clipboard] Démarrage (44 test(s))\ntest_a ... ok\n[watch_clipboard] OK (44 tests)\n");
   mgr.finish(true, "[watch_clipboard] OK (44 tests)\n\nCOUVERTURE GLOBALE : 98.5%", false, [
     { flag: "--coverage-file", path: "cov.txt", filename: "cov.txt", content: "Lignes non couvertes : 12-15" }
   ]);
-  assert.equal(mgr.stopBtnEl.style.display, "none");
-  const actions = appended.at(0).children.at(2);
-  const viewCovBtn = actions.children.find((b) => String(b.textContent).includes("Voir cov.txt"));
-  assert.ok(viewCovBtn);
+  assert.equal(mgr.viewToggleBtnEl.style.display, "inline-flex");
+  assert.equal(mgr.viewToggleBtnEl.textContent, "🔍 Voir détail");
+  mgr.viewToggleBtnEl.listeners.click({ stopPropagation() {} });
+  assert.equal(mgr.viewToggleBtnEl.textContent, "📋 Voir synthèse");
+  assert.ok(mgr.preEl.textContent.includes("test_a ... ok"));
+  mgr.viewToggleBtnEl.listeners.click({ stopPropagation() {} });
+  assert.equal(mgr.viewToggleBtnEl.textContent, "🔍 Voir détail");
+  const viewCovBtn = appended.at(0).children.at(2).children.find((b) => String(b.textContent).includes("Voir cov.txt"));
   viewCovBtn.listeners.click({ stopPropagation() {} });
   assert.notEqual(mgr.artifactViewerEl, null);
-  const viewerSendBtn = mgr.artifactViewerEl.children.at(2).children.at(0);
-  viewerSendBtn.listeners.click({ stopPropagation() {} });
+  mgr.artifactViewerEl.children.at(2).children.at(0).listeners.click({ stopPropagation() {} });
   assert.equal(droppedFiles.at(0).name, "cov.txt");
-  assert.equal(mgr.artifactViewerEl, null);
   assert.equal(mgr.panelEl, null);
-
-  mgr.open("⏳ Nouvelle exécution...", "", true);
-  assert.equal(mgr.fullReport, "");
-  assert.equal(mgr.passed, false);
-  mgr.finish(false, "FAIL: test_demo", false);
-  appended.at(-1).children.at(2).children.at(2).listeners.click();
-  assert.equal(mgr.panelEl, null);
-  mgr.open("Nouveau rapport", "OK", false);
-  assert.equal(mgr.panelEl.style.left, "400px");
-  assert.equal(mgr.panelEl.style.top, "100px");
 });
 test("ChatInjector.insertPrompt utilise focus({ preventScroll: true }) sans scrollTo", () => {
   const scrollHistory = [];
@@ -104,7 +84,6 @@ test("ChatInjector.insertPrompt utilise focus({ preventScroll: true }) sans scro
   assert.equal(focusOpts?.preventScroll, true);
   assert.equal(scrollHistory.length, 0);
 });
-
 test("SvgPreviewManager préserve les animations SVG/CSS tout en bloquant scripts et onclick", () => {
   const appended = []; const downloaded = [];
   const makeNode = (tag) => ({

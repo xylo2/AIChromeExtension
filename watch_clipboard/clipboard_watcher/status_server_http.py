@@ -64,13 +64,14 @@ class StatusHttpMixin:
             rc, clean_out, uncovered_out = self._execute_tests_streaming(test_script, failed_tests=failed_tests, extra_args=extra_args, project=project)
             with self._test_lock:
                 was_stopped: bool = bool(self._live_test_state.get("stopped"))
+                raw_out: str = str(self._live_test_state.get("raw_output", "") or clean_out)
             if was_stopped:
                 with self._test_lock:
-                    self._live_test_state.update({"running": False, "passed": False, "output": clean_out, "uncovered": "", "error": ""})
+                    self._live_test_state.update({"running": False, "passed": False, "output": clean_out, "raw_output": raw_out, "uncovered": "", "error": ""})
                 return
             passed: bool = compute_tests_passed(rc, clean_out, test_script)
             with self._test_lock:
-                self._live_test_state.update({"running": False, "passed": passed, "output": clean_out, "uncovered": uncovered_out if passed else "", "error": ""})
+                self._live_test_state.update({"running": False, "passed": passed, "output": clean_out, "raw_output": raw_out, "uncovered": uncovered_out if passed else "", "error": ""})
         except subprocess.TimeoutExpired:
             with self._test_lock:
                 self._live_test_state.update({"running": False, "passed": False, "error": "Délai dépassé (180s) pendant les tests."})

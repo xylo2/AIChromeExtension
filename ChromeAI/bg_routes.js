@@ -104,6 +104,7 @@ class BgMessageRouter {
       LIST_WORKSPACE_PROJECTS: () => this.getJson("/workspace-projects", 6000, "Projets indisponibles."),
       LIST_WORKSPACE_FOLDERS: () => (this.svc.nativeHelper ? this.svc.nativeHelper.listWorkspaceFolders(message.rootDir) : Promise.resolve({ ok: false, folders: [] })),
       GET_TODO_FILE: () => this.getWithProject("/todo-file", msgProj),
+      SAVE_TODO_FILE: () => this.postWithProject("/todo-file", { content: String(message.content || "") }, 10000, "Erreur sauvegarde TODO.", msgProj),
       GET_TEST_RUNNER_ARGS: () => this.svc.getTestRunnerArgs(),
       BUILD_PACKAGE: () => this.postWithProject("/build-package", {}, 185000, "Erreur build_package.py", msgProj),
       START_BUILD_PACKAGE: () => this.postWithProject("/build-package-start", {}, 10000, "Démarrage build KO.", msgProj),

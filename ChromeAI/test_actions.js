@@ -124,6 +124,7 @@ class TestActionsController {
     this.lastFailureEventSnapshot = null;
     this.lastFailureReport = "";
     this.panel.fullReport = "";
+    this.panel.detailedReport = "";
     this.panel.artifacts = [];
     this.panel.passed = false;
     this.panel.hasFinished = false;
@@ -224,6 +225,7 @@ class TestActionsController {
     const activeExtra = Array.isArray(extraArgs) ? extraArgs : this.lastExtraArgs;
     if (isTrustedClick) { this.lastSentFailureSig = ""; this.lastFailureEventSnapshot = null; }
     this.lastFailureReport = ""; this.isTargetedRun = targetFailed.length > 0;
+    this.isAutoTriggeredRun = !isTrustedClick;
     const curEv = this.getWatcherState()?.lastEvent ?? null;
     this.lastRunEventSnapshot = curEv; this.lastObservedFileEvent = curEv;
     const activeProj = String(this.getWatcherState?.()?.activeProject || "").trim();
@@ -244,13 +246,19 @@ class TestActionsController {
   async finalizeTestRun(res) {
     const isBlocked = Boolean(this.getBlockingStatusReason());
     this.testsBtn.disabled = isBlocked; if (this.rerunFailedBtn) this.rerunFailedBtn.disabled = isBlocked;
+    const wasAutoRun = this.isAutoTriggeredRun;
+    this.isAutoTriggeredRun = false;
     const curEv = this.getWatcherState()?.lastEvent ?? null;
     this.lastRunEventSnapshot = curEv; this.lastObservedFileEvent = curEv;
     const artifacts = Array.isArray(res?.artifacts) ? res.artifacts : [];
-    if (!res?.ok && !res?.stopped) { this.setBtnState(this.testsBtn, "fail", "❌ Erreur"); this.panel.finish(false, res?.error || "Erreur d'exécution des tests.", false, artifacts); this.onRefreshUi(); return; }
-    if (res?.stopped) { this.isTargetedRun = false; this.resetTestsButton(); this.panel.finish(false, this.panel.fullReport || "Exécution interrompue.", true, artifacts); this.onRefreshUi(); return; }
+    const rawDetail = String(res?.raw_output || "").trim();
+    if (!res?.ok && !res?.stopped) { this.setBtnState(this.testsBtn, "fail", "❌ Erreur"); this.panel.finish(false, res?.error || "Erreur d'exécution des tests.", false, artifacts, rawDetail); this.onRefreshUi(); return; }
+    if (res?.stopped) { this.isTargetedRun = false; this.resetTestsButton(); this.panel.finish(false, this.panel.fullReport || "Exécution interrompue.", true, artifacts, rawDetail); this.onRefreshUi(); return; }
     const finalReport = String(res.output ?? this.panel.fullReport ?? "").trim();
-    this.panel.finish(Boolean(res.passed), finalReport, false, artifacts);
+    this.panel.finish(Boolean(res.passed), finalReport, false, artifacts, rawDetail);
+    const haltedByCycleLimit = wasAutoRun && typeof this.onAutoTestResult === "function"
+      ? Boolean(this.onAutoTestResult(Boolean(res.passed)))
+      : false;
     if (res.passed) {
       const wasTargeted = this.isTargetedRun; this.isTargetedRun = false; this.lastFailedTests = []; this.resetTestsButton();
       this.setBtnState(this.testsBtn, "pass", wasTargeted ? "✅ Tests KO OK" : "✅ Tests OK");
@@ -263,6 +271,7 @@ class TestActionsController {
     const parsedFailed = this.extractFailedTestNames(finalReport);
     if (parsedFailed.length > 0) this.lastFailedTests = parsedFailed;
     this.resetTestsButton();
+    if (haltedByCycleLimit) { this.setBtnState(this.testsBtn, "fail", "⏸️ Cycle arrêté (4 KO)"); this.onRefreshUi(); return; }
     if (finalReport) {
       const sig = this.computeFailureSignature(finalReport), compactPayload = this.truncateReportForPrompt(finalReport);
       if (sig && sig === this.lastSentFailureSig && curEv === this.lastFailureEventSnapshot) { try { await navigator.clipboard.writeText(finalReport); } catch (_err) {} this.setBtnState(this.testsBtn, "fail", "⚠️ Échec déjà envoyé"); }

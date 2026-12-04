@@ -11,6 +11,7 @@ from urllib.parse import urlparse
 from clipboard_watcher.build_api import PackageBuildRunner
 from clipboard_watcher.export_api import ProjectExportRunner
 from clipboard_watcher.http_routes_tests import handle_run_tests_route
+from clipboard_watcher.todo_api import write_project_todo
 
 
 def _handle_post_build_or_export(handler: Any, path: str) -> bool:
@@ -41,6 +42,8 @@ def _handle_post_build_or_export(handler: Any, path: str) -> bool:
         handler._send_json(200 if ok else 500, {"ok": ok, "filename": filename, "content": payload_or_err, "file_count": count, "estimated_tokens": est_tokens, "mode": export_mode} if ok else {"ok": False, "error": payload_or_err})
         return True
     return False
+
+
 def _handle_post_git(handler: Any, path: str) -> bool:
     """Traite les routes POST liées aux opérations Git (diff, commit, push)."""
     if path == "/git-diff":
@@ -67,7 +70,13 @@ def _handle_post_git(handler: Any, path: str) -> bool:
 
 
 def _handle_post_file_event(handler: Any, path: str) -> bool:
-    """Traite la réinitialisation ou l'ignorance d'une entrée d'historique fichier."""
+    """Traite la sauvegarde TODO et la réinitialisation ou l'ignorance d'entrée fichier."""
+    if path == "/todo-file":
+        body_td = handler._read_json_body()
+        proj_td: str = str(body_td.get("project", "")).strip()
+        ok_td, td_name, msg_td = write_project_todo(handler._resolve_project_dir(proj_td), str(body_td.get("content", "")), handler._is_within_allowed_roots)
+        handler._send_json(200 if ok_td else 400, {"ok": True, "filename": td_name, "message": msg_td} if ok_td else {"ok": False, "error": msg_td})
+        return True
     if path not in ("/reset-file-event", "/ignore-file-event"):
         return False
     body = handler._read_json_body()
@@ -82,7 +91,7 @@ def _handle_post_file_event(handler: Any, path: str) -> bool:
 
 
 def handle_post_request(handler: Any) -> None:
-    """Traite les routes HTTP POST (arrêt, build, export, git, suivi et tests)."""
+    """Traite les routes HTTP POST (arrêt, build, export, git, suivi, todo et tests)."""
     if not handler._is_authorized():
         handler._drain_unread_body()
         handler._send_json(401, {"ok": False, "error": "unauthorized"})

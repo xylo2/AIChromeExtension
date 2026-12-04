@@ -10,9 +10,10 @@ const vm = require("node:vm");
 
 const EXTENSION_DIR = path.resolve(__dirname, "..");
 
-test("CodeBlockManager active auto-Continue même avec débordement récupéré et annule sur saisie", async () => {
+test("CodeBlockManager active auto-Continue uniquement en Cycle ON et annule sur saisie", async () => {
   const docListeners = {}, scheduled = [], cleared = [], bodyChildren = [], insertedPrompts = [];
   let draftText = "";
+  let cycleOn = false;
   const makeEl = (tag) => ({
     tagName: tag, className: "", textContent: "", type: "", style: {}, children: [], listeners: {},
     append(...items) { this.children.push(...items); },
@@ -37,7 +38,7 @@ test("CodeBlockManager active auto-Continue même avec débordement récupéré 
     findChatInputElement: () => inputEl, findComposerContainer: () => composerEl,
     getInputText: () => draftText, insertPrompt(txt, auto) { insertedPrompts.push({ txt, auto }); return true; }
   };
-  const mgr = new sandbox.window.GmcCodeBlockManager(spill, fakeChat);
+  const mgr = new sandbox.window.GmcCodeBlockManager(spill, fakeChat, null, null, null, null, () => cycleOn);
   let promptLabel = "Réponds Continue pour recevoir la suite.";
   const turnNode = { querySelectorAll: () => [{ textContent: promptLabel }] };
   const blockEl = { tagName: "PRE", textContent: "x = 1", isConnected: true, attrs: {}, getAttribute(k) { return this.attrs[k] || null; }, setAttribute(k, v) { this.attrs[k] = v; }, querySelector: () => null, classList: { add() {} }, closest: () => turnNode };
@@ -45,6 +46,10 @@ test("CodeBlockManager active auto-Continue même avec débordement récupéré 
   promptLabel = "Dis-moi **Continue** pour recevoir la suite.";
   assert.equal(mgr.hasSuitePromptAfterBlock({ el: blockEl }), true);
 
+  assert.equal(mgr.maybeAutoSendSuite({ el: blockEl }), false);
+  assert.equal(bodyChildren.length, 0);
+
+  cycleOn = true;
   draftText = "Attends, j'ai une question";
   assert.equal(mgr.maybeAutoSendSuite({ el: blockEl }), false);
 

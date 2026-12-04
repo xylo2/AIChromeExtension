@@ -23,9 +23,17 @@ class ContentAutomationHelper {
     return Boolean(this.cycle?.enabled);
   }
 
-  /** Active ou désactive le mode Cycle automatique. */
+  /** Active ou désactive le mode Cycle automatique (en attente de 1re copie manuelle). */
   set autoCycleEnabled(val) {
-    if (this.cycle) this.cycle.enabled = Boolean(val);
+    if (this.cycle) {
+      this.cycle.enabled = Boolean(val);
+      if (!this.cycle.enabled) this.cycle.armedByManualCopy = false;
+    }
+  }
+
+  /** Signale une copie manuelle d'un bloc pour armer réellement le cycle automatique. */
+  notifyManualBlockCopy() {
+    this.cycle?.notifyManualBlockCopy(this.ctx.blockManager);
   }
 
   /** Réactive et réinitialise le compteur auto-fix au démarrage du watcher. */
@@ -98,11 +106,19 @@ class ContentAutomationHelper {
       els.autoSyntaxBtn.textContent = this.autoFixNoticeLabel || (this.autoFixEnabled ? "⚡ Fix ON" : "⚡ Fix OFF");
     }
     if (els.autoTestBtn) {
-      els.autoTestBtn.textContent = this.autoCycleEnabled ? "🔄 Cycle ON" : "🔄 Cycle OFF";
+      const armed = Boolean(this.cycle?.armedByManualCopy);
+      els.autoTestBtn.textContent = !this.autoCycleEnabled
+        ? "🔄 Cycle OFF"
+        : (armed ? "🔄 Cycle ON" : "⏸️ Cycle (1er bloc)");
+      els.autoTestBtn.title = !this.autoCycleEnabled
+        ? "Activer le cycle automatique (démarrera après votre 1re copie manuelle)"
+        : (armed ? "Cycle automatique actif" : "En attente de votre première copie manuelle d'un bloc");
       els.autoTestBtn.setAttribute?.("aria-pressed", String(this.autoCycleEnabled));
-      els.autoTestBtn.classList.toggle("state-pass", this.autoCycleEnabled);
+      els.autoTestBtn.classList.toggle("state-pass", this.autoCycleEnabled && armed);
+      els.autoTestBtn.classList.toggle("state-running", this.autoCycleEnabled && !armed);
     }
   }
+
   /** Extrait le nom de fichier depuis un événement de type [SYNTAXE]. */
   extractSyntaxEventFile(evSig) {
     const m = String(evSig || "").match(/^\[SYNTAXE\]\s+([^\s(]+)/);

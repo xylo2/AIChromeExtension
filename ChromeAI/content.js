@@ -118,9 +118,9 @@ if (!window.__gmcInitialized && __gmcSupportedHost) {
   const blockManager = new window.GmcCodeBlockManager(spillDetector, chatInjector, () => {
     updateIndicators();
     setTimeout(() => { if (__gmcRuntimeAlive() && watcherState?.running) composerUi.mount(els.budgetPill, tokenBudget ? tokenBudget.formatBadgeState().level : "pass"); }, 80);
-  }, svgPreview, tokenBudget);
+  }, svgPreview, tokenBudget, () => eventsCtrl?.auto?.notifyManualBlockCopy?.(), () => Boolean(eventsCtrl?.auto?.autoCycleEnabled));
   const eventHistoryPanel = window.GmcEventHistoryPanelManager ? new window.GmcEventHistoryPanelManager(chatInjector, sendBgMessage, tokenBudget, () => blockManager.resetAutoSuiteQuota()) : null;
-  const todoPanel = window.GmcTodoPanelManager ? new window.GmcTodoPanelManager(chatInjector, tokenBudget, () => blockManager.resetAutoSuiteQuota()) : null;
+  const todoPanel = window.GmcTodoPanelManager ? new window.GmcTodoPanelManager(chatInjector, tokenBudget, () => blockManager.resetAutoSuiteQuota(), sendBgMessage) : null;
   updateIndicators = () => {
     const running = Boolean(watcherState?.running);
     if (running) { isStartingWatcher = false; testActions.invalidateOnNewFiles(); }

@@ -102,9 +102,9 @@ class FloatingBarUiHelper {
     };
     els.guidedBtn = mkQuick("gmc-composer-primary", "", "", true);
     els.nextChunkBtn = mkQuick("gmc-composer-primary", "", "Envoyer le lot suivant", true);
-    els.yesBtn = mkQuick("", "Oui", "Envoyer « Oui »");
-    els.nextBtn = mkQuick("", "Continue", "Envoyer « Continue »");
-    els.excuseBtn = mkQuick("gmc-composer-muted", "🎲 Excuse", "Insérer une excuse");
+    els.yesBtn = mkQuick("gmc-composer-yes", "Oui", "Envoyer « Oui »");
+    els.nextBtn = mkQuick("gmc-composer-continue", "Continue", "Envoyer « Continue »");
+    els.excuseBtn = mkQuick("gmc-composer-excuse", "🎲 Excuse", "Insérer une excuse");
   }
 
   /** Met à jour les options du sélecteur déroulant de projets. */

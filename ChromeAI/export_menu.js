@@ -12,10 +12,10 @@ class ExportMenuManager {
     this.menuEl = null;
     this.lastPreviewModes = {};
     this.MODES = [
-      { id: "skeleton", label: "🦴 Squelette / Signatures 🟢", hint: "Uniquement les imports et signatures (~85% plus léger)" },
-      { id: "code", label: "💻 Code uniquement (sans tests) 🟡", hint: "Uniquement le code applicatif, sans les suites de tests" },
-      { id: "tests", label: "🧪 Tests uniquement 🟡", hint: "Uniquement les suites de tests unitaires" },
-      { id: "full", label: "📦 Export complet (code + tests) 🔴", hint: "Tous les fichiers sources et les tests (à réserver aux nouveaux chats)" }
+      { id: "skeleton", tone: "safe", label: "🦴 Squelette / Signatures 🟢", hint: "Uniquement les imports et signatures (~85% plus léger)" },
+      { id: "code", tone: "warn", label: "💻 Code uniquement (sans tests) 🟡", hint: "Uniquement le code applicatif, sans les suites de tests" },
+      { id: "tests", tone: "warn", label: "🧪 Tests uniquement 🟡", hint: "Uniquement les suites de tests unitaires" },
+      { id: "full", tone: "heavy", label: "📦 Export complet (code + tests) 🔴", hint: "Tous les fichiers sources et les tests (à réserver aux nouveaux chats)" }
     ];
   }
 
@@ -49,6 +49,7 @@ class ExportMenuManager {
     if (currSecs.length > 0) groups.push(currSecs);
     return groups;
   }
+
   /** Découpe un export consolidé en lots <= maxTokens aux frontières de fichiers. */
   splitExportIntoChunks(content, filename, maxTokens = this.DEEPSEEK_SAFE_CHUNK_TOKENS) {
     const raw = String(content || ""), fname = String(filename || "project_export.txt");
@@ -79,7 +80,6 @@ class ExportMenuManager {
     const tokStr = info.tokens >= 1000 ? `~${(info.tokens / 1000).toFixed(1)}k tok` : `~${info.tokens} tok`;
     return ` (${tokStr}${typeof info.files === "number" ? `, ${info.files} fic.` : ""})`;
   }
-
   /** Construit le message d'accompagnement envoyé avec le fichier d'export joint. */
   buildExportPrompt(mode, filename, fileCount, estTokens, subpaths = [], chunkInfo = null) {
     const cleanMode = ["full", "code", "tests", "modified", "skeleton"].includes(mode) ? mode : "full";
@@ -102,6 +102,7 @@ class ExportMenuManager {
 
   /** Ferme et détruit le panneau du menu d'export s'il est ouvert. */
   close() { if (this.menuEl) { this.menuEl.remove(); this.menuEl = null; } }
+
   /** Extrait les sous-dossiers et éléments complémentaires cochés. */
   collectSelections(folderCheckboxes, extraCheckboxes) {
     const checked = folderCheckboxes.filter((c) => c.checked).map((c) => c.dataset.folder);
@@ -115,7 +116,12 @@ class ExportMenuManager {
     if (typeof chrome === "undefined" || !chrome.runtime?.id || typeof chrome.runtime.sendMessage !== "function") return;
     const { subpaths, extras } = this.collectSelections(folderCheckboxes, extraCheckboxes);
     const recMode = this.budget ? this.budget.getRecommendedExportMode() : "full";
-    for (const item of this.MODES) { if (modeBtnsById[item.id]) modeBtnsById[item.id].textContent = `${item.id === recMode ? "⭐ " : ""}${item.label} (…)`; }
+    for (const item of this.MODES) {
+      const btn = modeBtnsById[item.id];
+      if (!btn) continue;
+      btn.classList?.toggle("gmc-export-mode-recommended", item.id === recMode);
+      btn.textContent = `${item.id === recMode ? "⭐ " : ""}${item.label} (…)`;
+    }
     try {
       chrome.runtime.sendMessage({ type: "EXPORT_PREVIEW", subpaths, ...(extras !== undefined ? { extras } : {}) }, (res) => {
         this.lastPreviewModes = res?.ok && res.modes ? res.modes : {};
@@ -193,7 +199,8 @@ class ExportMenuManager {
     const interfacesBox = this.buildInterfacesSelector(interfaceEntries, extraCheckboxes, onFilterChange);
     const list = document.createElement("div"); list.className = "gmc-git-panel-list";
     for (const item of this.MODES) {
-      const btn = document.createElement("button"); btn.type = "button"; btn.className = "gmc-git-item-row gmc-export-mode-btn";
+      const btn = document.createElement("button"); btn.type = "button";
+      btn.className = `gmc-git-item-row gmc-export-mode-btn gmc-export-tone-${item.tone}`;
       btn.title = item.hint; btn.textContent = item.label; modeBtnsById[item.id] = btn;
       btn.addEventListener("click", (e) => {
         e.stopPropagation();

@@ -12,7 +12,7 @@ from clipboard_watcher.config import WatcherConfig
 
 
 class ClipboardWatcher:
-    """Surveille le presse-papiers et s'arrête si le navigateur parent ferme."""
+    """Surveille le presse-papiers, assemble les fichiers et restaure l'ancien contenu."""
 
     STARTUP_GRACE_SECONDS: float = 8.0
 
@@ -49,6 +49,7 @@ class ClipboardWatcher:
             return int(ctypes.windll.user32.GetClipboardSequenceNumber())
         except Exception:
             return None
+
     def _get_clipboard_text(self, retries: int = 3) -> Optional[str]:
         """Lit le contenu texte du presse-papiers avec tentatives en cas de contention."""
         if self._root is None:
@@ -65,7 +66,7 @@ class ClipboardWatcher:
         return None
 
     def _clear_clipboard_once(self) -> None:
-        """Vide le presse-papiers au démarrage pour éviter de retraiter un ancien bloc."""
+        """Vide le presse-papiers pour purger tout bloc de code déjà traité."""
         if os.name == "nt":
             try:
                 user32 = ctypes.windll.user32
@@ -82,9 +83,23 @@ class ClipboardWatcher:
             except tk.TclError:
                 pass
 
+    def _restore_clipboard_text(self, previous_text: str) -> None:
+        """Restaure le contenu précédent dans le presse-papiers ou le vide s'il était vide."""
+        if not previous_text:
+            self._clear_clipboard_once()
+            return
+        if self._root is not None:
+            try:
+                self._root.clipboard_clear()
+                self._root.clipboard_append(previous_text)
+                self._root.update()
+            except tk.TclError:
+                pass
+
     def _poll_loop(self, initial_last_seen: str) -> None:
         """Exécute la boucle infinie de scrutation du presse-papiers jusqu'à interruption."""
         last_seen: str = initial_last_seen
+        saved_user_clip: str = initial_last_seen if (initial_last_seen and not self.assembler.has_file_tags(initial_last_seen)) else ""
         while True:
             if self._should_exit_with_browser():
                 print(f"\nNavigateur ({self._browser_exe}) fermé : arrêt automatique de watch_clipboard.")
@@ -98,9 +113,16 @@ class ClipboardWatcher:
                 if seq_num is not None:
                     self._last_seq_num = seq_num
                 if current and current != last_seen:
-                    last_seen = current
-                    if self.assembler.process_text(current) > 0:
+                    if not self.assembler.has_file_tags(current):
+                        saved_user_clip = current
+                        last_seen = current
+                    elif self.assembler.process_text(current) > 0:
+                        self._restore_clipboard_text(saved_user_clip)
+                        last_seen = saved_user_clip
+                        self._last_seq_num = self._get_win32_sequence_number()
                         print("--> Bloc(s) traité(s).\n", flush=True)
+                    else:
+                        last_seen = current
             time.sleep(self.config.poll_interval)
 
     def start(self) -> None:

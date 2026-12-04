@@ -26,7 +26,8 @@ class LiveTestManager:
         self._lock: threading.Lock = threading.Lock()
         self._state: Dict[str, Any] = {
             "running": False, "lines": [], "passed": None, "output": "",
-            "uncovered": "", "artifacts": [], "error": "", "proc": None, "stopped": False,
+            "raw_output": "", "uncovered": "", "artifacts": [],
+            "error": "", "proc": None, "stopped": False,
         }
 
     @classmethod
@@ -52,7 +53,6 @@ class LiveTestManager:
                 completed += 1
                 current = m_js.group(1)
         return {"completed": completed, "total": total, "current": current}
-
     def get_stream_snapshot(self, offset: int) -> Dict[str, Any]:
         """Retourne l'état courant des tests, la progression et les nouvelles lignes."""
         with self._lock:
@@ -62,10 +62,12 @@ class LiveTestManager:
                 "stopped": bool(self._state.get("stopped")), "offset": len(lines),
                 "chunk": "".join(lines[offset:]), "progress": self.compute_progress(lines),
                 "passed": self._state["passed"], "output": self._state["output"],
+                "raw_output": self._state.get("raw_output", ""),
                 "uncovered": self._state["uncovered"],
                 "artifacts": list(self._state.get("artifacts", [])),
                 "error": self._state["error"],
             }
+
     @staticmethod
     def _terminate_process_tree(proc: subprocess.Popen[str]) -> None:
         """Délègue l'arrêt complet du processus de test et de ses enfants."""
@@ -89,10 +91,10 @@ class LiveTestManager:
                 return False
             self._state.update({
                 "running": True, "lines": [], "passed": None,
-                "output": "", "uncovered": "", "artifacts": [], "error": "", "proc": None, "stopped": False,
+                "output": "", "raw_output": "", "uncovered": "",
+                "artifacts": [], "error": "", "proc": None, "stopped": False,
             })
             return True
-
     @staticmethod
     def _extract_user_artifact_args(clean_extra: List[str]) -> List[Tuple[str, str]]:
         """Extrait les couples (option, chemin) renseignés pour --report-file / --coverage-file."""
@@ -237,7 +239,9 @@ class LiveTestManager:
             if timed_out:
                 raise subprocess.TimeoutExpired(cmd=cmd, timeout=180)
             clean_out, uncovered_out = read_runner_reports(is_clip_runner, live_lines, report_path, coverage_path)
+            raw_detail: str = "".join(live_lines).strip()
             artifacts = self.collect_user_artifacts(target_dir, clean_extra)
             with self._lock:
                 self._state["artifacts"] = artifacts
+                self._state["raw_output"] = raw_detail
             return rc, clean_out, uncovered_out

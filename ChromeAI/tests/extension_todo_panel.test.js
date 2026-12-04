@@ -9,16 +9,19 @@ const vm = require("node:vm");
 
 const EXTENSION_DIR = path.resolve(__dirname, "..");
 
-test("PanelDragHelper rend mobile toutes les popins et mémorise leur position", () => {
+test("PanelDragHelper rend mobile et redimensionnable toutes les popins et mémorise position et taille", () => {
   const docListeners = {};
   const makeNode = () => ({
-    title: "", style: {}, listeners: {},
+    title: "", className: "", style: {}, listeners: {}, children: [],
+    querySelector: () => null,
+    appendChild(c) { this.children.push(c); return c; },
     getBoundingClientRect: () => ({ left: 500, top: 250, width: 420, height: 220 }),
     addEventListener(ev, fn) { this.listeners[ev] = fn; }
   });
   const sandbox = {
     window: { innerWidth: 1280, innerHeight: 800 },
     document: {
+      createElement: makeNode,
       addEventListener(ev, fn) { docListeners[ev] = fn; },
       removeEventListener(ev, fn) { if (docListeners[ev] === fn) delete docListeners[ev]; }
     }
@@ -35,22 +38,33 @@ test("PanelDragHelper rend mobile toutes les popins et mémorise leur position",
   assert.equal(panel1.style.left, "300px");
   assert.equal(panel1.style.top, "150px");
 
+  const grip = panel1.children.find((c) => c.className === "gmc-panel-resize-handle");
+  assert.ok(grip);
+  grip.listeners.mousedown({ button: 0, clientX: 920, clientY: 470, preventDefault() {}, stopPropagation() {} });
+  docListeners.mousemove({ clientX: 1040, clientY: 590 });
+  docListeners.mouseup();
+  assert.equal(panel1.style.width, "540px");
+  assert.equal(panel1.style.height, "340px");
+
   const panel2 = makeNode();
   sandbox.window.GmcPanelDragHelper.attach(panel2, makeNode(), "todo_panel");
   assert.equal(panel2.style.left, "300px");
   assert.equal(panel2.style.top, "150px");
+  assert.equal(panel2.style.width, "540px");
+  assert.equal(panel2.style.height, "340px");
 });
-test("content.js affiche .gmc-todo-btn, garde la popin ouverte après envoi à l'IA jusqu'au clic Fermer", () => {
+test("content.js affiche .gmc-todo-btn, permet de modifier et enregistrer TODO.md sans passer par l'IA", () => {
   const createdNodes = [];
   const bodyChildren = [];
   const droppedFiles = [];
   const sentPrompts = [];
+  const savedTodoMsgs = [];
   let onMessageCb = null;
 
   const makeNode = (tag = "DIV") => {
     const node = {
       tagName: String(tag).toUpperCase(), className: "", textContent: "", title: "",
-      type: "", value: "", disabled: false, style: {}, dataset: {}, attrs: {},
+      type: "", value: "", placeholder: "", disabled: false, style: {}, dataset: {}, attrs: {},
       children: [], listeners: {}, parentElement: null,
       get firstChild() { return this.children.at(0) || null; },
       removeChild(c) { this.children = this.children.filter((x) => x !== c); },
@@ -89,6 +103,7 @@ test("content.js affiche .gmc-todo-btn, garde la popin ouverte après envoi à l
           if (msg.type === "REFRESH_STATUS") cb({ running: true, targetDir: "C:\\git", activeProject: "ProjA", hasTodo: true });
           else if (msg.type === "LIST_WORKSPACE_PROJECTS") cb({ ok: true, projects: ["ProjA", "ProjSansTodo"] });
           else if (msg.type === "GET_TODO_FILE") cb({ ok: true, filename: "TODO.md", content: "- [ ] Implémenter X\n" });
+          else if (msg.type === "SAVE_TODO_FILE") { savedTodoMsgs.push(msg); cb({ ok: true, filename: "TODO.md" }); }
           else if (msg.type === "SET_ACTIVE_PROJECT") cb({ running: true, targetDir: "C:\\git", activeProject: msg.project, hasTodo: false });
         }
       },
@@ -118,12 +133,24 @@ test("content.js affiche .gmc-todo-btn, garde la popin ouverte après envoi à l
   todoBtn.listeners.click({ preventDefault() {}, stopPropagation() {} });
   const popin = bodyChildren.at(-1);
   assert.ok(popin.className.includes("gmc-todo-panel"));
-  popin.children.at(2).children.at(0).listeners.click({ stopPropagation() {} });
+  const editor = popin.children.at(1);
+  assert.equal(editor.tagName, "TEXTAREA");
+  editor.value = "- [x] Implémenter X\n- [ ] Nouvelle tâche\n";
+  editor.listeners.input();
+  const actionBtns = popin.children.at(2).children;
+  actionBtns.at(0).listeners.click({ stopPropagation() {} });
+  assert.equal(savedTodoMsgs.length, 1);
+  assert.equal(savedTodoMsgs.at(0).project, "ProjA");
+  assert.equal(savedTodoMsgs.at(0).content, "- [x] Implémenter X\n- [ ] Nouvelle tâche\n");
+  assert.equal(sentPrompts.length, 0);
+
+  actionBtns.at(1).listeners.click({ stopPropagation() {} });
   assert.equal(droppedFiles.at(0).name, "TODO.md");
+  assert.equal(droppedFiles.at(0).content, "- [x] Implémenter X\n- [ ] Nouvelle tâche\n");
   assert.equal(sentPrompts.at(0).auto.waitForFile, "TODO.md");
   assert.equal(bodyChildren.includes(popin), true);
 
-  popin.children.at(2).children.at(1).listeners.click({ stopPropagation() {} });
+  actionBtns.at(2).listeners.click({ stopPropagation() {} });
   assert.equal(bodyChildren.includes(popin), false);
 
   onMessageCb({ type: "WATCHER_STATE_CHANGED", state: { running: true, activeProject: "ProjSansTodo", hasTodo: false } });

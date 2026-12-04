@@ -6,10 +6,12 @@
  */
 class CodeBlockManager {
   /** Initialise les détecteurs, les seuils de compaction DOM et l'écouteur clavier. */
-  constructor(spillDetector, chatInjector, onPurgeCallback = null, svgPreview = null, tokenBudget = null) {
+  constructor(spillDetector, chatInjector, onPurgeCallback = null, svgPreview = null, tokenBudget = null, onManualCopyCallback = null, canAutoSuiteFn = null) {
     this.spill = spillDetector;
     this.chat = chatInjector;
     this.onPurge = onPurgeCallback;
+    this.onManualCopy = onManualCopyCallback;
+    this.canAutoSuite = typeof canAutoSuiteFn === "function" ? canAutoSuiteFn : () => true;
     this.svgPreview = svgPreview;
     this.tokenBudget = tokenBudget;
     this.verifier = window.GmcBlockVerificationHelper
@@ -24,10 +26,19 @@ class CodeBlockManager {
     this.AUTO_SUITE_DELAY_MS = 2800;
     this.MAX_CONSECUTIVE_AUTO_SUITE = 2;
     this.trackedBlocks = [];
+    this.purgedBlockKeys = new Map();
     this.autoSentSuiteForTurn = null;
     this.consecutiveAutoSuiteCount = 0;
     this.pendingSuiteTimer = null;
     this.bindUserTypingCancelsAutoSuite();
+  }
+
+  /** Calcule une empreinte stable par en-tête et début de contenu pour survivre aux re-rendus DOM. */
+  computeBlockSignature(headerName, rawCode) {
+    const hdr = String(headerName || "").trim();
+    if (!hdr) return "";
+    const body = String(rawCode || "").replace(/\s+/g, " ").trim();
+    return `${hdr}|${body.slice(0, 160)}`;
   }
 
   /** Réinitialise le quota auto-Continue dès que l'utilisateur interagit ou saisit du texte. */
@@ -35,15 +46,12 @@ class CodeBlockManager {
     if (typeof document === "undefined" || typeof document.addEventListener !== "function") return;
     const cancel = (ev) => {
       const modKey = ev?.type === "keydown" && (ev.ctrlKey || ev.metaKey || ev.altKey);
-      if (ev?.isTrusted !== false && !modKey) {
-        this.resetAutoSuiteQuota();
-      }
+      if (ev?.isTrusted !== false && !modKey) this.resetAutoSuiteQuota();
     };
     ["keydown", "beforeinput", "input", "paste"].forEach((evtName) => {
       document.addEventListener(evtName, cancel, true);
     });
   }
-
   /** Indique si la zone de saisie du compositeur contient déjà un brouillon non vide. */
   isComposerNonEmpty() {
     const inputEl = this.chat?.findChatInputElement?.();
@@ -73,6 +81,7 @@ class CodeBlockManager {
     if (lineCount > this.MAX_SAFE_LINES) return `⚠️ ${headerName}${svgTag} (${lineCount} lignes — bloc long > 75)`;
     return `${hasSvg ? "🖼️" : "📄"} ${headerName}${svgTag} (${lineCount} lignes)`;
   }
+
   extractSingleItemCode(item) {
     if (this.isItemPurged(item) && item.cachedCombinedCode) return item.cachedCombinedCode;
     const baseCode = this.spill.extractRawCode(item.el), sp = this.spill.collect(item.el);
@@ -85,12 +94,15 @@ class CodeBlockManager {
     return (Array.isArray(item?.groupItems) && item.groupItems.length > 1)
       ? item.groupItems.map((m) => this.extractSingleItemCode(m)).filter(Boolean).join("\n\n") : this.extractSingleItemCode(item);
   }
-  purgeDomOnly(item, customMessage = "Contenu copié et purgé") {
+  purgeDomOnly(item, customMessage = "Contenu copié et purgé", skipBudget = false) {
     const { el, labelEl, purgeButtons, verifyBtn, headerName, spilledNodes } = item;
     if (!el || this.isItemPurged(item)) return false;
+    const rawBeforePurge = this.spill.extractRawCode(el);
     if (!item.cachedCombinedCode) this.extractSingleItemCode(item);
+    const sig = item.blockSig || this.computeBlockSignature(headerName, rawBeforePurge || item.cachedCombinedCode);
+    if (sig) { item.blockSig = sig; this.purgedBlockKeys.set(sig, customMessage); }
     const codeLen = String(item.cachedCombinedCode || "").length;
-    if (codeLen > 0) this.tokenBudget?.recordPurgedBlock?.(`${headerName || "bloc"}|${codeLen}`, codeLen);
+    if (codeLen > 0 && !skipBudget) this.tokenBudget?.recordPurgedBlock?.(`${headerName || "bloc"}|${codeLen}`, codeLen);
     return this.preserveScrollAround(el.parentElement || el, () => {
       const codeNode = el.tagName === "CODE" ? el : (el.querySelector("code") || el);
       codeNode.textContent = headerName ? `${headerName} — ${customMessage}` : customMessage;
@@ -126,35 +138,47 @@ class CodeBlockManager {
     }
     return collapsed;
   }
-  async copyAndPurgeTargets(targets) {
+  async copyAndPurgeTargets(targets, isAutoCycle = false) {
     if (targets.length === 0) return 0;
     const chunks = targets.map((it) => this.extractSingleItemCode(it)).filter(Boolean);
     if (chunks.length > 0) { try { await navigator.clipboard.writeText(chunks.join("\n\n")); } catch (_err) {} }
     let purgedCount = 0; for (const item of targets) { if (this.purgeDomOnly(item)) purgedCount += 1; }
-    if (purgedCount > 0) { this.refreshAllBlockControls(); if (typeof this.onPurge === "function") this.onPurge(); const lastItem = targets.at(-1); if (lastItem) this.maybeAutoSendSuite(lastItem); }
+    if (purgedCount > 0) {
+      this.refreshAllBlockControls();
+      if (typeof this.onPurge === "function") this.onPurge();
+      if (!isAutoCycle && typeof this.onManualCopy === "function") this.onManualCopy();
+      const lastItem = targets.at(-1);
+      if (lastItem) this.maybeAutoSendSuite(lastItem);
+    }
     return purgedCount;
   }
-  async copyAndPurgeAll() { return this.copyAndPurgeTargets(this.getUnpurgedBlocks()); }
-  async copyAndPurgeFrom(startItem) { return this.copyAndPurgeTargets(this.getUnpurgedBlocksFrom(startItem)); }
+  async copyAndPurgeAll(isAutoCycle = false) { return this.copyAndPurgeTargets(this.getUnpurgedBlocks(), isAutoCycle); }
+  async copyAndPurgeFrom(startItem) { return this.copyAndPurgeTargets(this.getUnpurgedBlocksFrom(startItem), false); }
   async copyOnly(item) { const text = this.extractCombinedCode(item); try { await navigator.clipboard.writeText(text); } catch (_err) {} return text; }
   findTurnContainer(el) { return this.verifier ? this.verifier.findTurnContainer(el) : (el?.parentElement || null); }
   hasSuitePromptAfterBlock(item) { return this.verifier ? this.verifier.hasSuitePromptAfterBlock(item) : false; }
 
-  /** Planifie l'envoi automatique de « Continue » après purge du dernier bloc d'un tour. */
+  /** Planifie l'envoi automatique de « Continue » uniquement si Cycle ON est actif. */
   maybeAutoSendSuite(item) {
-    if (!this.chat || typeof this.chat.insertPrompt !== "function" || this.consecutiveAutoSuiteCount >= this.MAX_CONSECUTIVE_AUTO_SUITE || this.getUnpurgedCount() > 0 || this.isComposerNonEmpty()) return false;
+    if (!this.canAutoSuite() || !this.chat || typeof this.chat.insertPrompt !== "function" || this.consecutiveAutoSuiteCount >= this.MAX_CONSECUTIVE_AUTO_SUITE || this.getUnpurgedCount() > 0 || this.isComposerNonEmpty()) return false;
     const turnKey = this.findTurnContainer(item.el) || item.el;
     if (this.autoSentSuiteForTurn === turnKey || !this.hasSuitePromptAfterBlock(item)) return false;
     this.autoSentSuiteForTurn = turnKey; if (this.pendingSuiteTimer) clearTimeout(this.pendingSuiteTimer);
     this.showSuiteBanner(this.AUTO_SUITE_DELAY_MS);
-    this.pendingSuiteTimer = setTimeout(() => { this.pendingSuiteTimer = null; this.hideSuiteBanner(); if (this.consecutiveAutoSuiteCount >= this.MAX_CONSECUTIVE_AUTO_SUITE || this.isComposerNonEmpty()) return; this.consecutiveAutoSuiteCount += 1; this.chat.insertPrompt("Continue", true); }, this.AUTO_SUITE_DELAY_MS);
+    this.pendingSuiteTimer = setTimeout(() => { this.pendingSuiteTimer = null; this.hideSuiteBanner(); if (!this.canAutoSuite() || this.consecutiveAutoSuiteCount >= this.MAX_CONSECUTIVE_AUTO_SUITE || this.isComposerNonEmpty()) return; this.consecutiveAutoSuiteCount += 1; this.chat.insertPrompt("Continue", true); }, this.AUTO_SUITE_DELAY_MS);
     return true;
   }
   hasNextUnpurgedBlock(currentItem) { const idx = this.trackedBlocks.indexOf(currentItem); return idx >= 0 && this.trackedBlocks.slice(idx + 1).some((b) => b?.el && b.el.isConnected !== false && !this.isItemPurged(b)); }
   async copyAndPurge(item) {
     const members = Array.isArray(item?.groupItems) && item.groupItems.length > 1 ? item.groupItems : [item];
     await this.copyOnly(item); let anyPurged = false; for (const m of members) { if (this.purgeDomOnly(m)) anyPurged = true; }
-    if (anyPurged) { this.refreshAllBlockControls(); if (typeof this.onPurge === "function") this.onPurge(); const lastMember = members.at(-1) || item; if (!this.hasNextUnpurgedBlock(lastMember)) this.maybeAutoSendSuite(lastMember); }
+    if (anyPurged) {
+      this.refreshAllBlockControls();
+      if (typeof this.onPurge === "function") this.onPurge();
+      if (typeof this.onManualCopy === "function") this.onManualCopy();
+      const lastMember = members.at(-1) || item;
+      if (!this.hasNextUnpurgedBlock(lastMember)) this.maybeAutoSendSuite(lastMember);
+    }
   }
   findSecondaryCardRoot(secEl, leadEl, turnRoot) {
     let curr = secEl;
@@ -213,8 +237,11 @@ class CodeBlockManager {
       if (!headerName || !this.controlsUi) continue;
       pre.setAttribute("data-gmc-processed", "true");
       const item = this.controlsUi.buildTrackedBlockItem(pre, headerName, preExisting, this);
+      item.blockSig = this.computeBlockSignature(headerName, rawCode);
       this.trackedBlocks.push(item);
       this.preserveScrollAround(pre.parentElement || pre, () => { pre.parentNode.insertBefore(item.placeholderEl, pre); pre.classList.add("gmc-collapsed-code"); });
+      const prevPurgeMsg = item.blockSig ? this.purgedBlockKeys.get(item.blockSig) : null;
+      if (prevPurgeMsg) this.purgeDomOnly(item, prevPurgeMsg, true);
     }
     this.groupTurnBlocks(); this.compactExcessDomBlocks(); this.compactOldConversationTurns();
     for (const item of this.trackedBlocks) { this.attachHeaderControls(item.el, item); this.syncItem(item); }

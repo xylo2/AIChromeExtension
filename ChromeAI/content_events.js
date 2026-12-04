@@ -12,6 +12,9 @@ class ContentEventsController {
     this.auto = window.GmcContentAutomationHelper
       ? new window.GmcContentAutomationHelper(ctx)
       : null;
+    if (this.ctx?.testActions && this.auto?.cycle) {
+      this.ctx.testActions.onAutoTestResult = (passed) => this.auto.cycle.onAutoTestRunResult(passed);
+    }
     this.wasWatcherRunning = false;
     this.buildPanel = null;
     this.buildAutoCloseTimer = null;
@@ -76,6 +79,7 @@ class ContentEventsController {
     if (chatInjector?.insertPrompt?.(prompt, true)) tokenBudget?.recordPayload(prompt);
     updateIndicators?.();
   }
+
   /** Démarre la génération du package en streaming et suit sa progression. */
   triggerBuildPackage() {
     const { els, sendBgMessage, setBtnState, updateIndicators } = this.ctx;
@@ -129,6 +133,7 @@ class ContentEventsController {
     this.ctx.updateIndicators();
     this.auto?.evaluateState(nextState);
   }
+
   /** Ouvre une nouvelle conversation vierge après confirmation. */
   openFreshChat() {
     if (typeof window.confirm === "function" && !window.confirm("Ouvrir un nouveau chat ?\nLa discussion actuelle sera perdue.")) return;
@@ -208,21 +213,21 @@ class ContentEventsController {
     els.newChatBtn?.addEventListener("click", () => this.openFreshChat());
     els.guidedBtn?.addEventListener("click", () => this.executeGuidedAction());
     els.autoSyntaxBtn?.addEventListener("click", () => { if (!this.auto) return; this.auto.autoFixEnabled = !this.auto.autoFixEnabled; this.auto.resetSyntaxAttempts(""); chrome.storage?.local?.set?.({ gmcAutoFix: this.auto.autoFixEnabled }); if (this.auto.autoFixEnabled && this.ctx.getWatcherState()?.hasSyntaxError) this.handleStateUpdate(this.ctx.getWatcherState()); updateIndicators?.(); });
-    els.autoTestBtn?.addEventListener("click", () => { if (!this.auto) return; this.auto.autoCycleEnabled = !this.auto.autoCycleEnabled; if (this.auto.cycle) { this.auto.cycle.lastRedBlockSig = ""; this.auto.cycle.lastPromptSig = ""; } chrome.storage?.local?.set?.({ gmcAutoCycle: this.auto.autoCycleEnabled }); this.syncToggleButtons(); if (this.auto.autoCycleEnabled) this.processScannedBlocks(); });
-    els.statusPill?.addEventListener("click", () => { if (this.ctx.getWatcherState()?.running || this.ctx.isStarting()) return; this.auto?.enableAutoFixOnStart(); this.ctx.setStarting(true); els.statusPill.textContent = "⏳ Démarrage..."; chrome.storage?.local?.get?.(["savedExtraArgs"], (res) => { sendBgMessage({ type: "START_WATCHER", targetDir: ".", extraArgs: (res.savedExtraArgs || "").trim() }, (reply) => { this.ctx.setStarting(false); if (reply?.state) this.handleStateUpdate(reply.state); else this.ctx.updateIndicators(); }); }); });
-    els.commitMsgBtn?.addEventListener("click", () => { const p = gitManager.buildCommitMessageOnlyPrompt(); blockManager.resetAutoSuiteQuota(); tokenBudget?.recordPayload(p); chatInjector.insertPrompt(p, true); this.ctx.clearCommitMsgFlag(); });
-    els.eventPill?.addEventListener("click", (e) => { e?.preventDefault?.(); e?.stopPropagation?.(); eventHistoryPanel?.toggle(() => this.ctx.getWatcherState()); });
-    els.yesBtn?.addEventListener("click", () => { blockManager.resetAutoSuiteQuota(); chatInjector.insertPrompt("Oui", true); });
-    els.nextBtn?.addEventListener("click", () => { blockManager.resetAutoSuiteQuota(); chatInjector.insertPrompt("Continue", true); });
-    els.excuseBtn?.addEventListener("click", () => chatInjector.insertPrompt(this.ctx.composerUi.pickExcuse(), false));
-    els.gitBtn?.addEventListener("click", (e) => this.openGitStatusPanel(e));
-    els.todoBtn?.addEventListener("click", (e) => { e?.preventDefault?.(); e?.stopPropagation?.(); this.toggleTodoPanel(); });
-    els.buildBtn?.addEventListener("click", () => this.triggerBuildPackage());
-    els.buildLogBtn?.addEventListener("click", () => this.ensureBuildPanel()?.toggle());
-    els.exportBtn?.addEventListener("click", () => this.openExportMenu());
-    els.testLogBtn?.addEventListener("click", () => testActions.panel.toggle());
-    els.purgeBtn?.addEventListener("click", () => blockManager.purgeAll());
-    document.addEventListener("keydown", (e) => { if (!e.altKey || e.ctrlKey || e.metaKey) return; const k = e.key.toLowerCase(); if (k === "p") { e.preventDefault(); blockManager.copyAndPurgeAll(); } else if (k === "s") { e.preventDefault(); blockManager.resetAutoSuiteQuota(); chatInjector.insertPrompt("Continue", true); } else if (k === "t" && !els.testsBtn?.disabled) { e.preventDefault(); els.testsBtn?.click(); } });
-  }
+els.autoTestBtn?.addEventListener("click", () => { if (!this.auto) return; this.auto.autoCycleEnabled = !this.auto.autoCycleEnabled; if (this.auto.cycle) { this.auto.cycle.lastRedBlockSig = ""; this.auto.cycle.lastPromptSig = ""; } chrome.storage?.local?.set?.({ gmcAutoCycle: this.auto.autoCycleEnabled }); this.syncToggleButtons(); if (this.auto.autoCycleEnabled) this.processScannedBlocks(); });
+els.statusPill?.addEventListener("click", () => { if (this.ctx.getWatcherState()?.running || this.ctx.isStarting()) return; this.auto?.enableAutoFixOnStart(); this.ctx.setStarting(true); els.statusPill.textContent = "⏳ Démarrage..."; chrome.storage?.local?.get?.(["savedExtraArgs"], (res) => { sendBgMessage({ type: "START_WATCHER", targetDir: ".", extraArgs: (res.savedExtraArgs || "").trim() }, (reply) => { this.ctx.setStarting(false); if (reply?.state) this.handleStateUpdate(reply.state); else this.ctx.updateIndicators(); }); }); });
+els.commitMsgBtn?.addEventListener("click", () => { const p = gitManager.buildCommitMessageOnlyPrompt(); blockManager.resetAutoSuiteQuota(); tokenBudget?.recordPayload(p); chatInjector.insertPrompt(p, true); this.ctx.clearCommitMsgFlag(); });
+els.eventPill?.addEventListener("click", (e) => { e?.preventDefault?.(); e?.stopPropagation?.(); eventHistoryPanel?.toggle(() => this.ctx.getWatcherState()); });
+els.yesBtn?.addEventListener("click", () => { blockManager.resetAutoSuiteQuota(); chatInjector.insertPrompt("Oui", true); });
+els.nextBtn?.addEventListener("click", () => { blockManager.resetAutoSuiteQuota(); chatInjector.insertPrompt("Continue", true); });
+els.excuseBtn?.addEventListener("click", () => chatInjector.insertPrompt(this.ctx.composerUi.pickExcuse(), false));
+els.gitBtn?.addEventListener("click", (e) => this.openGitStatusPanel(e));
+els.todoBtn?.addEventListener("click", (e) => { e?.preventDefault?.(); e?.stopPropagation?.(); this.toggleTodoPanel(); });
+els.buildBtn?.addEventListener("click", () => this.triggerBuildPackage());
+els.buildLogBtn?.addEventListener("click", () => this.ensureBuildPanel()?.toggle());
+els.exportBtn?.addEventListener("click", () => this.openExportMenu());
+els.testLogBtn?.addEventListener("click", () => testActions.panel.toggle());
+els.purgeBtn?.addEventListener("click", () => blockManager.purgeAll());
+document.addEventListener("keydown", (e) => { if (!e.altKey || e.ctrlKey || e.metaKey) return; const k = e.key.toLowerCase(); if (k === "p") { e.preventDefault(); blockManager.copyAndPurgeAll(); } else if (k === "s") { e.preventDefault(); blockManager.resetAutoSuiteQuota(); chatInjector.insertPrompt("Continue", true); } else if (k === "t" && !els.testsBtn?.disabled) { e.preventDefault(); els.testsBtn?.click(); } });
+}
 }
 window.GmcContentEventsController = ContentEventsController;

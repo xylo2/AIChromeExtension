@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Copyright (C) 2026 Utilisateur_A
-# Détection et lecture sécurisée du fichier TODO.md à la racine d'un projet.
+# Détection, lecture et écriture sécurisée du fichier TODO.md à la racine d'un projet.
 
 """Module todo_api.py."""
 import os
@@ -46,5 +46,23 @@ def read_project_todo(
     try:
         with open(todo_path, "r", encoding="utf-8", errors="replace") as f_todo:
             return True, os.path.basename(todo_path), f_todo.read()
+    except OSError as exc:
+        return False, "", str(exc)
+
+
+def write_project_todo(
+    project_dir: str,
+    content: str,
+    is_within_roots_fn: Callable[[str, List[str]], bool],
+) -> Tuple[bool, str, str]:
+    """Écrit le contenu UTF-8 modifié dans TODO.md à la racine du projet actif."""
+    todo_path: Optional[str] = find_project_todo_path(project_dir, is_within_roots_fn)
+    if not todo_path:
+        return False, "", "Fichier TODO.md introuvable à la racine du projet."
+    normalized: str = str(content or "").replace("\r\n", "\n").replace("\r", "\n")
+    try:
+        with open(todo_path, "w", encoding="utf-8", newline="\n") as f_todo:
+            f_todo.write(normalized)
+        return True, os.path.basename(todo_path), "Fichier TODO enregistré."
     except OSError as exc:
         return False, "", str(exc)
