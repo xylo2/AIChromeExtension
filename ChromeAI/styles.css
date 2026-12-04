@@ -98,7 +98,7 @@ pre.gmc-collapsed-code, code.gmc-collapsed-code, .gmc-spilled-hidden, .gmc-colla
 .gmc-git-panel.gmc-panel-fail { background: #450a0a; border-color: #ef4444; }
 .gmc-git-panel.gmc-panel-fail .gmc-git-panel-header { color: #fca5a5; }
 .gmc-git-panel.gmc-panel-fail .gmc-test-output-pre { background: #2b0909; border-color: #dc2626; color: #fee2e2; }
-.gmc-export-menu-panel { width: 320px; }
+.gmc-export-menu-panel { width: 350px; }
 .gmc-export-mode-btn { width: 100%; text-align: left; border: 1px solid #334155; color: #f8fafc; font-size: 12px; font-weight: 600; padding: 8px 10px; }
 .gmc-test-output-panel { width: 580px; max-height: 440px; }
 .gmc-test-output-pre { margin: 0 0 10px 0; padding: 8px 10px; border-radius: 6px; background: #0f172a; border: 1px solid #334155; color: #e2e8f0; font-family: ui-monospace, Consolas, monospace; font-size: 11px; line-height: 1.45; white-space: pre-wrap; word-break: break-word; overflow-y: auto; flex: 1; user-select: text; }
@@ -133,7 +133,9 @@ pre.gmc-collapsed-code, code.gmc-collapsed-code, .gmc-spilled-hidden, .gmc-colla
 .gmc-autosuite-banner.gmc-autosuite-inline { position: static; width: fit-content; margin: 6px auto 0 auto; z-index: auto; }
 .gmc-autosuite-cancel { background: #dc2626; color: #ffffff; border: none; border-radius: 5px; padding: 3px 8px; font-size: 11px; font-weight: 600; cursor: pointer; }
 .gmc-export-folders-box { margin-bottom: 8px; padding: 6px 8px; border-radius: 6px; background: #0f172a; border: 1px solid #334155; }
+.gmc-export-extras-box { margin-bottom: 8px; padding: 6px 8px; border-radius: 6px; background: #0c192c; border: 1px dashed #0284c7; }
 .gmc-export-sublabel { font-size: 11px; color: #94a3b8; margin-bottom: 5px; font-weight: 600; }
+.gmc-export-extras-label { font-size: 11px; color: #38bdf8; margin-bottom: 5px; font-weight: 600; }
 .gmc-export-folders-grid { display: flex; flex-wrap: wrap; gap: 6px; }
 .gmc-export-folder-chip { display: inline-flex; align-items: center; gap: 4px; padding: 2px 6px; border-radius: 4px; background: #1e293b; font-size: 11px; cursor: pointer; }
-.gmc-export-folder-chip { display: inline-flex; align-items: center; gap: 4px; padding: 2px 6px; border-radius: 4px; background: #1e293b; font-size: 11px; cursor: pointer; }
+.gmc-export-extra-chip { background: #172554; border: 1px solid rgba(56, 189, 248, 0.35); }

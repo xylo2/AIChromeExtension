@@ -34,8 +34,9 @@ class ProjectExporter:
         export_mode: str = "full",
         include_subpaths: Optional[List[str]] = None,
         path_prefix: str = "",
+        include_extras: Optional[List[str]] = None,
     ) -> None:
-        """Initialise les chemins, le mode d'export, le préfixe et les filtres."""
+        """Initialise les chemins, le mode d'export, les sous-dossiers et les extras."""
         self.root_dir: Path = root_dir.resolve()
         self.config: ExporterConfig = config
         self.output_file: Path = output_file.resolve()
@@ -50,6 +51,10 @@ class ProjectExporter:
             for p in (include_subpaths or [])
             if p.strip()
         ]
+        self.include_extras: Optional[Set[str]] = (
+            {str(x).strip().replace(sep_back, "/") for x in include_extras if str(x).strip()}
+            if include_extras is not None else None
+        )
         self._git_modified_rel: Optional[Set[str]] = (
             detect_git_modified_files(self.root_dir) if self.export_mode == "modified" else None
         )
@@ -157,8 +162,20 @@ class ProjectExporter:
             header_lines.append(f"--- Arborescence omise ({len(omitted)} fichier(s)) : {', '.join(omitted)} ---")
         return "\n".join(header_lines) + "\n\n"
 
+    def _collect_todo_extra(self) -> List[Tuple[str, str, int]]:
+        """Ajoute TODO.md du projet actif si explicitement sélectionné dans include_extras."""
+        if not self.include_extras or "TODO.md" not in self.include_extras:
+            return []
+        for cand_name in ("TODO.md", "todo.md", "Todo.md"):
+            todo_file: Path = self.root_dir / cand_name
+            if todo_file.is_file():
+                rel_label: str = self._format_display_rel(todo_file.name)
+                normalized: str = self._read_file_content(todo_file, raw_mode=True).rstrip() + "\n"
+                return [(rel_label, normalized, len(normalized.splitlines()))]
+        return []
+
     def export(self) -> int:
-        """Parcourt l'arborescence, joint les contrats d'interface frères et écrit l'export."""
+        """Parcourt l'arborescence, joint les contrats/extras choisis et écrit l'export."""
         self._prepare_output_file()
         entries: List[Tuple[str, str, int]] = []
         all_files: List[str] = []
@@ -178,9 +195,11 @@ class ProjectExporter:
                 cleaned = [ln for ln in content.splitlines() if not ln.startswith("# Commandes pip à exécuter :")]
                 normalized: str = "\n".join(cleaned).rstrip() + "\n"
                 entries.append((rel, normalized, len(normalized.splitlines())))
+        entries.extend(self._collect_todo_extra())
         entries.extend(collect_sibling_interface_docs(
             self.root_dir, self.config.excluded_dirs, self._format_display_rel,
             lambda p: self._read_file_content(p, raw_mode=True),
+            allowed_ids=self.include_extras,
         ))
         with self.output_file.open("w", encoding="utf-8") as out:
             out.write(self.build_manifest(entries, export_mode=self.export_mode, all_files=all_files))

@@ -2,7 +2,7 @@
 // Copyright (C) 2026 Utilisateur_A
 
 /**
- * Menu de sélection du type d'export, filtrage par dossiers et garde-fou de tokens.
+ * Menu de sélection du type d'export, filtrage par dossiers, éléments complémentaires et budget.
  */
 class ExportMenuManager {
   /** Initialise les modes d'export disponibles et le gestionnaire de budget associé. */
@@ -103,15 +103,22 @@ class ExportMenuManager {
   /** Ferme et détruit le panneau du menu d'export s'il est ouvert. */
   close() { if (this.menuEl) { this.menuEl.remove(); this.menuEl = null; } }
 
-  /** Interroge EXPORT_PREVIEW pour mettre à jour dynamiquement les estimations de tokens. */
-  refreshDynamicEstimates(modeBtnsById, folderCheckboxes) {
-    if (typeof chrome === "undefined" || !chrome.runtime?.id || typeof chrome.runtime.sendMessage !== "function") return;
+  /** Extrait les sous-dossiers et éléments complémentaires cochés. */
+  collectSelections(folderCheckboxes, extraCheckboxes) {
     const checked = folderCheckboxes.filter((c) => c.checked).map((c) => c.dataset.folder);
     const subpaths = folderCheckboxes.length > 0 && checked.length < folderCheckboxes.length ? checked : [];
+    const extras = extraCheckboxes.length > 0 ? extraCheckboxes.filter((c) => c.checked).map((c) => c.dataset.extraId) : undefined;
+    return { subpaths, extras };
+  }
+
+  /** Interroge EXPORT_PREVIEW pour mettre à jour dynamiquement les estimations de tokens. */
+  refreshDynamicEstimates(modeBtnsById, folderCheckboxes, extraCheckboxes = []) {
+    if (typeof chrome === "undefined" || !chrome.runtime?.id || typeof chrome.runtime.sendMessage !== "function") return;
+    const { subpaths, extras } = this.collectSelections(folderCheckboxes, extraCheckboxes);
     const recMode = this.budget ? this.budget.getRecommendedExportMode() : "full";
     for (const item of this.MODES) { if (modeBtnsById[item.id]) modeBtnsById[item.id].textContent = `${item.id === recMode ? "⭐ " : ""}${item.label} (…)`; }
     try {
-      chrome.runtime.sendMessage({ type: "EXPORT_PREVIEW", subpaths }, (res) => {
+      chrome.runtime.sendMessage({ type: "EXPORT_PREVIEW", subpaths, ...(extras !== undefined ? { extras } : {}) }, (res) => {
         this.lastPreviewModes = res?.ok && res.modes ? res.modes : {};
         for (const item of this.MODES) {
           const btn = modeBtnsById[item.id];
@@ -125,7 +132,7 @@ class ExportMenuManager {
   buildFolderSelector(folders, folderCheckboxes, onChangeFn) {
     const folderBox = document.createElement("div"); folderBox.className = "gmc-export-folders-box";
     if (!Array.isArray(folders) || folders.length === 0) return folderBox;
-    const fTitle = document.createElement("div"); fTitle.className = "gmc-export-sublabel"; fTitle.textContent = "Dossiers à inclure :"; folderBox.appendChild(fTitle);
+    const fTitle = document.createElement("div"); fTitle.className = "gmc-export-sublabel"; fTitle.textContent = "Dossiers du projet à inclure :"; folderBox.appendChild(fTitle);
     const grid = document.createElement("div"); grid.className = "gmc-export-folders-grid";
     for (const dirName of folders) {
       const lbl = document.createElement("label"); lbl.className = "gmc-export-folder-chip";
@@ -137,15 +144,33 @@ class ExportMenuManager {
     return folderBox;
   }
 
+  /** Construit la section visuellement distincte des éléments complémentaires (TODO.md + contrats frères). */
+  buildExtrasSelector(extrasList, extraCheckboxes, onChangeFn) {
+    const box = document.createElement("div"); box.className = "gmc-export-extras-box";
+    if (!Array.isArray(extrasList) || extrasList.length === 0) return box;
+    const title = document.createElement("div"); title.className = "gmc-export-extras-label"; title.textContent = "📎 Éléments complémentaires (hors code projet) :"; box.appendChild(title);
+    const grid = document.createElement("div"); grid.className = "gmc-export-folders-grid";
+    for (const entry of extrasList) {
+      const lbl = document.createElement("label"); lbl.className = "gmc-export-folder-chip gmc-export-extra-chip";
+      const cb = document.createElement("input"); cb.type = "checkbox"; cb.checked = Boolean(entry.default_checked); cb.dataset.extraId = entry.id;
+      cb.addEventListener("change", onChangeFn);
+      extraCheckboxes.push(cb); lbl.append(cb, document.createTextNode(` ${entry.label || entry.id}`)); grid.appendChild(lbl);
+    }
+    box.appendChild(grid);
+    return box;
+  }
+
   /** Ouvre ou ferme le panneau déplaçable de choix du périmètre et du mode d'export. */
-  toggle(onSelectMode, folders = [], projectName = "") {
+  toggle(onSelectMode, folders = [], projectName = "", extrasList = []) {
     if (this.menuEl) { this.close(); return; }
     const panel = document.createElement("div"); panel.className = "gmc-git-panel gmc-export-menu-panel";
     const header = document.createElement("div"); header.className = "gmc-git-panel-header";
     const projBadge = window.GmcPanelDragHelper?.formatProjectBadge ? window.GmcPanelDragHelper.formatProjectBadge(projectName) : ` [${String(projectName || "").trim() || "."}]`;
     header.textContent = `📦 Périmètre d'export${projBadge} (⭐ = recommandé)`;
-    const folderCheckboxes = [], modeBtnsById = {};
-    const folderBox = this.buildFolderSelector(folders, folderCheckboxes, () => this.refreshDynamicEstimates(modeBtnsById, folderCheckboxes));
+    const folderCheckboxes = [], extraCheckboxes = [], modeBtnsById = {};
+    const onFilterChange = () => this.refreshDynamicEstimates(modeBtnsById, folderCheckboxes, extraCheckboxes);
+    const folderBox = this.buildFolderSelector(folders, folderCheckboxes, onFilterChange);
+    const extrasBox = this.buildExtrasSelector(extrasList, extraCheckboxes, onFilterChange);
     const list = document.createElement("div"); list.className = "gmc-git-panel-list";
     for (const item of this.MODES) {
       const btn = document.createElement("button"); btn.type = "button"; btn.className = "gmc-git-item-row gmc-export-mode-btn";
@@ -153,20 +178,20 @@ class ExportMenuManager {
       btn.addEventListener("click", (e) => {
         e.stopPropagation();
         const est = Number(this.lastPreviewModes?.[item.id]?.tokens || 0);
-        const checked = folderCheckboxes.filter((c) => c.checked).map((c) => c.dataset.folder);
-        const subpaths = folderCheckboxes.length > 0 && checked.length < folderCheckboxes.length ? checked : [];
+        const { subpaths, extras } = this.collectSelections(folderCheckboxes, extraCheckboxes);
         this.close();
         if (this.budget?.shouldConfirmHeavyExport(est) && typeof window.confirm === "function" && !window.confirm(`Cet export pèse ~${(est / 1000).toFixed(1)}k tokens et risque de saturer la conversation.\nContinuer quand même ?`)) return;
-        onSelectMode(item.id, subpaths);
+        onSelectMode(item.id, subpaths, extras);
       });
       list.appendChild(btn);
     }
     const actions = document.createElement("div"); actions.className = "gmc-git-panel-actions";
     const closeBtn = document.createElement("button"); closeBtn.type = "button"; closeBtn.className = "gmc-git-btn-close"; closeBtn.textContent = "Fermer"; closeBtn.addEventListener("click", () => this.close());
-    actions.appendChild(closeBtn); panel.append(header, ...(folderCheckboxes.length > 0 ? [folderBox] : []), list, actions);
+    actions.appendChild(closeBtn);
+    panel.append(header, ...(folderCheckboxes.length > 0 ? [folderBox] : []), ...(extraCheckboxes.length > 0 ? [extrasBox] : []), list, actions);
     document.body.appendChild(panel);
     window.GmcPanelDragHelper?.attach?.(panel, header, "export_menu");
-    this.menuEl = panel; this.refreshDynamicEstimates(modeBtnsById, folderCheckboxes);
+    this.menuEl = panel; this.refreshDynamicEstimates(modeBtnsById, folderCheckboxes, extraCheckboxes);
   }
 }
 window.GmcExportMenuManager = ExportMenuManager;

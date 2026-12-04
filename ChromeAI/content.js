@@ -136,11 +136,7 @@ if (!window.__gmcInitialized && __gmcSupportedHost) {
         isRuntimeAlive: __gmcRuntimeAlive, onUpdate: () => updateIndicators()
       })
     : null;
-  els.nextChunkBtn.addEventListener("click", (e) => {
-    e.preventDefault();
-    e.stopPropagation();
-    chunkSender?.sendNextChunk();
-  });
+  els.nextChunkBtn.addEventListener("click", (e) => { e.preventDefault(); e.stopPropagation(); chunkSender?.sendNextChunk(); });
 
   const testActions = new window.GmcTestActionsController(
     chatInjector, sendBgMessage, setBtnState,
@@ -161,24 +157,16 @@ if (!window.__gmcInitialized && __gmcSupportedHost) {
     const running = Boolean(watcherState?.running);
     if (running) { isStartingWatcher = false; testActions.invalidateOnNewFiles(); }
     if (uiHelper) {
-      uiHelper.syncBarVisibility({
-        floatingBar, projectRow, domRow, els, watcherState, isStartingWatcher,
-        tokenBudget, setBtnState, blockManager, canRequestCommitMsg,
-        todoPanel, testActions, eventsCtrl, eventHistoryPanel
-      });
+      uiHelper.syncBarVisibility({ floatingBar, projectRow, domRow, els, watcherState, isStartingWatcher, tokenBudget, setBtnState, blockManager, canRequestCommitMsg, todoPanel, testActions, eventsCtrl, eventHistoryPanel });
     } else {
       floatingBar.classList.toggle("gmc-offline-bar", !running);
       els.statusPill.textContent = running ? "🟢 Watcher ON" : "🔴 Watcher OFF";
       els.todoBtn.style.display = running && watcherState.hasTodo ? "inline-flex" : "none";
     }
-    if (running) syncWorkspaceProjects(false);
-    else workspaceProjectsCache = [];
+    if (running) syncWorkspaceProjects(false); else workspaceProjectsCache = [];
     const nextChunk = running ? chunkSender?.peekNextChunk() : null;
     els.nextChunkBtn.style.display = nextChunk ? "inline-flex" : "none";
-    if (nextChunk) {
-      els.nextChunkBtn.textContent = "📤 Lot " + nextChunk.part + "/" + nextChunk.totalParts;
-      els.nextChunkBtn.title = "Envoyer le lot suivant (" + nextChunk.filename + ")";
-    }
+    if (nextChunk) { els.nextChunkBtn.textContent = "📤 Lot " + nextChunk.part + "/" + nextChunk.totalParts; els.nextChunkBtn.title = "Envoyer le lot suivant (" + nextChunk.filename + ")"; }
     const guided = running ? composerUi.resolveGuidedAction({ watcherState, canCommitMsg: canRequestCommitMsg }) : null;
     guidedActionId = guided ? guided.id : "";
     els.guidedBtn.style.display = guided ? "inline-flex" : "none";
@@ -189,17 +177,13 @@ if (!window.__gmcInitialized && __gmcSupportedHost) {
 
   const scanAll = (preExisting = false) => {
     if (!__gmcRuntimeAlive() || !watcherState?.running) { updateIndicators(); return; }
-    composerUi.mount();
-    gitManager.scanCommitBlocks();
-    blockManager.scan(preExisting);
-    svgPreview.scanStandaloneBlocks();
-    updateIndicators();
+    composerUi.mount(); gitManager.scanCommitBlocks(); blockManager.scan(preExisting); svgPreview.scanStandaloneBlocks(); updateIndicators();
   };
 
   eventsCtrl = new window.GmcContentEventsController({
     els, blockManager, chatInjector, gitManager, exportMenu, todoPanel,
     testActions, composerUi, eventHistoryPanel, tokenBudget,
-    sendBgMessage, setBtnState, triggerProjectExport: (m, sub) => chunkSender?.triggerProjectExport(m, sub),
+    sendBgMessage, setBtnState, triggerProjectExport: (m, sub, ext) => chunkSender?.triggerProjectExport(m, sub, ext),
     updateIndicators, getWatcherState: () => watcherState,
     setWatcherState: (s) => { const wasOff = !watcherState?.running; watcherState = s; if (wasOff && s?.running) { syncWorkspaceProjects(true); scanAll(true); setTimeout(() => scanAll(true), 800); } },
     isStarting: () => isStartingWatcher, setStarting: (v) => { isStartingWatcher = v; },
@@ -235,12 +219,10 @@ if (!window.__gmcInitialized && __gmcSupportedHost) {
     if (!__gmcRuntimeAlive()) { stopOrphanedInstance(); return; }
     const isExt = uiHelper ? uiHelper.isExternalMutation(records) : true;
     if (!watcherState?.running || !isExt) return;
-    clearTimeout(scanTimer);
-    scanTimer = setTimeout(() => scanAll(false), 300);
+    clearTimeout(scanTimer); scanTimer = setTimeout(() => scanAll(false), 300);
   });
   window.__gmcObserver = ownObserver;
   ownObserver.observe(document.body, { childList: true, subtree: true });
-
   tokenBudget?.syncFromStorage(() => updateIndicators());
   updateIndicators();
   refreshState();

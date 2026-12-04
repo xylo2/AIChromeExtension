@@ -90,8 +90,9 @@ test("Auto-tests, notification Auto-fix (max 2) et compaction DOM/tours", async 
   assert.equal(insertedPills.at(0).removed, true);
 });
 
-test("ExportMenuManager affiche les 4 modes sans Modifiés Git et les estimations via EXPORT_PREVIEW", () => {
+test("ExportMenuManager affiche les 4 modes, les éléments complémentaires (TODO + interfaces frères) et transmet les extras cochés", () => {
   const appended = [];
+  const previewMsgs = [];
   const makeNode = () => ({
     type: "", className: "", textContent: "", title: "", disabled: false, checked: false, dataset: {}, children: [], listeners: {},
     append(...items) { this.children.push(...items); }, appendChild(n) { this.children.push(n); },
@@ -105,6 +106,7 @@ test("ExportMenuManager affiche les 4 modes sans Modifiés Git et les estimation
         id: "ext-id",
         sendMessage(msg, cb) {
           if (msg.type === "EXPORT_PREVIEW") {
+            previewMsgs.push(msg);
             cb({ ok: true, modes: { code: { files: 40, tokens: 32400 }, skeleton: { files: 40, tokens: 4800 }, tests: { files: 25, tokens: 18200 }, full: { files: 65, tokens: 50600 } } });
           }
         }
@@ -114,11 +116,30 @@ test("ExportMenuManager affiche les 4 modes sans Modifiés Git et les estimation
   vm.createContext(sandbox);
   vm.runInContext(fs.readFileSync(path.join(EXTENSION_DIR, "export_menu.js"), "utf-8"), sandbox);
   const menu = new sandbox.window.GmcExportMenuManager();
-  menu.toggle(() => {}, []);
-  const modeButtons = appended.at(0).children.at(1).children;
+  let chosenResult = null;
+  const extras = [
+    { id: "TODO.md", label: "📝 TODO.md (projet actif)", default_checked: false },
+    { id: "../AudioTranscriber/docs/AUDIO_TRANSCRIBER_INTERFACE.md", label: "📄 AudioTranscriber/AUDIO_TRANSCRIBER_INTERFACE.md", default_checked: true }
+  ];
+  menu.toggle((m, sub, ext) => { chosenResult = { m, sub, ext }; }, ["ChromeAI"], "tools", extras);
+  const panelChildren = appended.at(0).children;
+  assert.equal(panelChildren.at(1).className, "gmc-export-folders-box");
+  assert.equal(panelChildren.at(2).className, "gmc-export-extras-box");
+  const extraInputs = panelChildren.at(2).children.at(1).children.map((lbl) => lbl.children.at(0));
+  assert.equal(extraInputs.at(0).checked, false);
+  assert.equal(extraInputs.at(1).checked, true);
+  assert.deepEqual(Array.from(previewMsgs.at(0).extras), ["../AudioTranscriber/docs/AUDIO_TRANSCRIBER_INTERFACE.md"]);
+
+  extraInputs.at(0).checked = true;
+  extraInputs.at(0).listeners.change();
+  assert.deepEqual(Array.from(previewMsgs.at(1).extras), ["TODO.md", "../AudioTranscriber/docs/AUDIO_TRANSCRIBER_INTERFACE.md"]);
+
+  const modeButtons = panelChildren.at(3).children;
   assert.equal(modeButtons.length, 4);
   assert.ok(modeButtons.at(0).textContent.includes("(~4.8k tok, 40 fic.)"));
-  assert.ok(modeButtons.at(1).textContent.includes("(~32.4k tok, 40 fic.)"));
-  assert.ok(modeButtons.at(2).textContent.includes("(~18.2k tok, 25 fic.)"));
-  assert.ok(modeButtons.at(3).textContent.includes("(~50.6k tok, 65 fic.)"));
+  modeButtons.at(1).listeners.click({ stopPropagation() {} });
+  assert.equal(menu.menuEl, null);
+  assert.equal(chosenResult.m, "code");
+  assert.deepEqual(Array.from(chosenResult.sub), []);
+  assert.deepEqual(Array.from(chosenResult.ext), ["TODO.md", "../AudioTranscriber/docs/AUDIO_TRANSCRIBER_INTERFACE.md"]);
 });

@@ -14,7 +14,7 @@ from clipboard_watcher.status_server import _StatusRequestHandler
 
 
 class TestPrecommitAndExportPreview(unittest.TestCase):
-    """Vérifie GET /export-preview, l'inclusion de export_project.py et le nettoyage pré-commit."""
+    """Vérifie GET /export-preview, /export-folders (extras) et le nettoyage pré-commit."""
 
     def test_export_preview_endpoint_and_error_branches(self) -> None:
         workspace_root = Path(__file__).resolve().parents[2]
@@ -26,9 +26,14 @@ class TestPrecommitAndExportPreview(unittest.TestCase):
             root = Path(tmp_dir)
             shutil.copytree(real_exporter, root / "export")
             (root / "export" / "export_project.py").write_text("def main():\n    pass\n", encoding="utf-8")
+            sib = root / "BrotherLib"
+            (sib / "docs").mkdir(parents=True)
+            (sib / "docs" / "BROTHER_INTERFACE.md").write_text("# Brother\n", encoding="utf-8")
+
             proj = root / "sample"
             (proj / "tests").mkdir(parents=True)
             (proj / "README.md").write_text("# Sample\n", encoding="utf-8")
+            (proj / "TODO.md").write_text("- [ ] Tache\n", encoding="utf-8")
             (proj / "app.py").write_text("def hello():\n    return 'world'\n", encoding="utf-8")
             (proj / "tests" / "test_app.py").write_text("assert True\n", encoding="utf-8")
 
@@ -37,11 +42,22 @@ class TestPrecommitAndExportPreview(unittest.TestCase):
             handler.api_token = ""
             handler.allowed_origin = ""
             handler.headers = {"Origin": "chrome-extension://abc"}  # type: ignore[assignment]
-            handler.path = "/export-preview?subpaths=app.py,tests/test_app.py"
+            handler.path = "/export-folders"
             handler.wfile = io.BytesIO()
             handler.send_response = lambda *_a, **_kw: None  # type: ignore[method-assign]
             handler.send_header = lambda *_a, **_kw: None  # type: ignore[method-assign]
             handler.end_headers = lambda: None  # type: ignore[method-assign]
+            handler.do_GET()
+            folders_payload = json.loads(handler.wfile.getvalue().decode("utf-8"))
+            self.assertEqual(folders_payload["folders"], ["tests"])
+            extras = folders_payload["extras"]
+            self.assertEqual(extras[0]["id"], "TODO.md")
+            self.assertFalse(extras[0]["default_checked"])
+            self.assertEqual(extras[1]["id"], "../BrotherLib/docs/BROTHER_INTERFACE.md")
+            self.assertTrue(extras[1]["default_checked"])
+
+            handler.path = "/export-preview?subpaths=app.py,tests/test_app.py&extras="
+            handler.wfile = io.BytesIO()
             handler.do_GET()
 
             payload = json.loads(handler.wfile.getvalue().decode("utf-8"))
@@ -50,6 +66,12 @@ class TestPrecommitAndExportPreview(unittest.TestCase):
             self.assertEqual(payload["modes"]["code"]["files"], 2)
             self.assertEqual(payload["modes"]["skeleton"]["files"], 3)
             self.assertGreater(payload["modes"]["full"]["tokens"], 0)
+            runner_proj = ProjectExportRunner(target_dir=str(proj))
+            ok_todo, _, exp_todo_txt, _ = runner_proj.run_export(mode="code", extras=["TODO.md"])
+            self.assertTrue(ok_todo)
+            self.assertIn("--- sample/TODO.md ---", exp_todo_txt)
+            self.assertNotIn("BROTHER_INTERFACE.md", exp_todo_txt)
+
             runner_ws = ProjectExportRunner(target_dir=str(root))
             ok_exp, _, exported_txt, _ = runner_ws.run_export(mode="code", subpaths=["export"])
             self.assertTrue(ok_exp)

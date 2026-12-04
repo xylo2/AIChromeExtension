@@ -1,0 +1,94 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright (C) 2026 Utilisateur_A
+# Routage des requêtes HTTP POST du serveur local watch_clipboard.
+
+"""Module http_routes_post.py."""
+import os
+import signal
+import threading
+from typing import Any, List, Optional
+from urllib.parse import urlparse
+from clipboard_watcher.build_api import PackageBuildRunner
+from clipboard_watcher.export_api import ProjectExportRunner
+from clipboard_watcher.http_routes_tests import handle_run_tests_route
+
+
+def _handle_post_build_or_export(handler: Any, path: str) -> bool:
+    """Traite les routes POST liées au build de package et à l'export projet."""
+    if path == "/build-package":
+        body_b = handler._read_json_body()
+        ok_b, out_or_err, code_b = PackageBuildRunner(handler._resolve_project_dir(str(body_b.get("project", "")).strip()), handler._is_within_allowed_roots).run_build()
+        handler._send_json(code_b, {"ok": True, "output": out_or_err} if ok_b else {"ok": False, "error": out_or_err})
+        return True
+    if path == "/build-package-start":
+        body_bs = handler._read_json_body()
+        ok_bs, err_bs, code_bs = PackageBuildRunner(handler._resolve_project_dir(str(body_bs.get("project", "")).strip()), handler._is_within_allowed_roots).start_streaming()
+        handler._send_json(code_bs, {"ok": True, "started": True} if ok_bs else {"ok": False, "error": err_bs})
+        return True
+    if path == "/build-package-stop":
+        handler._drain_unread_body()
+        ok_st, msg_st = PackageBuildRunner.stop_build()
+        handler._send_json(200 if ok_st else 409, {"ok": ok_st, "stopped": ok_st, "message": msg_st} if ok_st else {"ok": False, "error": msg_st})
+        return True
+    if path == "/export-project":
+        body_e = handler._read_json_body()
+        proj_e: str = str(body_e.get("project", "")).strip()
+        export_mode: str = ProjectExportRunner.normalize_mode(str(body_e.get("mode", "full")))
+        subpaths: List[str] = [str(x) for x in body_e.get("subpaths")] if isinstance(body_e.get("subpaths"), list) else []
+        extras: Optional[List[str]] = [str(x) for x in body_e.get("extras")] if isinstance(body_e.get("extras"), list) else None
+        ok, filename, payload_or_err, count = handler._run_project_export(mode=export_mode, subpaths=subpaths, project=proj_e, extras=extras)
+        est_tokens: int = ProjectExportRunner.estimate_tokens(payload_or_err) if ok else 0
+        handler._send_json(200 if ok else 500, {"ok": ok, "filename": filename, "content": payload_or_err, "file_count": count, "estimated_tokens": est_tokens, "mode": export_mode} if ok else {"ok": False, "error": payload_or_err})
+        return True
+    return False
+
+
+def _handle_post_git(handler: Any, path: str) -> bool:
+    """Traite les routes POST liées aux opérations Git (diff, commit, push)."""
+    if path == "/git-diff":
+        body_g = handler._read_json_body()
+        proj_g: str = str(body_g.get("project", "")).strip()
+        selected_files: List[str] = [str(x) for x in body_g.get("files")] if isinstance(body_g.get("files"), list) else []
+        ok_d, diff_txt, err_d = handler._git_diff_selected(selected_files, project=proj_g)
+        handler._send_json(200 if ok_d else 400, {"ok": True, "filename": "git_changes.diff.txt", "content": diff_txt, "diff": diff_txt, "file_count": len(selected_files), "estimated_tokens": ProjectExportRunner.estimate_tokens(diff_txt)} if ok_d else {"ok": False, "error": err_d})
+        return True
+    if path == "/git-commit":
+        body_c = handler._read_json_body()
+        proj_c: str = str(body_c.get("project", "")).strip()
+        files_c: List[str] = [str(x) for x in body_c.get("files")] if isinstance(body_c.get("files"), list) else []
+        ok_c, out_c = handler._git_commit_and_push(str(body_c.get("action", "commit")).strip(), str(body_c.get("message", "")), files_c, project=proj_c)
+        handler._send_json(200 if ok_c else 400, {"ok": ok_c, "output": out_c} if ok_c else {"ok": False, "error": out_c})
+        return True
+    if path == "/git-push":
+        body_p = handler._read_json_body()
+        proj_p: str = str(body_p.get("project", "")).strip()
+        ok_p, out_p = handler._git_commit_and_push("push", remote=str(body_p.get("remote", "origin")), branch=str(body_p.get("branch", "")), project=proj_p)
+        handler._send_json(200 if ok_p else 400, {"ok": ok_p, "output": out_p} if ok_p else {"ok": False, "error": out_p})
+        return True
+    return False
+
+
+def handle_post_request(handler: Any) -> None:
+    """Traite les routes HTTP POST (arrêt, build, export, git et exécution de tests)."""
+    if not handler._is_authorized():
+        handler._drain_unread_body()
+        handler._send_json(401, {"ok": False, "error": "unauthorized"})
+        return
+    path: str = urlparse(handler.path).path
+    if path == "/shutdown":
+        handler._drain_unread_body()
+        handler._send_json(200, {"status": "stopping", "pid": os.getpid()})
+        threading.Timer(0.15, lambda: os.kill(os.getpid(), signal.SIGINT)).start()
+        return
+    if _handle_post_build_or_export(handler, path) or _handle_post_git(handler, path):
+        return
+    if path == "/run-tests-stop":
+        handler._drain_unread_body()
+        ok_st, msg_st = handler._test_mgr.stop()
+        handler._send_json(200 if ok_st else 409, {"ok": ok_st, "stopped": ok_st, "message": msg_st} if ok_st else {"ok": False, "error": msg_st})
+        return
+    if path in ("/run-tests", "/run-tests-start"):
+        handle_run_tests_route(handler, path == "/run-tests-start")
+        return
+    handler._drain_unread_body()
+    handler._send_json(404, {"error": "not_found"})

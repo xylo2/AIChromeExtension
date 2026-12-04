@@ -136,7 +136,7 @@ class ContentEventsController {
     if (!exportMenu) { triggerProjectExport("full", []); return; }
     if (exportMenu.menuEl) { exportMenu.close(); return; }
     const proj = this.getSelectedProject();
-    sendBgMessage({ type: "EXPORT_FOLDERS" }, (res) => exportMenu.toggle((m, sub) => triggerProjectExport(m, sub), res?.folders || [], proj));
+    sendBgMessage({ type: "EXPORT_FOLDERS" }, (res) => exportMenu.toggle((m, sub, ext) => triggerProjectExport(m, sub, ext), res?.folders || [], proj, res?.extras || []));
   }
 
   /** Attache tous les écouteurs de clics de la barre flottante et Alt+P/S/T. */

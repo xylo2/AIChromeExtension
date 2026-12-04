@@ -25,23 +25,15 @@ class ExportChunkSenderManager {
 
   /** Annule les minuteurs actifs en cas d'invalidation de l'extension. */
   dispose() {
-    if (this.autoChunkTimer) {
-      clearTimeout(this.autoChunkTimer);
-      this.autoChunkTimer = null;
-    }
-    if (this.badgeTimer) {
-      clearTimeout(this.badgeTimer);
-      this.badgeTimer = null;
-    }
+    if (this.autoChunkTimer) { clearTimeout(this.autoChunkTimer); this.autoChunkTimer = null; }
+    if (this.badgeTimer) { clearTimeout(this.badgeTimer); this.badgeTimer = null; }
   }
 
   /** Retourne le prochain lot en attente d'envoi ou null. */
   peekNextChunk() {
-    if (this.pendingChunks.length === 0) {
-      return null;
-    }
-    return this.pendingChunks.at(0);
+    return this.pendingChunks.length === 0 ? null : this.pendingChunks.at(0);
   }
+
   /** Envoie immédiatement le prochain lot d'export dans le chat. */
   sendNextChunk() {
     if (this.autoChunkTimer) { clearTimeout(this.autoChunkTimer); this.autoChunkTimer = null; }
@@ -65,10 +57,7 @@ class ExportChunkSenderManager {
     if (expectedAckPart < 1 || this.lastAckedPart >= expectedAckPart) return;
     const ackRe = new RegExp("Lot\\s+" + expectedAckPart + "\\s*/\\s*" + nextItem.totalParts + "\\s+re[çc]u", "i");
     const turns = Array.from(document.querySelectorAll(".ds-markdown, .ds-message, model-response, message-content")).slice(-3);
-    const hasAck = turns.some((node) => {
-      const txt = String(node.textContent || "");
-      return ackRe.test(txt) && !txt.includes("Réponds simplement");
-    });
+    const hasAck = turns.some((node) => { const txt = String(node.textContent || ""); return ackRe.test(txt) && !txt.includes("Réponds simplement"); });
     if (!hasAck) return;
     this.lastAckedPart = expectedAckPart;
     this.autoChunkTimer = setTimeout(() => { this.autoChunkTimer = null; this.sendNextChunk(); }, 900);
@@ -97,12 +86,13 @@ class ExportChunkSenderManager {
   }
 
   /** Déclenche l'export du projet et découpe le résultat en lots si nécessaire. */
-  triggerProjectExport(mode = "full", subpaths = []) {
+  triggerProjectExport(mode = "full", subpaths = [], extras = undefined) {
     if (!this.isRuntimeAlive() || !this.exportBtn || this.exportBtn.disabled) return;
     this.exportBtn.disabled = true;
     this.setBtnState(this.exportBtn, "running", "⏳ Export...");
     if (this.badgeTimer) { clearTimeout(this.badgeTimer); this.badgeTimer = null; }
-    this.sendBgMessage({ type: "EXPORT_PROJECT", mode, subpaths }, (res) => this.handleExportResponse(res, mode, subpaths));
+    const msg = { type: "EXPORT_PROJECT", mode, subpaths, ...(Array.isArray(extras) ? { extras } : {}) };
+    this.sendBgMessage(msg, (res) => this.handleExportResponse(res, mode, subpaths));
   }
 
   /** Déclenche automatiquement un export complet après ouverture d'un nouveau chat. */

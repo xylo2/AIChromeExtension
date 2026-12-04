@@ -7,7 +7,7 @@ import ast
 from pathlib import Path
 import re
 import subprocess
-from typing import Callable, List, Set, Tuple
+from typing import Callable, List, Optional, Set, Tuple
 
 
 def _extract_python_skeleton(source: str) -> str:
@@ -79,17 +79,15 @@ def detect_git_modified_files(root_dir: Path) -> Set[str]:
         return set()
 
 
-def collect_sibling_interface_docs(
+def find_sibling_interface_paths(
     root_dir: Path,
     excluded_dirs: Set[str],
-    format_rel_fn: Callable[[str], str],
-    read_raw_fn: Callable[[Path], str],
-) -> List[Tuple[str, str, int]]:
-    """Collecte les contrats doc(s)/*_interface.md des projets frères de la racine."""
+) -> List[Tuple[str, Path]]:
+    """Retourne la liste triée (identifiant_relatif, chemin_absolu) des contrats frères."""
     parent_root: Path = root_dir.parent
     if not parent_root.is_dir() or parent_root == root_dir:
         return []
-    collected: List[Tuple[str, str, int]] = []
+    found: List[Tuple[str, Path]] = []
     for sibling in sorted(parent_root.iterdir(), key=lambda p: p.name.lower()):
         if not sibling.is_dir() or sibling.resolve() == root_dir:
             continue
@@ -102,7 +100,23 @@ def collect_sibling_interface_docs(
             for md_file in sorted(doc_dir.iterdir(), key=lambda p: p.name.lower()):
                 if not md_file.is_file() or not md_file.name.lower().endswith("_interface.md"):
                     continue
-                rel_label: str = format_rel_fn(f"../{sibling.name}/{doc_folder_name}/{md_file.name}")
-                normalized: str = read_raw_fn(md_file).rstrip() + "\n"
-                collected.append((rel_label, normalized, len(normalized.splitlines())))
+                found.append((f"../{sibling.name}/{doc_folder_name}/{md_file.name}", md_file))
+    return found
+
+
+def collect_sibling_interface_docs(
+    root_dir: Path,
+    excluded_dirs: Set[str],
+    format_rel_fn: Callable[[str], str],
+    read_raw_fn: Callable[[Path], str],
+    allowed_ids: Optional[Set[str]] = None,
+) -> List[Tuple[str, str, int]]:
+    """Collecte les contrats doc(s)/*_interface.md filtrés des projets frères."""
+    collected: List[Tuple[str, str, int]] = []
+    for raw_id, md_file in find_sibling_interface_paths(root_dir, excluded_dirs):
+        if allowed_ids is not None and raw_id not in allowed_ids:
+            continue
+        rel_label: str = format_rel_fn(raw_id)
+        normalized: str = read_raw_fn(md_file).rstrip() + "\n"
+        collected.append((rel_label, normalized, len(normalized.splitlines())))
     return collected

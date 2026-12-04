@@ -85,8 +85,14 @@ class BgMessageRouter {
   buildRoutes(message) {
     const enc = encodeURIComponent;
     const subList = Array.isArray(message.subpaths) ? message.subpaths : [];
-    const subQuery = subList.length ? "?subpaths=" + enc(subList.join(",")) : "";
+    const hasExtras = Array.isArray(message.extras);
+    const extList = hasExtras ? message.extras : [];
+    const prevParams = [];
+    if (subList.length) prevParams.push("subpaths=" + enc(subList.join(",")));
+    if (hasExtras) prevParams.push("extras=" + enc(extList.join(",")));
+    const prevQuery = prevParams.length ? "?" + prevParams.join("&") : "";
     const msgProj = typeof message.project === "string" ? message.project : null;
+    const exportBody = { mode: message.mode || "full", subpaths: subList, ...(hasExtras ? { extras: extList } : {}) };
     return {
       REFRESH_STATUS: () => this.svc.checkStatus(true),
       SET_ACTIVE_PROJECT: async () => {
@@ -107,8 +113,8 @@ class BgMessageRouter {
       GET_PATH_ERROR: () => this.getJson("/last-path-error", 5000, "Erreur emplacement indisponible."),
       READ_SAVED_FILE: () => this.getJson("/read-file?header=" + enc(message.header || ""), 5000, "Lecture KO."),
       EXPORT_FOLDERS: () => this.getWithProject("/export-folders", msgProj),
-      EXPORT_PREVIEW: () => this.getWithProject("/export-preview" + subQuery, msgProj),
-      EXPORT_PROJECT: () => this.postWithProject("/export-project", { mode: message.mode || "full", subpaths: subList }, 65000, "Erreur export.", msgProj),
+      EXPORT_PREVIEW: () => this.getWithProject("/export-preview" + prevQuery, msgProj),
+      EXPORT_PROJECT: () => this.postWithProject("/export-project", exportBody, 65000, "Erreur export.", msgProj),
       GIT_STATUS: () => this.getWithProject("/git-status", msgProj),
       GIT_DIFF_SELECTED: () => this.postWithProject("/git-diff", { files: Array.isArray(message.files) ? message.files : [] }, 25000, "Erreur diff.", msgProj),
       GIT_COMMIT: () => this.postWithProject("/git-commit", { action: "commit", message: message.message || "", files: Array.isArray(message.files) ? message.files : [] }, 30000, "Erreur commit.", msgProj),

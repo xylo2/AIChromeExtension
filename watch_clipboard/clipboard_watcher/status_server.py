@@ -114,7 +114,6 @@ class _StatusRequestHandler(StatusHttpMixin, BaseHTTPRequestHandler):
     def _git_diff_selected(self, files: List[str], project: str = "") -> Tuple[bool, str, str]:
         """Construit le diff compact des fichiers sélectionnés du projet actif."""
         return self._git_ops(project).diff_selected(files)
-
     @staticmethod
     def _format_git_push_error(raw_output: str) -> str:
         """Formate le message d'erreur retourné lors d'un échec de git push."""
@@ -136,9 +135,9 @@ class _StatusRequestHandler(StatusHttpMixin, BaseHTTPRequestHandler):
         """Calcule le nom logique du projet utilisé pour nommer l'export."""
         return self._exporter().compute_project_label(target_real, exporter_root)
 
-    def _run_project_export(self, mode: str = "full", subpaths: Optional[List[str]] = None, project: str = "") -> Tuple[bool, str, str, int]:
-        """Exécute l'export consolidé du projet actif."""
-        return self._exporter(project).run_export(mode=mode, subpaths=subpaths)
+    def _run_project_export(self, mode: str = "full", subpaths: Optional[List[str]] = None, project: str = "", extras: Optional[List[str]] = None) -> Tuple[bool, str, str, int]:
+        """Exécute l'export consolidé du projet actif avec ses éléments complémentaires."""
+        return self._exporter(project).run_export(mode=mode, subpaths=subpaths, extras=extras)
 
     def _resolve_test_runner_path(self, custom_path: str = "", project: str = "") -> Optional[str]:
         """Résout et valide le chemin sécurisé vers le script lanceur de tests."""
