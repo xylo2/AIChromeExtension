@@ -95,6 +95,7 @@ class LiveTestManager:
                 "artifacts": [], "error": "", "proc": None, "stopped": False,
             })
             return True
+
     @staticmethod
     def _extract_user_artifact_args(clean_extra: List[str]) -> List[Tuple[str, str]]:
         """Extrait les couples (option, chemin) renseignés pour --report-file / --coverage-file."""
@@ -116,7 +117,6 @@ class LiveTestManager:
                     break
             idx += 1
         return found
-
     @classmethod
     def collect_user_artifacts(cls, target_dir: str, clean_extra: List[str]) -> List[Dict[str, str]]:
         """Lit le contenu des fichiers --report-file / --coverage-file explicitement demandés."""
@@ -141,19 +141,19 @@ class LiveTestManager:
             rel_disp: str = os.path.relpath(resolved, base_real).replace("\\", "/")
             artifacts.append({"flag": flag, "path": rel_disp, "filename": os.path.basename(resolved), "content": content})
         return artifacts
+
     @staticmethod
     def _build_runner_cmd(
         test_script: str, is_clip_runner: bool, report_path: str,
         coverage_path: str, clean_failed: List[str], clean_extra: List[str],
     ) -> List[str]:
-        """Construit la ligne de commande en fusionnant options par défaut et choix CLI."""
+        """Construit la ligne de commande en imposant --no-clipboard depuis le navigateur."""
         cmd: List[str] = [sys.executable, "-u", test_script]
         skip_flags = ("--clipboard", "--with-clipboard")
         filtered_extra: List[str] = [t for t in clean_extra if t not in skip_flags]
         if is_clip_runner:
-            provided: set[str] = {t.split("=", 1)[0] for t in clean_extra if t.startswith("-")}
-            disable_no_clip: bool = bool(provided & set(skip_flags))
-            if "--no-clipboard" not in provided and not disable_no_clip:
+            provided: set[str] = {t.split("=", 1)[0] for t in filtered_extra if t.startswith("-")}
+            if "--no-clipboard" not in provided:
                 cmd.append("--no-clipboard")
             if "--report-file" not in provided:
                 cmd.extend(["--report-file", report_path])
@@ -177,6 +177,7 @@ class LiveTestManager:
                     self._state["lines"].append(line)
         except (ValueError, OSError):
             pass
+
     def _run_in_temp_dir(
         self, test_script: str, target_dir: str,
         clean_failed: List[str], clean_extra: List[str],

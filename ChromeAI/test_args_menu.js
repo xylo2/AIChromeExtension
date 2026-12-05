@@ -42,6 +42,12 @@ class TestArgsMenuManager {
     const modShort = m.at(2).split(".").slice(-2).join(".");
     return `${m.at(1)} (${modShort})`;
   }
+
+  /** Indique si l'option correspond au verrou obligatoire --no-clipboard. */
+  isLockedNoClipboardSpec(spec) {
+    const flags = Array.isArray(spec?.flags) ? spec.flags : [spec?.flag];
+    return spec?.name === "no_clipboard" || flags.includes("--no-clipboard");
+  }
   /** Construit le tableau plat d'arguments CLI à partir de l'état des contrôles. */
   collectSelectedArgs() {
     const argv = [];
@@ -58,9 +64,12 @@ class TestArgsMenuManager {
         if (chosen.length > 0 && spec.flag) argv.push(spec.flag, JSON.stringify(chosen));
         continue;
       }
+      if (this.isLockedNoClipboardSpec(spec)) {
+        argv.push(spec.flag || "--no-clipboard");
+        continue;
+      }
       if (spec.kind === "bool") {
         if (inputEl.checked && spec.flag) argv.push(spec.flag);
-        else if (!inputEl.checked && spec.flag === "--no-clipboard") argv.push("--clipboard");
         continue;
       }
       const val = String(inputEl.value || "").trim();
@@ -77,7 +86,7 @@ class TestArgsMenuManager {
     const key = String(scriptName || "default");
     const snapshot = {};
     for (const item of this.controls) {
-      if (item.isTransient || Array.isArray(item.failedCheckboxes)) continue;
+      if (item.isTransient || Array.isArray(item.failedCheckboxes) || this.isLockedNoClipboardSpec(item.spec)) continue;
       snapshot[item.spec.name] = item.spec.kind === "bool"
         ? Boolean(item.inputEl.checked)
         : String(item.inputEl.value || "");
@@ -135,20 +144,26 @@ class TestArgsMenuManager {
       const failedList = this.parseFailedTestsList(rawVal);
       if (failedList.length > 0) return this.buildFailedTestsControl(spec, failedList, hasOverride);
     }
+    const isLockedNoClip = this.isLockedNoClipboardSpec(spec);
     const row = document.createElement("label");
     row.className = "gmc-git-item-row";
-    row.style.flexDirection = spec.kind === "bool" ? "row" : "column";
-    row.style.alignItems = spec.kind === "bool" ? "center" : "stretch";
+    row.style.flexDirection = (spec.kind === "bool" || isLockedNoClip) ? "row" : "column";
+    row.style.alignItems = (spec.kind === "bool" || isLockedNoClip) ? "center" : "stretch";
     const inputEl = document.createElement("input");
-    if (spec.kind === "bool") {
+    if (spec.kind === "bool" || isLockedNoClip) {
       inputEl.type = "checkbox";
-      inputEl.checked = hasOverride ? Boolean(overridesMap[spec.name]) : (hasSaved ? Boolean(savedMap[spec.name]) : Boolean(spec.default));
+      inputEl.checked = isLockedNoClip ? true : (hasOverride ? Boolean(overridesMap[spec.name]) : (hasSaved ? Boolean(savedMap[spec.name]) : Boolean(spec.default)));
+      if (isLockedNoClip) {
+        inputEl.disabled = true;
+        row.title = "Option obligatoire depuis le navigateur (évite d'écraser le presse-papiers)";
+      }
       const code = document.createElement("span");
       code.className = "gmc-git-status-code";
       code.textContent = (spec.flags || [spec.flag]).filter(Boolean).join(", ");
       const desc = document.createElement("span");
       desc.className = "gmc-git-item-path";
-      desc.textContent = spec.help || spec.name;
+      const baseHelp = spec.help || spec.name;
+      desc.textContent = isLockedNoClip ? `${baseHelp} (obligatoire navigateur)` : baseHelp;
       row.append(inputEl, code, desc);
     } else {
       inputEl.type = "text";
@@ -163,6 +178,7 @@ class TestArgsMenuManager {
     this.controls.push({ spec, inputEl, isTransient: hasOverride });
     return row;
   }
+
   /** Ajuste la hauteur maximale de la popin selon l'écran et le nombre d'options. */
   applyAdaptiveHeight(panel, listEl, specs, overridesMap = {}) {
     const viewH = (typeof window !== "undefined" && Number(window.innerHeight) > 0)

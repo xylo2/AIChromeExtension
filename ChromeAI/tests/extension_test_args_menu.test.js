@@ -9,11 +9,11 @@ const vm = require("node:vm");
 
 const EXTENSION_DIR = path.resolve(__dirname, "..");
 
-test("TestActionsController gère les options CLI, failed-tests en cases cochables et les états du bouton tests", () => {
+test("TestActionsController gère les options CLI, verrouille --no-clipboard, failed-tests en cases cochables et les états du bouton tests", () => {
   const bgMsgs = [];
-  let storageData = { gmcTestRunnerArgValues: { "custom.py": { verbose: true, tag: "smoke" } } };
+  let storageData = { gmcTestRunnerArgValues: { "custom.py": { no_clipboard: false, verbose: true, tag: "smoke" } } };
   let argSpecsReply = [
-    { name: "no_clipboard", flag: "--no-clipboard", flags: ["--no-clipboard"], kind: "bool", default: true, help: "Sans presse-papiers" },
+    { name: "no_clipboard", flag: "--no-clipboard", flags: ["--no-clipboard"], kind: "bool", default: false, help: "Sans presse-papiers" },
     { name: "report_file", flag: "--report-file", flags: ["--report-file"], kind: "value", default: "<auto>", help: "Rapport" },
     { name: "failed_tests", flag: "--failed-tests", flags: ["--failed-tests"], kind: "value", default: "", help: "Tests KO" },
     { name: "verbose", flag: "--verbose", flags: ["-v", "--verbose"], kind: "bool", default: false, help: "Verbeux" },
@@ -59,8 +59,11 @@ test("TestActionsController gère les options CLI, failed-tests en cases cochabl
   testsBtn.listeners.click({ isTrusted: true });
   assert.equal(ctrl.argsMenu.menuEl, openedMenu);
   assert.equal(bgMsgs.filter((m) => m.type === "GET_TEST_RUNNER_ARGS").length, 1);
-
-  assert.equal(ctrl.argsMenu.controls.at(0).inputEl.checked, true);
+  const noClipCtrl = ctrl.argsMenu.controls.at(0);
+  assert.equal(noClipCtrl.inputEl.checked, true);
+  assert.equal(noClipCtrl.inputEl.disabled, true);
+  const noClipRow = ctrl.argsMenu.menuEl.children.at(1).children.at(0);
+  assert.ok(noClipRow.children.at(2).textContent.includes("obligatoire navigateur"));
   assert.equal(ctrl.argsMenu.controls.at(1).inputEl.value, "<auto>");
   assert.equal(ctrl.argsMenu.controls.at(3).inputEl.checked, true);
   assert.ok(ctrl.argsMenu.menuEl.style.maxHeight.endsWith("px"));
@@ -68,6 +71,7 @@ test("TestActionsController gère les options CLI, failed-tests en cases cochabl
   assert.equal(startBtn.textContent, "▶️ Lancer les tests et fermer");
   startBtn.listeners.click({ stopPropagation() {} });
   assert.equal(ctrl.argsMenu.menuEl, null);
+  assert.equal(storageData.gmcTestRunnerArgValues["custom.py"].no_clipboard, undefined);
   const startMsg = bgMsgs.find((m) => m.type === "START_PROJECT_TESTS");
   assert.deepEqual(Array.from(startMsg.extraArgs), ["--no-clipboard", "--verbose", "--tag", "smoke"]);
 

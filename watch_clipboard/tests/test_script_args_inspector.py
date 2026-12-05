@@ -53,12 +53,12 @@ class TestScriptArgsInspector(unittest.TestCase):
 
             cmd = LiveTestManager._build_runner_cmd(
                 "run_tests_clip.py", True, "/tmp/rep.txt", "/tmp/cov.txt",
-                ["test_a"], ["--no-clipboard", "--failed-tests", '["test_a"]', "--min-coverage", "90"],
+                ["test_a"], ["--clipboard", "--no-clipboard", "--failed-tests", '["test_a"]', "--min-coverage", "90"],
             )
             self.assertEqual(cmd.count("--no-clipboard"), 1)
+            self.assertNotIn("--clipboard", cmd)
             self.assertEqual(cmd.count("--failed-tests"), 1)
             self.assertIn("--min-coverage", cmd)
-
             handler = object.__new__(_StatusRequestHandler)
             handler.target_dir = tmp_dir
             handler.default_test_runner = "custom_runner.py"
