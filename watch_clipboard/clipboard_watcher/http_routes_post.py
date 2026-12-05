@@ -74,7 +74,8 @@ def _handle_post_file_event(handler: Any, path: str) -> bool:
     if path == "/todo-file":
         body_td = handler._read_json_body()
         proj_td: str = str(body_td.get("project", "")).strip()
-        ok_td, td_name, msg_td = write_project_todo(handler._resolve_project_dir(proj_td), str(body_td.get("content", "")), handler._is_within_allowed_roots)
+        file_td: str = str(body_td.get("file", "")).strip()
+        ok_td, td_name, msg_td = write_project_todo(handler._resolve_project_dir(proj_td), str(body_td.get("content", "")), handler._is_within_allowed_roots, rel_file=file_td)
         handler._send_json(200 if ok_td else 400, {"ok": True, "filename": td_name, "message": msg_td} if ok_td else {"ok": False, "error": msg_td})
         return True
     if path not in ("/reset-file-event", "/ignore-file-event"):

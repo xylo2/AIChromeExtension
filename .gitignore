@@ -12,3 +12,5 @@ build/
 .venv/
 venv/
 TODO.md
+docs/TODO_*.md
+doc/TODO_*.md

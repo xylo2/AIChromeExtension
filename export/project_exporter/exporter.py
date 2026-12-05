@@ -120,6 +120,7 @@ class ProjectExporter:
         if (self.export_mode == "code" and is_test) or (self.export_mode == "tests" and not is_test):
             return False
         return True
+
     def _read_file_content(self, file_path: Path, raw_mode: bool = False) -> str:
         """Lit un fichier avec repli d'encodage et extrait son squelette si requis."""
         try:
@@ -160,16 +161,37 @@ class ProjectExporter:
         return "\n".join(header_lines) + "\n\n"
 
     def _collect_todo_extra(self) -> List[Tuple[str, str, int]]:
-        """Ajoute TODO.md du projet actif si explicitement sélectionné dans include_extras."""
-        if not self.include_extras or "TODO.md" not in self.include_extras:
+        """Ajoute TODO.md et doc(s)/TODO_*.md du projet actif si sélectionnés."""
+        if not self.include_extras:
             return []
+        want_all: bool = "TODO_ALL" in self.include_extras or "TODO.md" in self.include_extras
+        collected: List[Tuple[str, str, int]] = []
+        seen_rel: Set[str] = set()
         for cand_name in ("TODO.md", "todo.md", "Todo.md"):
             todo_file: Path = self.root_dir / cand_name
-            if todo_file.is_file():
+            if todo_file.is_file() and (want_all or cand_name in self.include_extras):
+                seen_rel.add(todo_file.name.lower())
                 rel_label: str = self._format_display_rel(todo_file.name)
                 normalized: str = self._read_file_content(todo_file, raw_mode=True).rstrip() + "\n"
-                return [(rel_label, normalized, len(normalized.splitlines()))]
-        return []
+                collected.append((rel_label, normalized, len(normalized.splitlines())))
+                break
+        for sub_name in ("docs", "doc"):
+            sub_dir: Path = self.root_dir / sub_name
+            if not sub_dir.is_dir():
+                continue
+            for md_file in sorted(sub_dir.iterdir(), key=lambda p: p.name.lower()):
+                low: str = md_file.name.lower()
+                if not (md_file.is_file() and low.startswith("todo_") and low.endswith(".md")):
+                    continue
+                rel_posix: str = f"{sub_name}/{md_file.name}"
+                if rel_posix.lower() in seen_rel:
+                    continue
+                if want_all or rel_posix in self.include_extras:
+                    seen_rel.add(rel_posix.lower())
+                    rel_label = self._format_display_rel(rel_posix)
+                    normalized = self._read_file_content(md_file, raw_mode=True).rstrip() + "\n"
+                    collected.append((rel_label, normalized, len(normalized.splitlines())))
+        return collected
 
     def export(self) -> int:
         """Parcourt l'arborescence, joint les contrats/extras choisis et écrit l'export."""

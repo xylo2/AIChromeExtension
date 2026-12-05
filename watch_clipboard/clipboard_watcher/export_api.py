@@ -11,6 +11,7 @@ import subprocess
 import sys
 import tempfile
 from typing import Any, Callable, Dict, List, Optional, Tuple
+from clipboard_watcher.todo_api import discover_project_todo_files
 
 
 class ProjectExportRunner:
@@ -113,13 +114,21 @@ class ProjectExportRunner:
             if added and exporter_root in sys.path:
                 sys.path.remove(exporter_root)
     def list_export_extras(self) -> List[Dict[str, Any]]:
-        """Liste le TODO du projet actif et les contrats d'interface des projets frères."""
-        base_path: Path = Path(os.path.realpath(self.target_dir))
+        """Liste les fichiers TODO du projet actif et les contrats d'interface frères."""
+        base_real: str = os.path.realpath(self.target_dir)
+        base_path: Path = Path(base_real)
         extras: List[Dict[str, Any]] = []
-        for cand in ("TODO.md", "todo.md", "Todo.md"):
-            if (base_path / cand).is_file():
-                extras.append({"id": "TODO.md", "label": cand, "kind": "todo", "default_checked": False})
-                break
+        todo_items = discover_project_todo_files(
+            base_real,
+            lambda cand, roots: os.path.commonpath([roots[0], cand]) == roots[0] and cand != roots[0],
+        )
+        if todo_items:
+            extras.append({
+                "id": "TODO.md",
+                "label": "TODO.md" if len(todo_items) == 1 else f"TODO ({len(todo_items)} fichiers)",
+                "kind": "todo",
+                "default_checked": False,
+            })
         exporter_root: Optional[str] = self.resolve_exporter_dir()
         added: bool = bool(exporter_root) and exporter_root not in sys.path
         if added and exporter_root:

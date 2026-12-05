@@ -123,6 +123,10 @@ pre.gmc-collapsed-code, code.gmc-collapsed-code, .gmc-spilled-hidden, .gmc-colla
 .gmc-export-mode-btn.gmc-export-mode-recommended { box-shadow: inset 3px 0 0 #38bdf8; }
 .gmc-test-output-panel { width: 580px; max-height: 440px; }
 .gmc-test-output-pre { margin: 0 0 10px 0; padding: 8px 10px; border-radius: 6px; background: #0f172a; border: 1px solid #334155; color: #e2e8f0; font-family: ui-monospace, Consolas, monospace; font-size: 11px; line-height: 1.45; white-space: pre-wrap; word-break: break-word; overflow-y: auto; flex: 1; user-select: text; }
+.gmc-todo-tabs { display: flex; flex-wrap: wrap; gap: 4px; margin-bottom: 8px; flex-shrink: 0; }
+.gmc-todo-tab { border: 1px solid #334155; border-radius: 6px; padding: 4px 9px; background: #0f172a; color: #94a3b8; font-size: 11px; font-weight: 600; cursor: pointer; }
+.gmc-todo-tab:hover { background: #1e293b; color: #f8fafc; }
+.gmc-todo-tab.active { background: #0284c7; border-color: #38bdf8; color: #ffffff; }
 .gmc-git-panel-header { font-weight: 600; margin-bottom: 8px; color: #e2e8f0; cursor: move; user-select: none; flex-shrink: 0; }
 .gmc-git-panel-list { overflow-y: auto; flex: 1; min-height: 120px; display: flex; flex-direction: column; gap: 4px; margin-bottom: 8px; }
 .gmc-git-item-row { display: flex; align-items: center; gap: 8px; padding: 4px 6px; border-radius: 5px; cursor: pointer; background: #0f172a; }

@@ -12,7 +12,7 @@ from clipboard_watcher.build_api import PackageBuildRunner
 from clipboard_watcher.http_routes_post import handle_post_request  # noqa: F401
 from clipboard_watcher.project_resolver import list_workspace_projects
 from clipboard_watcher.script_args_inspector import inspect_python_script_args
-from clipboard_watcher.todo_api import find_project_todo_path, read_project_todo
+from clipboard_watcher.todo_api import discover_project_todo_files, find_project_todo_path, read_project_todo
 
 
 def _handle_test_runner_args(handler: Any, params: dict) -> None:
@@ -96,8 +96,11 @@ def _dispatch_get_endpoint(handler: Any, path: str, params: dict, project: str) 
         handler._send_json(200, {"ok": True, "root_dir": os.path.realpath(handler.target_dir), "projects": list_workspace_projects(handler.target_dir)})
         return True
     if path == "/todo-file":
-        ok_td, td_name, td_content = read_project_todo(handler._resolve_project_dir(project), handler._is_within_allowed_roots)
-        handler._send_json(200 if ok_td else 404, {"ok": True, "filename": td_name, "content": td_content} if ok_td else {"ok": False, "error": td_content})
+        proj_dir: str = handler._resolve_project_dir(project)
+        req_file: str = next(iter(params.get("file", [])), "").strip()
+        files_list = discover_project_todo_files(proj_dir, handler._is_within_allowed_roots)
+        ok_td, td_name, td_content = read_project_todo(proj_dir, handler._is_within_allowed_roots, rel_file=req_file)
+        handler._send_json(200 if ok_td else 404, {"ok": True, "filename": td_name, "content": td_content, "files": files_list} if ok_td else {"ok": False, "error": td_content, "files": files_list})
         return True
     if path == "/test-runner-args":
         _handle_test_runner_args(handler, params)

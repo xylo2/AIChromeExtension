@@ -53,7 +53,7 @@ test("PanelDragHelper rend mobile et redimensionnable toutes les popins et mémo
   assert.equal(panel2.style.width, "540px");
   assert.equal(panel2.style.height, "340px");
 });
-test("content.js affiche .gmc-todo-btn, permet de modifier et enregistrer TODO.md sans passer par l'IA", () => {
+test("content.js affiche .gmc-todo-btn, gère les onglets multi-TODO et enregistre sans passer par l'IA", () => {
   const createdNodes = [];
   const bodyChildren = [];
   const droppedFiles = [];
@@ -102,8 +102,10 @@ test("content.js affiche .gmc-todo-btn, permet de modifier et enregistrer TODO.m
         sendMessage(msg, cb) {
           if (msg.type === "REFRESH_STATUS") cb({ running: true, targetDir: "C:\\git", activeProject: "ProjA", hasTodo: true });
           else if (msg.type === "LIST_WORKSPACE_PROJECTS") cb({ ok: true, projects: ["ProjA", "ProjSansTodo"] });
-          else if (msg.type === "GET_TODO_FILE") cb({ ok: true, filename: "TODO.md", content: "- [ ] Implémenter X\n" });
-          else if (msg.type === "SAVE_TODO_FILE") { savedTodoMsgs.push(msg); cb({ ok: true, filename: "TODO.md" }); }
+          else if (msg.type === "GET_TODO_FILE") {
+            if (msg.file === "docs/TODO_BUGS.md") cb({ ok: true, filename: "docs/TODO_BUGS.md", content: "- [ ] Corriger bug Z\n" });
+            else cb({ ok: true, filename: "TODO.md", content: "- [ ] Implémenter X\n", files: [{ path: "TODO.md", label: "TODO.md" }, { path: "docs/TODO_BUGS.md", label: "BUGS" }] });
+          } else if (msg.type === "SAVE_TODO_FILE") { savedTodoMsgs.push(msg); cb({ ok: true, filename: msg.file || "TODO.md" }); }
           else if (msg.type === "SET_ACTIVE_PROJECT") cb({ running: true, targetDir: "C:\\git", activeProject: msg.project, hasTodo: false });
         }
       },
@@ -133,21 +135,27 @@ test("content.js affiche .gmc-todo-btn, permet de modifier et enregistrer TODO.m
   todoBtn.listeners.click({ preventDefault() {}, stopPropagation() {} });
   const popin = bodyChildren.at(-1);
   assert.ok(popin.className.includes("gmc-todo-panel"));
-  const editor = popin.children.at(1);
+  const tabsBar = popin.children.at(1);
+  assert.equal(tabsBar.children.length, 2);
+  tabsBar.children.at(1).listeners.click({ stopPropagation() {} });
+
+  const editor = popin.children.at(2);
   assert.equal(editor.tagName, "TEXTAREA");
-  editor.value = "- [x] Implémenter X\n- [ ] Nouvelle tâche\n";
+  assert.equal(editor.value, "- [ ] Corriger bug Z\n");
+  editor.value = "- [x] Corriger bug Z\n";
   editor.listeners.input();
-  const actionBtns = popin.children.at(2).children;
+  const actionBtns = popin.children.at(3).children;
   actionBtns.at(0).listeners.click({ stopPropagation() {} });
   assert.equal(savedTodoMsgs.length, 1);
   assert.equal(savedTodoMsgs.at(0).project, "ProjA");
-  assert.equal(savedTodoMsgs.at(0).content, "- [x] Implémenter X\n- [ ] Nouvelle tâche\n");
+  assert.equal(savedTodoMsgs.at(0).file, "docs/TODO_BUGS.md");
+  assert.equal(savedTodoMsgs.at(0).content, "- [x] Corriger bug Z\n");
   assert.equal(sentPrompts.length, 0);
 
   actionBtns.at(1).listeners.click({ stopPropagation() {} });
-  assert.equal(droppedFiles.at(0).name, "TODO.md");
-  assert.equal(droppedFiles.at(0).content, "- [x] Implémenter X\n- [ ] Nouvelle tâche\n");
-  assert.equal(sentPrompts.at(0).auto.waitForFile, "TODO.md");
+  assert.equal(droppedFiles.at(0).name, "docs_TODO_BUGS.md");
+  assert.equal(droppedFiles.at(0).content, "- [x] Corriger bug Z\n");
+  assert.equal(sentPrompts.at(0).auto.waitForFile, "docs_TODO_BUGS.md");
   assert.equal(bodyChildren.includes(popin), true);
 
   actionBtns.at(2).listeners.click({ stopPropagation() {} });

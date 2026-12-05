@@ -116,7 +116,7 @@ class ContentEventsController {
     });
   }
 
-  /** Ouvre ou ferme la popin TODO.md pour le projet sélectionné. */
+  /** Ouvre ou ferme la popin TODO.md à onglets pour le projet sélectionné. */
   toggleTodoPanel() {
     const { els, todoPanel, sendBgMessage, setBtnState } = this.ctx;
     if (!todoPanel) return;
@@ -132,7 +132,7 @@ class ContentEventsController {
         }
         return;
       }
-      todoPanel.open(res.filename || "TODO.md", res.content || "", proj);
+      todoPanel.open(res.filename || "TODO.md", res.content || "", proj, res.files || null);
     });
   }
   /** Ouvre la popin Git status du projet sélectionné. */

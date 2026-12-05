@@ -2,8 +2,8 @@
 // Copyright (C) 2026 Utilisateur_A
 
 /**
- * Popin mobile affichant et permettant de modifier directement TODO.md à la racine
- * du projet actif, avec enregistrement sur disque ou envoi en pièce jointe à l'IA.
+ * Popin mobile avec onglets navigables affichant et permettant de modifier
+ * TODO.md et docs/TODO_*.md du projet actif, avec sauvegarde ou envoi à l'IA.
  */
 class TodoPanelManager {
   /** Initialise les références d'injection de chat, de budget et d'envoi au worker. */
@@ -13,10 +13,14 @@ class TodoPanelManager {
     this.onBeforeSend = onBeforeSend;
     this.sendBgMessage = sendBgMessage;
     this.panelEl = null;
+    this.headerEl = null;
+    this.tabsEl = null;
     this.editorEl = null;
     this.filename = "TODO.md";
     this.content = "";
     this.projectName = "";
+    this.todoFiles = [];
+    this.contentCache = new Map();
   }
 
   /** Ferme et détruit la popin TODO sur action explicite de l'utilisateur. */
@@ -24,6 +28,8 @@ class TodoPanelManager {
     if (this.panelEl) {
       this.panelEl.remove();
       this.panelEl = null;
+      this.headerEl = null;
+      this.tabsEl = null;
       this.editorEl = null;
     }
   }
@@ -32,11 +38,73 @@ class TodoPanelManager {
   getCurrentContent() {
     if (this.editorEl && typeof this.editorEl.value === "string") {
       this.content = this.editorEl.value;
+      if (this.filename) this.contentCache.set(this.filename, this.content);
     }
     return this.content;
   }
 
-  /** Enregistre directement les modifications de TODO.md sur disque sans passer par l'IA. */
+  /** Met à jour le titre de l'en-tête avec le fichier actif et le projet. */
+  updateHeaderTitle() {
+    if (!this.headerEl) return;
+    const projBadge = window.GmcPanelDragHelper?.formatProjectBadge
+      ? window.GmcPanelDragHelper.formatProjectBadge(this.projectName)
+      : ` [${this.projectName || "."}]`;
+    this.headerEl.textContent = `📝 ${this.filename}${projBadge}`;
+  }
+  /** Bascule vers l'onglet désigné par filePath en chargeant son contenu si besoin. */
+  selectTab(filePath) {
+    const target = String(filePath || "").trim();
+    if (!target || target === this.filename) return;
+    this.getCurrentContent();
+    if (this.contentCache.has(target)) {
+      this.filename = target;
+      this.content = this.contentCache.get(target) || "";
+      if (this.editorEl) this.editorEl.value = this.content;
+      if (this.sendBtnEl) this.sendBtnEl.disabled = !this.content.trim();
+      this.updateHeaderTitle();
+      this.renderTabs();
+      return;
+    }
+    if (typeof this.sendBgMessage !== "function") return;
+    if (this.editorEl) this.editorEl.disabled = true;
+    this.sendBgMessage({ type: "GET_TODO_FILE", project: this.projectName, file: target }, (res) => {
+      if (this.editorEl) this.editorEl.disabled = false;
+      if (!res?.ok) return;
+      this.filename = res.filename || target;
+      this.content = String(res.content || "");
+      this.contentCache.set(this.filename, this.content);
+      if (this.editorEl) this.editorEl.value = this.content;
+      if (this.sendBtnEl) this.sendBtnEl.disabled = !this.content.trim();
+      this.updateHeaderTitle();
+      this.renderTabs();
+    });
+  }
+
+  /** Construit ou actualise la barre d'onglets des fichiers TODO découverts. */
+  renderTabs() {
+    if (!this.tabsEl) return;
+    while (this.tabsEl.firstChild) this.tabsEl.removeChild(this.tabsEl.firstChild);
+    const items = Array.isArray(this.todoFiles) ? this.todoFiles : [];
+    if (items.length <= 1) {
+      if (this.tabsEl.style) this.tabsEl.style.display = "none";
+      return;
+    }
+    if (this.tabsEl.style) this.tabsEl.style.display = "flex";
+    for (const entry of items) {
+      const tabPath = String(entry?.path || "").trim();
+      if (!tabPath) continue;
+      const btn = document.createElement("button");
+      btn.type = "button";
+      const isActive = tabPath === this.filename;
+      btn.className = "gmc-todo-tab" + (isActive ? " active" : "");
+      btn.textContent = String(entry?.label || tabPath);
+      btn.title = tabPath;
+      btn.addEventListener("click", (e) => { e.stopPropagation(); this.selectTab(tabPath); });
+      this.tabsEl.appendChild(btn);
+    }
+  }
+
+  /** Enregistre directement les modifications de l'onglet TODO actif sur disque. */
   saveToDisk(saveBtn = null) {
     const updatedContent = this.getCurrentContent();
     if (typeof this.sendBgMessage !== "function") return;
@@ -45,7 +113,7 @@ class TodoPanelManager {
       saveBtn.textContent = "⏳ Enregistrement...";
     }
     this.sendBgMessage(
-      { type: "SAVE_TODO_FILE", project: this.projectName, content: updatedContent },
+      { type: "SAVE_TODO_FILE", project: this.projectName, file: this.filename, content: updatedContent },
       (res) => {
         if (!saveBtn) return;
         saveBtn.disabled = false;
@@ -59,19 +127,20 @@ class TodoPanelManager {
       }
     );
   }
-  /** Joint TODO.md à la discussion et déclenche l'envoi sans fermer la popin. */
+  /** Joint le fichier TODO actif à la discussion et déclenche l'envoi sans fermer la popin. */
   sendToAi(sendBtn = null) {
     const currentText = this.getCurrentContent();
     if (!currentText) return;
     if (typeof this.onBeforeSend === "function") this.onBeforeSend();
     const fname = this.filename || "TODO.md";
+    const attachName = fname.replace(/[\\/]+/g, "_");
     const prompt = `Fichier joint (\x60${fname}\x60) — Liste des tâches à réaliser pour ce projet :`;
     this.budget?.recordPayload?.(currentText + "\n" + prompt);
-    this.chat?.dropFile?.(fname, currentText, false);
+    this.chat?.dropFile?.(attachName, currentText, false);
     this.chat?.insertPrompt?.(prompt, {
       minDelayMs: 1200,
       maxWaitMs: 6000,
-      waitForFile: fname
+      waitForFile: attachName
     });
     if (sendBtn) {
       sendBtn.textContent = "✅ Envoyé à l'IA";
@@ -87,7 +156,7 @@ class TodoPanelManager {
     saveBtn.type = "button";
     saveBtn.className = "gmc-git-btn-verify";
     saveBtn.textContent = "💾 Enregistrer";
-    saveBtn.title = "Enregistrer directement les modifications dans TODO.md";
+    saveBtn.title = "Enregistrer directement les modifications dans le fichier TODO actif";
     saveBtn.addEventListener("click", (e) => { e.stopPropagation(); this.saveToDisk(saveBtn); });
     const sendBtn = document.createElement("button");
     sendBtn.type = "button";
@@ -106,30 +175,36 @@ class TodoPanelManager {
     return actions;
   }
 
-  /** Ouvre la popin déplaçable et redimensionnable permettant d'éditer TODO.md. */
-  open(filename, content, projectName = "") {
+  /** Ouvre la popin déplaçable avec onglets permettant d'éditer les fichiers TODO. */
+  open(filename, content, projectName = "", files = null) {
     this.close();
     this.filename = String(filename || "TODO.md");
     this.content = String(content || "");
     this.projectName = String(projectName || "").trim();
+    this.contentCache.clear();
+    this.contentCache.set(this.filename, this.content);
+    this.todoFiles = Array.isArray(files) && files.length > 0 ? files : [{ path: this.filename, label: this.filename }];
     const panel = document.createElement("div");
     panel.className = "gmc-git-panel gmc-test-output-panel gmc-todo-panel";
     const header = document.createElement("div");
     header.className = "gmc-git-panel-header";
-    const projBadge = window.GmcPanelDragHelper?.formatProjectBadge
-      ? window.GmcPanelDragHelper.formatProjectBadge(this.projectName)
-      : ` [${this.projectName || "."}]`;
-    header.textContent = `📝 ${this.filename}${projBadge}`;
+    const tabs = document.createElement("div");
+    tabs.className = "gmc-todo-tabs";
     const editor = document.createElement("textarea");
     editor.className = "gmc-test-output-pre gmc-todo-editor";
     editor.value = this.content;
-    editor.placeholder = "Saisir les tâches TODO.md...";
+    editor.placeholder = "Saisir les tâches TODO...";
     editor.addEventListener("input", () => {
       this.content = editor.value;
+      if (this.filename) this.contentCache.set(this.filename, this.content);
       if (this.sendBtnEl) this.sendBtnEl.disabled = !this.content.trim();
     });
+    this.headerEl = header;
+    this.tabsEl = tabs;
     this.editorEl = editor;
-    panel.append(header, editor, this.buildActionsRow());
+    this.updateHeaderTitle();
+    this.renderTabs();
+    panel.append(header, tabs, editor, this.buildActionsRow());
     document.body.appendChild(panel);
     window.GmcPanelDragHelper?.attach?.(panel, header, "todo_panel");
     this.panelEl = panel;
