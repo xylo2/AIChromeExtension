@@ -37,6 +37,7 @@
       "js": [
         "spill_heuristics.js",
         "spill_detector.js",
+        "prompt_queue_ui.js",
         "file_attacher.js",
         "chat_injector.js",
         "token_budget_storage.js",

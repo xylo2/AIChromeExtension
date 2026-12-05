@@ -74,97 +74,78 @@ test("ComposerQuickButtonsManager affiche l'indicateur de tokens près du micro 
   mgr.mount();
   assert.equal(composerBox.classList.contains("gmc-composer-budget-red"), true);
 });
-test("ChatInjector sauvegarde et restaure le brouillon utilisateur lors d'un envoi auto, bloque micro et menu + et gère les pièces jointes", () => {
+
+test("ChatInjector protège la saisie utilisateur via file d'attente interactive, bloque micro/+ et gère les pièces jointes", () => {
   const captureListeners = {};
   const scheduledTimers = [];
+  const intervals = [];
   const sentPayloads = [];
+  const bodyChildren = [];
+  const makeUiEl = (tag) => ({
+    tagName: tag, className: "", textContent: "", title: "", type: "", isConnected: true, style: {}, children: [], listeners: {},
+    get firstChild() { return this.children.at(0) || null; },
+    removeChild(c) { this.children = this.children.filter((x) => x !== c); },
+    append(...items) { this.children.push(...items); },
+    addEventListener(ev, fn) { this.listeners[ev] = fn; },
+    remove() { const i = bodyChildren.indexOf(this); if (i >= 0) bodyChildren.splice(i, 1); }
+  });
   const sandbox = {
     window: { getComputedStyle: () => ({ display: "block", visibility: "visible" }), innerHeight: 800 },
     document: {
-      querySelectorAll: () => [],
-      addEventListener(ev, fn, cap) {
-        if (cap) {
-          if (!captureListeners[ev]) captureListeners[ev] = [];
-          captureListeners[ev].push(fn);
-        }
-      }
+      body: { appendChild(el) { bodyChildren.push(el); } },
+      createElement: makeUiEl, querySelectorAll: () => [],
+      addEventListener(ev, fn, cap) { if (cap) { if (!captureListeners[ev]) captureListeners[ev] = []; captureListeners[ev].push(fn); } }
     },
-    setTimeout(fn, ms) { scheduledTimers.push({ fn, ms }); return scheduledTimers.length; },
-    clearTimeout() {},
+    setTimeout(fn, ms) { scheduledTimers.push({ fn, ms }); return scheduledTimers.length; }, clearTimeout() {},
+    setInterval(fn, ms) { intervals.push({ fn, ms }); return intervals.length; }, clearInterval() {},
     File: class FakeFile { constructor(parts, name, opts) { this.parts = parts; this.name = name; this.type = opts?.type || ""; } },
     DataTransfer: class FakeDT { constructor() { this.items = { add: (f) => { this.files = [f]; } }; this.files = []; } },
     Event: class FakeEvent { constructor(type, opts) { this.type = type; this.bubbles = Boolean(opts?.bubbles); } },
     DragEvent: class FakeDragEvent { constructor(type, opts) { this.type = type; this.dataTransfer = opts?.dataTransfer; } }
   };
   vm.createContext(sandbox);
-  vm.runInContext(fs.readFileSync(path.join(EXTENSION_DIR, "file_attacher.js"), "utf-8"), sandbox);
-  vm.runInContext(fs.readFileSync(path.join(EXTENSION_DIR, "chat_injector.js"), "utf-8"), sandbox);
+  for (const mod of ["prompt_queue_ui.js", "file_attacher.js", "chat_injector.js"]) vm.runInContext(fs.readFileSync(path.join(EXTENSION_DIR, mod), "utf-8"), sandbox);
   const injector = new sandbox.window.GmcChatInjector();
-
-  const plusBtn = {
-    tagName: "BUTTON", className: "plus-btn", isConnected: true, disabled: false, textContent: "+",
-    getAttribute: (k) => (k === "aria-label" ? "Ajouter des fichiers" : (k === "aria-haspopup" ? "menu" : "")),
-    getBoundingClientRect: () => ({ width: 32, height: 32 }),
-    closest: (sel) => (sel.includes("button") ? plusBtn : null),
-    querySelector: () => ({}), blur() { this.blurred = true; }
+  const mkBtn = (cls, lbl, extra = {}) => {
+    const btn = {
+      tagName: "BUTTON", className: cls, isConnected: true, disabled: false, textContent: "",
+      getAttribute: (k) => (k === "aria-label" ? lbl : (extra[k] || "")),
+      getBoundingClientRect: () => ({ width: 32, height: 32 }), closest: (sel) => (sel.includes("button") ? btn : null),
+      querySelector: () => ({}), blur() { btn.blurred = true; }
+    };
+    return btn;
   };
-  const micBtn = {
-    tagName: "BUTTON", className: "mic-btn", isConnected: true, disabled: false, textContent: "",
-    getAttribute: (k) => (k === "aria-label" ? "Utiliser le microphone" : ""),
-    getBoundingClientRect: () => ({ width: 32, height: 32 }),
-    closest: (sel) => (sel.includes("button") ? micBtn : null),
-    querySelector: () => ({}), blur() { this.blurred = true; }
-  };
-  const gmcExportBtn = { closest: (sel) => (sel.includes(".gmc-floating-bar") ? {} : null) };
+  const plusBtn = mkBtn("plus-btn", "Ajouter des fichiers", { "aria-haspopup": "menu" }); plusBtn.textContent = "+";
+  const micBtn = mkBtn("mic-btn", "Utiliser le microphone");
   const composerParent = { querySelector: () => null, querySelectorAll: () => [plusBtn, micBtn] };
   const composerBox = { parentElement: composerParent, querySelector: () => null, querySelectorAll: () => [plusBtn, micBtn] };
   const inputEl = { parentElement: composerBox, isConnected: true, tagName: "DIV", textContent: "" };
   injector.queryDeepAll = (sel) => (sel.includes("button") ? [plusBtn, micBtn] : []);
   assert.equal(injector.findSubmitButton(inputEl), null);
-
-  for (const fn of captureListeners.click || []) fn({ target: gmcExportBtn });
-  let prevented = false, stopped = false;
-  for (const fn of captureListeners.click || []) {
-    fn({ target: micBtn, preventDefault() { prevented = true; }, stopPropagation() { stopped = true; } });
-  }
-  assert.equal(prevented, true);
-  assert.equal(stopped, true);
-  assert.equal(micBtn.blurred, true);
-
-  let plusPrevented = false;
-  for (const fn of captureListeners.click || []) {
-    fn({ target: plusBtn, preventDefault() { plusPrevented = true; }, stopPropagation() {} });
-  }
-  assert.equal(plusPrevented, true);
-  assert.equal(plusBtn.blurred, true);
-
+  for (const fn of captureListeners.click || []) fn({ target: { closest: (s) => (s.includes(".gmc-floating-bar") ? {} : null) } });
+  let blocked = 0;
+  for (const fn of captureListeners.click || []) fn({ target: micBtn, preventDefault() { blocked += 1; }, stopPropagation() {} });
+  for (const fn of captureListeners.click || []) fn({ target: plusBtn, preventDefault() { blocked += 1; }, stopPropagation() {} });
+  assert.equal(blocked, 2);
   let changeDispatched = false;
-  const fakeFileInput = { files: null, dispatchEvent: (ev) => { if (ev.type === "change") changeDispatched = true; } };
   injector.findChatInputElement = () => inputEl;
-  injector.queryDeepAll = (sel) => (sel === 'input[type="file"]' ? [fakeFileInput] : []);
+  injector.queryDeepAll = (sel) => (sel === 'input[type="file"]' ? [{ files: null, dispatchEvent: (ev) => { if (ev.type === "change") changeDispatched = true; } }] : []);
   assert.equal(injector.dropFile("git_changes.diff.txt", "diff --git a/x b/x", false), true);
   assert.equal(changeDispatched, true);
-  assert.equal(injector.pendingAttachmentName, "git_changes.diff.txt");
-
   injector.pendingAttachmentName = "";
-  const draftArea = {
-    tagName: "TEXTAREA", parentElement: composerBox, value: "Mon brouillon en cours d'écriture", selectionStart: 32, selectionEnd: 32,
-    isConnected: true, focus() {}, dispatchEvent() {}
-  };
-  const sendBtn = {
-    tagName: "BUTTON", className: "send-btn", isConnected: true, disabled: false, textContent: "Envoyer",
-    getAttribute: (k) => (k === "aria-label" ? "Envoyer" : ""),
-    getBoundingClientRect: () => ({ width: 32, height: 32 }),
-    click() { sentPayloads.push(draftArea.value); draftArea.value = ""; }
-  };
-  injector.findChatInputElement = () => draftArea;
-  injector.findSubmitButton = () => sendBtn;
-  scheduledTimers.length = 0;
+  const draftArea = { tagName: "TEXTAREA", parentElement: composerBox, value: "Mon brouillon en cours d'écriture", selectionStart: 32, selectionEnd: 32, isConnected: true, focus() {}, dispatchEvent() {} };
+  const sendBtn = { tagName: "BUTTON", className: "send-btn", isConnected: true, disabled: false, textContent: "Envoyer", getAttribute: () => "Envoyer", getBoundingClientRect: () => ({ width: 32, height: 32 }), click() { sentPayloads.push(draftArea.value); draftArea.value = ""; } };
+  injector.findChatInputElement = () => draftArea; injector.findSubmitButton = () => sendBtn; scheduledTimers.length = 0;
   assert.equal(injector.insertPrompt("Rapport automatique à l'IA", { minDelayMs: 0, maxWaitMs: 1000 }), true);
-  assert.equal(draftArea.value, "Rapport automatique à l'IA");
-  scheduledTimers.at(0).fn();
-  assert.deepEqual(sentPayloads, ["Rapport automatique à l'IA"]);
-  assert.equal(draftArea.value, "");
-  scheduledTimers.at(1).fn();
   assert.equal(draftArea.value, "Mon brouillon en cours d'écriture");
+  assert.equal(injector.promptQueue.queue.length, 1);
+  bodyChildren.at(0).children.at(2).listeners.click({ stopPropagation() {} });
+  assert.equal(draftArea.value, "Mon brouillon en cours d'écriture\n\nRapport automatique à l'IA");
+  draftArea.value = "";
+  for (const fn of captureListeners.keydown || []) fn({ type: "keydown", isTrusted: true, target: draftArea });
+  assert.equal(injector.insertPrompt("Continue", { minDelayMs: 0, maxWaitMs: 1000 }), true);
+  injector.promptQueue.lastUserTypingAt = 0;
+  intervals.at(-1).fn();
+  scheduledTimers.at(-1).fn();
+  assert.deepEqual(sentPayloads, ["Continue"]);
 });

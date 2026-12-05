@@ -1,13 +1,13 @@
 /**
- * Dépôt de pièces jointes, préservation du brouillon utilisateur et boucliers UI natifs.
+ * Dépôt de pièces jointes, mise en attente différée et boucliers UI natifs.
  */
 class ChatFileAttacher {
-  /** Initialise l'état de suivi des pièces jointes, du brouillon et des boucliers. */
+  /** Initialise l'état de suivi des pièces jointes et des boucliers. */
   constructor(injector) {
     this.injector = injector;
     this.pendingAttachmentName = "";
     this.baselineAttachmentCount = 0;
-    this.savedUserDraft = "";
+    this.stagedAttachment = null;
     this.micGuardUntil = 0;
     this.plusMenuGuardUntil = 0;
   }
@@ -54,7 +54,7 @@ class ChatFileAttacher {
     if (typeof document === "undefined" || document.__gmcGlobalMicShieldInstalled || typeof document.addEventListener !== "function") return;
     document.__gmcGlobalMicShieldInstalled = true;
     const armOnOwnUi = (ev) => {
-      if (ev?.target?.closest?.(".gmc-floating-bar, .gmc-git-panel, .gmc-composer-quick-group, .gmc-placeholder, .gmc-code-header-btn, .gmc-batch-purge-btn, .gmc-commit-action-bar")) {
+      if (ev?.target?.closest?.(".gmc-floating-bar, .gmc-git-panel, .gmc-composer-quick-group, .gmc-placeholder, .gmc-code-header-btn, .gmc-batch-purge-btn, .gmc-commit-action-bar, .gmc-prompt-queue-pill")) {
         this.armShield(2500);
       }
     };
@@ -71,6 +71,7 @@ class ChatFileAttacher {
       document.addEventListener(evtName, blockNativeControls, true);
     }
   }
+
   /** Remplace le contenu du champ de saisie et notifie les écouteurs réactifs. */
   setRawInputText(inputEl, text) {
     if (!inputEl) return;
@@ -87,32 +88,6 @@ class ChatFileAttacher {
     } else {
       inputEl.dispatchEvent(new Event("input", { bubbles: true }));
     }
-  }
-
-  /** Sauvegarde le brouillon utilisateur présent et vide le champ avant un envoi auto. */
-  captureAndClearDraft(inputEl) {
-    const existing = this.injector.getRawInputText(inputEl);
-    if (!existing || !existing.trim()) return;
-    this.savedUserDraft = this.savedUserDraft ? `${this.savedUserDraft}\n${existing}` : existing;
-    this.setRawInputText(inputEl, "");
-  }
-
-  /** Restaure le brouillon utilisateur sauvegardé dès que l'envoi précédent a vidé le champ. */
-  scheduleDraftRestore(inputEl) {
-    if (!this.savedUserDraft) return;
-    const draftToRestore = this.savedUserDraft;
-    this.savedUserDraft = "";
-    const startedAt = Date.now();
-    const tryRestore = () => {
-      const target = (inputEl && inputEl.isConnected) ? inputEl : this.injector.findChatInputElement();
-      if (!target) return;
-      if (this.injector.getInputText(target) === "" || (Date.now() - startedAt) >= 1800) {
-        this.setRawInputText(target, draftToRestore);
-        return;
-      }
-      setTimeout(tryRestore, 150);
-    };
-    setTimeout(tryRestore, 220);
   }
 
   /** Remonte le DOM autour du champ de saisie pour localiser la zone du compositeur. */
@@ -170,8 +145,8 @@ class ChatFileAttacher {
     return null;
   }
 
-  /** Attache un fichier texte virtuel via input[type="file"], glisser-déposer ou collage. */
-  dropFile(filename, textContent, autoSubmit = true) {
+  /** Effectue le dépôt physique d'un fichier texte dans le compositeur. */
+  attachFileDirect(filename, textContent) {
     const file = new File([textContent], filename, { type: "text/plain;charset=utf-8" });
     const dt = new DataTransfer();
     dt.items.add(file);
@@ -197,8 +172,28 @@ class ChatFileAttacher {
         try { inputEl.dispatchEvent(new ClipboardEvent("paste", { bubbles: true, cancelable: true, clipboardData: dt })); } catch (_err) {}
       }
     }
+    return true;
+  }
+
+  /** Attache un fichier texte ou le met en attente si l'utilisateur est en cours de saisie. */
+  dropFile(filename, textContent, autoSubmit = true) {
+    const inputEl = this.injector.findChatInputElement();
+    if (this.injector.promptQueue?.isUserBusyTyping(inputEl)) {
+      if (autoSubmit) {
+        this.injector.promptQueue.enqueue({
+          promptText: `Fichier joint (\x60${filename}\x60) :`,
+          autoSubmit: { minDelayMs: 1000, maxWaitMs: 5000, waitForFile: filename },
+          attachment: { filename, textContent }
+        });
+      } else {
+        this.stagedAttachment = { filename, textContent };
+      }
+      return true;
+    }
+    this.stagedAttachment = null;
+    this.attachFileDirect(filename, textContent);
     if (autoSubmit) {
-      if (!this.injector.getInputText(inputEl)) this.injector.insertPrompt(`Fichier joint (\x60${filename}\x60) :`, false);
+      if (!this.injector.getInputText(inputEl)) this.injector.insertPromptImmediate(`Fichier joint (\x60${filename}\x60) :`, false);
       this.injector.waitAndSubmit(inputEl, 1000, 5000, filename);
     }
     return true;

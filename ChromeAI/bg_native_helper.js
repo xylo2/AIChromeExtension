@@ -53,6 +53,7 @@ class BgNativeHelper {
       } catch (err) { resolve({ ok: false, folders: [], error: err?.message || "Erreur lecture dossiers." }); }
     });
   }
+
   /** Envoie la commande de démarrage de watch_clipboard à l'hôte natif. */
   sendStartNativeMessage(targetDir, extraArgs, apiToken, onDone) {
     chrome.runtime.sendNativeMessage(
@@ -75,7 +76,7 @@ class BgNativeHelper {
   buildTabResetFunction() {
     return () => {
       window.__gmcInitialized = false;
-      document.querySelectorAll(".gmc-floating-bar, .gmc-composer-quick-group, .gmc-budget-pill, .gmc-placeholder, .gmc-purge-btn, .gmc-git-panel, .gmc-commit-action-bar, .gmc-svg-preview-tooltip, .gmc-autosuite-banner").forEach((n) => n.remove());
+      document.querySelectorAll(".gmc-floating-bar, .gmc-composer-quick-group, .gmc-budget-pill, .gmc-placeholder, .gmc-purge-btn, .gmc-git-panel, .gmc-commit-action-bar, .gmc-svg-preview-tooltip, .gmc-autosuite-banner, .gmc-prompt-queue-pill").forEach((n) => n.remove());
       document.querySelectorAll("[data-gmc-processed], [data-gmc-commit-processed], [data-gmc-svg-bound]").forEach((el) => {
         el.removeAttribute("data-gmc-processed");
         el.removeAttribute("data-gmc-commit-processed");
@@ -96,7 +97,7 @@ class BgNativeHelper {
     const dsSub = ["*://*", "deepseek", "com/*"].join(".");
     const urls = [...["com/*", "fr/*"].map((tld) => `*://*.google.${tld}`), dsApex, dsSub];
     const scripts = [
-      "spill_heuristics.js", "spill_detector.js", "file_attacher.js", "chat_injector.js",
+      "spill_heuristics.js", "spill_detector.js", "prompt_queue_ui.js", "file_attacher.js", "chat_injector.js",
       "token_budget_storage.js", "token_budget.js", "panel_drag_helper.js",
       "composer_ui.js", "composer_buttons.js", "export_prompt_helper.js", "export_menu.js",
       "export_chunk_sender.js", "git_commit_ui.js", "git_panel.js", "event_history_panel.js",

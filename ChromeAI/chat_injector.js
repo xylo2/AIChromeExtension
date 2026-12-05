@@ -1,11 +1,12 @@
 /**
- * Injection de prompts, préservation de brouillon, pièces jointes et boucliers UI natifs.
+ * Injection de prompts, file d'attente interactive, pièces jointes et boucliers UI natifs.
  */
 class ChatInjector {
-  /** Initialise le marqueur triple backtick, le file attacher et les boucliers micro / +. */
+  /** Initialise le marqueur triple backtick, le file attacher, la file d'attente et les boucliers. */
   constructor() {
     this.TRIPLE_BACKTICK = "\x60\x60\x60";
     this.attacher = window.GmcChatFileAttacher ? new window.GmcChatFileAttacher(this) : null;
+    this.promptQueue = window.GmcPromptQueueHelper ? new window.GmcPromptQueueHelper(this) : null;
     this.installGlobalMicShield();
   }
 
@@ -114,11 +115,6 @@ class ChatInjector {
   focusWithoutScroll(el) { if (el && typeof el.focus === "function") { try { el.focus({ preventScroll: true }); } catch (_e) { el.focus(); } } }
   /** Remplace le contenu du champ de saisie via ChatFileAttacher. */
   setRawInputText(inputEl, text) { this.attacher?.setRawInputText(inputEl, text); }
-  /** Sauvegarde et vide le brouillon utilisateur avant une transmission auto. */
-  captureAndClearDraft(inputEl) { this.attacher?.captureAndClearDraft(inputEl); }
-  /** Planifie la restauration du brouillon utilisateur après envoi. */
-  scheduleDraftRestore(inputEl) { this.attacher?.scheduleDraftRestore(inputEl); }
-
   /** Soumet le message via le bouton d'envoi ou l'événement clavier Entrée. */
   submitChatBox(inputEl) {
     this.armMicShield(2500);
@@ -127,7 +123,6 @@ class ChatInjector {
     const submitBtn = this.findSubmitButton(targetInput);
     if (submitBtn && !this.isVoiceOrMicButton(submitBtn) && !this.isAttachOrPlusButton(submitBtn)) {
       submitBtn.click();
-      this.scheduleDraftRestore(targetInput);
       return true;
     }
     if (this.getInputText(targetInput) === "") return false;
@@ -136,7 +131,6 @@ class ChatInjector {
     targetInput.dispatchEvent(new KeyboardEvent("keydown", enterInit));
     targetInput.dispatchEvent(new KeyboardEvent("keypress", enterInit));
     targetInput.dispatchEvent(new KeyboardEvent("keyup", enterInit));
-    this.scheduleDraftRestore(targetInput);
     return true;
   }
 
@@ -157,7 +151,6 @@ class ChatInjector {
         this.pendingAttachmentName = "";
         this.armMicShield(2000);
         readyBtn.click();
-        this.scheduleDraftRestore(targetInput);
         return;
       }
       if (elapsed < maxWaitMs) { setTimeout(trySubmit, 220); return; }
@@ -166,14 +159,12 @@ class ChatInjector {
     };
     setTimeout(trySubmit, Math.min(minDelayMs, 250));
   }
-
-  /** Insère un texte dans le compositeur et déclenche optionnellement son envoi différé. */
-  insertPrompt(promptText, autoSubmit = false) {
+  /** Insère directement le prompt dans le champ sans passer par la file d'attente. */
+  insertPromptImmediate(promptText, autoSubmit = false) {
     const inputEl = this.findChatInputElement();
     if (!inputEl || !promptText) return false;
     this.armMicShield(2500);
     this.focusWithoutScroll(inputEl);
-    if (autoSubmit) this.captureAndClearDraft(inputEl);
     const prefix = inputEl.tagName === "TEXTAREA" ? (inputEl.value.trim() ? "\n\n" : "") : (inputEl.textContent.trim() ? "\n\n" : "");
     const payload = prefix + promptText;
     if (inputEl.tagName === "TEXTAREA") {
@@ -193,6 +184,18 @@ class ChatInjector {
       this.waitAndSubmit(inputEl, minDelay, maxWait, waitFile);
     }
     return true;
+  }
+
+  /** Insère un texte ou le met en file d'attente si l'utilisateur saisit un brouillon. */
+  insertPrompt(promptText, autoSubmit = false) {
+    const inputEl = this.findChatInputElement();
+    if (!inputEl || !promptText) return false;
+    if (autoSubmit && this.promptQueue?.isUserBusyTyping(inputEl)) {
+      const attachment = this.attacher?.stagedAttachment || null;
+      if (this.attacher) this.attacher.stagedAttachment = null;
+      return this.promptQueue.enqueue({ promptText, autoSubmit, attachment });
+    }
+    return this.insertPromptImmediate(promptText, autoSubmit);
   }
 
   /** Encapsule un rapport de tests dans un bloc Markdown et l'insère dans le chat. */
