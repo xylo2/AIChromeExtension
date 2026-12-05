@@ -1,5 +1,3 @@
-# Lot 1 — Bugs fonctionnels & qualité code
+# Lot 1 — Bugs fonctionnels & qualité code (Terminé)
 
-## Sous-lot C — Nettoyage technique & Qualité code (`1.9` + `1.10`)
-- [ ] **1.9 Découpage des fonctions > 35 lignes (`watcher.py`, `exporter.py`)** : ramener `watcher.py::_poll_loop` et `exporter.py::__init__` à ≤ 35 lignes (`bg_routes.js::buildRoutes` déjà traité).
-- [ ] **1.10 Élimination du `ResourceWarning`** : fermer proprement les sockets/serveurs HTTP ouverts dans les tests Python (`test_deep_branches.py` et suites HTTP).
+Toutes les tâches du Lot 1 (`1.1` à `1.10`) ont été réalisées et validées.

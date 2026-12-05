@@ -50,21 +50,15 @@ class ProjectExporter:
         path_prefix: str = "", include_extras: Optional[List[str]] = None,
     ) -> None:
         """Initialise les chemins, le mode d'export, les sous-dossiers et les extras."""
-        self.root_dir: Path = root_dir.resolve()
-        self.config: ExporterConfig = config
-        self.output_file: Path = output_file.resolve()
-        self.script_path: Path = script_path.resolve()
+        self.root_dir, self.config = root_dir.resolve(), config
+        self.output_file, self.script_path = output_file.resolve(), script_path.resolve()
         self.logger: logging.Logger = logger
         self.export_mode: str = self._resolve_export_mode(export_mode)
         self.path_prefix: str = (path_prefix or "").strip().replace(chr(92), "/").strip("/")
         self.include_subpaths: List[str] = self._normalize_subpaths(include_subpaths)
         self.include_extras: Optional[Set[str]] = self._normalize_extras(include_extras)
-        self._git_modified_rel: Optional[Set[str]] = (
-            detect_git_modified_files(self.root_dir) if self.export_mode == "modified" else None
-        )
-        self.gitignore_mgr: GitignoreManager = GitignoreManager(
-            root_dir=self.root_dir, logger=self.logger, enabled=self.config.respect_gitignore
-        )
+        self._git_modified_rel: Optional[Set[str]] = detect_git_modified_files(self.root_dir) if self.export_mode == "modified" else None
+        self.gitignore_mgr: GitignoreManager = GitignoreManager(self.root_dir, self.logger, self.config.respect_gitignore)
     def _format_display_rel(self, rel_posix: str) -> str:
         """Préfixe un chemin relatif avec path_prefix si configuré."""
         if not self.path_prefix:
@@ -163,6 +157,15 @@ class ProjectExporter:
             omitted = [f for f in all_files if f not in included_set]
             header_lines.append(f"--- Arborescence omise ({len(omitted)} fichier(s)) : {', '.join(omitted)} ---")
         return "\n".join(header_lines) + "\n\n"
+    def _append_todo_entry(
+        self, file_path: Path, rel_posix: str, seen_rel: Set[str], collected: List[Tuple[str, str, int]]
+    ) -> None:
+        """Lit et ajoute un fichier TODO validé dans la liste des extras."""
+        seen_rel.add(rel_posix.lower())
+        rel_label: str = self._format_display_rel(rel_posix)
+        normalized: str = self._read_file_content(file_path, raw_mode=True).rstrip() + "\n"
+        collected.append((rel_label, normalized, len(normalized.splitlines())))
+
     def _collect_todo_extra(self) -> List[Tuple[str, str, int]]:
         """Ajoute TODO.md et doc(s)/TODO_*.md du projet actif si sélectionnés."""
         if not self.include_extras:
@@ -173,10 +176,7 @@ class ProjectExporter:
         for cand_name in ("TODO.md", "todo.md", "Todo.md"):
             todo_file: Path = self.root_dir / cand_name
             if todo_file.is_file() and (want_all or cand_name in self.include_extras):
-                seen_rel.add(todo_file.name.lower())
-                rel_label: str = self._format_display_rel(todo_file.name)
-                normalized: str = self._read_file_content(todo_file, raw_mode=True).rstrip() + "\n"
-                collected.append((rel_label, normalized, len(normalized.splitlines())))
+                self._append_todo_entry(todo_file, todo_file.name, seen_rel, collected)
                 break
         for sub_name in ("docs", "doc"):
             sub_dir: Path = self.root_dir / sub_name
@@ -184,21 +184,13 @@ class ProjectExporter:
                 continue
             for md_file in sorted(sub_dir.iterdir(), key=lambda p: p.name.lower()):
                 low: str = md_file.name.lower()
-                if not (md_file.is_file() and low.startswith("todo_") and low.endswith(".md")):
-                    continue
                 rel_posix: str = f"{sub_name}/{md_file.name}"
-                if rel_posix.lower() in seen_rel:
-                    continue
-                if want_all or rel_posix in self.include_extras:
-                    seen_rel.add(rel_posix.lower())
-                    rel_label = self._format_display_rel(rel_posix)
-                    normalized = self._read_file_content(md_file, raw_mode=True).rstrip() + "\n"
-                    collected.append((rel_label, normalized, len(normalized.splitlines())))
+                if md_file.is_file() and low.startswith("todo_") and low.endswith(".md") and rel_posix.lower() not in seen_rel and (want_all or rel_posix in self.include_extras):
+                    self._append_todo_entry(md_file, rel_posix, seen_rel, collected)
         return collected
 
-    def export(self) -> int:
-        """Parcourt l'arborescence, joint les contrats/extras choisis et écrit l'export."""
-        self._prepare_output_file()
+    def _collect_project_entries(self) -> Tuple[List[Tuple[str, str, int]], List[str]]:
+        """Parcourt l'arborescence et retourne les entrées retenues et tous les fichiers valides."""
         entries: List[Tuple[str, str, int]] = []
         all_files: List[str] = []
         for current_root, dirs, files in os.walk(self.root_dir):
@@ -211,12 +203,17 @@ class ProjectExporter:
                 is_valid = file_path.suffix.lower() in self.config.included_extensions or file_path.name in self.config.included_exact_names
                 if is_valid and not self.gitignore_mgr.is_ignored(file_path, is_dir=False) and not self._matches_exclusion(file_path):
                     all_files.append(rel)
-                if not self.is_target_file(file_path):
-                    continue
-                content: str = self._read_file_content(file_path)
-                cleaned = [ln for ln in content.splitlines() if not ln.startswith("# Commandes pip à exécuter :")]
-                normalized: str = "\n".join(cleaned).rstrip() + "\n"
-                entries.append((rel, normalized, len(normalized.splitlines())))
+                if self.is_target_file(file_path):
+                    content: str = self._read_file_content(file_path)
+                    cleaned = [ln for ln in content.splitlines() if not ln.startswith("# Commandes pip à exécuter :")]
+                    normalized: str = "\n".join(cleaned).rstrip() + "\n"
+                    entries.append((rel, normalized, len(normalized.splitlines())))
+        return entries, all_files
+
+    def export(self) -> int:
+        """Parcourt l'arborescence, joint les contrats/extras choisis et écrit l'export."""
+        self._prepare_output_file()
+        entries, all_files = self._collect_project_entries()
         entries.extend(self._collect_todo_extra())
         entries.extend(collect_sibling_interface_docs(
             self.root_dir, self.config.excluded_dirs, self._format_display_rel,

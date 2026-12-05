@@ -23,6 +23,7 @@ class _QuietThreadingHTTPServer(ThreadingHTTPServer):
     """Serveur HTTP multi-thread ignorant silencieusement les coupures réseau côté client."""
 
     daemon_threads: bool = True
+    allow_reuse_address: bool = True
 
     def handle_error(self, request: Any, client_address: Any) -> None:
         """Filtre les erreurs de déconnexion socket sans polluer la sortie standard."""
@@ -119,7 +120,10 @@ class _StatusRequestHandler(StatusHttpMixin, BaseHTTPRequestHandler):
         """Formate le message d'erreur retourné lors d'un échec de git push."""
         return GitOperations.format_push_error(raw_output)
 
-    def _git_commit_and_push(self, action: str, message: str = "", files: Optional[List[str]] = None, remote: str = "origin", branch: str = "", project: str = "") -> Tuple[bool, str]:
+    def _git_commit_and_push(
+        self, action: str, message: str = "", files: Optional[List[str]] = None,
+        remote: str = "origin", branch: str = "", project: str = "",
+    ) -> Tuple[bool, str]:
         """Exécute un commit ou un push Git sur le dépôt du projet actif."""
         return self._git_ops(project).commit_and_push(action, message, files, remote, branch)
 
@@ -135,8 +139,11 @@ class _StatusRequestHandler(StatusHttpMixin, BaseHTTPRequestHandler):
         """Calcule le nom logique du projet utilisé pour nommer l'export."""
         return self._exporter().compute_project_label(target_real, exporter_root)
 
-    def _run_project_export(self, mode: str = "full", subpaths: Optional[List[str]] = None, project: str = "", extras: Optional[List[str]] = None) -> Tuple[bool, str, str, int]:
-        """Exécute l'export consolidé du projet actif avec ses éléments complémentaires."""
+    def _run_project_export(
+        self, mode: str = "full", subpaths: Optional[List[str]] = None,
+        project: str = "", extras: Optional[List[str]] = None,
+    ) -> Tuple[bool, str, str, int]:
+        """Exécute l'export consolidé du projet actif avec ses extras."""
         return self._exporter(project).run_export(mode=mode, subpaths=subpaths, extras=extras)
 
     def _resolve_test_runner_path(self, custom_path: str = "", project: str = "") -> Optional[str]:
@@ -149,18 +156,19 @@ class _StatusRequestHandler(StatusHttpMixin, BaseHTTPRequestHandler):
         base_real: str = self._resolve_project_dir(project)
         parent_real: str = os.path.dirname(base_real)
         allowed_roots: List[str] = [base_real] + ([parent_real] if parent_real and parent_real != base_real else [])
-        direct_candidate: str = os.path.realpath(os.path.join(base_real, rel_path))
-        if not self._is_within_allowed_roots(direct_candidate, allowed_roots):
+        direct_cand: str = os.path.realpath(os.path.join(base_real, rel_path))
+        if not self._is_within_allowed_roots(direct_cand, allowed_roots):
             return None
-        if os.path.isfile(direct_candidate):
-            return direct_candidate
+        if os.path.isfile(direct_cand):
+            return direct_cand
         if is_custom:
             if parent_real and parent_real != base_real:
                 parent_cand: str = os.path.realpath(os.path.join(parent_real, rel_path))
                 if self._is_within_allowed_roots(parent_cand, allowed_roots) and os.path.isfile(parent_cand):
                     return parent_cand
             return None
-        for search_dir in [base_real, os.path.join(base_real, "watch_clipboard")] + ([parent_real] if parent_real and parent_real != base_real else []):
+        dirs = [base_real, os.path.join(base_real, "watch_clipboard")] + ([parent_real] if parent_real and parent_real != base_real else [])
+        for search_dir in dirs:
             candidate: str = os.path.realpath(os.path.join(search_dir, rel_path))
             if self._is_within_allowed_roots(candidate, allowed_roots) and os.path.isfile(candidate):
                 return candidate
@@ -170,16 +178,25 @@ class _StatusRequestHandler(StatusHttpMixin, BaseHTTPRequestHandler):
 class StatusServer:
     """Serveur HTTP léger exécuté dans un thread démon."""
 
-    def __init__(self, host: str = "127.0.0.1", port: int = 18765, target_dir: str = ".", test_runner_path: str = "tools/run_tests_clip.py", api_token: str = "", allowed_origin: str = "", assembler: Any = None) -> None:
+    def __init__(
+        self, host: str = "127.0.0.1", port: int = 18765, target_dir: str = ".",
+        test_runner_path: str = "tools/run_tests_clip.py", api_token: str = "",
+        allowed_origin: str = "", assembler: Any = None,
+    ) -> None:
         """Configure l'adresse d'écoute, le répertoire cible et la sécurité du serveur."""
         self.host, self.port, self.target_dir = host, port, os.path.realpath(target_dir)
-        self.test_runner_path, self.api_token, self.allowed_origin, self.assembler = test_runner_path, api_token, allowed_origin, assembler
+        self.test_runner_path = test_runner_path
+        self.api_token, self.allowed_origin, self.assembler = api_token, allowed_origin, assembler
         self._httpd: Optional[_QuietThreadingHTTPServer] = None
         self._thread: Optional[threading.Thread] = None
 
     def start(self) -> bool:
         """Démarre l'écoute HTTP dans un thread démon en arrière-plan."""
-        handler_cls = type("_BoundStatusHandler", (_StatusRequestHandler,), {"target_dir": self.target_dir, "default_test_runner": self.test_runner_path, "api_token": self.api_token, "allowed_origin": self.allowed_origin, "assembler_ref": self.assembler})
+        attrs = {
+            "target_dir": self.target_dir, "default_test_runner": self.test_runner_path,
+            "api_token": self.api_token, "allowed_origin": self.allowed_origin, "assembler_ref": self.assembler,
+        }
+        handler_cls = type("_BoundStatusHandler", (_StatusRequestHandler,), attrs)
         try:
             self._httpd = _QuietThreadingHTTPServer((self.host, self.port), handler_cls)
         except OSError as exc:
@@ -196,3 +213,6 @@ class StatusServer:
             self._httpd.shutdown()
             self._httpd.server_close()
             self._httpd = None
+        if self._thread is not None and self._thread.is_alive():
+            self._thread.join(timeout=2.0)
+            self._thread = None
