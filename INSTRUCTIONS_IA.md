@@ -6,6 +6,7 @@ Consulter `docs/TOOLS_ENVIRONMENT_INTERFACE.md` (ou `../tools/docs/TOOLS_ENVIRON
 * **Protocoles obligatoires** :
   - Lire et respecter ce fichier **à chaque nouvelle conversation** avant toute génération de code.
   - Lire `TODO.md` à la racine du projet actif (s'il existe) et traiter les tâches **par ordre décroissant de criticité**, puis supprimer chaque tâche une fois validée par les tests.
+  - **Jalon de tests obligatoire entre deux tâches/lots** : **ne jamais enchaîner sur une tâche ou un lot suivant tant que les tests unitaires des fichiers modifiés n'ont pas été exécutés et validés au vert** (100 % pass, 0 warning). Dès qu'un fichier ou sous-lot est livré, inviter l'utilisateur à lancer les tests avant toute nouvelle génération.
   - **Interdiction absolue de modifier ou supprimer des tests existants** pour faire passer une régression : la correction doit toujours porter sur le code applicatif (sauf évolution de comportement explicitement demandée).
   - **Demander un export ciblé dès qu'un contexte est incomplet** : si un `git diff` ou un rapport d'erreurs référence des fichiers non suivis, des sous-modules extraits ou des fichiers de tests absents du contexte, demander immédiatement à l'utilisateur un export ciblé (`modified`, `code` ou `tests` sur le dossier concerné) avant de proposer des correctifs, plutôt que d'inférer le contenu manquant à l'aveugle.
 * **Protocole de revue critique des spécifications** :
@@ -16,7 +17,6 @@ Consulter `docs/TOOLS_ENVIRONMENT_INTERFACE.md` (ou `../tools/docs/TOOLS_ENVIRON
   2. Générer **systématiquement** dès la création du dépôt ses deux scripts autonomes adaptés à ses dossiers sources : **`tools/check_code_rules.py`** (SPDX, docstrings, backticks) et **`tools/run_tests_clip.py`** (`--report-file`, `--coverage-file`, `--failed-tests`, échec sur warnings).
 * **Explications légères** : va directement au code ou au diagnostic court, sans théorie superflue.
 * **Relecture des `git diff`** : relis systématiquement tout `git diff` fourni pour détecter toute régression ou altération avant de valider.
-
 ## 1. Format & limites des blocs Markdown (transport uniquement)
 * **Encadrement obligatoire** : encadre **chaque** fichier ou fragment dans un bloc de code Markdown (trois backticks ouvrants et fermants), avec la balise de fin `END_FILE` placée **à l'extérieur** du bloc. Pour les fichiers `.md` (ou tout fichier contenant des balises `FILE`), utilise toujours le langage `text` sur la clôture ouvrante (jamais `markdown`) afin d'éviter que l'extension `ChromeAI` n'avale la balise de fin.
 * **Préfixe racine exact (mode multi-projet)** : conserve **impérativement** le préfixe de dossier tel qu'il apparaît dans les en-têtes de l'export (`--- AnonVault/... ---` -> `=== FILE: AnonVault/... ===`, `--- tools/... ---` -> `=== FILE: tools/... ===`), sans `/` initial ni `..`.

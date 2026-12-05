@@ -50,13 +50,38 @@ class BlockAckHelper {
     }
   }
 
+  /** Met à jour l'état visuel transitoire du bouton batch et des lignes visibles d'un bloc. */
+  static syncSingleTargetPending(item, pendingText) {
+    const isPending = Boolean(pendingText);
+    item.awaitingWatcherAck = isPending;
+    const msg = `⏳ ${item.headerName || "Bloc"} — ${pendingText}`;
+    if (item.labelEl && isPending) item.labelEl.textContent = msg;
+    const lead = item.groupLeadRef || item;
+    if (lead?.groupListEl && isPending) {
+      const rows = Array.from(lead.groupListEl.children || []);
+      for (const row of rows) {
+        const span = row.children?.at(0);
+        if (span && String(span.textContent || "").includes(item.headerName)) span.textContent = msg;
+      }
+    }
+    if (item.batchBtn) {
+      if (isPending) {
+        if (!item._savedBatchText) item._savedBatchText = item.batchBtn.textContent;
+        item.batchBtn.textContent = "⏳ En attente...";
+        item.batchBtn.disabled = true;
+      } else {
+        item.batchBtn.disabled = false;
+        if (item._savedBatchText) { item.batchBtn.textContent = item._savedBatchText; item._savedBatchText = ""; }
+      }
+    }
+    (item.purgeButtons || []).forEach((btn) => { btn.disabled = isPending; });
+  }
+
   /** Affiche ou efface l'état transitoire d'attente sur les cartes cibles. */
   static updateTargetsPending(targets, pendingText) {
     for (const item of targets) {
       if (!item || item.purged) continue;
-      item.awaitingWatcherAck = Boolean(pendingText);
-      if (item.labelEl && pendingText) item.labelEl.textContent = `⏳ ${item.headerName || "Bloc"} — ${pendingText}`;
-      (item.purgeButtons || []).forEach((btn) => { btn.disabled = Boolean(pendingText); });
+      BlockAckHelper.syncSingleTargetPending(item, pendingText);
     }
   }
   /** Indique si le snapshot /status confirme la réception de tous les en-têtes attendus. */
@@ -135,7 +160,13 @@ class BlockAckHelper {
     BlockAckHelper.updateTargetsPending(valid, "");
     if (!confirmed) {
       for (const it of valid) {
-        if (it.labelEl) it.labelEl.textContent = `⚠️ ${it.headerName} — Non reçu par le watcher (réessayer)`;
+        const failMsg = `⚠️ ${it.headerName} — Non reçu par le watcher (réessayer)`;
+        if (it.labelEl) it.labelEl.textContent = failMsg;
+        const lead = it.groupLeadRef || it;
+        for (const row of Array.from(lead?.groupListEl?.children || [])) {
+          const span = row.children?.at(0);
+          if (span && String(span.textContent || "").includes(it.headerName)) span.textContent = failMsg;
+        }
       }
     }
     return confirmed;

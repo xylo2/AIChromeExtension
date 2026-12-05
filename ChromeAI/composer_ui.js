@@ -92,14 +92,19 @@ class ComposerQuickButtonsManager {
     if (rect.height === 0 && document.hidden) return true;
     return rect.height > 0 && (viewH === 0 || rect.top >= viewH * 0.45);
   }
+  /** Retourne les boutons natifs du compositeur (hors éléments de l'extension). */
+  getNativeComposerButtons(box) {
+    return Array.from(box?.querySelectorAll?.("button, [role='button']") || []).filter(
+      (btn) => !btn.closest?.(".gmc-composer-quick-group") && !String(btn.className || "").includes("gmc-")
+    );
+  }
+
   /** Localise le bouton d'ajout/trombone du compositeur. */
   findComposerAttachButton(box, inputEl) {
-    const candidates = Array.from(box.querySelectorAll("button, [role='button']")).filter(
-      (btn) => !btn.closest(".gmc-composer-quick-group") && !String(btn.className || "").includes("gmc-")
-    );
+    const candidates = this.getNativeComposerButtons(box);
     const labeled = candidates.find((btn) => {
-      const meta = `${btn.getAttribute("aria-label") || ""} ${btn.getAttribute("title") || ""} ${btn.textContent || ""}`.toLowerCase();
-      return meta.includes("ajouter") || meta.includes("importer") || meta.includes("plus") || meta.includes("upload") || meta.includes("attach") || meta.includes("fichier") || btn.textContent.trim() === "+";
+      const meta = `${btn.getAttribute?.("aria-label") || ""} ${btn.getAttribute?.("title") || ""} ${btn.textContent || ""}`.toLowerCase();
+      return meta.includes("ajouter") || meta.includes("importer") || meta.includes("plus") || meta.includes("upload") || meta.includes("attach") || meta.includes("fichier") || String(btn.textContent || "").trim() === "+";
     });
     if (labeled) return labeled;
     if (box.querySelector?.('input[type="file"]') || String(inputEl?.id || "") === "chat-input") {
@@ -109,14 +114,17 @@ class ComposerQuickButtonsManager {
     return null;
   }
 
-  /** Localise le bouton micro natif dans le conteneur du compositeur. */
+  /** Localise le bouton micro ou envoi natif à droite du compositeur. */
   findComposerMicButton(box) {
-    const candidates = Array.from(box.querySelectorAll?.("button, [role='button']") || []).filter(
-      (b) => !String(b.className || "").includes("gmc-") && !b.closest?.(".gmc-composer-quick-group")
-    );
-    return candidates.find((btn) => /\b(?:micro|microphone|dict[eé]e|voice|vocal|speech|audio)\b/.test(
+    const candidates = this.getNativeComposerButtons(box);
+    const mic = candidates.find((btn) => /\b(?:micro|microphone|dict[eé]e|voice|vocal|speech|audio)\b/.test(
       `${btn.getAttribute?.("aria-label") || ""} ${btn.getAttribute?.("title") || ""} ${btn.textContent || ""}`.toLowerCase()
-    )) || null;
+    ));
+    if (mic) return mic;
+    const send = candidates.find((btn) => /\b(?:envoyer|send|submit|ask|poser)\b/.test(
+      `${btn.getAttribute?.("aria-label") || ""} ${btn.getAttribute?.("title") || ""} ${btn.textContent || ""}`.toLowerCase()
+    ));
+    return send || null;
   }
 
   /** Compte les fichiers joints manuellement dans le compositeur. */
@@ -133,8 +141,7 @@ class ComposerQuickButtonsManager {
       this.syncTokenPillDisplay();
     }, true);
   }
-
-  /** Applique la teinte progressive (vert/orange/rouge) sur le compositeur. */
+  /** Applique la teinte progressive (vert/orange/rouge) sur le conteneur plein du compositeur. */
   applyComposerTint(composerBox, level = "pass") {
     if (this.tintedComposerEl && this.tintedComposerEl !== composerBox) {
       this.tintedComposerEl.classList?.remove("gmc-composer-tinted", "gmc-composer-budget-green", "gmc-composer-budget-orange", "gmc-composer-budget-red");
@@ -146,15 +153,14 @@ class ComposerQuickButtonsManager {
     composerBox.classList.add(level === "fail" ? "gmc-composer-budget-red" : (level === "warn" ? "gmc-composer-budget-orange" : "gmc-composer-budget-green"));
     this.tintedComposerEl = composerBox;
   }
+
   /** Positionne la pastille budget à droite juste avant le micro ou l'envoi. */
   mountBudgetPillNearMic(composerBox, pillEl) {
     if (!composerBox || !pillEl) return;
     if (pillEl.style) pillEl.style.display = "inline-flex";
-    const micBtn = this.findComposerMicButton(composerBox);
-    const allBtns = Array.from(composerBox.querySelectorAll?.("button, [role='button']") || []).filter(
-      (b) => !String(b.className || "").includes("gmc-") && !b.closest?.(".gmc-composer-quick-group")
-    );
-    const rightTarget = micBtn || (allBtns.length >= 2 ? allBtns.at(-1) : null);
+    const rightBtn = this.findComposerMicButton(composerBox);
+    const allBtns = this.getNativeComposerButtons(composerBox);
+    const rightTarget = rightBtn || (allBtns.length >= 2 ? allBtns.at(-1) : null);
     if (!rightTarget?.parentElement) return;
     let anchor = rightTarget;
     while (anchor.parentElement && anchor.parentElement !== composerBox && anchor.parentElement.children.length <= 1) {
@@ -188,7 +194,7 @@ class ComposerQuickButtonsManager {
     }
   }
 
-  /** Localise le conteneur global du compositeur englobant +, saisie et micro. */
+  /** Localise le conteneur global du compositeur englobant +, saisie et micro/envoi. */
   findFullComposerBox(inputEl) {
     let box = inputEl.parentElement;
     let firstWithPlus = null;
@@ -197,13 +203,11 @@ class ComposerQuickButtonsManager {
       if (["BODY", "HTML", "MAIN", "ARTICLE"].includes(tag)) break;
       if (box.querySelector?.("[data-scope-id='turn'], [data-aim-turn], [data-turn-id], .ds-message, .ds-markdown")) break;
       const plusBtn = this.findComposerAttachButton(box, inputEl);
-      if (plusBtn && box.contains(plusBtn)) {
+      if (plusBtn && box.contains(plusBtn) && box.contains(inputEl)) {
         if (!firstWithPlus) firstWithPlus = { box, plusBtn };
-        const micBtn = this.findComposerMicButton(box);
-        const nativeBtns = Array.from(box.querySelectorAll?.("button, [role='button']") || []).filter(
-          (b) => !String(b.className || "").includes("gmc-") && !b.closest?.(".gmc-composer-quick-group")
-        );
-        if (micBtn || nativeBtns.length >= 2) return { box, plusBtn };
+        const rightBtn = this.findComposerMicButton(box);
+        const nativeBtns = this.getNativeComposerButtons(box);
+        if (rightBtn || nativeBtns.length >= 2) return { box, plusBtn };
       }
       box = box.parentElement;
     }
