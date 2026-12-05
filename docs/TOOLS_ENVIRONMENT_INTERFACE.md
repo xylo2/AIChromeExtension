@@ -10,10 +10,11 @@ Document de référence embarqué automatiquement dans les exports des projets f
    - **`tools/check_code_rules.py`** : audite SPDX GPL v3, docstrings françaises et absence de triples backticks littéraux sur les dossiers sources du projet.
    - **`tools/run_tests_clip.py`** : appelle automatiquement l'assainissement d'URLs/SVG et `check_code_rules.py` au démarrage, lance la suite `unittest` en mode strict et supporte `--report-file`, `--coverage-file` et `--failed-tests`.
 
-## 2. Assemblage & validation syntaxique (`watch_clipboard`)
+## 2. Assemblage, sauvegarde `.prev` & validation syntaxique (`watch_clipboard`)
 - Le service local `watch_clipboard` surveille le presse-papiers et assemble automatiquement les blocs conformes à `INSTRUCTIONS_IA.md` (`=== FILE: ... ===`, `=== FILE_PART: ... | k/N ===`) vers le dossier cible du projet actif.
+- **Rehaussement dynamique de `N` (`part_assembler.py`)** : si le nombre total de parties augmente (`1/3 -> 3/4, 4/4`), `.meta` est mis à jour en conservant les fragments `.part1..part_old` déjà reçus (purge uniquement si `new_N < old_N`, sur reset ou sur erreur syntaxique).
+- **Sauvegarde avant écrasement (`.prev`), diff unifié & restauration** : avant chaque écriture, le fichier existant est sauvegardé dans `.watch_clipboard/<chemin>.prev` ; la popin `Suivi d'assemblage` affiche un diff unifié coloré (`±2` lignes via `GET /diff-file-prev`) et un bouton `↩️ Restaurer` (`POST /restore-file-prev`).
 - **Validation syntaxique et taille automatique** : après chaque écriture d'un fichier `.py`, `.json` ou `.js`, `watch_clipboard` exécute un contrôle syntaxique (`compile`, `json.loads` ou `node --check`) et vérifie le plafond de 250 lignes par fichier applicatif. En cas d'erreur, l'événement `[SYNTAXE] fichier (ligne N)` est émis, le cache partiel `.watch_clipboard` du fichier est purgé et la bascule `⚡ Fix ON` transmet automatiquement l'extrait fautif à l'IA (jusqu'à 2 tentatives par fichier).
-
 ## 3. Boutons de tests, console d'avancement, artefacts & couverture
 
 ### Résolution du script de tests (emplacement par défaut et surcharge)
@@ -23,7 +24,7 @@ Document de référence embarqué automatiquement dans les exports des projets f
 ### Découverte des arguments CLI, suivi en direct et artefacts générés
 1. **`🧪 Lancer les tests` (fenêtre d'options CLI puis exécution)** :
    - Au clic sur `🧪 Lancer les tests`, l'extension interroge `GET /test-runner-args` : le serveur inspecte statiquement via `ast` les déclarations `argparse` et drapeaux `sys.argv` du script (y compris lorsqu'il délègue à `tests_runner`).
-   - Une fenêtre flottante déplaçable (`Options de <script> [<projet>]`) présente des cases à cocher pour les booléens, une liste cochable pour `--failed-tests` et des champs texte pour les options à valeur (`--report-file`, `--coverage-file` avec `<auto>` par défaut).
+   - Une fenêtre flottante déplaçable (`Options de <script> [<projet>]`) présente des cases à cocher pour les booléens (`--no-clipboard` coché et verrouillé obligatoire), une liste cochable pour `--failed-tests` et des champs texte pour les options à valeur (`--report-file`, `--coverage-file` avec `<auto>` par défaut).
    - Exécute en streaming non tamponné : `python -u [chemin_lanceur] [--no-clipboard --report-file ... --coverage-file ...] [arguments_choisis]`.
    - **Console de sortie (`📋 Sortie tests`)** : affiche le flux en direct (`done/total` et nom du test courant), bascule entre **Synthèse** (`📋 Voir synthèse`) et **Détail** (`🔍 Voir détail`), et propose un bouton **`📄 Voir <fichier>`** pour chaque artefact `--report-file` ou `--coverage-file` généré (aperçu modal et envoi direct à l'IA).
 2. **`🎯 Relancer les tests KO (N)`** :
@@ -31,9 +32,11 @@ Document de référence embarqué automatiquement dans les exports des projets f
 3. **`📊 Couverture de tests` / `✅ Couv. 100.0%`** :
    - Affiché uniquement lorsque **100 % des tests ont réussi**. Insère dans le chat le tableau des fichiers sous 100 % avec les plages de lignes non couvertes.
 
-## 4. Barre flottante, jauge de tokens, cycle automatique & outils (`Build`, `Git`, `Exporter`, `TODO`)
+## 4. Barre flottante, jauge de tokens, file d'attente & outils (`Build`, `Git`, `Exporter`, `TODO`)
+- **Protection de la saisie & file d'attente (`PromptQueueHelper`)** : tout envoi automatique est différé si un brouillon est en cours de frappe, avec pastille interactive `📥 N message(s) en attente` (`Envoyer`, `Fusionner`, `Annuler`).
 - **Jauge de contexte monotone (`📊 ~N / Max`)** : suit la consommation de tokens par conversation dans `chrome.storage.local` (1M sur Google AI, 128k sur DeepSeek), survit aux transitions SPA et au repliage DOM, teinte le compositeur (vert / orange à 40 % / rouge à 70 %) et permet au clic de demander à l'IA de vérifier l'estimation.
 - **Cycle automatique (`🔄 Cycle ON/OFF`)** : s'arme après la première copie manuelle d'un bloc, attend la fin du streaming de l'IA, copie et purge automatiquement les blocs propres, envoie `Continue` ou lance les tests selon la prose de l'IA, et s'arrête automatiquement au vert (`Tests OK`), au 4e échec consécutif de tests, à 75 % du budget de contexte ou après 12 tours automatiques.
 - **`🔨 Générer le package`** : exécute `python -u tools/build_package.py` en streaming avec arrêt possible et envoi automatique des erreurs à l'IA.
 - **`🔀 Modifications Git` & `💬 Message de commit`** : exécute `git status --porcelain -uall` puis `git diff -U2 HEAD` (choix *Diff seul* ou *Diff + Commit*), nettoie en pré-commit (URLs, LF, espaces traînants), exécute `git add` / `git commit` et propose `🚀 git push origin HEAD` ainsi que `🆕 Nouveau chat & Exporter`.
-- **`📦 Exporter le projet`** : appelle `ProjectExporter` (`modified`, `skeleton`, `code`, `tests`, `full`), filtre par sous-dossiers, permet d'inclure `TODO.md` (décoché par défaut) et les contrats `../[projet_frère]/doc(s)/*_interface.md` (cochés par défaut), et découpe automatiquement en lots ≤ 22k tokens sur DeepSeek.
+- **`📝 TODO`** : découvre `TODO.md` et `doc(s)/TODO_*.md`, ouvre un éditeur à onglets avec sauvegarde disque directe (`POST /todo-file`) ou envoi à l'IA.
+- **`📦 Exporter le projet`** : appelle `ProjectExporter` (`modified`, `skeleton`, `code`, `tests`, `full`), filtre par sous-dossiers, permet d'inclure les fichiers TODO (décoché par défaut) et les contrats `../[projet_frère]/doc(s)/*_interface.md` (cochés par défaut), et découpe automatiquement en lots ≤ 22k tokens sur DeepSeek.
