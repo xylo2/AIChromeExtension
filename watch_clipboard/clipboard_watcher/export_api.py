@@ -139,11 +139,12 @@ class ProjectExportRunner:
         return extras
     def _extract_explicit_subpath(self) -> str:
         """Retourne le sous-chemin relatif explicite (ex. 'tools/ChromeAI') s'il existe."""
-        raw_norm: str = self.target_dir.strip().replace("\\", "/").strip("/")
-        if raw_norm and raw_norm != "." and not os.path.isabs(raw_norm):
-            parts: List[str] = [p for p in raw_norm.split("/") if p and p != "."]
-            if len(parts) >= 2 and ".." not in parts:
-                return "/".join(parts)
+        raw_val: str = self.target_dir.strip().replace("\\", "/")
+        if not raw_val or raw_val == "." or raw_val.startswith("/") or os.path.isabs(raw_val):
+            return ""
+        parts: List[str] = [p for p in raw_val.strip("/").split("/") if p and p != "."]
+        if len(parts) >= 2 and ".." not in parts:
+            return "/".join(parts)
         return ""
 
     def compute_project_label(self, target_real: str, _exporter_root: str = "") -> str:
