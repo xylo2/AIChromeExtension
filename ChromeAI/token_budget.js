@@ -53,7 +53,6 @@ class TokenBudgetManager {
     if (path !== "/" && path !== "/search") return `path:${window.location.host}${path}`;
     return `session:${window.location.host}${path}#session_${this.sessionStartTs}`;
   }
-
   /** Estime le nombre de tokens d'un texte ou d'un payload. */
   estimateTokens(text) {
     const clean = String(text || "");
@@ -75,6 +74,7 @@ class TokenBudgetManager {
     for (const node of Array.from(nodes)) totalChars += String(node.textContent || "").length;
     return totalChars > 0 ? Math.ceil(totalChars / 4) : 0;
   }
+
   /** Retourne le total estimé de tokens consommés dans la conversation active. */
   getTotalTokens() {
     const effectiveTurns = Math.max(this.state.turnCount, this.getConversationTurnCount());
@@ -104,9 +104,11 @@ class TokenBudgetManager {
   /** Indique si un export volumineux nécessite une confirmation utilisateur. */
   shouldConfirmHeavyExport(estimatedTokens) {
     const est = Number(estimatedTokens || 0);
-    return est > 0 && (this.getTotalTokens() + est) / this.getMaxContextTokens() >= this.DANGER_RATIO;
+    const maxTok = this.getMaxContextTokens();
+    if (est <= 0 || maxTok <= 0) return false;
+    if (est < maxTok * 0.10) return false;
+    return (this.getTotalTokens() + est) / maxTok >= this.DANGER_RATIO;
   }
-
   /** Formate un compteur de tokens lisible (ex: 42.5k, 1.0M). */
   formatCompactNumber(n) {
     if (n >= 1000000) return `${(n / 1000000).toFixed(2).replace(/\.00$/, "")}M`;

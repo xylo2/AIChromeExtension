@@ -161,6 +161,7 @@ class ExportMenuManager {
   buildModesList(modeBtnsById, folderCheckboxes, extraCheckboxes, onSelectMode) {
     const list = document.createElement("div");
     list.className = "gmc-git-panel-list";
+    const recMode = this.budget ? this.budget.getRecommendedExportMode() : "full";
     for (const item of this.MODES) {
       const btn = document.createElement("button");
       btn.type = "button";
@@ -173,7 +174,8 @@ class ExportMenuManager {
         const est = Number(this.lastPreviewModes?.[item.id]?.tokens || 0);
         const { subpaths, extras } = this.collectSelections(folderCheckboxes, extraCheckboxes);
         this.close();
-        if (this.budget?.shouldConfirmHeavyExport(est) && typeof window.confirm === "function" && !window.confirm(`Cet export pèse ~${(est / 1000).toFixed(1)}k tokens et risque de saturer la conversation.\nContinuer quand même ?`)) return;
+        const needsConfirm = item.id !== recMode && Boolean(this.budget?.shouldConfirmHeavyExport(est));
+        if (needsConfirm && typeof window.confirm === "function" && !window.confirm(`Cet export pèse ~${(est / 1000).toFixed(1)}k tokens et risque de saturer la conversation.\nContinuer quand même ?`)) return;
         onSelectMode(item.id, subpaths, extras);
       });
       list.appendChild(btn);
