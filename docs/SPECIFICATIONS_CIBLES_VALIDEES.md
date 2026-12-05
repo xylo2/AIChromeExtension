@@ -3,7 +3,7 @@
 
 Ce document consigne uniquement les décisions **explicitement validées** lors de la revue critique, ainsi que la liste des micro-décisions restant à arbitrer avant fusion finale dans `docs/SPECIFICATIONS_FONCTIONNELLES.md`.
 
-## 1. Décisions validées (Points 1 à 20)
+## 1. Décisions validées (Points 1 à 27)
 
 1. **Sauvegarde avant écrasement (`.prev`) et restauration (`watch_clipboard` & `ChromeAI`)** : sauvegarde dans `.watch_clipboard/<chemin>.prev` avant écrasement et bouton **`↩️ Restaurer`** dans `Suivi d'assemblage`.
 2. **Blocage préventif des troncatures IA (`[TRUNC]`)** : détection avant écriture (`// ... rest of code`, `# ... existing code`, `/* ... */`), purge du cache partiel et réclamation du fichier intégral si `⚡ Fix ON`.
@@ -25,7 +25,17 @@ Ce document consigne uniquement les décisions **explicitement validées** lors 
 18. **Verrous mécaniques anti-dérive IA (`Option A` — `INSTRUCTIONS_IA.md`, `token_budget.js`, `event_history_panel.js`)** : plan court validé (≤ 3 lignes) avant tout lot multi-fichiers, plafond strict de **1 à 2 fichiers** modifiés par tour, abaissement du seuil d'alerte orange de `TokenBudgetManager` de `40 %` à **`35 %`** et avertissement visuel dans `Suivi d'assemblage` si plus de 2 fichiers distincts sont modifiés dans un même tour.
 19. **Bouton d'export ciblé sur l'erreur (`🎯 Contexte minimal` — `Option A` — `test_panel.js` / `export_api.py`)** : bouton permettant d'exporter uniquement les fichiers cités dans une trace d'erreur et leurs tests associés, accompagné d'un **tooltip clair listant explicitement les fichiers qui seront envoyés**.
 20. **Diff visuel avant/après dans `Suivi d'assemblage` (`Option A` — `event_history_panel.js` / `assembler.py`)** : clic sur un fichier disposant d'une sauvegarde `.prev` ouvrant une popin dédiée (déplaçable/redimensionnable) affichant un diff unifié coloré rouge/vert (`±2` lignes de contexte) avec bouton **`↩️ Restaurer l'ancienne version`**.
+21. **Abandon des tests unitaires au fil de l'eau (`⚡ Tester ce fichier`)** : les tests sont exécutés uniquement après assemblage complet d'un lot cohérent (code + tests) via la campagne globale et `🎯 Relancer les tests KO`.
+22. **Sélecteur compact de consignes rapides près du compositeur (`Option A` — `composer_ui.js` & `prompt_templates.js`)** : bouton compact **`⚡ Consignes ▾`** à côté de `Oui` / `Continue` / `🎲 Excuse` ouvrant 4 à 5 consignes prédéfinies (éditables dans `prompt_templates.js` via la popup) insérées dans le champ sans envoi automatique.
+23. **Rehaussement dynamique de `N` (`1/3 -> 3/4, 4/4`) et réutilisation des `.partK` en cours de session (`Option A` — `part_assembler.py` & `INSTRUCTIONS_IA.md`)** : mise à jour de `.meta` sans supprimer les `.part1..part_old` lorsque `new_N > old_N` (purge uniquement si `new_N < old_N`, au démarrage du watcher ou sur reset/erreur syntaxique) ; autorisation pour l'IA de ne renvoyer que les fragments `k/N` modifiés en cours de conversation tant que `N` ne change pas (envoi complet `1/N..N/N` exigé au démarrage du chat, après reset/erreur syntaxique ou après redémarrage du watcher).
+24. **Workflow pré-commit avec mise à jour et vérification des spécifications (`Option D2 + Emplacement 4` — `git_panel.js` & `composer_ui.js`)** : bouton **`📘 Diff + Specs + Commit`** dans `Modifications Git` envoyant le `git diff` + `docs/SPECIFICATIONS_FONCTIONNELLES.md` pour revue et mise à jour des specs avant commit ; dès que `watch_clipboard` assemble `SPECIFICATIONS_FONCTIONNELLES.md`, apparition de la pilule **`📘 Vérifier diff specs & Commit`** près du compositeur envoyant uniquement le `git diff` des specs pour validation finale et génération du `=== COMMIT_MESSAGE ===`.
+25. **Abandon de la sauvegarde automatique des brouillons utilisateur (`Option B`)** : pas de persistance `chrome.storage.local` des textes en cours de frappe.
+26. **Abandon de la barre de recherche dans `Log complet` (`Option B`)** : l'onglet `📋 Résumé` et le `Ctrl+F` navigateur suffisent sans surcharge de `TestOutputPanelManager`.
+27. **Jauge pondérée de fraîcheur de session dans la pilule budget (`Option A` — `token_budget.js`)** : compteur intégré dans la pilule existante (`📊 ~N / Max · T6 ⚠️`) avec pondération **`+0.5` tour** par échange de discussion courte et **`+1` tour** par tour contenant du code (reçu ou envoyé), déclenchant l'avertissement **`⚠️`** à partir de **`6` tours pondérés**.
 
 ## 2. Micro-décisions restant à arbitrer (1 choix à la fois, options A/B)
 
-- **Revue unitaire des propositions restantes dans `TODO_AMELIORATIONS_IA.md`** (1 idée à la fois).
+28. **Historique des commandes et préréglages dans `Options de tests`** (en cours d'arbitrage).
+29. **Raccourcis clavier (`Alt+D`, `Alt+G`) et badge compteur `[ ]` sur le bouton `📝 TODO`**.
+30. **Export rapide de la conversation IA en Markdown propre & tableau de bord santé par projet**.
+31. **Découpage modulaire de `tools` en sous-outils autonomes & bilan de simplification**.
