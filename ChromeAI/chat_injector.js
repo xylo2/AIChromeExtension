@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 Utilisateur_A
+
 /**
  * Injection de prompts, file d'attente interactive, pièces jointes et boucliers UI natifs.
  */
@@ -7,6 +10,7 @@ class ChatInjector {
     this.TRIPLE_BACKTICK = "\x60\x60\x60";
     this.attacher = window.GmcChatFileAttacher ? new window.GmcChatFileAttacher(this) : null;
     this.promptQueue = window.GmcPromptQueueHelper ? new window.GmcPromptQueueHelper(this) : null;
+    this.HISTORY_TURN_SELECTOR = 'user-query, model-response, [data-scope-id="turn"], [data-aim-turn], [data-turn-id], .mZJni, .ds-message';
     this.installGlobalMicShield();
   }
 
@@ -32,11 +36,12 @@ class ChatInjector {
   isVoiceOrMicButton(el) { return this.attacher ? this.attacher.isVoiceOrMicButton(el) : false; }
   /** Délègue la détection du bouton + / menu d'ajout natif. */
   isAttachOrPlusButton(el) { return this.attacher ? this.attacher.isAttachOrPlusButton(el) : false; }
-  /** Délègue l'activation des boucliers anti-micro et anti-menu +. */
+  /** Délègue la détection d'un bouton d'édition d'ancien prompt. */
+  isEditPromptButton(el) { return this.attacher ? this.attacher.isEditPromptButton(el) : false; }
+  /** Délègue l'activation des boucliers anti-micro, anti-menu + et anti-édition. */
   armMicShield(durationMs = 2500) { this.attacher?.armShield(durationMs); }
-  /** Délègue l'installation de la capture globale anti-micro / menu +. */
+  /** Délègue l'installation de la capture globale des contrôles natifs. */
   installGlobalMicShield() { this.attacher?.installGlobalShield(); }
-
   /** Recherche tous les nœuds correspondant au sélecteur, y compris dans les Shadow DOM. */
   queryDeepAll(selector, root = document) {
     const results = Array.from(root.querySelectorAll(selector));
@@ -46,7 +51,12 @@ class ChatInjector {
     return results;
   }
 
-  /** Localise la zone de saisie active du chat en privilégiant le compositeur inférieur. */
+  /** Indique si un nœud est situé à l'intérieur d'un tour passé de l'historique. */
+  isInsideHistoryTurn(el) {
+    return Boolean(el?.closest?.(this.HISTORY_TURN_SELECTOR));
+  }
+
+  /** Localise la zone de saisie active du chat en excluant les tours de l'historique. */
   findChatInputElement() {
     const selectors = [
       "textarea#chat-input", "textarea.ds-scroll-area",
@@ -62,19 +72,26 @@ class ChatInjector {
       const matches = this.queryDeepAll(sel);
       for (let idx = matches.length - 1; idx >= 0; idx--) {
         const el = matches.at(idx);
-        if (!el || el.disabled || el.readOnly || el.closest(".gmc-floating-bar") || !this.isElementVisible(el)) continue;
+        if (!el || el.disabled || el.readOnly) continue;
+        if (el.closest?.(".gmc-floating-bar, .gmc-git-panel") || this.isInsideHistoryTurn(el)) continue;
+        if (!this.isElementVisible(el)) continue;
         if (el.getBoundingClientRect().top >= window.innerHeight * 0.25) return el;
         if (!fallbackEl) fallbackEl = el;
       }
     }
     return fallbackEl;
   }
-  /** Recherche le bouton d'envoi actif associé à la zone de saisie en excluant micro et menu +. */
+  /** Indique si un bouton natif doit être ignoré lors de la recherche du bouton d'envoi. */
+  isBlockedNativeControl(btn) {
+    return this.isVoiceOrMicButton(btn) || this.isAttachOrPlusButton(btn) || this.isEditPromptButton(btn);
+  }
+
+  /** Recherche le bouton d'envoi actif associé à la zone de saisie en excluant micro, + et édition. */
   findSubmitButton(inputEl) {
     const keywords = ["envoyer", "send", "submit", "valider", "ask", "poser", "rechercher"];
-    const isBlockedControl = (btn) => this.isVoiceOrMicButton(btn) || this.isAttachOrPlusButton(btn);
     const matchesBtn = (btn) => {
-      if (!btn || (btn.className && String(btn.className).includes("gmc-")) || isBlockedControl(btn)) return false;
+      if (!btn || (btn.className && String(btn.className).includes("gmc-")) || this.isBlockedNativeControl(btn)) return false;
+      if (this.isInsideHistoryTurn(btn)) return false;
       if (btn.disabled || btn.getAttribute("aria-disabled") === "true" || !this.isElementVisible(btn)) return false;
       if (btn.getAttribute("type") === "submit") return true;
       const meta = [btn.getAttribute("aria-label") || "", btn.getAttribute("title") || "", btn.getAttribute("data-testid") || "", btn.textContent || ""].join(" ").toLowerCase();
@@ -88,7 +105,7 @@ class ChatInjector {
     const composerBox = this.findComposerContainer(inputEl);
     if (composerBox) {
       const iconBtns = this.queryDeepAll("div[role='button'], button.ds-icon-button, button", composerBox).filter(
-        (b) => !String(b.className || "").includes("gmc-") && !isBlockedControl(b) && !b.disabled && b.getAttribute("aria-disabled") !== "true" && this.isElementVisible(b) && b.querySelector?.("svg")
+        (b) => !String(b.className || "").includes("gmc-") && !this.isBlockedNativeControl(b) && !this.isInsideHistoryTurn(b) && !b.disabled && b.getAttribute("aria-disabled") !== "true" && this.isElementVisible(b) && b.querySelector?.("svg")
       );
       if (iconBtns.length > 0) return iconBtns.at(-1);
     }
@@ -115,13 +132,14 @@ class ChatInjector {
   focusWithoutScroll(el) { if (el && typeof el.focus === "function") { try { el.focus({ preventScroll: true }); } catch (_e) { el.focus(); } } }
   /** Remplace le contenu du champ de saisie via ChatFileAttacher. */
   setRawInputText(inputEl, text) { this.attacher?.setRawInputText(inputEl, text); }
+
   /** Soumet le message via le bouton d'envoi ou l'événement clavier Entrée. */
   submitChatBox(inputEl) {
     this.armMicShield(2500);
     const targetInput = inputEl || this.findChatInputElement();
     if (!targetInput) return false;
     const submitBtn = this.findSubmitButton(targetInput);
-    if (submitBtn && !this.isVoiceOrMicButton(submitBtn) && !this.isAttachOrPlusButton(submitBtn)) {
+    if (submitBtn && !this.isBlockedNativeControl(submitBtn)) {
       submitBtn.click();
       return true;
     }
@@ -146,7 +164,7 @@ class ChatInjector {
       if (clickedOnce) { this.pendingAttachmentName = ""; return; }
       const readyBtn = this.findSubmitButton(targetInput);
       const fileOk = !expectedFile || this.isAttachmentReady(targetInput, expectedFile);
-      if (readyBtn && !this.isVoiceOrMicButton(readyBtn) && !this.isAttachOrPlusButton(readyBtn) && elapsed >= minDelayMs && fileOk) {
+      if (readyBtn && !this.isBlockedNativeControl(readyBtn) && elapsed >= minDelayMs && fileOk) {
         clickedOnce = true;
         this.pendingAttachmentName = "";
         this.armMicShield(2000);
@@ -159,6 +177,7 @@ class ChatInjector {
     };
     setTimeout(trySubmit, Math.min(minDelayMs, 250));
   }
+
   /** Insère directement le prompt dans le champ sans passer par la file d'attente. */
   insertPromptImmediate(promptText, autoSubmit = false) {
     const inputEl = this.findChatInputElement();

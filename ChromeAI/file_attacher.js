@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 Utilisateur_A
+
 /**
  * Dépôt de pièces jointes, mise en attente différée et boucliers UI natifs.
  */
@@ -10,6 +13,7 @@ class ChatFileAttacher {
     this.stagedAttachment = null;
     this.micGuardUntil = 0;
     this.plusMenuGuardUntil = 0;
+    this.editPromptGuardUntil = 0;
   }
 
   /** Indique si un contrôle correspond au bouton micro / dictée vocale natif à bloquer. */
@@ -41,26 +45,43 @@ class ChatFileAttacher {
     ].join(" ").toLowerCase();
     return /\b(?:ajouter|importer|plus|upload|attach|attachment|pi[eè]ce\s+jointe|fichier)\b/.test(meta);
   }
+  /** Indique si un contrôle correspond à un bouton natif d'édition d'un ancien prompt. */
+  isEditPromptButton(el) {
+    const btn = el?.closest ? (el.closest("button, [role='button']") || el) : el;
+    if (!btn || btn.closest?.(".gmc-floating-bar, .gmc-git-panel, .gmc-composer-quick-group, .gmc-placeholder")) return false;
+    const inHistoryTurn = Boolean(btn.closest?.('user-query, model-response, [data-scope-id="turn"], [data-aim-turn], [data-turn-id], .mZJni, .ds-message'));
+    if (!inHistoryTurn) return false;
+    const meta = [
+      btn.getAttribute?.("aria-label") || "",
+      btn.getAttribute?.("title") || "",
+      btn.getAttribute?.("data-testid") || "",
+      btn.textContent || ""
+    ].join(" ").toLowerCase();
+    return /\b(?:modifier|edit|[eé]diter)\b/.test(meta);
+  }
 
-  /** Active le bouclier anti-micro et anti-menu + pendant durationMs millisecondes. */
+  /** Active les boucliers anti-micro, anti-menu + et anti-édition de prompt. */
   armShield(durationMs = 2500) {
     const until = Date.now() + durationMs;
     this.micGuardUntil = Math.max(this.micGuardUntil, until);
     this.plusMenuGuardUntil = Math.max(this.plusMenuGuardUntil, until);
+    this.editPromptGuardUntil = Math.max(this.editPromptGuardUntil, until);
   }
 
-  /** Installe une capture globale bloquant tout clic/focus parasite vers micro ou menu +. */
+  /** Installe une capture globale bloquant tout clic/focus parasite vers micro, + ou édition. */
   installGlobalShield() {
     if (typeof document === "undefined" || document.__gmcGlobalMicShieldInstalled || typeof document.addEventListener !== "function") return;
     document.__gmcGlobalMicShieldInstalled = true;
+    const ownSel = ".gmc-floating-bar, .gmc-git-panel, .gmc-composer-quick-group, .gmc-placeholder, .gmc-code-header-btn, .gmc-batch-purge-btn, .gmc-commit-action-bar, .gmc-prompt-queue-pill";
     const armOnOwnUi = (ev) => {
-      if (ev?.target?.closest?.(".gmc-floating-bar, .gmc-git-panel, .gmc-composer-quick-group, .gmc-placeholder, .gmc-code-header-btn, .gmc-batch-purge-btn, .gmc-commit-action-bar, .gmc-prompt-queue-pill")) {
-        this.armShield(2500);
-      }
+      if (ev?.target?.closest?.(ownSel)) this.armShield(2500);
     };
     const blockNativeControls = (ev) => {
-      const guardActive = Date.now() <= this.micGuardUntil || Date.now() <= this.plusMenuGuardUntil;
-      if (!guardActive || (!this.isVoiceOrMicButton(ev?.target) && !this.isAttachOrPlusButton(ev?.target))) return;
+      const now = Date.now();
+      const guardActive = now <= this.micGuardUntil || now <= this.plusMenuGuardUntil || now <= this.editPromptGuardUntil;
+      if (!guardActive) return;
+      const isBlocked = this.isVoiceOrMicButton(ev?.target) || this.isAttachOrPlusButton(ev?.target) || this.isEditPromptButton(ev?.target);
+      if (!isBlocked) return;
       ev.preventDefault?.();
       ev.stopPropagation?.();
       ev.stopImmediatePropagation?.();
@@ -71,7 +92,6 @@ class ChatFileAttacher {
       document.addEventListener(evtName, blockNativeControls, true);
     }
   }
-
   /** Remplace le contenu du champ de saisie et notifie les écouteurs réactifs. */
   setRawInputText(inputEl, text) {
     if (!inputEl) return;
@@ -116,7 +136,6 @@ class ChatFileAttacher {
       (n) => !String(n.className || "").includes("gmc-") && n.tagName !== "INPUT"
     ).length;
   }
-
   /** Vérifie que le chargement de la pièce jointe est terminé et visible dans l'interface. */
   isAttachmentReady(inputEl, filename) {
     if (!filename) return true;

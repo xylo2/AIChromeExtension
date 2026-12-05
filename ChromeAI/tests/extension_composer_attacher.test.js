@@ -64,7 +64,6 @@ test("ComposerQuickButtonsManager affiche l'indicateur de tokens près du micro 
   assert.equal(mgr.tokenPillEl.parentElement, bottomToolbar);
   assert.equal(mgr.tokenPillEl.nextSibling, micBtn);
   assert.equal(composerBox.classList.contains("gmc-composer-budget-green"), true);
-
   budget.recordPayload("x".repeat(1600000));
   mgr.mount();
   assert.equal(composerBox.classList.contains("gmc-composer-budget-orange"), true);
@@ -148,4 +147,80 @@ test("ChatInjector protège la saisie utilisateur via file d'attente interactive
   intervals.at(-1).fn();
   scheduledTimers.at(-1).fn();
   assert.deepEqual(sentPayloads, ["Continue"]);
+});
+test("ChatInjector et ChatFileAttacher excluent les champs de l'historique et bloquent les boutons d'édition d'ancien prompt", () => {
+  const captureListeners = {};
+  const sandbox = {
+    window: { getComputedStyle: () => ({ display: "block", visibility: "visible" }), innerHeight: 800 },
+    document: {
+      body: { appendChild() {} },
+      querySelectorAll: () => [],
+      addEventListener(ev, fn, cap) {
+        if (cap) {
+          if (!captureListeners[ev]) captureListeners[ev] = [];
+          captureListeners[ev].push(fn);
+        }
+      }
+    },
+    setTimeout: () => 1,
+    clearTimeout() {},
+    setInterval: () => 1,
+    clearInterval() {}
+  };
+  vm.createContext(sandbox);
+  for (const mod of ["file_attacher.js", "chat_injector.js"]) {
+    vm.runInContext(fs.readFileSync(path.join(EXTENSION_DIR, mod), "utf-8"), sandbox);
+  }
+  const injector = new sandbox.window.GmcChatInjector();
+
+  const historyTextarea = {
+    tagName: "TEXTAREA",
+    isConnected: true,
+    disabled: false,
+    readOnly: false,
+    getBoundingClientRect: () => ({ width: 500, height: 80, top: 320 }),
+    closest: (sel) => (sel.includes("user-query") ? { tagName: "USER-QUERY" } : null)
+  };
+  const mainComposerInput = {
+    tagName: "DIV",
+    isConnected: true,
+    disabled: false,
+    readOnly: false,
+    getBoundingClientRect: () => ({ width: 500, height: 48, top: 680 }),
+    closest: () => null
+  };
+  injector.queryDeepAll = (sel) => (sel === "textarea" ? [historyTextarea] : (sel.includes("contenteditable") ? [mainComposerInput] : []));
+  assert.equal(injector.findChatInputElement(), mainComposerInput);
+
+  const editPromptBtn = {
+    tagName: "BUTTON",
+    className: "edit-turn-btn",
+    textContent: "",
+    getAttribute: (k) => (k === "aria-label" ? "Modifier la requête" : ""),
+    closest: (sel) => {
+      if (sel.includes("button")) return editPromptBtn;
+      if (sel.includes("user-query")) return { tagName: "USER-QUERY" };
+      return null;
+    },
+    blur() { editPromptBtn.blurred = true; }
+  };
+  const outsideEditBtn = {
+    tagName: "BUTTON",
+    className: "toolbar-edit-btn",
+    textContent: "Modifier",
+    getAttribute: () => "Modifier",
+    closest: (sel) => (sel.includes("button") ? outsideEditBtn : null)
+  };
+  assert.equal(injector.isEditPromptButton(editPromptBtn), true);
+  assert.equal(injector.isEditPromptButton(outsideEditBtn), false);
+
+  for (const fn of captureListeners.click || []) {
+    fn({ target: { closest: (s) => (s.includes(".gmc-git-panel") ? {} : null) } });
+  }
+  let blockedClicks = 0;
+  for (const fn of captureListeners.click || []) {
+    fn({ target: editPromptBtn, preventDefault() { blockedClicks += 1; }, stopPropagation() {}, stopImmediatePropagation() {} });
+  }
+  assert.equal(blockedClicks, 1);
+  assert.equal(editPromptBtn.blurred, true);
 });
