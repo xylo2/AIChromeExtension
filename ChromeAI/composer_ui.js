@@ -20,8 +20,7 @@ class ComposerQuickButtonsManager {
       "Le cache du presse-papiers a décidé de prendre sa pause café.",
       "Les rayons cosmiques ont dû inverser un bit dans le service worker.",
       "C'est un comportement nominal sous un alignement défavorable de Saturne.",
-      "Chez moi ça compile, le problème vient sûrement de la gravité locale.",
-      "J'avais prévu de corriger ça juste après la conquête du monde."
+      "Chez moi ça compile, le problème vient sûrement de la gravité locale."
     ];
     this.groupEl = document.createElement("div");
     this.groupEl.className = "gmc-composer-quick-group";
@@ -54,7 +53,6 @@ class ComposerQuickButtonsManager {
     this.tokenPillEl.classList?.add("state-" + lvl);
     return lvl;
   }
-
   /** Détermine l'action prioritaire suggérée dans la barre de conversation. */
   resolveGuidedAction({ watcherState, canCommitMsg }) {
     if (!watcherState?.running) return null;
@@ -71,7 +69,8 @@ class ComposerQuickButtonsManager {
 
   /** Indique si la conversation AI est démarrée ou si le compositeur est en bas. */
   hasStartedConversation() {
-    if (document.querySelector("[data-scope-id='turn'], [data-aim-turn], [data-turn-id], message-content, model-response, user-query, .conversation-container, .ds-message, .ds-markdown")) return true;
+    const turnSel = "[data-scope-id='turn'], [data-aim-turn], [data-turn-id], message-content, model-response, user-query, .conversation-container, .ds-message, .ds-markdown";
+    if (document.querySelector(turnSel)) return true;
     const inputEl = this.chat.findChatInputElement();
     return Boolean(inputEl && this.isBottomComposer(inputEl));
   }
@@ -147,8 +146,7 @@ class ComposerQuickButtonsManager {
     composerBox.classList.add(level === "fail" ? "gmc-composer-budget-red" : (level === "warn" ? "gmc-composer-budget-orange" : "gmc-composer-budget-green"));
     this.tintedComposerEl = composerBox;
   }
-
-  /** Positionne la pastille budget à droite juste avant le micro. */
+  /** Positionne la pastille budget à droite juste avant le micro ou l'envoi. */
   mountBudgetPillNearMic(composerBox, pillEl) {
     if (!composerBox || !pillEl) return;
     if (pillEl.style) pillEl.style.display = "inline-flex";
@@ -194,17 +192,18 @@ class ComposerQuickButtonsManager {
   findFullComposerBox(inputEl) {
     let box = inputEl.parentElement;
     let firstWithPlus = null;
-    for (let depth = 0; depth < 8 && box; depth++) {
+    for (let depth = 0; depth < 9 && box; depth++) {
       const tag = String(box.tagName || "").toUpperCase();
       if (["BODY", "HTML", "MAIN", "ARTICLE"].includes(tag)) break;
       if (box.querySelector?.("[data-scope-id='turn'], [data-aim-turn], [data-turn-id], .ds-message, .ds-markdown")) break;
       const plusBtn = this.findComposerAttachButton(box, inputEl);
       if (plusBtn && box.contains(plusBtn)) {
         if (!firstWithPlus) firstWithPlus = { box, plusBtn };
+        const micBtn = this.findComposerMicButton(box);
         const nativeBtns = Array.from(box.querySelectorAll?.("button, [role='button']") || []).filter(
           (b) => !String(b.className || "").includes("gmc-") && !b.closest?.(".gmc-composer-quick-group")
         );
-        if (nativeBtns.length >= 2) return { box, plusBtn };
+        if (micBtn || nativeBtns.length >= 2) return { box, plusBtn };
       }
       box = box.parentElement;
     }
@@ -213,17 +212,29 @@ class ComposerQuickButtonsManager {
 
   /** Monte les boutons rapides près du +, teinte le compositeur et place la pastille près du micro. */
   mount(externalPill = null, explicitLevel = null) {
-    document.querySelectorAll(".gmc-composer-quick-group").forEach((el) => { if (el !== this.groupEl) el.remove?.(); });
+    document.querySelectorAll(".gmc-composer-quick-group").forEach((el) => {
+      if (el !== this.groupEl) el.remove?.();
+    });
     const pillEl = externalPill || this.tokenPillEl;
-    if (!this.hasStartedConversation()) { this.groupEl.remove?.(); pillEl?.remove?.(); return; }
+    if (!this.hasStartedConversation()) {
+      this.groupEl.remove?.();
+      pillEl?.remove?.();
+      return;
+    }
     this.groupEl.style.display = "inline-flex";
     const inputEl = this.chat.findChatInputElement();
-    if (!this.isBottomComposer(inputEl)) { this.attachToFloatingBar(); return; }
+    if (!this.isBottomComposer(inputEl)) {
+      this.attachToFloatingBar();
+      return;
+    }
     const found = this.findFullComposerBox(inputEl);
     if (found?.plusBtn?.parentElement && found.box.contains(found.plusBtn)) {
       this.trackManualAttachments();
       const lvl = this.syncTokenPillDisplay(explicitLevel);
-      if (externalPill && externalPill !== this.tokenPillEl) { externalPill.textContent = this.tokenPillEl.textContent; externalPill.title = this.tokenPillEl.title; }
+      if (externalPill && externalPill !== this.tokenPillEl) {
+        externalPill.textContent = this.tokenPillEl.textContent;
+        externalPill.title = this.tokenPillEl.title;
+      }
       this.applyComposerTint(found.box, lvl);
       this.mountBudgetPillNearMic(found.box, pillEl);
       this.insertQuickGroupNearPlus(found.box, found.plusBtn, inputEl);
