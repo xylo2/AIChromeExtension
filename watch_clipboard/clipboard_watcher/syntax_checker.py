@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright (C) 2026 Utilisateur_A
 # Validation syntaxique automatique et contrôle de taille des fichiers assemblés.
 
 """Module syntax_checker.py."""
@@ -8,7 +10,7 @@ import re
 import shutil
 import subprocess
 import sys
-from typing import Dict, List, Optional
+from typing import Any, Dict, List, Optional
 
 
 class SyntaxChecker:
@@ -99,3 +101,29 @@ class SyntaxChecker:
                 ln = int(exc.lineno or 1)
                 return {"file": rel_path, "line": ln, "message": f"{exc.msg} (ligne {ln}, col {exc.colno})", "snippet": cls._extract_context(source, ln)}
         return cls._check_js_syntax(file_path, rel_path, source)
+
+    @classmethod
+    def verify_written_file(
+        cls, assembler: Any, target_path: str, ok_tag: str = "OK", ok_detail: str = ""
+    ) -> None:
+        """Exécute la validation syntaxique et taille d'un fichier écrit et met à jour assembler."""
+        sep_back: str = chr(92)
+        rel_display: str = os.path.relpath(target_path, assembler.base_dir).replace(sep_back, "/")
+        encoding: str = assembler.config.encoding
+        err = cls.check_file(target_path, rel_display, encoding=encoding)
+        if err is not None:
+            assembler._purge_file_cache(rel_display)
+            assembler.last_syntax_error = err
+            assembler._record_event("SYNTAXE", target_path, f"ligne {err['line']}")
+            print(f"[SYNTAXE] {rel_display}:{err['line']} -> {err['message']}")
+            return
+        if assembler.last_syntax_error and assembler.last_syntax_error.get("file") == rel_display:
+            assembler.last_syntax_error = None
+        over_lines = cls.check_line_limit(target_path, rel_display, assembler.MAX_SOURCE_LINES, encoding)
+        if over_lines is not None:
+            assembler._record_event("TAILLE", target_path, f"{over_lines} lignes > {assembler.MAX_SOURCE_LINES}")
+            print(f"[TAILLE] {target_path} ({over_lines} lignes > {assembler.MAX_SOURCE_LINES})")
+            return
+        assembler._record_event(ok_tag, target_path, ok_detail)
+        suffix: str = f" ({ok_detail})" if ok_detail else ""
+        print(f"[{ok_tag}] {target_path}{suffix}")

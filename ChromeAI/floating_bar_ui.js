@@ -25,7 +25,8 @@ class FloatingBarUiHelper {
   /** Formate un libellé d'état synthétique sans exposer de nom de fichier. */
   static formatCleanEventPill(watcherState) {
     const evStr = String(watcherState?.lastEvent || "").trim();
-    const isNonFunc = Boolean(watcherState?.hasSyntaxError || /^\[(?:SYNTAXE|ATTENTE|BLOQU[EÉ]|TAILLE)\]/i.test(evStr));
+    const isNonFunc = Boolean(watcherState?.hasSyntaxError || watcherState?.hasHeaderError || /^\[(?:SYNTAXE|ATTENTE|BLOQU[EÉ]|TAILLE|ENT[ÊE]TE CASS[ÉE])\]/i.test(evStr));
+    if (watcherState?.hasHeaderError || /^\[ENT[ÊE]TE CASS[ÉE]\]/i.test(evStr)) return { text: "⚠️ [ENTÊTE CASSÉ]", isNonFunc: true };
     if (watcherState?.hasSyntaxError || /^\[SYNTAXE\]/i.test(evStr)) return { text: "⚠️ [SYNTAXE]", isNonFunc: true };
     if (/^\[BLOQU[EÉ]\]/i.test(evStr)) return { text: "⛔ [BLOQUÉ]", isNonFunc: true };
     if (/^\[TAILLE\]/i.test(evStr)) return { text: "⚠️ [TAILLE >250l]", isNonFunc: true };
@@ -33,7 +34,6 @@ class FloatingBarUiHelper {
     if (/^\[COMPLET\]/i.test(evStr)) return { text: "✅ [COMPLET]", isNonFunc: false };
     return { text: "✅ [OK]", isNonFunc };
   }
-
   /** Initialise la barre flottante, ses 4 rangées, le sélecteur projet et tous ses boutons. */
   static buildBarElements() {
     let floatingBar = document.querySelector(".gmc-floating-bar");

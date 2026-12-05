@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Copyright (C) 2026 Utilisateur_A
-"""Tests unitaires sur le rejet des chemins hors workspace et la purge du cache sur syntaxe."""
+"""Tests unitaires sur le rejet des chemins hors workspace, les en-têtes cassés et la purge du cache."""
 
 import json
 import os
@@ -14,7 +14,7 @@ from clipboard_watcher.status_server import StatusServer
 
 
 class WorkspaceRootGuardTests(unittest.TestCase):
-    """Vérifie le rejet des répertoires racines inconnus et la purge du cache sur syntaxe."""
+    """Vérifie le rejet des répertoires racines inconnus, des en-têtes cassés et la purge du cache."""
 
     def test_rejects_unknown_root_and_does_not_create_subproject_folder(self) -> None:
         """Un chemin débutant par un dossier absent du workspace est bloqué même avec active_project."""
@@ -75,8 +75,8 @@ class WorkspaceRootGuardTests(unittest.TestCase):
             self.assertFalse(os.path.exists(f"{cache_base}.part2"))
             self.assertFalse(os.path.exists(f"{cache_base}.meta"))
 
-    def test_status_and_last_path_error_endpoints(self) -> None:
-        """/status signale has_path_error et /last-path-error expose les dossiers valides."""
+    def test_status_and_last_path_and_header_error_endpoints(self) -> None:
+        """/status signale has_path_error/has_header_error et expose /last-header-error."""
         opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
         with tempfile.TemporaryDirectory() as tmp_dir:
             os.makedirs(os.path.join(tmp_dir, "MonProjet"), exist_ok=True)
@@ -92,12 +92,26 @@ class WorkspaceRootGuardTests(unittest.TestCase):
                 with opener.open(req_st, timeout=3) as r_st:
                     st_data = json.loads(r_st.read().decode("utf-8"))
                 self.assertTrue(st_data["has_path_error"])
+                self.assertFalse(st_data["has_header_error"])
 
                 req_err = urllib.request.Request(f"http://127.0.0.1:{port}/last-path-error", headers={"Connection": "close"})
                 with opener.open(req_err, timeout=3) as r_err:
                     err_data = json.loads(r_err.read().decode("utf-8"))
                 self.assertTrue(err_data["ok"])
                 self.assertEqual(err_data["path_error"]["allowed_projects"], ["MonProjet"])
+
+                bad_raw = "=== FILE_PART: MonProjet/app.py\npass\n=== END_FILE ===\n"
+                self.assertTrue(asm.has_file_tags(bad_raw))
+                self.assertEqual(asm.process_text(bad_raw), 0)
+                self.assertIsNotNone(asm.last_event)
+                assert asm.last_event is not None
+                self.assertTrue(asm.last_event.startswith("[ENTÊTE CASSÉ]"))
+
+                req_hdr = urllib.request.Request(f"http://127.0.0.1:{port}/last-header-error", headers={"Connection": "close"})
+                with opener.open(req_hdr, timeout=3) as r_hdr:
+                    hdr_data = json.loads(r_hdr.read().decode("utf-8"))
+                self.assertTrue(hdr_data["ok"])
+                self.assertEqual(hdr_data["header_error"]["headers"], ["=== FILE_PART: MonProjet/app.py"])
             finally:
                 srv.stop()
 

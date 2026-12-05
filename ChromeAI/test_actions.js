@@ -46,6 +46,7 @@ class TestActionsController {
     if (!st) return "";
     const ev = String(st.lastEvent || "").trim();
     if (st.hasSyntaxError || /^\[SYNTAXE\]/i.test(ev)) return ev || "Erreur de syntaxe détectée";
+    if (st.hasHeaderError || /^\[ENT[ÊE]TE CASS[ÉE]\]/i.test(ev)) return ev || "En-tête FILE/FILE_PART cassé";
     if (/^\[ATTENTE\]/i.test(ev) || /^\[BLOQU[EÉ]\]/i.test(ev)) return ev;
     return "";
   }
@@ -100,7 +101,7 @@ class TestActionsController {
   /** Indique si l'événement concerne un fichier de code (exclut .md, .markdown, .txt, .rst). */
   isCodeFileEvent(eventStr) {
     const clean = String(eventStr || "").trim();
-    if (!clean || /^\[(?:ATTENTE|BLOQU[EÉ])\]/i.test(clean)) return false;
+    if (!clean || /^\[(?:ATTENTE|BLOQU[EÉ]|ENT[ÊE]TE CASS[ÉE])\]/i.test(clean)) return false;
     const m = clean.match(/^\[[^\]]+\]\s+([^\s(]+)/);
     const filePath = m ? m.at(1) : "";
     if (!filePath) return false;
@@ -170,7 +171,6 @@ class TestActionsController {
     this.coverageBtn.textContent = isFull ? "✅ Couv. 100.0%" : `📊 Couverture de tests${pct !== null ? ` (${pct.toFixed(1)}%)` : ""}`;
     this.coverageBtn.title = isFull ? "Toutes les lignes exécutables mesurées sont couvertes par les tests" : "Envoyer à l'IA le bilan de couverture";
   }
-
   /** Met à jour en direct le compteur d'avancement des tests. */
   updateLiveProgress(progress) {
     if (!progress || typeof progress !== "object") return;
@@ -180,6 +180,7 @@ class TestActionsController {
     this.setBtnState(this.isTargetedRun ? (this.rerunFailedBtn || this.testsBtn) : this.testsBtn, "running", `${this.isTargetedRun ? "⏳ KO" : "⏳ Tests"} (${countLabel})...`);
     if (this.panel.headerEl) this.panel.headerEl.textContent = this.panel.formatHeaderTitle(`⏳ Tests (${countLabel})${cur ? ` — ${cur}` : ""}`);
   }
+
   /** Construit les surcharges transitoires d'options CLI pour une relance ciblée KO. */
   buildFailedOverrides(argSpecs, failedList) {
     if (!Array.isArray(failedList) || failedList.length === 0) return {};
@@ -213,7 +214,6 @@ class TestActionsController {
       } else launch({});
     });
   }
-
   /** Démarre l'exécution de la suite de tests (complète ou ciblée KO) avec extraArgs. */
   startTestExecution(onlyFailed = false, isTrustedClick = true, extraArgs = null) {
     const blockingReason = this.getBlockingStatusReason();

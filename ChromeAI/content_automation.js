@@ -2,7 +2,7 @@
 // Copyright (C) 2026 Utilisateur_A
 
 /**
- * Automatisation des corrections syntaxiques et délégation du cycle complet.
+ * Automatisation des corrections syntaxiques, d'en-têtes cassés et du cycle complet.
  */
 class ContentAutomationHelper {
   /** Initialise les compteurs d'auto-fix et l'assistant de cycle automatique. */
@@ -12,6 +12,7 @@ class ContentAutomationHelper {
     this.cycle = window.GmcCycleAutomationHelper ? new window.GmcCycleAutomationHelper(this) : null;
     this.lastAutoSyntaxSig = "";
     this.lastAutoPathSig = "";
+    this.lastAutoHeaderSig = "";
     this.autoSyntaxAttemptsByFile = new Map();
     this.MAX_AUTO_SYNTAX_PER_FILE = 2;
     this.autoFixNoticeTimer = null;
@@ -36,17 +37,17 @@ class ContentAutomationHelper {
     this.cycle?.notifyManualBlockCopy(this.ctx.blockManager);
   }
 
-  /** Réactive et réinitialise le compteur auto-fix au démarrage du watcher. */
+  /** Réactive et réinitialise les compteurs auto-fix au démarrage du watcher. */
   enableAutoFixOnStart() {
     this.autoFixEnabled = true;
     this.autoSyntaxAttemptsByFile.clear();
     this.lastAutoSyntaxSig = "";
     this.lastAutoPathSig = "";
+    this.lastAutoHeaderSig = "";
     this.clearAutoFixNotice();
     chrome.storage?.local?.set?.({ gmcAutoFix: true });
     this.syncToggleButtons();
   }
-
   /** Charge les préférences d'automatisation depuis chrome.storage.local. */
   loadPrefs() {
     this.autoFixEnabled = true;
@@ -58,6 +59,7 @@ class ContentAutomationHelper {
       this.syncToggleButtons();
     });
   }
+
   /** Arrête immédiatement le cycle automatique complet et met à jour l'interface. */
   stopAutoCycle() {
     this.cycle?.stop();
@@ -94,7 +96,6 @@ class ContentAutomationHelper {
     const tries = this.autoSyntaxAttemptsByFile.get(fk) || 0;
     return tries < this.MAX_AUTO_SYNTAX_PER_FILE || Boolean(this.autoFixNoticeLabel);
   }
-
   /** Synchronise le libellé, aria-pressed et les classes CSS des boutons Auto. */
   syncToggleButtons() {
     const { els } = this.ctx;
@@ -153,7 +154,6 @@ class ContentAutomationHelper {
       updateIndicators?.();
     });
   }
-
   /** Signale à l'IA que les emplacements de fichiers fournis sont hors workspace. */
   sendPathErrorToAi(fallbackText = "") {
     const { blockManager, sendBgMessage, chatInjector, tokenBudget, updateIndicators } = this.ctx;
@@ -166,6 +166,22 @@ class ContentAutomationHelper {
       const badList = headers.length > 0 ? headers.map((h) => "- \x60" + h + "\x60").join("\n") : fallbackText;
       if (!badList) return;
       const prompt = `Emplacement(s) de fichier(s) incorrect(s) — aucun fichier n'a été écrit :\n${badList}\nChaque chemin doit obligatoirement commencer par un répertoire racine présent sous la racine du workspace (${allowedStr}). Peux-tu renvoyer ces blocs avec le bon chemin préfixé par le projet cible ?`;
+      tokenBudget?.recordPayload(prompt);
+      chatInjector.insertPrompt(prompt, { minDelayMs: 650, maxWaitMs: 5500 });
+      updateIndicators?.();
+    });
+  }
+
+  /** Signale à l'IA qu'une balise FILE / FILE_PART est malformée et demande la réémission. */
+  sendHeaderErrorToAi(fallbackText = "") {
+    const { blockManager, sendBgMessage, chatInjector, tokenBudget, updateIndicators } = this.ctx;
+    blockManager.resetAutoSuiteQuota();
+    sendBgMessage({ type: "GET_HEADER_ERROR" }, (res) => {
+      const err = res?.header_error;
+      const headers = Array.isArray(err?.headers) ? err.headers : [];
+      const badList = headers.length > 0 ? headers.map((h) => "- \x60" + h + "\x60").join("\n") : fallbackText;
+      if (!badList) return;
+      const prompt = `En-tête(s) FILE / FILE_PART malformé(s) détecté(s) — aucun fichier n'a été écrit :\n${badList}\nFormat attendu en 1re ligne du bloc : \x60=== FILE: Projet/chemin.ext ===\x60 ou \x60=== FILE_PART: Projet/chemin.ext | k/N ===\x60. Peux-tu renvoyer ces blocs avec une balise valide ?`;
       tokenBudget?.recordPayload(prompt);
       chatInjector.insertPrompt(prompt, { minDelayMs: 650, maxWaitMs: 5500 });
       updateIndicators?.();
@@ -195,7 +211,7 @@ class ContentAutomationHelper {
     this.sendSyntaxErrorToAi(evSig, (rf) => this.notifyAutoFixTriggered(rf || fk, nextTry));
   }
 
-  /** Évalue les événements entrants pour gérer les erreurs de syntaxe, de chemin et le cycle. */
+  /** Évalue les événements entrants pour gérer syntaxe, chemin, en-tête cassé et cycle. */
   evaluateState(nextState) {
     const evSig = String(nextState?.lastEvent || "");
     const okMatch = evSig.match(/^\[(?:OK|COMPLET)\]\s+([^\s(]+)/);
@@ -204,6 +220,11 @@ class ContentAutomationHelper {
       this.autoSyntaxAttemptsByFile.delete(okFile);
       this.cycle?.onFileVerified(okFile);
     }
+    if (nextState?.hasHeaderError && /^\[ENT[ÊE]TE CASS[ÉE]\]/i.test(evSig)) {
+      if (this.autoFixEnabled && evSig !== this.lastAutoHeaderSig) { this.lastAutoHeaderSig = evSig; this.sendHeaderErrorToAi(evSig); }
+      return;
+    }
+    if (!nextState?.hasHeaderError) this.lastAutoHeaderSig = "";
     if (nextState?.hasPathError && /^\[BLOQU[EÉ]\]/.test(evSig)) {
       if (evSig !== this.lastAutoPathSig) { this.lastAutoPathSig = evSig; this.sendPathErrorToAi(evSig); }
       return;

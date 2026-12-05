@@ -7,7 +7,13 @@ import os
 import re
 from typing import Dict, List, Optional, Set
 from clipboard_watcher.config import WatcherConfig
-from clipboard_watcher.part_assembler import assemble_partial_file, cleanup_excess_parts, reset_assembler_event
+from clipboard_watcher.part_assembler import (
+    MALFORMED_HEADER_RE,
+    assemble_partial_file,
+    cleanup_excess_parts,
+    find_broken_headers,
+    reset_assembler_event,
+)
 from clipboard_watcher.project_resolver import list_workspace_projects
 from clipboard_watcher.syntax_checker import SyntaxChecker
 
@@ -40,6 +46,7 @@ class FileAssembler:
         self.ignored_headers: Set[str] = set()
         self.last_syntax_error: Optional[Dict[str, object]] = None
         self.last_path_error: Optional[Dict[str, object]] = None
+        self.last_header_error: Optional[Dict[str, object]] = None
     def set_active_project(self, project: str) -> None:
         """Mémorise le sous-projet actif du workspace multi-projets."""
         sep_back: str = chr(92)
@@ -99,9 +106,9 @@ class FileAssembler:
             raise UnsafePathError(f"Tentative de traversée de répertoire bloquée : '{rel_path}'")
         return candidate
     def has_file_tags(self, raw: str) -> bool:
-        """Indique si le texte brut contient au moins une balise FILE ou FILE_PART."""
+        """Indique si le texte brut contient au moins une balise FILE/FILE_PART (valide ou cassée)."""
         clean_raw: str = raw.replace("\u00a0", " ").replace("\r\n", "\n").replace("\r", "\n")
-        return bool(re.search(self.FILE_HEADER_PATTERN, clean_raw))
+        return bool(re.search(self.FILE_HEADER_PATTERN, clean_raw) or MALFORMED_HEADER_RE.search(clean_raw))
 
     def resolve_target_path(self, rel_path: str) -> str:
         """Résout et valide le chemin de destination final sous base_dir."""
@@ -152,13 +159,13 @@ class FileAssembler:
         filtered: List[str] = [h for h in self.processed_headers if h != norm_hdr]
         filtered.append(norm_hdr)
         self.processed_headers = filtered[-30:]
-
     def _record_event(self, tag: str, target_path: str, detail: str = "") -> None:
         """Formate et mémorise un événement horodaté pour un fichier cible."""
         sep_back: str = chr(92)
         rel_display: str = os.path.relpath(target_path, self.base_dir).replace(sep_back, "/")
         suffix: str = f" ({detail})" if detail else ""
         self._push_history(f"[{tag}] {rel_display}{suffix}")
+
     def _purge_file_cache(self, rel_display: str) -> None:
         """Supprime tous les fragments et métadonnées du fichier dans .watch_clipboard."""
         try:
@@ -181,25 +188,7 @@ class FileAssembler:
 
     def _verify_written_syntax(self, target_path: str, ok_tag: str = "OK", ok_detail: str = "") -> None:
         """Contrôle la syntaxe et la taille du fichier écrit puis met à jour l'historique."""
-        sep_back: str = chr(92)
-        rel_display: str = os.path.relpath(target_path, self.base_dir).replace(sep_back, "/")
-        err = SyntaxChecker.check_file(target_path, rel_display, encoding=self.config.encoding)
-        if err is not None:
-            self._purge_file_cache(rel_display)
-            self.last_syntax_error = err
-            self._record_event("SYNTAXE", target_path, f"ligne {err['line']}")
-            print(f"[SYNTAXE] {rel_display}:{err['line']} -> {err['message']}")
-            return
-        if self.last_syntax_error and self.last_syntax_error.get("file") == rel_display:
-            self.last_syntax_error = None
-        over_lines = SyntaxChecker.check_line_limit(target_path, rel_display, self.MAX_SOURCE_LINES, self.config.encoding)
-        if over_lines is not None:
-            self._record_event("TAILLE", target_path, f"{over_lines} lignes > {self.MAX_SOURCE_LINES}")
-            print(f"[TAILLE] {target_path} ({over_lines} lignes > {self.MAX_SOURCE_LINES})")
-            return
-        self._record_event(ok_tag, target_path, ok_detail)
-        suffix: str = f" ({ok_detail})" if ok_detail else ""
-        print(f"[{ok_tag}] {target_path}{suffix}")
+        SyntaxChecker.verify_written_file(self, target_path, ok_tag=ok_tag, ok_detail=ok_detail)
 
     def _write_single_file(self, header: str, clean_code: str) -> None:
         """Écrit un fichier complet sur disque et vérifie sa syntaxe."""
@@ -210,24 +199,33 @@ class FileAssembler:
             f_out.write(clean_code + "\n")
         self._verify_written_syntax(target_path, ok_tag="OK")
 
+    def _record_broken_headers(self, broken_headers: List[str]) -> None:
+        """Mémorise les en-têtes malformés et émet l'événement [ENTÊTE CASSÉ]."""
+        first_bad: str = broken_headers[0]
+        msg: str = f"En-tête FILE/FILE_PART malformé : '{first_bad}'"
+        self.last_header_error = {"headers": broken_headers, "message": msg}
+        self._push_history(f"[ENTÊTE CASSÉ] {first_bad}")
+        print(f"[ENTÊTE CASSÉ] {msg}")
+
     def process_text(self, raw: str) -> int:
         """Découpe le texte du presse-papiers en blocs FILE/FILE_PART et écrit les fichiers."""
         clean_raw: str = raw.replace("\u00a0", " ").replace("\r\n", "\n").replace("\r", "\n")
+        broken_headers: List[str] = find_broken_headers(clean_raw)
+        if broken_headers:
+            self._record_broken_headers(broken_headers)
+            return 0
         parts: List[str] = re.split(self.FILE_HEADER_PATTERN, clean_raw)
         if len(parts) < 3:
             return 0
+        self.last_header_error = None
         updated, blocked_event, invalid_headers = 0, None, []
         for idx in range(1, len(parts), 2):
             header: str = parts[idx].strip()
-            rel_key: str = header.split("|", 1)[0].strip().replace("\\", "/").lower()
-            if rel_key in self.ignored_headers:
+            if header.split("|", 1)[0].strip().replace("\\", "/").lower() in self.ignored_headers:
                 continue
             clean_code: str = self._clean_block_lines(parts[idx + 1])
             try:
-                if "|" in header:
-                    assemble_partial_file(self, header, clean_code)
-                else:
-                    self._write_single_file(header, clean_code)
+                assemble_partial_file(self, header, clean_code) if "|" in header else self._write_single_file(header, clean_code)
                 self._record_processed_header(header)
                 updated += 1
             except (UnsafePathError, ValueError) as exc:
@@ -235,13 +233,9 @@ class FileAssembler:
                 invalid_headers.append(header)
                 self._record_processed_header(header)
                 self._push_history(blocked_event)
-                print(blocked_event)
         if invalid_headers:
             self.last_path_error = {"headers": invalid_headers, "allowed_projects": list_workspace_projects(self.base_dir), "message": blocked_event or ""}
         elif updated > 0:
             self.last_path_error = None
-        if blocked_event is not None:
-            self.last_event = blocked_event
-        elif updated > 1 and self.last_event:
-            self.last_event = f"{self.last_event} (+{updated - 1})"
+        self.last_event = blocked_event if blocked_event is not None else (f"{self.last_event} (+{updated - 1})" if updated > 1 and self.last_event else self.last_event)
         return updated

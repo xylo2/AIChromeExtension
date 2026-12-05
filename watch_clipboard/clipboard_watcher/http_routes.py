@@ -35,10 +35,7 @@ def _handle_status_get(handler: Any, params: dict) -> None:
     proj_dir: str = handler._resolve_project_dir(project)
     test_script: Optional[str] = handler._resolve_test_runner_path(custom_runner, project=project)
     has_tests: bool = bool(test_script and os.path.isfile(test_script))
-    syn_err = getattr(handler.assembler_ref, "last_syntax_error", None)
-    path_err = getattr(handler.assembler_ref, "last_path_error", None)
-    has_todo: bool = find_project_todo_path(proj_dir, handler._is_within_allowed_roots) is not None
-    has_build: bool = PackageBuildRunner(proj_dir, handler._is_within_allowed_roots).resolve_build_script() is not None
+    asm = handler.assembler_ref
     handler._send_json(200, {
         "status": "running", "service": "watch_clipboard", "pid": os.getpid(),
         "target_dir": os.path.realpath(handler.target_dir),
@@ -47,17 +44,18 @@ def _handle_status_get(handler: Any, params: dict) -> None:
         "command": " ".join(shlex.quote(a) for a in [sys.executable, *sys.argv]),
         "has_run_tests_clip": has_tests,
         "has_exporter": handler._resolve_exporter_package_dir(project=project) is not None,
-        "has_build_package": has_build,
+        "has_build_package": PackageBuildRunner(proj_dir, handler._is_within_allowed_roots).resolve_build_script() is not None,
         "has_git": handler._find_git_root(project=project) is not None,
-        "has_todo": has_todo,
+        "has_todo": find_project_todo_path(proj_dir, handler._is_within_allowed_roots) is not None,
         "configured_test_runner": custom_runner or handler.default_test_runner,
         "test_runner_path": test_script if has_tests else None,
-        "last_event": getattr(handler.assembler_ref, "last_event", None),
-        "recent_events": list(getattr(handler.assembler_ref, "recent_events", [])),
-        "processed_headers": list(getattr(handler.assembler_ref, "processed_headers", [])),
-        "processed_seq": int(getattr(handler.assembler_ref, "processed_seq", 0)),
-        "has_syntax_error": bool(syn_err),
-        "has_path_error": bool(path_err),
+        "last_event": getattr(asm, "last_event", None),
+        "recent_events": list(getattr(asm, "recent_events", [])),
+        "processed_headers": list(getattr(asm, "processed_headers", [])),
+        "processed_seq": int(getattr(asm, "processed_seq", 0)),
+        "has_syntax_error": bool(getattr(asm, "last_syntax_error", None)),
+        "has_path_error": bool(getattr(asm, "last_path_error", None)),
+        "has_header_error": bool(getattr(asm, "last_header_error", None)),
     })
 def _parse_offset_param(params: dict) -> int:
     """Extrait l'indice offset entier positif depuis les paramètres d'URL."""
@@ -90,8 +88,6 @@ def _dispatch_export_or_git_get(handler: Any, path: str, params: dict, project: 
         handler._send_json(200, snap)
         return True
     return False
-
-
 def _dispatch_get_endpoint(handler: Any, path: str, params: dict, project: str) -> bool:
     """Exécute les routes GET spécialisées et retourne True si la route est traitée."""
     if path == "/workspace-projects":
@@ -118,6 +114,10 @@ def _dispatch_get_endpoint(handler: Any, path: str, params: dict, project: str) 
     if path == "/last-path-error":
         path_err = getattr(handler.assembler_ref, "last_path_error", None)
         handler._send_json(200, {"ok": bool(path_err), "path_error": path_err})
+        return True
+    if path == "/last-header-error":
+        hdr_err = getattr(handler.assembler_ref, "last_header_error", None)
+        handler._send_json(200, {"ok": bool(hdr_err), "header_error": hdr_err})
         return True
     return _dispatch_export_or_git_get(handler, path, params, project)
 

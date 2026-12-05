@@ -49,6 +49,7 @@ class CycleAutomationHelper {
     this.parent.syncToggleButtons();
     if (blockManager) this.processScannedBlocks(blockManager);
   }
+
   /** Indique si l'IA est encore en train de générer sa réponse. */
   isAssistantStreaming() {
     return Boolean(this.directives?.isAssistantStreaming());
@@ -63,33 +64,23 @@ class CycleAutomationHelper {
     this.stop();
     ctx.updateIndicators?.();
   }
-
   /** Vérifie que la jauge de tokens reste sous 75 % ; sinon stoppe Cycle ON avec alerte. */
   ensureBudgetWithinSafetyLimit() {
     const budget = this.parent.ctx?.tokenBudget;
     if (!budget) return true;
     let ratio = 0;
-    if (typeof budget.getUsageRatio === "function") {
-      ratio = Number(budget.getUsageRatio()) || 0;
-    } else if (typeof budget.usedTokens === "number" && budget.maxTokens > 0) {
-      ratio = budget.usedTokens / budget.maxTokens;
-    } else if (budget.formatBadgeState?.()?.level === "fail") {
-      ratio = 0.85;
-    }
+    if (typeof budget.getUsageRatio === "function") ratio = Number(budget.getUsageRatio()) || 0;
+    else if (typeof budget.usedTokens === "number" && budget.maxTokens > 0) ratio = budget.usedTokens / budget.maxTokens;
+    else if (budget.formatBadgeState?.()?.level === "fail") ratio = 0.85;
     if (ratio < this.SAFE_BUDGET_RATIO) return true;
-    const pct = Math.round(ratio * 100);
-    this.haltWithNotice(
-      `⚠️ Jauge de contexte à ${pct}% (seuil de sécurité 75 % atteint) : j'arrête le cycle automatique (Cycle OFF) pour éviter toute troncature. Pense à ouvrir un nouveau chat avant de poursuivre.`
-    );
+    this.haltWithNotice(`⚠️ Jauge de contexte à ${Math.round(ratio * 100)}% (seuil de sécurité 75 % atteint) : j'arrête le cycle automatique (Cycle OFF) pour éviter toute troncature. Pense à ouvrir un nouveau chat avant de poursuivre.`);
     return false;
   }
 
   /** Vérifie et incrémente le compteur global de tours automatiques (max 12). */
   consumeAutoTurnQuota() {
     if (this.autoTurnsCount >= this.MAX_AUTO_TURNS) {
-      this.haltWithNotice(
-        `⏸️ Plafond de ${this.MAX_AUTO_TURNS} tours automatiques atteint : je repasse le cycle automatique sur OFF par sécurité. Vérifie l'avancement puis réactive Cycle ON si nécessaire.`
-      );
+      this.haltWithNotice(`⏸️ Plafond de ${this.MAX_AUTO_TURNS} tours automatiques atteint : je repasse le cycle automatique sur OFF par sécurité. Vérifie l'avancement puis réactive Cycle ON si nécessaire.`);
       return false;
     }
     this.autoTurnsCount += 1;
@@ -100,6 +91,7 @@ class CycleAutomationHelper {
   extractHeaderFilePath(headerName) {
     return String(headerName || "").split("|").at(0).trim().replace(/\\/g, "/");
   }
+
   /** Copie et purge les blocs complets fournis en enregistrant leurs fichiers. */
   copyBlocksAndTrack(blocks) {
     for (const blk of blocks) {
@@ -109,59 +101,45 @@ class CycleAutomationHelper {
     this.parent.ctx.blockManager?.copyAndPurgeAll?.(true);
   }
 
-  /** Planifie la copie différée des blocs propres après fin de streaming et stabilisation DOM. */
+  /** Planifie la copie différée des blocs propres après fin de streaming. */
   scheduleCleanBlocksCopy(blockManager) {
     if (this.copyTimer) clearTimeout(this.copyTimer);
     this.copyTimer = setTimeout(() => {
       this.copyTimer = null;
       if (!this.enabled || !this.armedByManualCopy) return;
-      if (this.isAssistantStreaming()) {
-        this.scheduleCleanBlocksCopy(blockManager);
-        return;
-      }
+      if (this.isAssistantStreaming()) { this.scheduleCleanBlocksCopy(blockManager); return; }
       if (!this.ensureBudgetWithinSafetyLimit()) return;
       const fresh = blockManager.getUnpurgedBlocks?.() || [];
-      if (fresh.some((b) => blockManager.isSpilledItem?.(b))) {
-        this.processScannedBlocks(blockManager);
-        return;
-      }
+      if (fresh.some((b) => blockManager.isSpilledItem?.(b))) { this.processScannedBlocks(blockManager); return; }
       if (fresh.length > 0) this.copyBlocksAndTrack(fresh);
     }, 650);
   }
 
-  /** Vérifie les blocs complets en mode Cycle ON armé, les copie et surveille les blocs rouges. */
+  /** Vérifie les blocs complets en mode Cycle ON armé et surveille les blocs rouges. */
   processScannedBlocks(blockManager) {
     if (!this.enabled || !this.armedByManualCopy || !blockManager) return;
-    if (this.isAssistantStreaming()) {
-      this.scheduleCleanBlocksCopy(blockManager);
-      return;
-    }
+    if (this.isAssistantStreaming()) { this.scheduleCleanBlocksCopy(blockManager); return; }
     const unpurged = blockManager.getUnpurgedBlocks?.() || [];
-    if (unpurged.length === 0) {
-      this.evaluateDirectives(blockManager);
-      return;
-    }
+    if (unpurged.length === 0) { this.evaluateDirectives(blockManager); return; }
     const redBlocks = unpurged.filter((b) => blockManager.isSpilledItem?.(b));
     if (redBlocks.length > 0) {
       const sig = redBlocks.map((b) => b.headerName).join("|");
       if (sig !== this.lastRedBlockSig) {
         this.lastRedBlockSig = sig;
-        for (const rb of redBlocks) {
-          const fp = this.extractHeaderFilePath(rb.headerName);
-          if (fp) this.copyFailedFiles.add(fp);
-        }
+        for (const rb of redBlocks) { const fp = this.extractHeaderFilePath(rb.headerName); if (fp) this.copyFailedFiles.add(fp); }
         this.copyBlocksAndTrack(redBlocks);
       }
       return;
     }
     this.scheduleCleanBlocksCopy(blockManager);
   }
+
   /** Déclenche Continue, les tests ou réclame les blocs manquants en mode Cycle ON armé. */
   evaluateDirectives(blockManager) {
     if (!this.enabled || !this.armedByManualCopy || this.pendingVerifyFiles.size > 0 || this.isAssistantStreaming()) return;
     const ctx = this.parent.ctx;
     const st = ctx.getWatcherState?.();
-    if (!st?.running || st?.hasSyntaxError || st?.hasPathError || (blockManager?.getUnpurgedCount?.() || 0) > 0) return;
+    if (!st?.running || st?.hasSyntaxError || st?.hasPathError || st?.hasHeaderError || (blockManager?.getUnpurgedCount?.() || 0) > 0) return;
     const prose = this.directives?.readLastAssistantProse() || "";
     const action = this.directives?.detectDirective(prose) || "";
     if (!action) return;
@@ -182,29 +160,16 @@ class CycleAutomationHelper {
         if (typeof ctx.testActions?.startTestExecution === "function") ctx.testActions.startTestExecution(false, false);
         else ctx.els.testsBtn?.click();
       }
-    } else if (action === "continue") {
-      blockManager?.resetAutoSuiteQuota?.();
-      ctx.chatInjector?.insertPrompt?.("Continue", true);
-    }
+    } else if (action === "continue") { blockManager?.resetAutoSuiteQuota?.(); ctx.chatInjector?.insertPrompt?.("Continue", true); }
   }
 
-  /** Gère le résultat d'un test automatique : arrêt au vert (Tests OK) ou au 4e échec consécutif. */
+  /** Gère le résultat d'un test automatique : arrêt au vert ou au 4e échec consécutif. */
   onAutoTestRunResult(passed) {
-    if (passed) {
-      this.consecutiveTestFailures = 0;
-      if (this.enabled) {
-        this.stop();
-        this.parent.ctx.updateIndicators?.();
-      }
-      return false;
-    }
+    if (passed) { this.consecutiveTestFailures = 0; if (this.enabled) { this.stop(); this.parent.ctx.updateIndicators?.(); } return false; }
     if (!this.enabled) return false;
     this.consecutiveTestFailures += 1;
     if (this.consecutiveTestFailures < this.MAX_CONSECUTIVE_TEST_FAILURES) return false;
-    this.haltWithNotice(
-      "⚠️ Nous en sommes au 4e échec consécutif des tests en mode automatique : est-ce qu'on patauge ? As-tu besoin de quelque chose en particulier (un fichier complet, un extrait de log détaillé ou une autre piste) pour débloquer la situation ? Je repasse le cycle automatique sur OFF en attendant tes instructions.",
-      900
-    );
+    this.haltWithNotice("⚠️ Nous en sommes au 4e échec consécutif des tests en mode automatique : est-ce qu'on patauge ? As-tu besoin de quelque chose en particulier (un fichier complet, un extrait de log détaillé ou une autre piste) pour débloquer la situation ? Je repasse le cycle automatique sur OFF en attendant tes instructions.", 900);
     return true;
   }
 
@@ -213,20 +178,16 @@ class CycleAutomationHelper {
     if (!this.enabled || !this.armedByManualCopy) return false;
     if (!this.copyFailedFiles.has(fileKey) && !this.pendingVerifyFiles.has(fileKey)) return false;
     const bt = String.fromCharCode(96);
-    this.haltWithNotice(
-      `⚠️ Fichier corrompu détecté après copie du bloc rouge (${bt}${fileKey}${bt}) : une erreur de syntaxe a été relevée et son cache a été invalidé. Merci de redécouper ce fichier en blocs plus courts (<= 65 lignes par bloc Markdown) et de le régénérer intégralement.`
-    );
+    this.haltWithNotice(`⚠️ Fichier corrompu détecté après copie du bloc rouge (${bt}${fileKey}${bt}) : une erreur de syntaxe a été relevée et son cache a été invalidé. Merci de redécouper ce fichier en blocs plus courts (<= 65 lignes par bloc Markdown) et de le régénérer intégralement.`);
     this.parent.ctx.sendBgMessage?.({ type: "RESET_FILE_EVENT", subject: fileKey }, () => {});
     return true;
   }
 
-  /** Marque un fichier assemblé comme valide et poursuit le cycle si aucun reste en attente. */
+  /** Marque un fichier assemblé comme valide et poursuit le cycle. */
   onFileVerified(okFile) {
     this.pendingVerifyFiles.delete(okFile);
     this.copyFailedFiles.delete(okFile);
-    if (this.enabled && this.armedByManualCopy && this.pendingVerifyFiles.size === 0) {
-      this.evaluateDirectives(this.parent.ctx.blockManager);
-    }
+    if (this.enabled && this.armedByManualCopy && this.pendingVerifyFiles.size === 0) this.evaluateDirectives(this.parent.ctx.blockManager);
   }
 }
 window.GmcCycleAutomationHelper = CycleAutomationHelper;

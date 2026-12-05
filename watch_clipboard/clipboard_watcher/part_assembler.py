@@ -1,10 +1,37 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Copyright (C) 2026 Utilisateur_A
-# Sauvegarde des fragments .partN, réinitialisation et assemblage des fichiers multi-parties.
+# Sauvegarde des fragments .partN, validation d'en-têtes et assemblage multi-parties.
 
 """Module part_assembler.py."""
 import os
+import re
 from typing import Any, List, Optional, Tuple
+
+MALFORMED_HEADER_RE = re.compile(r"^[ \t]*(?:(?:#|//)\s*)?={2,}\s*FILE(?:_PART)?\b.*$", re.MULTILINE)
+VALID_HEADER_LINE_RE = re.compile(r"^(?:(?:#|//)\s*)?=== (FILE|FILE_PART):\s*(.+?)\s*===$")
+PART_SPEC_RE = re.compile(r"^\d+\s*(?:/\s*\d+)?$")
+
+
+def find_broken_headers(clean_raw: str) -> List[str]:
+    """Détecte les lignes d'en-tête FILE / FILE_PART malformées dans clean_raw."""
+    broken: List[str] = []
+    for match in MALFORMED_HEADER_RE.finditer(clean_raw):
+        line: str = match.group(0).strip()
+        m_ok = VALID_HEADER_LINE_RE.match(line)
+        if not m_ok:
+            broken.append(line)
+            continue
+        kind, payload = m_ok.group(1), m_ok.group(2).strip()
+        if kind == "FILE" and "|" in payload:
+            broken.append(line)
+        elif kind == "FILE_PART":
+            if "|" not in payload:
+                broken.append(line)
+                continue
+            rel_p, spec = [x.strip() for x in payload.split("|", 1)]
+            if not rel_p or not PART_SPEC_RE.match(spec):
+                broken.append(line)
+    return broken
 
 
 def parse_part_info(part_info: str) -> Tuple[int, Optional[int]]:
@@ -25,8 +52,6 @@ def cleanup_excess_parts(temp_base_path: str, start: int, end: int) -> None:
         meta_path: str = f"{temp_base_path}.meta"
         if os.path.exists(meta_path):
             os.remove(meta_path)
-
-
 def reset_assembler_event(assembler: Any, subject: str) -> None:
     """Purge le cache, l'historique et les erreurs associés à subject."""
     clean_sub: str = assembler._extract_event_subject(subject)
@@ -39,7 +64,11 @@ def reset_assembler_event(assembler: Any, subject: str) -> None:
     if assembler.last_path_error and isinstance(assembler.last_path_error.get("headers"), list):
         rem_hdrs = [h for h in assembler.last_path_error["headers"] if str(h).split("|", 1)[0].strip() != clean_sub]
         assembler.last_path_error = {**assembler.last_path_error, "headers": rem_hdrs} if rem_hdrs else None
+    if getattr(assembler, "last_header_error", None) is not None:
+        assembler.last_header_error = None
     assembler.last_event = assembler.recent_events[-1] if assembler.recent_events else None
+
+
 def _sync_batch_total(temp_base_path: str, total_parts: Optional[int], max_parts: int) -> None:
     """Purge les anciens fragments si le nombre total de parties du fichier a changé."""
     meta_path: str = f"{temp_base_path}.meta"
@@ -82,17 +111,12 @@ def assemble_partial_file(assembler: Any, header: str, clean_code: str) -> None:
 
 
 def try_assemble_parts(
-    assembler: Any,
-    target_path: str,
-    temp_base_path: str,
-    part_num: int,
-    total_parts: Optional[int],
+    assembler: Any, target_path: str, temp_base_path: str, part_num: int, total_parts: Optional[int],
 ) -> None:
     """Vérifie la présence de tous les fragments et écrit le fichier cible assemblé."""
     max_check: int = total_parts if total_parts else assembler.config.max_parts
     assembled: List[str] = []
     missing: List[int] = []
-
     for n in range(1, max_check + 1):
         p_path: str = f"{temp_base_path}.part{n}"
         if os.path.exists(p_path):
@@ -102,7 +126,6 @@ def try_assemble_parts(
             missing.append(n)
         else:
             break
-
     if total_parts and not missing:
         os.makedirs(os.path.dirname(target_path) or ".", exist_ok=True)
         with open(target_path, "w", encoding=assembler.config.encoding, newline="\n") as out:

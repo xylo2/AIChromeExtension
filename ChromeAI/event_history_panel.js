@@ -44,7 +44,7 @@ class EventHistoryPanelManager {
 
   /** Indique si une ligne de statut correspond à un état non fonctionnel ou > 250 lignes. */
   isNonFunctionalStatus(eventStr) {
-    return /^\[(?:SYNTAXE|ATTENTE|BLOQU[EÉ]|TAILLE)\]/i.test(String(eventStr || "").trim());
+    return /^\[(?:SYNTAXE|ATTENTE|BLOQU[EÉ]|TAILLE|ENT[ÊE]TE CASS[ÉE])\]/i.test(String(eventStr || "").trim());
   }
 
   /** Extrait les statuts non fonctionnels parmi la liste dédupliquée. */
@@ -64,7 +64,10 @@ class EventHistoryPanelManager {
       if (st && res?.ok) {
         st.lastEvent = res.last_event ?? null;
         st.recentEvents = Array.isArray(res.recent_events) ? res.recent_events : [];
-        if (msgType === "RESET_FILE_EVENT" || msgType === "IGNORE_FILE_EVENT") st.hasSyntaxError = st.recentEvents.some((e) => /^\[SYNTAXE\]/i.test(String(e)));
+        if (msgType === "RESET_FILE_EVENT" || msgType === "IGNORE_FILE_EVENT") {
+          st.hasSyntaxError = st.recentEvents.some((e) => /^\[SYNTAXE\]/i.test(String(e)));
+          st.hasHeaderError = st.recentEvents.some((e) => /^\[ENT[ÊE]TE CASS[ÉE]\]/i.test(String(e)));
+        }
       }
       this.refresh(st);
       this.sendBgMessage({ type: "REFRESH_STATUS" }, () => {});

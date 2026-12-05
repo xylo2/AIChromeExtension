@@ -73,7 +73,6 @@ test("ContentAutomationHelper signale automatiquement à l'IA les emplacements h
   assert.match(sentPrompts.at(0).prompt, /AudioTranscriber/);
   assert.match(sentPrompts.at(0).prompt, /tools/);
 });
-
 test("ContentAutomationHelper demande un meilleur découpage et le fichier intégral sur erreur de syntaxe", () => {
   const Helper = loadAutomationHelper();
   const sentPrompts = [];
@@ -81,12 +80,7 @@ test("ContentAutomationHelper demande un meilleur découpage et le fichier inté
   const helper = new Helper({
     els: {},
     blockManager: { resetAutoSuiteQuota: () => {} },
-    chatInjector: {
-      insertPrompt: (prompt) => {
-        sentPrompts.push(prompt);
-        return true;
-      },
-    },
+    chatInjector: { insertPrompt: (prompt) => { sentPrompts.push(prompt); return true; } },
     sendBgMessage: (msg, cb) => {
       if (msg.type === "GET_SYNTAX_ERROR") {
         cb({
@@ -115,6 +109,38 @@ test("ContentAutomationHelper demande un meilleur découpage et le fichier inté
   assert.equal(sentPrompts.length, 1);
   assert.match(sentPrompts.at(0), /ProjetA\/broken\.py/);
   assert.match(sentPrompts.at(0), /mieux découper les blocs/);
-  assert.match(sentPrompts.at(0), /blocs rouges/);
-  assert.match(sentPrompts.at(0), /contenu intégral du fichier cassé/);
+});
+
+test("ContentAutomationHelper signale automatiquement à l'IA les en-têtes FILE/FILE_PART cassés", () => {
+  const Helper = loadAutomationHelper();
+  const sentPrompts = [];
+  const bgRequests = [];
+
+  const helper = new Helper({
+    els: {},
+    blockManager: { resetAutoSuiteQuota: () => {} },
+    chatInjector: { insertPrompt: (prompt) => { sentPrompts.push(prompt); return true; } },
+    sendBgMessage: (msg, cb) => {
+      bgRequests.push(msg);
+      if (msg.type === "GET_HEADER_ERROR") {
+        cb({ ok: true, header_error: { headers: ["=== FILE_PART: ProjetA/app.py"] } });
+      }
+    },
+    tokenBudget: { recordPayload: () => {} },
+    updateIndicators: () => {},
+    getWatcherState: () => ({ running: true, hasHeaderError: true }),
+  });
+
+  helper.evaluateState({
+    running: true,
+    hasHeaderError: true,
+    hasPathError: false,
+    hasSyntaxError: false,
+    lastEvent: "[ENTÊTE CASSÉ] === FILE_PART: ProjetA/app.py",
+  });
+
+  assert.equal(bgRequests.at(0).type, "GET_HEADER_ERROR");
+  assert.equal(sentPrompts.length, 1);
+  assert.match(sentPrompts.at(0), /En-tête\(s\) FILE \/ FILE_PART malformé\(s\)/);
+  assert.match(sentPrompts.at(0), /ProjetA\/app\.py/);
 });

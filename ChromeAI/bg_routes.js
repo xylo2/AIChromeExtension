@@ -95,12 +95,10 @@ class BgMessageRouter {
     return { prevQuery, exportBody };
   }
 
-  /** Construit la table de correspondance des actions de messages supportées. */
-  buildRoutes(message) {
+  /** Construit les routes liées au projet, aux fichiers et aux erreurs du watcher. */
+  buildCoreRoutes(message, msgProj) {
     const enc = encodeURIComponent;
-    const msgProj = typeof message.project === "string" ? message.project : null;
     const todoFile = typeof message.file === "string" && message.file.trim() ? "?file=" + enc(message.file.trim()) : "";
-    const { prevQuery, exportBody } = this.buildExportArgs(message);
     return {
       REFRESH_STATUS: () => this.svc.checkStatus(true),
       SET_ACTIVE_PROJECT: async () => { await chrome.storage.local.set({ activeWorkspaceProject: String(message.project || "").trim() }); return this.svc.checkStatus(true); },
@@ -110,17 +108,24 @@ class BgMessageRouter {
       LIST_WORKSPACE_FOLDERS: () => (this.svc.nativeHelper ? this.svc.nativeHelper.listWorkspaceFolders(message.rootDir) : Promise.resolve({ ok: false, folders: [] })),
       GET_TODO_FILE: () => this.getWithProject("/todo-file" + todoFile, msgProj),
       SAVE_TODO_FILE: () => this.postWithProject("/todo-file", { content: String(message.content || ""), ...(message.file ? { file: String(message.file).trim() } : {}) }, 10000, "Erreur sauvegarde TODO.", msgProj),
+      GET_SYNTAX_ERROR: () => this.getJson("/last-syntax-error", 5000, "Erreur syntaxe indisponible."),
+      GET_PATH_ERROR: () => this.getJson("/last-path-error", 5000, "Erreur emplacement indisponible."),
+      GET_HEADER_ERROR: () => this.getJson("/last-header-error", 5000, "Erreur en-tête indisponible."),
+      PROCESS_CLIPBOARD_DIRECT: () => this.postJson("/process-clipboard", { text: String(message.text || "") }, 6000, "Assemblage direct KO."),
+      RESET_FILE_EVENT: () => this.postJson("/reset-file-event", { subject: String(message.subject || "") }, 5000, "Réinitialisation KO."),
+      IGNORE_FILE_EVENT: () => this.postJson("/ignore-file-event", { subject: String(message.subject || "") }, 5000, "Ignorer KO."),
+      READ_SAVED_FILE: () => this.getJson("/read-file?header=" + enc(message.header || ""), 5000, "Lecture KO.")
+    };
+  }
+  /** Construit les routes liées à l'export, Git, aux tests et au build de package. */
+  buildWorkflowRoutes(message, msgProj) {
+    const { prevQuery, exportBody } = this.buildExportArgs(message);
+    return {
       GET_TEST_RUNNER_ARGS: () => this.svc.getTestRunnerArgs(),
       BUILD_PACKAGE: () => this.postWithProject("/build-package", {}, 185000, "Erreur build_package.py", msgProj),
       START_BUILD_PACKAGE: () => this.postWithProject("/build-package-start", {}, 10000, "Démarrage build KO.", msgProj),
       POLL_BUILD_STREAM: () => this.getJson("/build-stream?offset=" + Number(message.offset || 0), 5000, "Flux KO."),
       STOP_BUILD_PACKAGE: () => this.postJson("/build-package-stop", {}, 8000, "Arrêt build KO."),
-      GET_SYNTAX_ERROR: () => this.getJson("/last-syntax-error", 5000, "Erreur syntaxe indisponible."),
-      GET_PATH_ERROR: () => this.getJson("/last-path-error", 5000, "Erreur emplacement indisponible."),
-      PROCESS_CLIPBOARD_DIRECT: () => this.postJson("/process-clipboard", { text: String(message.text || "") }, 6000, "Assemblage direct KO."),
-      RESET_FILE_EVENT: () => this.postJson("/reset-file-event", { subject: String(message.subject || "") }, 5000, "Réinitialisation KO."),
-      IGNORE_FILE_EVENT: () => this.postJson("/ignore-file-event", { subject: String(message.subject || "") }, 5000, "Ignorer KO."),
-      READ_SAVED_FILE: () => this.getJson("/read-file?header=" + enc(message.header || ""), 5000, "Lecture KO."),
       EXPORT_FOLDERS: () => this.getWithProject("/export-folders", msgProj),
       EXPORT_PREVIEW: () => this.getWithProject("/export-preview" + prevQuery, msgProj),
       EXPORT_PROJECT: () => this.postWithProject("/export-project", exportBody, 65000, "Erreur export.", msgProj),
@@ -133,6 +138,12 @@ class BgMessageRouter {
       START_PROJECT_TESTS: () => this.svc.startProjectTests(message.failedTests, message.extraArgs),
       GIT_PUSH: () => this.postWithProject("/git-push", { remote: message.remote || "origin", branch: message.branch || "HEAD" }, 65000, "Erreur git push.", msgProj)
     };
+  }
+
+  /** Construit la table de correspondance des actions de messages supportées. */
+  buildRoutes(message) {
+    const msgProj = typeof message.project === "string" ? message.project : null;
+    return { ...this.buildCoreRoutes(message, msgProj), ...this.buildWorkflowRoutes(message, msgProj) };
   }
 
   /** Route les messages provenant de la popup et des content scripts. */

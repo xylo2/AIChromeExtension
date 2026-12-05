@@ -15,6 +15,24 @@ def _normalize_rel_todo(raw_file: str) -> str:
     return str(raw_file or "").strip().replace("\\", "/").lstrip("/")
 
 
+def _resolve_explicit_todo(
+    base_real: str,
+    clean_rel: str,
+    is_within_roots_fn: Callable[[str, List[str]], bool],
+) -> Optional[str]:
+    """Valide et résout un chemin relatif explicite de fichier TODO autorisé."""
+    parts: List[str] = [p for p in clean_rel.split("/") if p]
+    is_root_todo: bool = len(parts) == 1 and parts[0].lower() == "todo.md"
+    is_doc_todo: bool = (
+        len(parts) == 2
+        and parts[0].lower() in TODO_SUBDIRS
+        and parts[1].lower().startswith("todo_")
+        and parts[1].lower().endswith(".md")
+    )
+    if not (is_root_todo or is_doc_todo):
+        return None
+    resolved: str = os.path.realpath(os.path.join(base_real, *parts))
+    return resolved if is_within_roots_fn(resolved, [base_real]) and os.path.isfile(resolved) else None
 def discover_project_todo_files(
     project_dir: str,
     is_within_roots_fn: Callable[[str, List[str]], bool],
@@ -49,6 +67,8 @@ def discover_project_todo_files(
                 short_lbl: str = fname[5:-3].replace("_", " ").strip() or fname
                 found.append({"path": rel_posix, "label": short_lbl})
     return found
+
+
 def find_project_todo_path(
     project_dir: str,
     is_within_roots_fn: Callable[[str, List[str]], bool],
@@ -60,18 +80,7 @@ def find_project_todo_path(
         return None
     clean_rel: str = _normalize_rel_todo(rel_file)
     if clean_rel:
-        parts: List[str] = [p for p in clean_rel.split("/") if p]
-        is_root_todo: bool = len(parts) == 1 and parts[0].lower() == "todo.md"
-        is_doc_todo: bool = (
-            len(parts) == 2
-            and parts[0].lower() in TODO_SUBDIRS
-            and parts[1].lower().startswith("todo_")
-            and parts[1].lower().endswith(".md")
-        )
-        if not (is_root_todo or is_doc_todo):
-            return None
-        resolved: str = os.path.realpath(os.path.join(base_real, *parts))
-        return resolved if is_within_roots_fn(resolved, [base_real]) and os.path.isfile(resolved) else None
+        return _resolve_explicit_todo(base_real, clean_rel, is_within_roots_fn)
     try:
         entries_by_low = {
             name.lower(): name
@@ -82,11 +91,10 @@ def find_project_todo_path(
         return None
     for cand in TODO_CANDIDATES:
         actual: Optional[str] = entries_by_low.get(cand.lower())
-        if not actual:
-            continue
-        resolved = os.path.realpath(os.path.join(base_real, actual))
-        if is_within_roots_fn(resolved, [base_real]) and os.path.isfile(resolved):
-            return resolved
+        if actual:
+            resolved = os.path.realpath(os.path.join(base_real, actual))
+            if is_within_roots_fn(resolved, [base_real]) and os.path.isfile(resolved):
+                return resolved
     for item in discover_project_todo_files(base_real, is_within_roots_fn):
         resolved = os.path.realpath(os.path.join(base_real, item["path"]))
         if is_within_roots_fn(resolved, [base_real]) and os.path.isfile(resolved):

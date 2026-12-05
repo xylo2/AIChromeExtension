@@ -1,6 +1,6 @@
 # Lot 1 — Bugs fonctionnels & qualité code
 
-- [ ] **1.4 Détection des en-têtes cassés (`assembler.py`, `status_server.py`, `content_automation.js`)** : bloquer les balises `FILE` / `FILE_PART` malformées, émettre `[ENTÊTE CASSÉ]`, exposer `/last-header-error` et transmettre à l'IA si `⚡ Fix ON`.
+- [x] **1.4 Détection des en-têtes cassés (`assembler.py`, `status_server.py`, `content_automation.js`)** : bloquer les balises `FILE` / `FILE_PART` malformées, émettre `[ENTÊTE CASSÉ]`, exposer `/last-header-error` et transmettre à l'IA si `⚡ Fix ON`.
 - [ ] **1.5 Débordement `SpillDetector` & masquage `END_FILE` (`spill_detector.js`, `block_controls_ui.js`)** : rattacher les listes/paragraphes hors bloc avant `END_FILE`, colorer la ligne de groupe en rouge (`gmc-row-spilled`) et masquer les balises `END_FILE` résiduelles.
 - [ ] **1.6 Bouton individuel `📋` sur blocs secondaires (`block_controls_ui.js`, `turn_grouper.js`)** : corriger la copie/purge individuelle du dernier membre d'un groupe multi-blocs et ajouter le test unitaire associé.
 - [ ] **1.7 Verrouillage `--no-clipboard` dans `Options de tests` (`test_args_menu.js`, `test_runner_api.py`)** : afficher `--no-clipboard` coché et `disabled` avec mention obligatoire navigateur.
