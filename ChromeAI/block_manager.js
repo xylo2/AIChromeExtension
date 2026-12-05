@@ -30,15 +30,24 @@ class CodeBlockManager {
     this.compactor = window.GmcTurnCompactorHelper
       ? new window.GmcTurnCompactorHelper(this.MAX_VISIBLE_TURNS, this.TURN_SELECTOR) : null;
     this.trackedBlocks = [];
-    this.purgedBlockKeys = new Map();
   }
 
-  /** Calcule une empreinte stable par en-tête et début de contenu pour survivre aux re-rendus DOM. */
+  /** Calcule une empreinte stable par en-tête et début de contenu. */
   computeBlockSignature(headerName, rawCode) {
     const hdr = String(headerName || "").trim();
     if (!hdr) return "";
     const body = String(rawCode || "").replace(/\s+/g, " ").trim();
     return `${hdr}|${body.slice(0, 160)}`;
+  }
+
+  /** Mémorise l'état purgé d'un bloc pour son tour de conversation parent. */
+  rememberPurgedForTurn(el, sig, customMessage) {
+    this.grouper?.rememberPurgedForTurn(this.findTurnContainer(el), sig, customMessage);
+  }
+
+  /** Retourne le message de purge si ce bloc a déjà été purgé dans ce tour. */
+  getPurgedMessageForTurn(el, sig) {
+    return this.grouper ? this.grouper.getPurgedMessageForTurn(this.findTurnContainer(el), sig) : null;
   }
 
   /** Vérifie si un bloc suivi a déjà été purgé du DOM. */
@@ -50,11 +59,11 @@ class CodeBlockManager {
   pruneDisconnectedBlocks() {
     this.trackedBlocks = this.trackedBlocks.filter((b) => b?.el && b.el.isConnected !== false);
   }
+
   /** Retourne tous les blocs suivis encore non purgés. */
   getUnpurgedBlocks() {
     return this.trackedBlocks.filter((b) => b?.el && b.el.isConnected !== false && !this.isItemPurged(b));
   }
-
   /** Retourne les blocs non purgés à partir de startItem inclus. */
   getUnpurgedBlocksFrom(startItem) {
     const idx = this.trackedBlocks.indexOf(startItem);
@@ -103,6 +112,7 @@ class CodeBlockManager {
     }
     return this.extractSingleItemCode(item);
   }
+
   /** Purge le contenu DOM d'un bloc en conservant son cache mémoire. */
   purgeDomOnly(item, customMessage = "Contenu copié et purgé", skipBudget = false) {
     const { el, headerName } = item;
@@ -112,7 +122,7 @@ class CodeBlockManager {
     const sig = item.blockSig || this.computeBlockSignature(headerName, rawBeforePurge || item.cachedCombinedCode);
     if (sig) {
       item.blockSig = sig;
-      this.purgedBlockKeys.set(sig, customMessage);
+      this.rememberPurgedForTurn(el, sig, customMessage);
     }
     const codeLen = String(item.cachedCombinedCode || "").length;
     if (codeLen > 0 && !skipBudget) {
@@ -125,7 +135,6 @@ class CodeBlockManager {
       return true;
     });
   }
-
   /** Indique si le bloc présente un débordement hors balise code. */
   isSpilledItem(item) {
     return Boolean(item?.hasSpill || item?.spilledNodes?.length > 0 || item?.cardEl?.classList?.contains?.("gmc-spilled"));
@@ -156,6 +165,7 @@ class CodeBlockManager {
   compactOldConversationTurns() {
     return this.compactor ? this.compactor.compactOldTurns() : 0;
   }
+
   /** Copie dans le presse-papiers et purge une liste de blocs cibles. */
   async copyAndPurgeTargets(targets, isAutoCycle = false) {
     if (targets.length === 0) return 0;
@@ -224,7 +234,7 @@ class CodeBlockManager {
       item.blockSig = this.computeBlockSignature(headerName, rawCode);
       this.trackedBlocks.push(item);
       this.preserveScrollAround(pre.parentElement || pre, () => { pre.parentNode.insertBefore(item.placeholderEl, pre); pre.classList.add("gmc-collapsed-code"); });
-      const prevPurgeMsg = item.blockSig ? this.purgedBlockKeys.get(item.blockSig) : null;
+      const prevPurgeMsg = item.blockSig ? this.getPurgedMessageForTurn(pre, item.blockSig) : null;
       if (prevPurgeMsg) this.purgeDomOnly(item, prevPurgeMsg, true);
     }
     this.groupTurnBlocks();

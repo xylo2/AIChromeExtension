@@ -2,7 +2,7 @@
 // Copyright (C) 2026 Utilisateur_A
 
 /**
- * Détection et récupération du code ayant débordé avant ou après un bloc <pre>.
+ * Détection et récupération du code ou Markdown ayant débordé avant ou après un <pre>.
  */
 class SpillDetector {
   /** Initialise les expressions régulières et le moteur heuristique associé. */
@@ -50,6 +50,7 @@ class SpillDetector {
     if (!t.includes("\n") && /\b(?:voici|corrigé|lignes|chacun|bloc|blocs|fichier|dans|avec|pour|cette|ceci|cela|here|below|following)\b/i.test(t) && !/^(?:\/\/|#|\/\*|import|from|const|let|var|def|class|function)\b/.test(t)) return false;
     return this.heuristics ? this.heuristics.looksLikeSpilledCode(text) : false;
   }
+
   /** Remonte les ancêtres d'un <pre> jusqu'à son conteneur de carte de code unique. */
   findCodeBlockWrapper(el) {
     const explicit = el?.closest?.(".aiModeUiCodeBlock__Container, .BpxUDf, .md-code-block");
@@ -63,28 +64,84 @@ class SpillDetector {
     }
     return curr;
   }
+  /** Convertit un élément liste (UL/OL) en lignes Markdown indentées. */
+  formatListToMarkdown(listNode, depth = 0) {
+    const isOrdered = listNode.tagName === "OL";
+    const indent = "  ".repeat(depth);
+    const lines = [];
+    let idx = 1;
+    for (const child of listNode.childNodes || []) {
+      if (child.nodeType !== Node.ELEMENT_NODE || child.tagName !== "LI") continue;
+      const prefix = isOrdered ? `${idx}. ` : "- ";
+      idx += 1;
+      const inlineParts = [];
+      const subLists = [];
+      for (const sub of child.childNodes || []) {
+        if (sub.nodeType === Node.ELEMENT_NODE && (sub.tagName === "UL" || sub.tagName === "OL")) {
+          subLists.push(this.formatListToMarkdown(sub, depth + 1));
+        } else {
+          inlineParts.push(this.extractMarkdownText(sub, depth));
+        }
+      }
+      const itemBody = inlineParts.join("").replace(/\n+/g, " ").trim();
+      if (itemBody) lines.push(`${indent}${prefix}${itemBody}`);
+      for (const sl of subLists) { if (sl) lines.push(sl); }
+    }
+    return lines.join("\n");
+  }
 
-  /** Convertit récursivement un nœud DOM en texte brut en préservant les sauts de ligne. */
-  extractFormattedText(node) {
+  /** Convertit récursivement un nœud DOM en Markdown brut en préservant titres, listes et code. */
+  extractMarkdownText(node, listDepth = 0) {
     if (!node) return "";
     if (node.nodeType === Node.TEXT_NODE) return this.normalizeText(node.textContent);
     if (node.nodeType !== Node.ELEMENT_NODE) return "";
-    if (node.tagName === "BR") return "\n";
+    const tag = String(node.tagName || "").toUpperCase();
+    if (tag === "BR") return "\n";
+    if (tag === "HR") return "---\n";
+    if (tag === "UL" || tag === "OL") return `${this.formatListToMarkdown(node, listDepth)}\n`;
+    if (tag === "CODE" && !node.closest?.("pre")) {
+      const bt = String.fromCharCode(96);
+      return `${bt}${this.normalizeText(node.textContent).trim()}${bt}`;
+    }
+    if (tag === "PRE") {
+      const innerRaw = this.extractRawCode(node);
+      return `${this.TRIPLE_BACKTICK}\n${innerRaw}\n${this.TRIPLE_BACKTICK}\n`;
+    }
     let inner = "";
-    for (const child of node.childNodes || []) inner += this.extractFormattedText(child);
-    return /^(DIV|P|LI|PRE|BLOCKQUOTE|TR)$/.test(node.tagName) ? `${inner}\n` : inner;
+    for (const child of node.childNodes || []) inner += this.extractMarkdownText(child, listDepth);
+    const trimmed = inner.replace(/\n+$/, "");
+    if (/^H[1-6]$/.test(tag)) return `${"#".repeat(Number(tag.slice(1)))} ${trimmed.trim()}\n`;
+    if (tag === "BLOCKQUOTE") {
+      const quoted = trimmed.split("\n").map((l) => `> ${l}`).join("\n");
+      return `${quoted}\n`;
+    }
+    return /^(DIV|P|LI|TR)$/.test(tag) ? `${inner}\n` : inner;
+  }
+
+  /** Vérifie si un marqueur === END_FILE === explicite suit startNode avant tout autre bloc FILE. */
+  hasClosingEndFileAhead(startNode) {
+    for (let sib = startNode, steps = 0; sib && steps < 120; sib = sib.nextSibling, steps += 1) {
+      if (sib.nodeType !== Node.ELEMENT_NODE || sib.classList?.contains("gmc-floating-bar")) continue;
+      if (sib.classList?.contains("gmc-placeholder") || sib.querySelector?.(".gmc-placeholder")) return false;
+      const raw = this.normalizeText(sib.textContent || "");
+      for (const ln of raw.split("\n").map((l) => l.trim()).filter(Boolean)) {
+        if (this.END_FILE_REGEX.test(ln)) return true;
+        if (this.FILE_TAG_REGEX.test(ln) || this.COMMIT_TAG_REGEX.test(ln)) return false;
+      }
+    }
+    return false;
   }
 
   /** Trouve le nœud frère précédent ou suivant le conteneur du bloc de code. */
   findEdgeSibling(el, direction) {
     const curr = this.findCodeBlockWrapper(el);
-    const prop = direction === "prev" ? "previousSibling" : "nextSibling";
-    return curr ? curr[prop] : null;
+    return curr ? curr[direction === "prev" ? "previousSibling" : "nextSibling"] : null;
   }
 
-  /** Parcourt les frères adjacents dans une direction pour récupérer le code débordé. */
+  /** Parcourt les frères adjacents dans une direction pour récupérer le code ou Markdown débordé. */
   scanDirection(startNode, direction) {
     const nodes = [], chunks = [], ticks = this.TRIPLE_BACKTICK, prop = direction === "prev" ? "previousSibling" : "nextSibling";
+    const boundedByEndFile = direction === "next" && this.hasClosingEndFileAhead(startNode);
     for (let sib = startNode; sib && nodes.length < 120; sib = sib[prop]) {
       if (sib.nodeType !== Node.ELEMENT_NODE || sib.classList?.contains("gmc-floating-bar")) continue;
       if (sib.classList?.contains("gmc-placeholder") || sib.querySelector?.(".gmc-placeholder")) break;
@@ -95,12 +152,12 @@ class SpillDetector {
         if (this.isBoundaryTag(first) || first.startsWith(ticks) || preRaw === ticks) break;
         nodes.push(sib); chunks.push(ticks + "\n" + preRaw + "\n" + ticks); continue;
       }
-      if (["HR", "UL", "OL"].includes(sib.tagName) || /^H[1-6]$/.test(sib.tagName)) break;
-      const rawFmt = this.extractFormattedText(sib), trimmed = rawFmt.trim();
+      if (!boundedByEndFile && (["HR", "UL", "OL"].includes(sib.tagName) || /^H[1-6]$/.test(sib.tagName))) break;
+      const rawFmt = this.extractMarkdownText(sib), trimmed = rawFmt.trim();
       if (!trimmed) continue;
       if (this.isFollowUpArtifact(trimmed) || this.isBoundaryTag(trimmed) || trimmed.startsWith(ticks)) break;
       if (this.isUiOrLangNoise(trimmed)) { if (direction === "prev") break; continue; }
-      if (!this.looksLikeSpilledCode(trimmed)) break;
+      if (!boundedByEndFile && !this.looksLikeSpilledCode(trimmed)) break;
       nodes.push(sib); chunks.push(rawFmt.replace(/\n+$/, ""));
     }
     if (direction === "prev") { nodes.reverse(); chunks.reverse(); }

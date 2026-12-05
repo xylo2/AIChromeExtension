@@ -15,7 +15,7 @@ Consulter `docs/TOOLS_ENVIRONMENT_INTERFACE.md` (ou `../tools/docs/TOOLS_ENVIRON
 * **Relecture des `git diff`** : relis systématiquement tout `git diff` fourni pour détecter toute régression ou altération avant de valider.
 
 ## 1. Format & limites des blocs Markdown (transport uniquement)
-* **Encadrement obligatoire** : encadre **chaque** fichier ou fragment dans un bloc de code Markdown (trois backticks ouvrants et fermants), avec `=== END_FILE ===` placé **à l'extérieur** du bloc.
+* **Encadrement obligatoire** : encadre **chaque** fichier ou fragment dans un bloc de code Markdown (trois backticks ouvrants et fermants), avec la balise de fin `END_FILE` placée **à l'extérieur** du bloc. Pour les fichiers `.md` (ou tout fichier contenant des balises `FILE`), utilise toujours le langage `text` sur la clôture ouvrante (jamais `markdown`) afin d'éviter que l'extension `ChromeAI` n'avale la balise de fin.
 * **Préfixe racine exact (mode multi-projet)** : conserve **impérativement** le préfixe de dossier tel qu'il apparaît dans les en-têtes de l'export (`--- AnonVault/... ---` -> `=== FILE: AnonVault/... ===`, `--- tools/... ---` -> `=== FILE: tools/... ===`), sans `/` initial ni `..`.
 * **Balise en 1re ligne à l'intérieur du bloc** :
   * Fichier complet (≤ 65 lignes) : `=== FILE: Projet/chemin/relatif/fichier.ext ===`
@@ -23,6 +23,7 @@ Consulter `docs/TOOLS_ENVIRONMENT_INTERFACE.md` (ou `../tools/docs/TOOLS_ENVIRON
   * Message de commit (uniquement sur demande explicite de l'utilisateur en fin de lot, jamais automatiquement dans les réponses intermédiaires) : `=== COMMIT_MESSAGE ===`
 * **Limites anti-troncature** : **≤ 65 lignes par bloc Markdown** (viser 45–62), **≤ 88 car./ligne**, **max 2 à 3 blocs/réponse**.
 * **Zéro ellipse & intégrité `1/N..N/N`** : toujours livrer le code intégral de chaque bloc (`...` ou diffs interdits) et l'ensemble des fragments `1/N` à `N/N`.
+
 ## 2. Fidélité au code existant, lisibilité & taille des fichiers
 * **Fidélité au code existant** : avant de modifier un fichier existant, relire son contenu exact dans l'export ou le contexte et préserver intégralement ses signatures, constantes et comportements (interdiction de réécrire un fichier de mémoire).
 * **Plafond strict par fichier et par fonction** : **250 lignes maximum par fichier source** et **35 lignes maximum par fonction/méthode**. Dès qu'un fichier approche 250 lignes, extrais des classes ou sous-modules dédiés plutôt que de le faire grossir.

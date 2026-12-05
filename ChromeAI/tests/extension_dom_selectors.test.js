@@ -54,3 +54,54 @@ test("SpillDetector, BlockVerificationHelper et TokenBudgetManager reconnaissent
   assert.equal(budget.getConversationTurnCount(), 1);
   assert.equal(budget.estimateConversationDomTokens(), 200);
 });
+test("SpillDetector récupère les titres, listes et citations Markdown débordés jusqu'à === END_FILE ===", () => {
+  const makeEl = (tag, children = [], text = "") => {
+    const el = {
+      nodeType: 1, tagName: tag, childNodes: [], children: [],
+      parentElement: null, nextSibling: null, previousSibling: null,
+      classList: { contains: () => false },
+      getAttribute: () => null,
+      closest: () => null,
+      querySelector: () => null,
+      querySelectorAll: () => [],
+      get textContent() {
+        return this.childNodes.length ? this.childNodes.map((c) => c.textContent).join("") : text;
+      }
+    };
+    children.forEach((c) => { c.parentElement = el; el.childNodes.push(c); if (c.nodeType === 1) el.children.push(c); });
+    return el;
+  };
+  const txt = (v) => ({ nodeType: 3, textContent: v });
+  const linkSiblings = (nodes) => {
+    nodes.forEach((n, i) => {
+      n.previousSibling = i > 0 ? nodes.at(i - 1) : null;
+      n.nextSibling = i + 1 < nodes.length ? nodes.at(i + 1) : null;
+    });
+  };
+
+  const sandbox = { window: {}, Node: { ELEMENT_NODE: 1, TEXT_NODE: 3 } };
+  vm.createContext(sandbox);
+  for (const mod of ["spill_heuristics.js", "spill_detector.js"]) {
+    vm.runInContext(fs.readFileSync(path.join(EXTENSION_DIR, mod), "utf-8"), sandbox);
+  }
+  const spill = new sandbox.window.GmcSpillDetector();
+
+  const pre = makeEl("PRE", [], "=== FILE: docs/TODO_TEST.md ===\n# Titre 1\n");
+  const h2 = makeEl("H2", [txt("Section 2")]);
+  const ul = makeEl("UL", [
+    makeEl("LI", [txt("[ ] Tâche "), makeEl("CODE", [txt("foo.py")])]),
+    makeEl("LI", [txt("[x] Tâche 2")])
+  ]);
+  const bq = makeEl("BLOCKQUOTE", [txt("Note importante")]);
+  const endMarker = makeEl("P", [txt("=== END_FILE ===")]);
+  const afterProse = makeEl("P", [txt("Explication hors fichier")]);
+  linkSiblings([pre, h2, ul, bq, endMarker, afterProse]);
+
+  const res = spill.collect(pre);
+  assert.equal(res.nodes.length, 3);
+  assert.ok(res.afterText.includes("## Section 2"));
+  assert.ok(res.afterText.includes("- [ ] Tâche `foo.py`"));
+  assert.ok(res.afterText.includes("- [x] Tâche 2"));
+  assert.ok(res.afterText.includes("> Note importante"));
+  assert.equal(res.afterText.includes("Explication hors fichier"), false);
+});
