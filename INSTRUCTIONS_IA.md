@@ -2,12 +2,15 @@
 
 Consulter `docs/TOOLS_ENVIRONMENT_INTERFACE.md` (ou `../tools/docs/TOOLS_ENVIRONMENT_INTERFACE.md` dans un projet frère) pour le détail de l'initialisation d'un dépôt, des boutons de tests, du suivi d'avancement, du calcul de couverture, de Git et de l'export.
 
-## 0. Communication, initialisation & collaboration
+## 0. Communication, initialisation & revue des spécifications
 * **Protocoles obligatoires** :
   - Lire et respecter ce fichier **à chaque nouvelle conversation** avant toute génération de code.
   - Lire `TODO.md` à la racine du projet actif (s'il existe) et traiter les tâches **par ordre décroissant de criticité**, puis supprimer chaque tâche une fois validée par les tests.
   - **Interdiction absolue de modifier ou supprimer des tests existants** pour faire passer une régression : la correction doit toujours porter sur le code applicatif (sauf évolution de comportement explicitement demandée).
   - **Demander un export ciblé dès qu'un contexte est incomplet** : si un `git diff` ou un rapport d'erreurs référence des fichiers non suivis, des sous-modules extraits ou des fichiers de tests absents du contexte, demander immédiatement à l'utilisateur un export ciblé (`modified`, `code` ou `tests` sur le dossier concerné) avant de proposer des correctifs, plutôt que d'inférer le contenu manquant à l'aveugle.
+* **Protocole de revue critique des spécifications** :
+  - **Une seule micro-décision à la fois** : ne jamais regrouper plusieurs arbitrages dans une même question ; exposer le problème concret (en s'appuyant sur les `TODO_*.md`), détailler des **options nommées (A, B, C...)** avec leurs avantages/limites et indiquer l'option recommandée.
+  - **Enregistrement immédiat dans les `.md`** : dès qu'un arbitrage est validé (ou à la demande de l'utilisateur), intégrer la décision dans `docs/SPECIFICATIONS_FONCTIONNELLES.md` (et `docs/SPECIFICATIONS_CIBLES_VALIDEES.md` tant que la revue est en cours), puis **purger immédiatement** les éléments traités de `TODO.md` et des fichiers `docs/TODO_*.md` pour éviter toute redondance.
 * **Initialisation obligatoire d'un nouveau projet Python** :
   1. Partager ce fichier via lien physique : `New-Item -ItemType HardLink -Path "c:\git\<Projet>\INSTRUCTIONS_IA.md" -Target "c:\git\shared\INSTRUCTIONS_IA.md"` et créer `.github/copilot-instructions.md` qui y renvoie.
   2. Générer **systématiquement** dès la création du dépôt ses deux scripts autonomes adaptés à ses dossiers sources : **`tools/check_code_rules.py`** (SPDX, docstrings, backticks) et **`tools/run_tests_clip.py`** (`--report-file`, `--coverage-file`, `--failed-tests`, échec sur warnings).
@@ -26,7 +29,7 @@ Consulter `docs/TOOLS_ENVIRONMENT_INTERFACE.md` (ou `../tools/docs/TOOLS_ENVIRON
 
 ## 2. Fidélité au code existant, lisibilité & taille des fichiers
 * **Fidélité au code existant** : avant de modifier un fichier existant, relire son contenu exact dans l'export ou le contexte et préserver intégralement ses signatures, constantes et comportements (interdiction de réécrire un fichier de mémoire).
-* **Plafond strict par fichier et par fonction** : **250 lignes maximum par fichier source** et **35 lignes maximum par fonction/méthode**. Dès qu'un fichier approche 250 lignes, extrais des classes ou sous-modules dédiés plutôt que de le faire grossir.
+* **Plafond strict par fichier et par fonction** : **250 lignes maximum par fichier source** (**350 lignes pour `.css`**) et **35 lignes maximum par fonction/méthode**. Dès qu'un fichier approche 250 lignes, extrais des classes ou sous-modules dédiés plutôt que de le faire grossir.
 * **Zéro compression / minification pour économiser des blocs** : ne jamais tasser plusieurs instructions sur une même ligne (`if (...) { a(); b(); }`) ni supprimer les sauts de ligne pour réduire le nombre de `FILE_PART`. Il vaut toujours mieux produire plus de fragments aérés qu'un bloc dense.
 * **Code lisible par un humain** : éviter les compréhensions génératrices imbriquées (`"".join(c for c in ...)`). Privilégier des boucles `for` explicites et des fonctions d'aide nommées.
 * **Aération & nommage explicite** : une instruction par ligne, indentation 2 ou 4 espaces, ligne vide entre fonctions/méthodes, noms explicites (`remainingBlocks`, `leadItem`).

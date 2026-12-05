@@ -106,107 +106,47 @@ Le parseur reconnait les balises suivantes en première ligne d'un bloc (avec ou
 
 ### 4.1 Popup de contrôle (`popup.html` / `popup.js`)
 - Affiche le statut en temps réel (**ACTIF** / **HORS LIGNE**), le répertoire racine du workspace et le PID du processus.
-- Permet de configurer (lorsque le watcher est arrêté) :
-  - La racine du workspace (`C:\git` par défaut).
-  - Le chemin relatif du lanceur de tests (`tools/run_tests_clip.py` par défaut).
-  - Les options CLI supplémentaires de `watch_clipboard.py`.
+- Permet de configurer (lorsque le watcher est arrêté) la racine du workspace (`C:\git` par défaut), le chemin relatif du lanceur de tests (`tools/run_tests_clip.py` par défaut) et les options CLI supplémentaires de `watch_clipboard.py`.
 - Affiche l'équivalent CLI copiable et, si l'hôte Native Messaging n'est pas encore enregistré, la commande PowerShell d'installation (`install_native_host.py <ID_EXTENSION>`).
 
 ### 4.2 Barre flottante et boutons rapides du compositeur
 La barre flottante (`.gmc-floating-bar`, en bas à droite de la page) s'adapte dynamiquement à l'état du service et aux capacités du projet sélectionné :
 - **État hors ligne** : affiche uniquement `🔴 Watcher OFF` (cliquable pour démarrer le service).
-- **Rangée 1 — Service, projet, budget & automatisation** :
-  - `🟢 Watcher actif` (état du service local).
-  - Sélecteur de projet (`.gmc-project-select`) : permet de basculer instantanément entre la racine `.` et les sous-projets détectés (réinitialise l'état des tests, ferme les popins ouvertes et met à jour les capacités).
-  - Pastille de budget de contexte (`📊 ~N / Max`) : affiche la consommation estimée ; un clic insère un prompt demandant à l'IA de confirmer la justesse de l'estimation.
-  - `⚡ Fix ON/OFF` : active/désactive l'envoi automatique des erreurs de syntaxe et troncatures `[TRUNC]` à l'IA.
-  - `🔄 Cycle ON/OFF` (`⏸️ Cycle (1er bloc)` tant qu'aucune copie manuelle n'a été effectuée) : active/désactive le cycle autonome complet.
-- **Rangée 2 — Actions projet** :
-  - `🆕 Nouveau chat` : ouvre une nouvelle conversation vierge après confirmation.
-  - `📝 TODO` : ouvre l'éditeur modal à onglets des fichiers TODO (`TODO.md` et `docs/TODO_*.md`, visible dès qu'au moins un fichier TODO existe dans le projet actif).
-  - `📦 Exporter le projet` : ouvre le menu de sélection du périmètre d'export.
-  - `🔨 Générer le package` + `📄 Sortie build` : lance `tools/build_package.py` en streaming (visible si le script existe).
-  - `🔀 Modifications Git` + `💬 Message de commit` : inspecte `git status` et pilote le workflow diff/commit/push.
-- **Rangée 3 — Tests unitaires** :
-  - `🧪 Lancer les tests` (raccourci `Alt+T`) : ouvre la fenêtre d'options CLI puis exécute les tests.
-  - `🎯 Relancer les tests KO (N)` : apparaît dès qu'au moins un test échoue et relance uniquement les tests en échec.
-  - `📋 Sortie tests` : ouvre/masque la console de sortie des tests.
-  - `📊 Couverture de tests (XX.X%)` / `✅ Couv. 100.0%` : apparaît uniquement lorsque **100 % des tests réussissent** et permet d'insérer le rapport des lignes non couvertes dans le chat.
-- **Rangée 4 — DOM & historique** :
-  - Pastille d'état d'assemblage (`✅ [OK]`, `✅ [COMPLET]`, `⏳ [EN ATTENTE]`, `⚠️ [SYNTAXE]`, `⚠️ [TAILLE]`, `⛔ [TRUNC]`, `🔒 [VERROUILLÉ]`, `⛔ [BLOQUÉ]`) : ouvre la popin des 10 derniers fichiers suivis (`Suivi d'assemblage`, avec actions `↩️ Restaurer`, `🔒/🔓`, `Réinitialiser`, `Ignorer`).
-  - `🧹 Purger DOM` : purge manuellement tous les blocs de code du DOM et replie les anciens tours de conversation.
-- **Groupe rapide près du compositeur (à côté du bouton `+`)** :
-  - Pastille de file d'attente **`📥 1 message en attente`** lorsqu'un envoi automatique est différé pendant la saisie utilisateur (permet d'envoyer, fusionner avec le brouillon ou annuler).
-  - Action contextuelle prioritaire (`🚨 Corriger syntaxe` ou `💬 Générer commit`), bouton d'envoi du lot suivant (`📤 Lot k/N`) sur DeepSeek, `Oui`, `Continue` (raccourci `Alt+S`) et `🎲 Excuse`.
+- **Rangée 1 — Service, projet, budget & automatisation** : `🟢 Watcher actif`, sélecteur de projet (`.gmc-project-select`), pastille de budget de contexte (`📊 ~N / Max`), `⚡ Fix ON/OFF` et `🔄 Cycle ON/OFF` (`⏸️ Cycle (1er bloc)` tant qu'aucune copie manuelle n'a été effectuée).
+- **Rangée 2 — Actions projet** : `🆕 Nouveau chat`, `📝 TODO` (éditeur à onglets pour `TODO.md` et `docs/TODO_*.md`), `📦 Exporter le projet`, `🔨 Générer le package` + `📄 Sortie build`, `🔀 Modifications Git` + `💬 Message de commit`.
+- **Rangée 3 — Tests unitaires** : `🧪 Lancer les tests` (`Alt+T`), `🎯 Relancer les tests KO (N)`, `📋 Sortie tests` et `📊 Couverture de tests (XX.X%)` / `✅ Couv. 100.0%` (uniquement à 100 % de réussite).
+- **Rangée 4 — DOM & historique** : pastille d'état d'assemblage (ouvre la popin `Suivi d'assemblage` des 10 derniers fichiers suivis avec `↩️ Restaurer`, `🔒/🔓`, `Réinitialiser`, `Ignorer`) et `🧹 Purger DOM`.
+- **Groupe rapide près du compositeur (à côté du bouton `+`)** : pastille de file d'attente **`📥 1 message en attente`**, action contextuelle prioritaire (`🚨 Corriger syntaxe` ou `💬 Générer commit`), `📤 Lot k/N` sur DeepSeek, `Oui`, `Continue` (`Alt+S`) et `🎲 Excuse`.
 
 ### 4.3 Gestion des blocs de code et récupération des débordements (`CodeBlockManager` & `SpillDetector`)
-1. **Détection et repliage automatique** :
-   - Tout `<pre>` contenant une balise `=== FILE: ... ===`, `=== FILE_PART: ... ===` ou un `<svg>` autonome est replié derrière une carte compacte (`.gmc-placeholder`) affichant le chemin cible, son nombre de lignes et un badge d'alerte si le bloc dépasse `75` lignes (jaune) ou présente un débordement hors bloc (rouge).
-   - Le bouton natif *Copier* est remplacé dans l'en-tête du bloc par **`📋 Copier & purger`** (qui copie et purge ce bloc et les suivants) et l'icône **Vérifier avec l'IA** (`verifyWithAi`, qui joint le fichier réellement écrit sur disque via `GET /read-file` pour contrôle d'intégrité).
-2. **Regroupement par tour (`groupTurnBlocks`)** :
-   - Lorsque la réponse d'un même tour contient plusieurs blocs de code, les cartes secondaires sont regroupées visuellement sous la carte de tête avec synthèse des langages (ex. `python et css`), tout en conservant un bouton individuel par ligne et un bouton `📋 Copier le reste & purger (N blocs)` après copie partielle.
-3. **Récupération des débordements hors bloc (`SpillDetector`)** :
-   - Si l'interface web (Google AI / DeepSeek) tronque prématurément la balise Markdown et affiche la suite du code en paragraphes ou blocs adjacents avant `=== END_FILE ===`, `SpillDetector` collecte les nœuds frères avant et après le `<pre>`, les réintègre dans le code copié et masque les artefacts DOM résiduels.
-4. **Purge DOM strictement explicite et repliage des tours anciens (`TurnCompactorHelper`)** :
-   - Aucun bloc n'est jamais purgé spontanément lors d'un scan : la purge (`purgeDomOnly`) n'intervient **que** sur action explicite de copie/purge (manuelle ou en mode `Cycle ON`) ou sur clic du bouton **`🧹 Purger DOM`**.
-   - Le bouton **`🧹 Purger DOM`** purge tous les blocs actifs et replie les tours de conversation anciens au-delà des 4 derniers tours visibles derrière une pastille cliquable `(Afficher)`.
+1. **Détection et repliage automatique** : tout `<pre>` contenant une balise `=== FILE: ... ===`, `=== FILE_PART: ... ===` ou un `<svg>` autonome est replié derrière une carte compacte (`.gmc-placeholder`), avec badge d'alerte jaune si > `75` lignes ou rouge en cas de débordement hors bloc.
+2. **En-tête et regroupement par tour (`groupTurnBlocks`)** : remplace le bouton natif *Copier* par **`📋 Copier & purger`** et **Vérifier avec l'IA** (`GET /read-file`), et regroupe visuellement les blocs d'un même tour sous la carte de tête.
+3. **Récupération des débordements hors bloc (`SpillDetector`)** : collecte les nœuds frères avant et après le `<pre>` jusqu'à `=== END_FILE ===`, les réintègre dans le code copié et masque les artefacts DOM résiduels.
+4. **Purge DOM explicite, survie SPA/F5 et repliage des anciens tours (`TurnCompactorHelper`)** : la purge (`purgeDomOnly`) n'intervient que sur action explicite ou en mode `Cycle ON`. L'état purgé est indexé par **`(turnIndex, blockSig)`** et persisté dans `chrome.storage.local` par **`conversationKey`** (plafond glissant de **30 conversations**, sans effacement lors du clic sur `🆕 Nouveau chat`). Le bouton **`🧹 Purger DOM`** replie également les tours anciens au-delà des 4 derniers visibles.
 
 ### 4.4 Suivi monotone de la consommation de contexte (`TokenBudgetManager`)
-- **Plafonds par plateforme** : `1 000 000` tokens sur Google AI Mode (`google.*`), `128 000` tokens sur DeepSeek (`deepseek.com`).
-- **Estimation cumulative et monotone** : additionne le surcoût système initial (`1 800` tokens), les prompts et pièces jointes envoyés (`promptTokens`), les blocs de réponse purgés dédupliqués (`purgedTokens`), les pièces jointes ajoutées manuellement via `input[type="file"]` et le volume DOM courant.
-- **Persistance par conversation (`TokenBudgetStorageHelper`)** : sauvegarde l'état dans `chrome.storage.local` par clé de conversation (`deepseek:<id>`, `conv:<id>`, `path:...` ou `session:...`) et migre automatiquement le volume d'un export effectué juste avant l'ouverture d'un nouveau chat (`gmcPendingExportTokens`, TTL `120 s`).
-- **Indicateurs visuels et seuil critique** :
-  - **< 40 %** : pastille verte (`📊 ~X / Max tok`) et contour vert du compositeur.
-  - **40 % – 69 %** : pastille orange (`🟠 ~X / Max tok (XX%)`), contour orange et recommandation de l'export `skeleton`.
-  - **≥ 70 %** : pastille rouge (`🔴 ~X / Max tok (XX%)`), contour rouge, recommandation de l'export `modified` et demande de confirmation avant tout export volumineux.
+- **Plafonds et persistance** : `1 000 000` tokens sur Google AI Mode (`google.*`), `128 000` tokens sur DeepSeek (`deepseek.com`), persisté par `conversationKey` dans `chrome.storage.local` (avec migration `gmcPendingExportTokens`, TTL `120 s`).
+- **Indicateurs visuels** : vert (< `40 %`), orange (`40 % – 69 %`, recommande `skeleton`), rouge (`≥ 70 %`, demande confirmation avant export volumineux).
 ### 4.5 Cycle automatique autonome (`CycleAutomationHelper`)
-Le mode `🔄 Cycle ON` permet d'enchaîner automatiquement les tours de génération, de copie et de tests sous contrôle strict :
-1. **Armement explicite** : l'activation de `Cycle ON` place le bouton en état d'attente (`⏸️ Cycle (1er bloc)`). Le cycle ne démarre qu'après la **première copie manuelle** d'un bloc par l'utilisateur (`armedByManualCopy = true`).
-2. **Attente de fin de génération (`isAssistantStreaming`)** : tant qu'un bouton *Arrêter* / *Stop* est actif dans le DOM, aucune copie ni envoi n'est déclenché.
-3. **Copie et purge des blocs propres** : `650 ms` après stabilisation du DOM, les nouveaux blocs complets sans débordement sont copiés et purgés automatiquement (`copyAndPurgeAll(true)`), et leurs fichiers sont placés en attente de validation syntaxique (`pendingVerifyFiles`).
-4. **Analyse des directives de l'IA (`CycleDirectivesHelper`)** :
-   - Si la prose finale de l'IA demande `Continue` (pour recevoir la suite d'un découpage), `Continue` est envoyé automatiquement (sauf si l'utilisateur rédige un brouillon, auquel cas le message est mis en file d'attente `📥`).
-   - Si la prose demande de lancer les tests et que des fichiers découpés sont encore `[ATTENTE]`, l'extension réclame automatiquement les fragments manquants. Sinon, elle déclenche l'exécution des tests.
-5. **Garde-fous d'arrêt automatique (repasse sur `Cycle OFF`)** :
-   - **Succès des tests (`Tests OK`)** : arrêt immédiat du cycle dès que la suite complète passe au vert.
-   - **4 échecs consécutifs de tests** : arrêt du cycle et envoi d'un message demandant à l'IA de reconsidérer son diagnostic.
-   - **Bloc rouge corrompu** : si un bloc avec débordement (`hasSpill`) provoque une erreur `[SYNTAXE]`, arrêt immédiat, purge du cache via `RESET_FILE_EVENT` et demande de régénération en blocs ≤ 65 lignes.
-   - **Seuil de sécurité budget (75 %)** : arrêt préventif avec alerte pour ouvrir un nouveau chat avant saturation.
-   - **Plafond de 12 tours automatiques** : arrêt de sécurité après 12 interactions autonomes consécutives.
+- **Armement et exécution** : s'arme après la **première copie manuelle** d'un bloc, attend la fin du streaming (`isAssistantStreaming`), copie et purge automatiquement les blocs propres `650 ms` après stabilisation, et suit les directives de l'IA (`Continue` ou lancement des tests une fois toutes les parties reçues).
+- **Garde-fous d'arrêt (repasse sur `Cycle OFF`)** : arrêt au vert (`Tests OK`), au 4e échec consécutif de tests, sur bloc rouge corrompu (`[SYNTAXE]`), à `75 %` du budget de contexte ou après `12` tours automatiques.
 
 ### 4.6 Panneaux flottants et workflows intégrés
-- **Panneau Git (`GitPanelManager` & `GitCommitUiHelper`)** :
-  - Liste les fichiers modifiés avec cases à cocher et propose **`📤 Diff seul et fermer`** (contexte sans commit) ou **`💬 Diff + Commit et fermer`** (analyse du diff + génération du bloc `=== COMMIT_MESSAGE ===`), en joignant automatiquement le contenu actuel des fichiers `TODO.md` et `docs/TODO_*.md` du projet actif.
-  - Sous chaque bloc `=== COMMIT_MESSAGE ===`, injecte **`📋✅ Copier & git commit`** (en préservant strictement la position de scroll), puis après succès affiche **`🚀 git push origin HEAD`** et **`🆕 Nouveau chat & Exporter`**.
-- **Panneau Tests & Options CLI (`TestActionsController`, `TestArgsMenuManager`, `TestOutputPanelManager`)** :
-  - Découvre dynamiquement les options `argparse` et `sys.argv` du script de tests (cases à cocher, liste cochable pour `--failed-tests`, champs texte mémorisés par script).
-  - Affiche la progression en direct (`done/total`), bascule entre **Synthèse** et **Détail**, et expose un bouton **`📄 Voir <fichier>`** pour inspecter ou envoyer à l'IA chaque rapport `--report-file` ou `--coverage-file` généré.
-  - En cas d'échec, tronque le rapport à `6 500` caractères et l'insère automatiquement dans le chat (en préservant tout brouillon saisi par l'utilisateur).
-- **Éditeur multi-TODO (`TodoPanelManager`)** : permet de naviguer par onglets entre `TODO.md` et tous les fichiers `docs/TODO_*.md` du projet actif dans une popin déplaçable/redimensionnable, d'enregistrer sur disque (`💾 Enregistrer`, avec sauvegarde `.bak`) ou de joindre à la conversation (`→ Envoyer à l'IA` par onglet ou consolidé).
-- **Aperçu SVG (`SvgPreviewManager`)** : affiche une infobulle avec damier de transparence au survol des blocs SVG (animés ou statiques) et permet le téléchargement direct en `.svg`.
+- **Panneau Git (`GitPanelManager` & `GitCommitUiHelper`)** : sélection des fichiers modifiés, **`📤 Diff seul et fermer`** ou **`💬 Diff + Commit et fermer`** (en joignant automatiquement le contenu de `TODO.md` et `docs/TODO_*.md` du projet actif), bouton **`📋✅ Copier & git commit`** sous `=== COMMIT_MESSAGE ===`, puis **`🚀 git push origin HEAD`** et **`🆕 Nouveau chat & Exporter`**.
+- **Panneau Tests & Options CLI (`TestActionsController`, `TestArgsMenuManager`, `TestOutputPanelManager`)** : inspection AST des options CLI, case `--no-clipboard` affichée **cochée et verrouillée (`disabled`)** avec mention obligatoire dans le navigateur, progression en direct (`done/total`), bascule **Synthèse** / **Détail**, boutons **`📄 Voir <fichier>`** sur les rapports générés et insertion tronquée (`6 500` car.) en cas d'échec.
+- **Éditeur multi-TODO (`TodoPanelManager`)** et **Aperçu SVG (`SvgPreviewManager`)** : navigation par onglets sur `TODO.md` et `docs/TODO_*.md` avec sauvegarde `.bak` ; infobulle SVG avec damier et téléchargement `.svg`.
 
 ---
 
 ## 5. Spécifications de l'outil d'export `export` (`ProjectExporter`)
 
-### 5.1 Modes d'export disponibles
-1. **`modified` (`⚡ Fichiers modifiés Git uniquement`)** : exporte uniquement les fichiers modifiés ou non suivis détectés par `git status --porcelain -uall` dans le projet cible.
-2. **`skeleton` (`🦴 Squelette / Signatures`)** : extrait uniquement les imports et signatures de classes/fonctions pour `.py` (via `ast`) et `.js` (via regex), réduisant le volume d'environ 85 %.
-3. **`code` (`💻 Code uniquement`)** : exporte les fichiers applicatifs et fichiers racine en excluant les dossiers `tests`, `test`, `__tests__` et fichiers `test_*` / `*.test.js`.
-4. **`tests` (`🧪 Tests uniquement`)** : exporte uniquement les suites de tests et les fichiers de configuration racine.
-5. **`full` (`📦 Export complet`)** : exporte l'ensemble des fichiers sources et des tests respectant `.gitignore` et `config.ini`.
-
-### 5.2 Filtrage, éléments complémentaires et découpage en lots
-- **Filtrage par sous-dossiers (`include_subpaths`)** : permet de restreindre l'export à une sélection de répertoires de premier niveau tout en conservant les fichiers racine essentiels.
-- **Éléments complémentaires (`include_extras`)** :
-  - **Ensemble des fichiers TODO du projet actif (`TODO.md` + `docs/TODO_*.md`)** (décoché par défaut dans le menu).
-  - **Contrats d'interface des projets frères (`../<Projet>/doc(s)/*_interface.md`)** : détectés automatiquement dans les répertoires voisins du workspace et cochés par défaut pour garantir le respect des API inter-projets.
-- **Manifeste récapitulatif (`build_manifest`)** : génère en tête de fichier la liste des fichiers inclus avec leur nombre de lignes, leur estimation en tokens, les alertes de taille (`[>75l]`, `[>250l ⚠️]`, `[>350l ⚠️]` pour `.css`) et la liste des fichiers omis.
-- **Découpage automatique sur DeepSeek (`ExportChunkSenderManager`)** : lorsque l'extension est utilisée sur `deepseek.com` et que l'export dépasse `22 000` tokens, `splitExportIntoChunks` découpe l'archive aux frontières de fichiers en lots numérotés (`_part1_of_N.txt`) et enchaîne automatiquement l'envoi de chaque lot dès réception de l'accusé `Lot k/N reçu`.
+### 5.1 Modes d'export et filtrage
+- **Modes** : `modified` (fichiers modifiés Git), `skeleton` (signatures via `ast` / regex), `code` (hors tests), `tests` (suites de tests uniquement), `full` (export complet).
+- **Filtrage et compléments** : restriction par sous-dossiers (`include_subpaths`), inclusion optionnelle des fichiers TODO du projet actif (décochée par défaut) et des contrats d'interface frères `../<Projet>/doc(s)/*_interface.md` (cochés par défaut).
+- **Manifeste et découpage DeepSeek** : manifeste récapitulatif en tête de fichier (lignes, tokens, alertes `>75l` / `>250l` / `>350l` CSS) et découpage automatique en lots ≤ `22 000` tokens (`_part1_of_N.txt`) sur `deepseek.com`.
 
 ---
 
-## 6. Règles de qualité et critères de qualité transverses
+## 6. Règles de qualité transverses
 - **Limites structurelles** : maximum **250 lignes** par fichier source applicatif (`.py`, `.js`, `.html`), **350 lignes** pour les feuilles de style (`.css`), et **35 lignes** recommandées (50 max) par fonction/méthode.
-- **Licence et documentation** : en-tête `SPDX-License-Identifier: GPL-3.0-or-later`, identifiants en anglais, commentaires/docstrings en français.
-- **Validation** : 100 % des suites unitaires Python (`unittest`) et JavaScript (`node --test`) au vert, 0 avertissement (`ResourceWarning`), couverture minimale de **85 %**.
+- **Licence et validation** : en-tête `SPDX-License-Identifier: GPL-3.0-or-later`, identifiants en anglais, docstrings/commentaires en français, **100 % des tests au vert**, **0 avertissement** et couverture minimale de **85 %**.
