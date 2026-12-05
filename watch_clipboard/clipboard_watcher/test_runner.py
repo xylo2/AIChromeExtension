@@ -15,7 +15,7 @@ from typing import Callable, Dict, List, Optional, Set, Tuple
 def find_node_binary(search_root: Optional[Path] = None) -> Optional[str]:
     """Recherche l'exécutable Node.js dans l'environnement Python, venv ou PATH."""
     candidates: List[Path] = []
-    py_dir: Path = Path(sys.executable).resolve().parent
+    py_dir: Path = Path(sys.executable).parent
     candidates.extend([py_dir / "node.exe", py_dir / "node"])
     if search_root is not None:
         for base in (search_root, search_root.parent, search_root.parent.parent):

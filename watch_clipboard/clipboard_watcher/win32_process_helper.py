@@ -61,7 +61,7 @@ def resolve_python_executable() -> str:
     for raw in candidates:
         if not raw:
             continue
-        resolved: str = os.path.realpath(raw) if os.path.exists(raw) else raw
+        resolved: str = os.path.normpath(raw)
         if not is_bare_windowsapps_alias(resolved):
             if os.path.basename(resolved).lower() == "pythonw.exe":
                 console_cand: str = os.path.join(os.path.dirname(resolved), "python.exe")

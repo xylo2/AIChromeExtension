@@ -48,7 +48,7 @@ class NativeHostInstaller:
         for raw in ([base_exe, current_exe] if base_exe else [current_exe]):
             if not raw:
                 continue
-            resolved: str = os.path.realpath(raw) if os.path.exists(raw) else raw
+            resolved: str = os.path.normpath(raw)
             if os.path.basename(resolved).lower() == "pythonw.exe":
                 resolved = os.path.join(os.path.dirname(resolved), "python.exe")
             if not cls._is_windowsapps_path(resolved) and os.path.isfile(resolved):
@@ -64,7 +64,6 @@ class NativeHostInstaller:
                 if os.path.isfile(match):
                     return match
         return shutil.which("python.exe") or shutil.which("python") or str(current_exe)
-
     def _resolve_console_python(self) -> str:
         """Retourne le chemin vers l'interpréteur Python console adapté au système."""
         return self.find_real_windows_python(sys.executable, project_dir=self.project_dir) if os.name == "nt" else str(Path(sys.executable))
