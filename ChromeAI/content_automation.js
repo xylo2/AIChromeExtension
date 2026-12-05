@@ -2,7 +2,7 @@
 // Copyright (C) 2026 Utilisateur_A
 
 /**
- * Automatisation des corrections syntaxiques, d'en-têtes cassés et du cycle complet.
+ * Automatisation des corrections syntaxiques, troncatures, en-têtes et cycle complet.
  */
 class ContentAutomationHelper {
   /** Initialise les compteurs d'auto-fix et l'assistant de cycle automatique. */
@@ -48,6 +48,7 @@ class ContentAutomationHelper {
     chrome.storage?.local?.set?.({ gmcAutoFix: true });
     this.syncToggleButtons();
   }
+
   /** Charge les préférences d'automatisation depuis chrome.storage.local. */
   loadPrefs() {
     this.autoFixEnabled = true;
@@ -59,7 +60,6 @@ class ContentAutomationHelper {
       this.syncToggleButtons();
     });
   }
-
   /** Arrête immédiatement le cycle automatique complet et met à jour l'interface. */
   stopAutoCycle() {
     this.cycle?.stop();
@@ -88,14 +88,17 @@ class ContentAutomationHelper {
     }, 6500);
   }
 
-  /** Indique si l'auto-fix prend déjà en charge l'erreur syntaxique courante. */
+  /** Indique si l'auto-fix prend déjà en charge l'erreur syntaxique ou troncature courante. */
   isHandlingCurrentError() {
     const st = this.ctx.getWatcherState?.();
-    if (!this.autoFixEnabled || !st?.hasSyntaxError) return false;
-    const fk = this.extractSyntaxEventFile(st.lastEvent || "") || "__default__";
+    const ev = String(st?.lastEvent || "");
+    const hasErr = Boolean(st?.hasSyntaxError || /^\[(?:SYNTAXE|TRUNC)\]/i.test(ev));
+    if (!this.autoFixEnabled || !hasErr) return false;
+    const fk = this.extractSyntaxEventFile(ev) || "__default__";
     const tries = this.autoSyntaxAttemptsByFile.get(fk) || 0;
     return tries < this.MAX_AUTO_SYNTAX_PER_FILE || Boolean(this.autoFixNoticeLabel);
   }
+
   /** Synchronise le libellé, aria-pressed et les classes CSS des boutons Auto. */
   syncToggleButtons() {
     const { els } = this.ctx;
@@ -108,21 +111,16 @@ class ContentAutomationHelper {
     }
     if (els.autoTestBtn) {
       const armed = Boolean(this.cycle?.armedByManualCopy);
-      els.autoTestBtn.textContent = !this.autoCycleEnabled
-        ? "🔄 Cycle OFF"
-        : (armed ? "🔄 Cycle ON" : "⏸️ Cycle (1er bloc)");
-      els.autoTestBtn.title = !this.autoCycleEnabled
-        ? "Activer le cycle automatique (démarrera après votre 1re copie manuelle)"
-        : (armed ? "Cycle automatique actif" : "En attente de votre première copie manuelle d'un bloc");
+      els.autoTestBtn.textContent = !this.autoCycleEnabled ? "🔄 Cycle OFF" : (armed ? "🔄 Cycle ON" : "⏸️ Cycle (1er bloc)");
+      els.autoTestBtn.title = !this.autoCycleEnabled ? "Activer le cycle automatique (démarrera après votre 1re copie manuelle)" : (armed ? "Cycle automatique actif" : "En attente de votre première copie manuelle d'un bloc");
       els.autoTestBtn.setAttribute?.("aria-pressed", String(this.autoCycleEnabled));
       els.autoTestBtn.classList.toggle("state-pass", this.autoCycleEnabled && armed);
       els.autoTestBtn.classList.toggle("state-running", this.autoCycleEnabled && !armed);
     }
   }
-
-  /** Extrait le nom de fichier depuis un événement de type [SYNTAXE]. */
+  /** Extrait le nom de fichier depuis un événement [SYNTAXE] ou [TRUNC]. */
   extractSyntaxEventFile(evSig) {
-    const m = String(evSig || "").match(/^\[SYNTAXE\]\s+([^\s(]+)/);
+    const m = String(evSig || "").match(/^\[(?:SYNTAXE|TRUNC)\]\s+([^\s(]+)/);
     return m ? m.at(1) : "";
   }
 
@@ -136,16 +134,20 @@ class ContentAutomationHelper {
     this.syncToggleButtons();
   }
 
-  /** Récupère l'erreur de syntaxe auprès du watcher et demande la réémission intégrale. */
+  /** Récupère l'erreur de syntaxe ou troncature et demande la réémission intégrale. */
   sendSyntaxErrorToAi(fallbackText = "", onSent = null) {
     const { blockManager, sendBgMessage, chatInjector, tokenBudget, updateIndicators } = this.ctx;
     blockManager.resetAutoSuiteQuota();
     sendBgMessage({ type: "GET_SYNTAX_ERROR" }, (res) => {
       const err = res?.syntax_error;
       const ticks = String.fromCharCode(96).repeat(3);
-      const guidance = "Il faut mieux découper les blocs (<= 65 lignes par bloc Markdown) pour éviter les blocs rouges de débordement et les erreurs de syntaxe. Le cache partiel a été purgé : redonne le contenu intégral du fichier cassé (toutes les parties de 1/N à N/N).";
+      const isTrunc = err?.kind === "truncation" || /^\[TRUNC\]/i.test(String(fallbackText || ""));
+      const guidance = isTrunc
+        ? "Troncature interdite : le fichier n'a pas été écrit sur disque et le cache partiel a été purgé. Redonne le code INTÉGRAL de toutes les parties (1/N à N/N, <= 65 lignes par bloc Markdown), sans commentaire d'ellipse (`...`)."
+        : "Il faut mieux découper les blocs (<= 65 lignes par bloc Markdown) pour éviter les blocs rouges de débordement et les erreurs de syntaxe. Le cache partiel a été purgé : redonne le contenu intégral du fichier cassé (toutes les parties de 1/N à N/N).";
+      const headerLabel = isTrunc ? "Troncature IA bloquée avant écriture dans" : "Erreur de syntaxe détectée dans";
       const prompt = (res?.ok && err?.file)
-        ? `Erreur de syntaxe détectée dans \x60${err.file}\x60 (${err.message}) :\n${ticks}text\n${err.snippet || ""}\n${ticks}\n${guidance}`
+        ? `${headerLabel} \x60${err.file}\x60 (${err.message}) :\n${ticks}text\n${err.snippet || ""}\n${ticks}\n${guidance}`
         : (fallbackText ? `${fallbackText}\n${guidance}` : "");
       if (!prompt) return;
       tokenBudget?.recordPayload(prompt);
@@ -154,6 +156,7 @@ class ContentAutomationHelper {
       updateIndicators?.();
     });
   }
+
   /** Signale à l'IA que les emplacements de fichiers fournis sont hors workspace. */
   sendPathErrorToAi(fallbackText = "") {
     const { blockManager, sendBgMessage, chatInjector, tokenBudget, updateIndicators } = this.ctx;
@@ -189,11 +192,9 @@ class ContentAutomationHelper {
   }
 
   /** Délègue le traitement des blocs scannés au gestionnaire de cycle. */
-  processScannedBlocks(blockManager) {
-    this.cycle?.processScannedBlocks(blockManager);
-  }
+  processScannedBlocks(blockManager) { this.cycle?.processScannedBlocks(blockManager); }
 
-  /** Traite l'événement [SYNTAXE] entrant (cycle corrompu ou auto-fix classique). */
+  /** Traite l'événement [SYNTAXE] ou [TRUNC] entrant (cycle ou auto-fix). */
   handleSyntaxStateEvent(evSig) {
     if (!this.autoFixEnabled || !evSig || evSig === this.lastAutoSyntaxSig) return;
     this.lastAutoSyntaxSig = evSig;
@@ -211,7 +212,7 @@ class ContentAutomationHelper {
     this.sendSyntaxErrorToAi(evSig, (rf) => this.notifyAutoFixTriggered(rf || fk, nextTry));
   }
 
-  /** Évalue les événements entrants pour gérer syntaxe, chemin, en-tête cassé et cycle. */
+  /** Évalue les événements entrants pour gérer syntaxe, troncature, chemin, en-tête et cycle. */
   evaluateState(nextState) {
     const evSig = String(nextState?.lastEvent || "");
     const okMatch = evSig.match(/^\[(?:OK|COMPLET)\]\s+([^\s(]+)/);
@@ -230,7 +231,7 @@ class ContentAutomationHelper {
       return;
     }
     if (!nextState?.hasPathError) this.lastAutoPathSig = "";
-    if (nextState?.hasSyntaxError) { this.handleSyntaxStateEvent(evSig); return; }
+    if (nextState?.hasSyntaxError || /^\[(?:SYNTAXE|TRUNC)\]/i.test(evSig)) { this.handleSyntaxStateEvent(evSig); return; }
     this.lastAutoSyntaxSig = "";
     this.cycle?.evaluateDirectives(this.ctx.blockManager);
   }

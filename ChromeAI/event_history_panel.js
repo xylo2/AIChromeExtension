@@ -45,7 +45,7 @@ class EventHistoryPanelManager {
 
   /** Indique si une ligne de statut correspond à un état non fonctionnel ou > 250 lignes. */
   isNonFunctionalStatus(eventStr) {
-    return /^\[(?:SYNTAXE|ATTENTE|BLOQU[EÉ]|TAILLE|ENT[ÊE]TE CASS[ÉE])\]/i.test(String(eventStr || "").trim());
+    return /^\[(?:SYNTAXE|TRUNC|ATTENTE|BLOQU[EÉ]|TAILLE|ENT[ÊE]TE CASS[ÉE])\]/i.test(String(eventStr || "").trim());
   }
 
   /** Extrait les statuts non fonctionnels parmi la liste dédupliquée. */
@@ -74,7 +74,7 @@ class EventHistoryPanelManager {
         st.recentEvents = Array.isArray(res.recent_events) ? res.recent_events : [];
         if (Array.isArray(res.prev_files)) st.prevFiles = res.prev_files;
         if (msgType === "RESET_FILE_EVENT" || msgType === "IGNORE_FILE_EVENT") {
-          st.hasSyntaxError = st.recentEvents.some((e) => /^\[SYNTAXE\]/i.test(String(e)));
+          st.hasSyntaxError = st.recentEvents.some((e) => /^\[(?:SYNTAXE|TRUNC)\]/i.test(String(e)));
           st.hasHeaderError = st.recentEvents.some((e) => /^\[ENT[ÊE]TE CASS[ÉE]\]/i.test(String(e)));
         }
       }
@@ -205,7 +205,7 @@ class EventHistoryPanelManager {
     const ticks = String.fromCharCode(96).repeat(3);
     const dispatchPrompt = (syntaxErr) => {
       const lines = ["Statuts non fonctionnels ou fichiers trop volumineux détectés :", ticks + "text", broken.join("\n"), ticks];
-      if (syntaxErr?.file) lines.push(`Détail de l'erreur de syntaxe dans \x60${syntaxErr.file}\x60 (${syntaxErr.message || ""}) :`, ticks + "text", String(syntaxErr.snippet || ""), ticks);
+      if (syntaxErr?.file) lines.push(`Détail dans \x60${syntaxErr.file}\x60 (${syntaxErr.message || ""}) :`, ticks + "text", String(syntaxErr.snippet || ""), ticks);
       lines.push("Peux-tu corriger, compléter ou découper les fichiers concernés (max 250 lignes/fichier) ?");
       const prompt = lines.join("\n");
       this.budget?.recordPayload?.(prompt);

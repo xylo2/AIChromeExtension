@@ -25,8 +25,9 @@ class FloatingBarUiHelper {
   /** Formate un libellé d'état synthétique sans exposer de nom de fichier. */
   static formatCleanEventPill(watcherState) {
     const evStr = String(watcherState?.lastEvent || "").trim();
-    const isNonFunc = Boolean(watcherState?.hasSyntaxError || watcherState?.hasHeaderError || /^\[(?:SYNTAXE|ATTENTE|BLOQU[EÉ]|TAILLE|ENT[ÊE]TE CASS[ÉE])\]/i.test(evStr));
+    const isNonFunc = Boolean(watcherState?.hasSyntaxError || watcherState?.hasHeaderError || /^\[(?:SYNTAXE|TRUNC|ATTENTE|BLOQU[EÉ]|TAILLE|ENT[ÊE]TE CASS[ÉE])\]/i.test(evStr));
     if (watcherState?.hasHeaderError || /^\[ENT[ÊE]TE CASS[ÉE]\]/i.test(evStr)) return { text: "⚠️ [ENTÊTE CASSÉ]", isNonFunc: true };
+    if (/^\[TRUNC\]/i.test(evStr)) return { text: "⚠️ [TRUNC]", isNonFunc: true };
     if (watcherState?.hasSyntaxError || /^\[SYNTAXE\]/i.test(evStr)) return { text: "⚠️ [SYNTAXE]", isNonFunc: true };
     if (/^\[BLOQU[EÉ]\]/i.test(evStr)) return { text: "⛔ [BLOQUÉ]", isNonFunc: true };
     if (/^\[TAILLE\]/i.test(evStr)) return { text: "⚠️ [TAILLE >250l]", isNonFunc: true };
@@ -34,6 +35,7 @@ class FloatingBarUiHelper {
     if (/^\[COMPLET\]/i.test(evStr)) return { text: "✅ [COMPLET]", isNonFunc: false };
     return { text: "✅ [OK]", isNonFunc };
   }
+
   /** Initialise la barre flottante, ses 4 rangées, le sélecteur projet et tous ses boutons. */
   static buildBarElements() {
     let floatingBar = document.querySelector(".gmc-floating-bar");
@@ -106,6 +108,7 @@ class FloatingBarUiHelper {
     els.nextBtn = mkQuick("gmc-composer-continue", "Continue", "Envoyer « Continue »");
     els.excuseBtn = mkQuick("gmc-composer-excuse", "🎲 Excuse", "Insérer une excuse");
   }
+
   /** Met à jour les options du sélecteur déroulant de projets. */
   static renderProjectOptions(selectEl, projects, activeProj) {
     const cleanActive = String(activeProj || "").trim();
@@ -128,7 +131,6 @@ class FloatingBarUiHelper {
     }
     selectEl.value = cleanActive;
   }
-
   /** Synchronise la visibilité des boutons, badges et rangées de la barre flottante. */
   static syncBarVisibility(ctx) {
     const { floatingBar, projectRow, testsRow, domRow, els, watcherState, isStartingWatcher, tokenBudget, blockManager, canRequestCommitMsg, todoPanel, testActions, eventsCtrl, eventHistoryPanel } = ctx;
@@ -183,6 +185,7 @@ class FloatingBarUiHelper {
     toggleRow(testsRow, [els.testsBtn, els.rerunFailedBtn, els.testLogBtn, els.coverageBtn]);
     toggleRow(domRow, [els.eventPill, els.purgeBtn]);
   }
+
   /** Attache les écouteurs Chrome/DOM de cycle de vie et la boucle de scrutin. */
   static bindPageLifecycle(opts) {
     const { isAlive, eventsCtrl, chatInjector, getWatcherState, refreshState, scanAll, floatingBar, stopOrphanedInstance, tokenBudget, updateIndicators, composerUi, chunkSender } = opts;

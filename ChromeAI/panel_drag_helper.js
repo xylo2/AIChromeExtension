@@ -15,6 +15,20 @@ class PanelDragHelper {
     return clean ? ` [${clean}]` : " [.]";
   }
 
+  /** Borne les coordonnées (left, top) pour garder la popin entièrement dans la fenêtre. */
+  static clampPosition(left, top, width, height) {
+    const viewW = typeof window !== "undefined" && Number(window.innerWidth) > 0 ? window.innerWidth : 1200;
+    const viewH = typeof window !== "undefined" && Number(window.innerHeight) > 0 ? window.innerHeight : 800;
+    const safeW = Math.min(Math.max(260, Number(width) || 420), Math.max(260, viewW - 16));
+    const safeH = Math.min(Math.max(120, Number(height) || 240), Math.max(120, viewH - 16));
+    const maxLeft = Math.max(8, viewW - safeW - 8);
+    const maxTop = Math.max(8, viewH - safeH - 8);
+    return {
+      left: Math.min(maxLeft, Math.max(8, Math.round(left))),
+      top: Math.min(maxTop, Math.max(8, Math.round(top)))
+    };
+  }
+
   /** Installe une poignée de redimensionnement en bas à droite de panel. */
   static attachResizeHandle(panel, storageKey) {
     if (!panel || typeof document === "undefined" || typeof document.createElement !== "function") return;
@@ -31,13 +45,14 @@ class PanelDragHelper {
       const startY = ev.clientY;
       const startW = rect.width || 420;
       const startH = rect.height || 260;
-      panel.style.left = `${rect.left}px`;
-      panel.style.top = `${rect.top}px`;
+      const clampedStart = PanelDragHelper.clampPosition(rect.left, rect.top, startW, startH);
+      panel.style.left = `${clampedStart.left}px`;
+      panel.style.top = `${clampedStart.top}px`;
       panel.style.right = "auto";
       panel.style.bottom = "auto";
       const onMove = (moveEv) => {
-        const maxW = Math.max(300, (window.innerWidth || 1200) - rect.left - 8);
-        const maxH = Math.max(160, (window.innerHeight || 800) - rect.top - 8);
+        const maxW = Math.max(300, (window.innerWidth || 1200) - clampedStart.left - 8);
+        const maxH = Math.max(160, (window.innerHeight || 800) - clampedStart.top - 8);
         const nextW = Math.min(maxW, Math.max(300, Math.round(startW + (moveEv.clientX - startX))));
         const nextH = Math.min(maxH, Math.max(160, Math.round(startH + (moveEv.clientY - startY))));
         panel.style.width = `${nextW}px`;
@@ -55,17 +70,11 @@ class PanelDragHelper {
     });
     panel.appendChild?.(grip);
   }
-  /** Restaure position et taille sauvegardées et rend panel déplaçable et redimensionnable. */
+
+  /** Restaure position et taille bornées et rend panel déplaçable (en-tête ou Alt+clic). */
   static attach(panel, handle, storageKey = "default") {
     if (!panel || !handle || typeof handle.addEventListener !== "function") return;
-    handle.title = handle.title || "Cliquer-glisser pour déplacer cette fenêtre";
-    const saved = PanelDragHelper.positions.get(storageKey);
-    if (saved) {
-      panel.style.left = `${saved.left}px`;
-      panel.style.top = `${saved.top}px`;
-      panel.style.right = "auto";
-      panel.style.bottom = "auto";
-    }
+    handle.title = handle.title || "Cliquer-glisser pour déplacer cette fenêtre (ou Alt + glisser)";
     const savedSize = PanelDragHelper.sizes.get(storageKey);
     if (savedSize) {
       panel.style.width = `${savedSize.width}px`;
@@ -73,8 +82,18 @@ class PanelDragHelper {
       panel.style.maxWidth = "none";
       panel.style.maxHeight = "none";
     }
+    const saved = PanelDragHelper.positions.get(storageKey);
+    if (saved) {
+      const rect = typeof panel.getBoundingClientRect === "function" ? panel.getBoundingClientRect() : null;
+      const clamped = PanelDragHelper.clampPosition(saved.left, saved.top, savedSize?.width || rect?.width || 420, savedSize?.height || rect?.height || 260);
+      panel.style.left = `${clamped.left}px`;
+      panel.style.top = `${clamped.top}px`;
+      panel.style.right = "auto";
+      panel.style.bottom = "auto";
+      PanelDragHelper.positions.set(storageKey, clamped);
+    }
     PanelDragHelper.attachResizeHandle(panel, storageKey);
-    handle.addEventListener("mousedown", (ev) => {
+    const startDrag = (ev) => {
       if (ev.button !== 0 || typeof panel.getBoundingClientRect !== "function") return;
       ev.preventDefault();
       const rect = panel.getBoundingClientRect();
@@ -85,13 +104,16 @@ class PanelDragHelper {
       panel.style.right = "auto";
       panel.style.bottom = "auto";
       const onMove = (moveEv) => {
-        const maxLeft = Math.max(8, (window.innerWidth || 1200) - (rect.width || 320) - 8);
-        const maxTop = Math.max(8, (window.innerHeight || 800) - 48);
-        const nextLeft = Math.min(maxLeft, Math.max(8, moveEv.clientX - offsetX));
-        const nextTop = Math.min(maxTop, Math.max(8, moveEv.clientY - offsetY));
-        panel.style.left = `${nextLeft}px`;
-        panel.style.top = `${nextTop}px`;
-        PanelDragHelper.positions.set(storageKey, { left: nextLeft, top: nextTop });
+        const curRect = panel.getBoundingClientRect();
+        const clamped = PanelDragHelper.clampPosition(
+          moveEv.clientX - offsetX,
+          moveEv.clientY - offsetY,
+          curRect.width || rect.width || 420,
+          curRect.height || rect.height || 260
+        );
+        panel.style.left = `${clamped.left}px`;
+        panel.style.top = `${clamped.top}px`;
+        PanelDragHelper.positions.set(storageKey, clamped);
       };
       const onUp = () => {
         document.removeEventListener?.("mousemove", onMove);
@@ -99,7 +121,9 @@ class PanelDragHelper {
       };
       document.addEventListener?.("mousemove", onMove);
       document.addEventListener?.("mouseup", onUp);
-    });
+    };
+    handle.addEventListener("mousedown", startDrag);
+    panel.addEventListener?.("mousedown", (ev) => { if (ev.altKey) startDrag(ev); });
   }
 }
 window.GmcPanelDragHelper = PanelDragHelper;

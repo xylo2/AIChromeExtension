@@ -144,3 +144,59 @@ test("ContentAutomationHelper signale automatiquement à l'IA les en-têtes FILE
   assert.match(sentPrompts.at(0), /En-tête\(s\) FILE \/ FILE_PART malformé\(s\)/);
   assert.match(sentPrompts.at(0), /ProjetA\/app\.py/);
 });
+test("ContentAutomationHelper, FloatingBarUiHelper et EventHistoryPanelManager gèrent [TRUNC]", () => {
+  const sandbox = {
+    window: {},
+    chrome: { storage: { local: { set: () => {}, get: (_k, cb) => cb({}) } } },
+    setTimeout,
+    clearTimeout,
+    setInterval,
+    clearInterval,
+  };
+  vm.createContext(sandbox);
+  for (const mod of ["content_automation.js", "floating_bar_ui.js", "event_history_panel.js"]) {
+    vm.runInContext(fs.readFileSync(path.join(__dirname, "..", mod), "utf8"), sandbox);
+  }
+  const sentPrompts = [];
+  const helper = new sandbox.window.GmcContentAutomationHelper({
+    els: {},
+    blockManager: { resetAutoSuiteQuota: () => {} },
+    chatInjector: { insertPrompt: (prompt) => { sentPrompts.push(prompt); return true; } },
+    sendBgMessage: (msg, cb) => {
+      if (msg.type === "GET_SYNTAX_ERROR") {
+        cb({
+          ok: true,
+          syntax_error: {
+            file: "ProjetA/trunc.py",
+            line: 4,
+            kind: "truncation",
+            message: "Troncature IA détectée (ligne 4) : # ... rest of code",
+            snippet: "> 4: # ... rest of code",
+          },
+        });
+      }
+    },
+    tokenBudget: { recordPayload: () => {} },
+    updateIndicators: () => {},
+    getWatcherState: () => ({ running: true, hasSyntaxError: true, lastEvent: "[TRUNC] ProjetA/trunc.py (ligne 4)" }),
+  });
+
+  helper.evaluateState({
+    running: true,
+    hasSyntaxError: true,
+    lastEvent: "[TRUNC] ProjetA/trunc.py (ligne 4)",
+  });
+  assert.equal(sentPrompts.length, 1);
+  assert.match(sentPrompts.at(0), /Troncature IA bloquée avant écriture/);
+  assert.match(sentPrompts.at(0), /ProjetA\/trunc\.py/);
+
+  const pill = sandbox.window.GmcFloatingBarUiHelper.formatCleanEventPill({
+    hasSyntaxError: true,
+    lastEvent: "[TRUNC] ProjetA/trunc.py (ligne 4)",
+  });
+  assert.equal(pill.text, "⚠️ [TRUNC]");
+  assert.equal(pill.isNonFunc, true);
+
+  const hist = new sandbox.window.GmcEventHistoryPanelManager(null, () => {});
+  assert.equal(hist.isNonFunctionalStatus("[TRUNC] ProjetA/trunc.py (ligne 4)"), true);
+});

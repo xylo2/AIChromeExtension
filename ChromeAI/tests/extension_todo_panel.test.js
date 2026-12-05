@@ -9,7 +9,7 @@ const vm = require("node:vm");
 
 const EXTENSION_DIR = path.resolve(__dirname, "..");
 
-test("PanelDragHelper rend mobile et redimensionnable toutes les popins et mémorise position et taille", () => {
+test("PanelDragHelper rend mobile, borne dans l'écran et redimensionne les popins", () => {
   const docListeners = {};
   const makeNode = () => ({
     title: "", className: "", style: {}, listeners: {}, children: [],
@@ -38,6 +38,11 @@ test("PanelDragHelper rend mobile et redimensionnable toutes les popins et mémo
   assert.equal(panel1.style.left, "300px");
   assert.equal(panel1.style.top, "150px");
 
+  header1.listeners.mousedown({ button: 0, clientX: 550, clientY: 270, preventDefault() {} });
+  docListeners.mousemove({ clientX: 550, clientY: -200 });
+  docListeners.mouseup();
+  assert.equal(panel1.style.top, "8px");
+
   const grip = panel1.children.find((c) => c.className === "gmc-panel-resize-handle");
   assert.ok(grip);
   grip.listeners.mousedown({ button: 0, clientX: 920, clientY: 470, preventDefault() {}, stopPropagation() {} });
@@ -46,6 +51,7 @@ test("PanelDragHelper rend mobile et redimensionnable toutes les popins et mémo
   assert.equal(panel1.style.width, "540px");
   assert.equal(panel1.style.height, "340px");
 
+  sandbox.window.GmcPanelDragHelper.positions.set("todo_panel", { left: 300, top: 150 });
   const panel2 = makeNode();
   sandbox.window.GmcPanelDragHelper.attach(panel2, makeNode(), "todo_panel");
   assert.equal(panel2.style.left, "300px");

@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Copyright (C) 2026 Utilisateur_A
-# Validation syntaxique automatique et contrôle de taille des fichiers assemblés.
+# Validation syntaxique automatique, détection troncature et contrôle de taille.
 
 """Module syntax_checker.py."""
 import json
@@ -14,9 +14,41 @@ from typing import Any, Dict, List, Optional
 
 
 class SyntaxChecker:
-    """Vérifie la syntaxe et le plafond de lignes des fichiers après assemblage."""
+    """Vérifie troncatures, syntaxe et plafond de lignes des fichiers assemblés."""
 
     SIZE_CHECK_EXTS: tuple[str, ...] = (".py", ".js", ".css", ".html")
+    TRUNC_CHECK_EXTS: tuple[str, ...] = (
+        ".py", ".js", ".ts", ".jsx", ".tsx", ".css", ".html", ".sql", ".sh", ".bat", ".ps1",
+    )
+    TRUNC_COMMENT_RE = re.compile(
+        r"^\s*(?:(?:#|//|--|;|::|REM)\s*(?:\.\.\.|…)|/\*\s*(?:\.\.\.|…)\s*\*/)\s*(.*)$",
+        re.IGNORECASE,
+    )
+    TRUNC_KEYWORD_RE = re.compile(
+        r"(?:rest\s+of|existing\s+code|unchanged|omitted|same\s+as\s+before|suite\s+inchang[ée]e|code\s+existant|tronqu[ée]|etc\.?\s*$)",
+        re.IGNORECASE,
+    )
+
+    @classmethod
+    def detect_truncation(cls, rel_path: str, source: str) -> Optional[Dict[str, object]]:
+        """Détecte un commentaire de troncature IA avant toute écriture sur disque."""
+        ext: str = os.path.splitext(rel_path)[1].lower()
+        if ext not in cls.TRUNC_CHECK_EXTS:
+            return None
+        for idx, raw_line in enumerate(source.splitlines(), start=1):
+            m_trunc = cls.TRUNC_COMMENT_RE.match(raw_line)
+            if not m_trunc:
+                continue
+            tail: str = m_trunc.group(1).strip()
+            if not tail or cls.TRUNC_KEYWORD_RE.search(tail):
+                return {
+                    "file": rel_path,
+                    "line": idx,
+                    "kind": "truncation",
+                    "message": f"Troncature IA détectée (ligne {idx}) : {raw_line.strip()}",
+                    "snippet": cls._extract_context(source, idx),
+                }
+        return None
 
     @staticmethod
     def _find_node() -> Optional[str]:
@@ -59,6 +91,7 @@ class SyntaxChecker:
             return count if count > max_lines else None
         except OSError:
             return None
+
     @classmethod
     def _check_js_syntax(cls, file_path: str, rel_path: str, source: str) -> Optional[Dict[str, object]]:
         """Contrôle la syntaxe d'un fichier JavaScript via node --check."""

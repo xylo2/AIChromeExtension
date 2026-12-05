@@ -34,8 +34,7 @@ class FileAssembler:
         """Initialise les répertoires racine et cache miroir de l'assembleur."""
         self.base_dir: str = os.path.realpath(base_dir)
         self.config: WatcherConfig = config
-        sep_chars: str = chr(92) + "/"
-        temp_sub: str = (self.config.temp_dir_name or "").strip().strip(sep_chars)
+        temp_sub: str = (self.config.temp_dir_name or "").strip().strip(chr(92) + "/")
         if not temp_sub or temp_sub in (".", ".."):
             temp_sub = ".watch_clipboard"
         self.temp_dir: str = os.path.realpath(os.path.join(self.base_dir, temp_sub))
@@ -66,15 +65,14 @@ class FileAssembler:
 
     def set_active_project(self, project: str) -> None:
         """Mémorise le sous-projet actif du workspace multi-projets."""
-        sep_back: str = chr(92)
-        clean: str = (project or "").strip().replace(sep_back, "/").strip("/")
+        clean: str = (project or "").strip().replace(chr(92), "/").strip("/")
         if not clean or clean == "." or clean.startswith("/") or os.path.isabs(clean):
             self.active_project = ""
             return
         candidate: str = os.path.realpath(os.path.join(self.base_dir, clean))
         try:
             if os.path.commonpath([self.base_dir, candidate]) == self.base_dir and os.path.isdir(candidate):
-                self.active_project = os.path.relpath(candidate, self.base_dir).replace(sep_back, "/")
+                self.active_project = os.path.relpath(candidate, self.base_dir).replace(chr(92), "/")
                 return
         except ValueError:
             pass
@@ -85,19 +83,15 @@ class FileAssembler:
         base_name: str = os.path.basename(self.base_dir)
         prefix: str = f"{base_name}/"
         if base_name and rel_clean.lower().startswith(prefix.lower()):
-            stripped: str = rel_clean[len(prefix):]
-            if stripped:
-                return stripped
+            return rel_clean[len(prefix):] or rel_clean
         return rel_clean
 
     def _safe_join(self, root_dir: str, rel_path: str) -> str:
         """Résout un chemin relatif sous root_dir après validation du projet cible."""
-        sep_back: str = chr(92)
-        raw_clean: str = rel_path.strip().replace(sep_back, "/")
+        raw_clean: str = rel_path.strip().replace(chr(92), "/")
         if not raw_clean or raw_clean.startswith("/") or os.path.isabs(raw_clean):
             raise UnsafePathError(f"Chemin interdit (absolu ou vide) : '{rel_path}'")
-        raw_clean = self._strip_redundant_base_prefix(raw_clean)
-        raw_clean = validate_workspace_rel_path(self.base_dir, raw_clean, UnsafePathError)
+        raw_clean = validate_workspace_rel_path(self.base_dir, self._strip_redundant_base_prefix(raw_clean), UnsafePathError)
         candidate: str = os.path.realpath(os.path.join(root_dir, raw_clean))
         try:
             common: str = os.path.commonpath([root_dir, candidate])
@@ -127,8 +121,7 @@ class FileAssembler:
         truncated: str = next(iter(re.split(self.END_FILE_PATTERN, raw_block, maxsplit=1)), "")
         lines: List[str] = truncated.strip("\n").splitlines()
         fence: str = chr(96) * 3
-        first: str = next(iter(lines), "")
-        if first.lstrip().startswith(fence):
+        if next(iter(lines), "").lstrip().startswith(fence):
             lines = lines[1:]
             if lines and next(iter(lines), "").strip() in self.config.strip_lang_tags:
                 lines = lines[1:]
@@ -146,9 +139,7 @@ class FileAssembler:
         """Conserve uniquement le dernier statut de chacun des 10 derniers fichiers."""
         self.last_event = event_text
         subject: str = self._extract_event_subject(event_text)
-        filtered: List[str] = [ev for ev in self.recent_events if self._extract_event_subject(ev) != subject]
-        filtered.append(event_text)
-        self.recent_events = filtered[-10:]
+        self.recent_events = [ev for ev in self.recent_events if self._extract_event_subject(ev) != subject][-9:] + [event_text]
 
     def list_recent_prev_files(self) -> List[str]:
         """Retourne les fichiers de l'historique récent disposant d'une sauvegarde .prev."""
@@ -162,10 +153,9 @@ class FileAssembler:
     def _record_processed_header(self, header: str) -> None:
         """Enregistre l'en-tête exact reçu pour acquittement auprès de ChromeAI."""
         norm_hdr: str = " ".join(header.strip().replace("\\", "/").split())
-        if not norm_hdr:
-            return
-        self.processed_seq += 1
-        self.processed_headers = [h for h in self.processed_headers if h != norm_hdr][-29:] + [norm_hdr]
+        if norm_hdr:
+            self.processed_seq += 1
+            self.processed_headers = [h for h in self.processed_headers if h != norm_hdr][-29:] + [norm_hdr]
 
     def _record_event(self, tag: str, target_path: str, detail: str = "") -> None:
         """Formate et mémorise un événement horodaté pour un fichier cible."""
@@ -178,7 +168,6 @@ class FileAssembler:
             cleanup_excess_parts(self.resolve_temp_path(rel_display), 1, self.config.max_parts)
         except (UnsafePathError, ValueError, OSError):
             pass
-
     def reset_event_entry(self, subject: str) -> None:
         """Réinitialise le statut d'un fichier, purge son cache et efface ses erreurs."""
         reset_assembler_event(self, subject)
@@ -190,14 +179,28 @@ class FileAssembler:
             self.ignored_headers.add(clean_sub.replace("\\", "/").lower())
             reset_assembler_event(self, clean_sub)
 
+    def _check_truncation_before_write(self, target_path: str, source: str) -> bool:
+        """Bloque l'écriture si une troncature IA est détectée et purge le cache."""
+        rel_display: str = os.path.relpath(target_path, self.base_dir).replace(chr(92), "/")
+        trunc_err = SyntaxChecker.detect_truncation(rel_display, source)
+        if trunc_err is None:
+            return False
+        self._purge_file_cache(rel_display)
+        self.last_syntax_error = trunc_err
+        self._record_event("TRUNC", target_path, f"ligne {trunc_err['line']}")
+        print(f"[TRUNC] {rel_display}:{trunc_err['line']} -> {trunc_err['message']}")
+        return True
+
     def _verify_written_syntax(self, target_path: str, ok_tag: str = "OK", ok_detail: str = "") -> None:
         """Contrôle la syntaxe et la taille du fichier écrit puis met à jour l'historique."""
         SyntaxChecker.verify_written_file(self, target_path, ok_tag=ok_tag, ok_detail=ok_detail)
 
     def _write_single_file(self, header: str, clean_code: str) -> None:
-        """Sauvegarde .prev, écrit un fichier complet sur disque et vérifie sa syntaxe."""
+        """Vérifie l'absence de troncature, sauvegarde .prev, écrit et valide la syntaxe."""
         target_path: str = self.resolve_target_path(header)
         cleanup_excess_parts(self.resolve_temp_path(header), 1, self.config.max_parts)
+        if self._check_truncation_before_write(target_path, clean_code):
+            return
         self.protection.backup_before_overwrite(target_path)
         os.makedirs(os.path.dirname(target_path) or ".", exist_ok=True)
         with open(target_path, "w", encoding=self.config.encoding, newline="\n") as f_out:

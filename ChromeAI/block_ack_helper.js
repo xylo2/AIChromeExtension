@@ -60,7 +60,7 @@ class BlockAckHelper {
     if (lead?.groupListEl && isPending) {
       const rows = Array.from(lead.groupListEl.children || []);
       for (const row of rows) {
-        const span = row.children?.at(0);
+        const span = row.children?.[0] || row.firstElementChild;
         if (span && String(span.textContent || "").includes(item.headerName)) span.textContent = msg;
       }
     }
@@ -84,6 +84,7 @@ class BlockAckHelper {
       BlockAckHelper.syncSingleTargetPending(item, pendingText);
     }
   }
+
   /** Indique si le snapshot /status confirme la réception de tous les en-têtes attendus. */
   static hasConfirmedHeaders(statusObj, expectedHeaders, baselineSeq) {
     if (!statusObj || statusObj.running === false) return false;
@@ -164,7 +165,7 @@ class BlockAckHelper {
         if (it.labelEl) it.labelEl.textContent = failMsg;
         const lead = it.groupLeadRef || it;
         for (const row of Array.from(lead?.groupListEl?.children || [])) {
-          const span = row.children?.at(0);
+          const span = row.children?.[0] || row.firstElementChild;
           if (span && String(span.textContent || "").includes(it.headerName)) span.textContent = failMsg;
         }
       }
