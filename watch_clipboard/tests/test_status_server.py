@@ -4,6 +4,7 @@ import shutil
 import signal
 import socket
 import tempfile
+import threading
 import unittest
 from unittest.mock import patch
 import urllib.error
@@ -89,7 +90,8 @@ class TestStatusServer(unittest.TestCase):
                 self.assertEqual(stop_err.exception.code, 401)
                 stop_err.exception.close()
 
-                with patch("os.kill") as mock_kill, patch("threading.Timer") as mock_timer:
+                kill_done = threading.Event()
+                with patch("os.kill", side_effect=lambda *_a: kill_done.set()) as mock_kill, patch("threading.Timer") as mock_timer:
                     mock_timer.side_effect = lambda _delay, fn: type("T", (), {"start": lambda self: fn()})()
                     auth_stop = urllib.request.Request(
                         f"http://127.0.0.1:{port}/shutdown",
@@ -101,6 +103,7 @@ class TestStatusServer(unittest.TestCase):
                         self.assertEqual(stop_resp.status, 200)
                         stop_data = json.loads(stop_resp.read().decode("utf-8"))
                         self.assertEqual(stop_data.get("status"), "stopping")
+                    self.assertTrue(kill_done.wait(timeout=2.0))
                     mock_kill.assert_called_once_with(os.getpid(), signal.SIGINT)
             finally:
                 server.stop()

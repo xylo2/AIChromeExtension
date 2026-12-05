@@ -30,7 +30,7 @@ class BlockControlsUiHelper {
     btn.className = className;
     btn.textContent = text;
     btn.title = title;
-    btn.addEventListener("click", (e) => { e?.stopPropagation?.(); onClickFn(); });
+    btn.addEventListener("click", (e) => { e?.stopPropagation?.(); return onClickFn(); });
     return btn;
   }
 
@@ -84,27 +84,11 @@ class BlockControlsUiHelper {
   }
 
   /** Masque la mention native d'avertissement et === END_FILE === après la carte. */
-  hideNativeFooterCaution(wrapper, pre = null) {
-    const cautionRe = /^(?:Utilisez le code avec pr[eé]caution\.?|Use code with caution\.?)$/i;
-    if (wrapper && typeof wrapper.querySelectorAll === "function") {
-      for (const node of Array.from(wrapper.querySelectorAll("div, p, span"))) {
-        if (node.closest?.(".gmc-placeholder, pre, code") || !cautionRe.test(String(node.textContent || "").trim())) continue;
-        const p = node.parentElement;
-        (p && p !== wrapper && !p.querySelector?.("pre") ? p : node).classList?.add("gmc-hidden-native-footer");
-      }
-    }
-    let sib = pre ? this.spill.findEdgeSibling(pre, "next") : null;
-    for (let steps = 0; sib && steps < 6; steps += 1) {
-      const nextSib = sib.nextSibling;
-      if (sib.nodeType === 1) {
-        const txt = String(sib.textContent || "").trim();
-        if (!txt) { sib = nextSib; continue; }
-        if (this.spill.END_FILE_REGEX.test(txt)) sib.classList?.add("gmc-spilled-hidden");
-        else break;
-      }
-      sib = nextSib;
-    }
+  hideNativeFooterCaution(wrapper, pre = null, mgr = null) {
+    if (mgr?.grouper?.hideNativeFooterCaution) mgr.grouper.hideNativeFooterCaution(this.spill, wrapper, pre);
+    else if (window.GmcTurnBlockGrouperHelper) new window.GmcTurnBlockGrouperHelper().hideNativeFooterCaution(this.spill, wrapper, pre);
   }
+
   /** Rapatrie le code débordé dans le <pre> et masque les nœuds débordés hors carte. */
   reintegrateSpilledIntoPre(item, combinedCode) {
     if (!item?.el || !Array.isArray(item.spilledNodes) || item.spilledNodes.length === 0) return;
@@ -115,7 +99,6 @@ class BlockControlsUiHelper {
       item.spilledMerged = true;
     }
   }
-
   /** Applique la purge DOM sur un bloc suivi tout en préservant son cache. */
   applyDomPurge(item, customMessage) {
     const { el, labelEl, purgeButtons, verifyBtn, batchBtn, headerName, spilledNodes } = item;
@@ -128,23 +111,15 @@ class BlockControlsUiHelper {
     (spilledNodes || []).forEach((n) => n.remove());
     item.spilledNodes = [];
     if (labelEl) labelEl.textContent = `✅ ${headerName || "Bloc"} — ${customMessage}`;
-    (purgeButtons || []).forEach((btn) => {
-      btn.disabled = true;
-      btn.classList.add("gmc-purged-btn");
-    });
-    if (batchBtn?.style) {
-      batchBtn.disabled = true;
-      batchBtn.style.display = "none";
-    }
+    (purgeButtons || []).forEach((btn) => { btn.disabled = true; btn.classList.add("gmc-purged-btn"); });
+    if (batchBtn?.style) { batchBtn.disabled = true; batchBtn.style.display = "none"; }
     if (verifyBtn && !verifyBtn.disabled) verifyBtn.title = "Vérifier ce bloc avec l'IA";
     return true;
   }
 
   /** Délègue la création d'icônes SVG à GmcSvgSanitizerHelper (avec repli minimal). */
   createIconSvg(kind) {
-    if (window.GmcSvgSanitizerHelper?.buildIconSvg) {
-      return window.GmcSvgSanitizerHelper.buildIconSvg(kind);
-    }
+    if (window.GmcSvgSanitizerHelper?.buildIconSvg) return window.GmcSvgSanitizerHelper.buildIconSvg(kind);
     const svg = document.createElement("svg");
     svg.setAttribute("viewBox", "0 0 24 24");
     return svg;
@@ -163,8 +138,10 @@ class BlockControlsUiHelper {
 
   /** Crée un bouton d'action "Copier & purger" rattaché à l'élément suivi. */
   createPurgeBtn(item, onPurgeFn) {
-    const btn = this.createCardActionBtn("gmc-purge-btn", "", "Copier dans watch_clipboard et purger du DOM", () => onPurgeFn(item));
-    btn.appendChild?.(this.createIconSvg("copy")); item.purgeButtons.push(btn); return btn;
+    const btn = this.createCardActionBtn("gmc-purge-btn", "", "Copier ce bloc dans watch_clipboard et le purger du DOM", () => onPurgeFn(item));
+    btn.appendChild?.(this.createIconSvg("copy"));
+    if (!Array.isArray(item.purgeButtons)) item.purgeButtons = [];
+    item.purgeButtons.push(btn); return btn;
   }
   /** Instancie l'objet de suivi d'un <pre> et sa carte placeholder associée. */
   buildTrackedBlockItem(pre, headerName, preExisting, mgr) {
@@ -177,11 +154,10 @@ class BlockControlsUiHelper {
     item.verifyBtn = this.createCardActionBtn("gmc-verify-btn", "", "Vérifier ce bloc avec l'IA", () => mgr.verifyWithAi(item));
     item.verifyBtn.appendChild?.(this.createIconSvg("verify"));
     item.downloadBtn = this.createDownloadBtn(item, (it) => mgr.extractCombinedCode(it));
-    item.placeholderPurgeBtn = this.createPurgeBtn(item, (it) => mgr.copyAndPurge(it));
+    item.placeholderPurgeBtn = this.createPurgeBtn(item, (it) => mgr.copyAndPurgeSingle(it));
     item.batchBtn = this.createCardActionBtn("gmc-batch-purge-btn gmc-header-batch-btn", "📋 Copier & purger", "Copier et purger ce bloc et les suivants", () => mgr.copyAndPurgeFrom(item));
     actionsEl.append(item.toggleBtn, item.downloadBtn, item.verifyBtn, item.placeholderPurgeBtn);
-    mainRow.append(labelEl, actionsEl); placeholderEl.append(mainRow, groupListEl);
-    return item;
+    mainRow.append(labelEl, actionsEl); placeholderEl.append(mainRow, groupListEl); return item;
   }
 
   /** Attache le bouton bleu Copier & purger et l'icône Vérifier dans l'en-tête du bloc. */
@@ -189,7 +165,7 @@ class BlockControlsUiHelper {
     if (item.isSecondaryInGroup) return;
     const wrapper = this.spill.findCodeBlockWrapper(pre) || pre.parentElement;
     if (!wrapper) return;
-    this.hideNativeFooterCaution(wrapper, pre);
+    this.hideNativeFooterCaution(wrapper, pre, item._mgrRef);
     const nativeCopy = this.findNativeCopyButton(wrapper);
     if (nativeCopy) nativeCopy.classList?.add("gmc-hidden-native-copy");
     const langNode = this.findHeaderLanguageNode(wrapper);
@@ -205,35 +181,24 @@ class BlockControlsUiHelper {
     }
   }
 
-  /** Rend les lignes individuelles d'une carte regroupant plusieurs blocs d'un tour. */
-  renderGroupMembersList(item, members, mgr) {
-    while (item.groupListEl.firstChild) item.groupListEl.removeChild(item.groupListEl.firstChild);
-    for (const m of members) {
-      this.hideNativeFooterCaution(null, m.el);
-      const row = document.createElement("div"); row.className = "gmc-group-row";
-      const rowLbl = document.createElement("span"), rowActs = document.createElement("div"); rowActs.className = "gmc-group-row-actions";
-      if (mgr.isItemPurged(m)) rowLbl.textContent = `✅ ${m.headerName} — Contenu copié et purgé`;
-      else { const mCode = mgr.extractSingleItemCode(m), mLines = mCode ? mCode.split("\n").length : 0, mSpill = Boolean(m.spilledNodes?.length > 0); this.reintegrateSpilledIntoPre(m, mCode); const mSvg = this.isSvgCapableBadge(this.detectFileTypeBadge(m.headerName)) && Boolean(this.svgPreview?.hasSvg(mCode)); if (mSvg && this.svgPreview?.bindHoverTarget) this.svgPreview.bindHoverTarget(row, () => mgr.extractSingleItemCode(m)); row.classList?.toggle("gmc-row-spilled", mSpill); row.classList?.toggle("gmc-row-oversized", !mSpill && mLines > this.MAX_SAFE_LINES); rowLbl.textContent = mgr.formatLabel(m.headerName, mLines, mSpill, mSvg); }
-      if (!m._groupPurgeBtn) m._groupPurgeBtn = this.createPurgeBtn(m, (it) => mgr.copyAndPurge(it));
-      rowActs.append(m.toggleBtn, m._groupPurgeBtn); row.append(rowLbl, rowActs); item.groupListEl.appendChild(row);
-    }
-  }
-
   /** Synchronise le libellé, le style d'alerte, l'aperçu SVG et la visibilité. */
   syncItemVisuals(item, mgr) {
-    this.hideNativeFooterCaution(null, item.el);
+    this.hideNativeFooterCaution(null, item.el, mgr);
     if (item.isSecondaryInGroup) { if (item.placeholderEl?.style) item.placeholderEl.style.display = "none"; return; }
     if (item.placeholderEl?.style) item.placeholderEl.style.display = "flex";
     const members = Array.isArray(item.groupItems) && item.groupItems.length > 1 ? item.groupItems : [item];
     const rem = typeof mgr.getUnpurgedBlocksFrom === "function" ? mgr.getUnpurgedBlocksFrom(item) : members.filter((m) => !mgr.isItemPurged(m));
     const wrapper = this.spill.findCodeBlockWrapper(item.el);
     if (wrapper) this.updateHeaderLanguageLabel(wrapper, this.formatCombinedLanguages(members.map((m) => this.detectFileTypeBadge(m.headerName))));
-    if (item.batchBtn?.style) { item.batchBtn.style.display = rem.length === 0 ? "none" : "inline-flex"; if (rem.length > 0) item.batchBtn.textContent = mgr.isItemPurged(item) ? `📋 Copier le reste & purger (${rem.length} bloc${rem.length > 1 ? "s" : ""})` : (rem.length > 1 ? `📋 Copier à partir d'ici & purger (${rem.length} blocs)` : "📋 Copier & purger"); }
+    if (item.batchBtn?.style) {
+      item.batchBtn.style.display = rem.length === 0 ? "none" : "inline-flex";
+      if (rem.length > 0) item.batchBtn.textContent = mgr.isItemPurged(item) ? `📋 Copier le reste & purger (${rem.length} bloc${rem.length > 1 ? "s" : ""})` : (rem.length > 1 ? `📋 Copier à partir d'ici & purger (${rem.length} blocs)` : "📋 Copier & purger");
+    }
     const isMulti = members.length > 1;
     item.placeholderEl.classList?.toggle("gmc-group-card", isMulti);
     if (item.mainRow?.style) item.mainRow.style.display = isMulti ? "none" : "flex";
     if (item.groupListEl?.style) item.groupListEl.style.display = isMulti ? "flex" : "none";
-    if (isMulti) { this.renderGroupMembersList(item, members, mgr); return; }
+    if (isMulti) { mgr.grouper?.renderGroupMembersList(item, members, mgr, this); return; }
     if (!mgr.isItemPurged(item)) {
       const code = mgr.extractSingleItemCode(item), lineCount = code ? code.split("\n").length : 0, hasSpill = Boolean(item.spilledNodes?.length > 0);
       this.reintegrateSpilledIntoPre(item, code);

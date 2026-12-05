@@ -3,12 +3,13 @@
 
 /**
  * Regroupement visuel des blocs de code d'un même tour de conversation,
- * bascule d'affichage individuel et mémorisation des blocs purgés par tour.
+ * rendu des lignes de groupe, bascule d'affichage et mémorisation des purges.
  */
 class TurnBlockGrouperHelper {
   /** Initialise la table de suivi des blocs déjà purgés par conteneur de tour. */
   constructor() {
     this.purgedBlocksByTurn = new WeakMap();
+    this.MAX_SAFE_LINES = 75;
   }
 
   /** Mémorise l'état purgé d'un bloc uniquement pour son tour de conversation parent. */
@@ -48,6 +49,64 @@ class TurnBlockGrouperHelper {
     cardEl.classList?.toggle("gmc-grouped-secondary-block", hidden);
     if (hidden) cardEl.setAttribute?.("data-gmc-hidden-card", "true");
     else cardEl.removeAttribute?.("data-gmc-hidden-card");
+  }
+  /** Masque la mention native d'avertissement et === END_FILE === après la carte. */
+  hideNativeFooterCaution(spill, wrapper, pre = null) {
+    const cautionRe = /^(?:Utilisez le code avec pr[eé]caution\.?|Use code with caution\.?)$/i;
+    if (wrapper && typeof wrapper.querySelectorAll === "function") {
+      for (const node of Array.from(wrapper.querySelectorAll("div, p, span"))) {
+        if (node.closest?.(".gmc-placeholder, pre, code") || !cautionRe.test(String(node.textContent || "").trim())) continue;
+        const p = node.parentElement;
+        (p && p !== wrapper && !p.querySelector?.("pre") ? p : node).classList?.add("gmc-hidden-native-footer");
+      }
+    }
+    let sib = pre && spill ? spill.findEdgeSibling(pre, "next") : null;
+    for (let steps = 0; sib && steps < 16; steps += 1) {
+      const nextSib = sib.nextSibling;
+      if (sib.nodeType === 1) {
+        if (sib.classList?.contains("gmc-placeholder") || sib.querySelector?.("pre")) break;
+        if (sib.classList?.contains("gmc-spilled-hidden")) { sib = nextSib; continue; }
+        const txt = String(sib.textContent || "").trim();
+        if (!txt) { sib = nextSib; continue; }
+        const lines = txt.split("\n").map((l) => l.trim()).filter(Boolean);
+        if (lines.length > 0 && lines.every((l) => spill.END_FILE_REGEX.test(l))) sib.classList?.add("gmc-spilled-hidden");
+        else break;
+      }
+      sib = nextSib;
+    }
+  }
+
+  /** Rend les lignes individuelles d'une carte regroupant plusieurs blocs d'un tour. */
+  renderGroupMembersList(item, members, mgr, controlsUi) {
+    while (item.groupListEl.firstChild) item.groupListEl.removeChild(item.groupListEl.firstChild);
+    for (const m of members) {
+      const row = document.createElement("div");
+      row.className = "gmc-group-row";
+      const rowLbl = document.createElement("span");
+      const rowActs = document.createElement("div");
+      rowActs.className = "gmc-group-row-actions";
+      if (mgr.isItemPurged(m)) {
+        rowLbl.textContent = `✅ ${m.headerName} — Contenu copié et purgé`;
+      } else {
+        const mCode = mgr.extractSingleItemCode(m);
+        const mLines = mCode ? mCode.split("\n").length : 0;
+        const mSpill = Boolean(m.spilledNodes?.length > 0);
+        m.hasSpill = mSpill;
+        controlsUi.reintegrateSpilledIntoPre(m, mCode);
+        const mSvg = controlsUi.isSvgCapableBadge(controlsUi.detectFileTypeBadge(m.headerName)) && Boolean(controlsUi.svgPreview?.hasSvg(mCode));
+        if (mSvg && controlsUi.svgPreview?.bindHoverTarget) controlsUi.svgPreview.bindHoverTarget(row, () => mgr.extractSingleItemCode(m));
+        row.classList?.toggle("gmc-row-spilled", mSpill);
+        row.classList?.toggle("gmc-row-oversized", !mSpill && mLines > this.MAX_SAFE_LINES);
+        rowLbl.textContent = mgr.formatLabel(m.headerName, mLines, mSpill, mSvg);
+      }
+      this.hideNativeFooterCaution(controlsUi.spill, null, m.el);
+      if (!m._groupPurgeBtn) m._groupPurgeBtn = controlsUi.createPurgeBtn(m, (it) => mgr.copyAndPurgeSingle(it));
+      m._groupPurgeBtn.disabled = Boolean(mgr.isItemPurged(m) || m.awaitingWatcherAck);
+      m._groupPurgeBtn.classList?.toggle("gmc-purged-btn", Boolean(mgr.isItemPurged(m)));
+      rowActs.append(m.toggleBtn, m._groupPurgeBtn);
+      row.append(rowLbl, rowActs);
+      item.groupListEl.appendChild(row);
+    }
   }
   /** Bascule l'affichage d'un bloc (seul ou membre secondaire d'une carte groupée). */
   toggleBlockDisplay(item, mgr) {

@@ -72,19 +72,13 @@ class CodeBlockManager {
   }
 
   /** Compte les blocs encore non purgés. */
-  getUnpurgedCount() {
-    return this.getUnpurgedBlocks().length;
-  }
+  getUnpurgedCount() { return this.getUnpurgedBlocks().length; }
 
   /** Réinitialise le compteur d'envois automatiques de Continue. */
-  resetAutoSuiteQuota() {
-    this.suiteHelper?.resetQuota();
-  }
+  resetAutoSuiteQuota() { this.suiteHelper?.resetQuota(); }
 
   /** Exécute une mutation DOM sans modifier le défilement. */
-  preserveScrollAround(_targetEl, mutatorFn) {
-    return mutatorFn();
-  }
+  preserveScrollAround(_targetEl, mutatorFn) { return mutatorFn(); }
 
   /** Formate le libellé affiché dans l'en-tête d'un bloc suivi. */
   formatLabel(headerName, lineCount, hasSpill, hasSvg = false) {
@@ -102,9 +96,7 @@ class CodeBlockManager {
 
   /** Extrait le code complet (bloc + débordement éventuel) avec en-tête garanti. */
   extractSingleItemCode(item) {
-    if (this.isItemPurged(item) && item.cachedCombinedCode) {
-      return this.ensureHeaderLine(item.headerName, item.cachedCombinedCode);
-    }
+    if (this.isItemPurged(item) && item.cachedCombinedCode) return this.ensureHeaderLine(item.headerName, item.cachedCombinedCode);
     const baseCode = this.spill.extractRawCode(item.el);
     const sp = this.spill.collect(item.el);
     item.spilledNodes = sp.nodes;
@@ -113,6 +105,7 @@ class CodeBlockManager {
     if (combined) item.cachedCombinedCode = combined;
     return combined;
   }
+
   /** Extrait le code d'un bloc seul ou de tout un groupe de tour. */
   extractCombinedCode(item) {
     if (Array.isArray(item?.groupItems) && item.groupItems.length > 1) {
@@ -133,12 +126,9 @@ class CodeBlockManager {
     if (codeLen > 0 && !skipBudget) this.tokenBudget?.recordPurgedBlock?.(`${headerName || "bloc"}|${codeLen}`, codeLen);
     return this.preserveScrollAround(el.parentElement || el, () => {
       if (this.controlsUi) return this.controlsUi.applyDomPurge(item, customMessage);
-      item.purged = true;
-      el.setAttribute("data-gmc-purged", "true");
-      return true;
+      item.purged = true; el.setAttribute("data-gmc-purged", "true"); return true;
     });
   }
-
   /** Indique si le bloc présente un débordement hors balise code. */
   isSpilledItem(item) {
     return Boolean(item?.hasSpill || item?.spilledNodes?.length > 0 || item?.cardEl?.classList?.contains?.("gmc-spilled"));
@@ -168,6 +158,7 @@ class CodeBlockManager {
     try { await navigator.clipboard.writeText(payload); } catch (_e) {}
     return true;
   }
+
   /** Copie dans le presse-papiers, attend confirmation du watcher puis purge. */
   async copyAndPurgeTargets(targets, isAutoCycle = false) {
     if (targets.length === 0) return 0;
@@ -180,9 +171,15 @@ class CodeBlockManager {
       if (typeof this.onPurge === "function") this.onPurge();
       if (!isAutoCycle && typeof this.onManualCopy === "function") this.onManualCopy();
       const lastItem = targets.at(-1);
-      if (lastItem) this.maybeAutoSendSuite(lastItem);
+      if (lastItem && !this.hasNextUnpurgedBlock(lastItem)) this.maybeAutoSendSuite(lastItem);
     }
     return purgedCount;
+  }
+
+  /** Copie et purge un unique bloc (y compris un membre secondaire d'un groupe). */
+  async copyAndPurgeSingle(item) {
+    if (!item || this.isItemPurged(item)) return 0;
+    return this.copyAndPurgeTargets([item], false);
   }
 
   async copyAndPurgeAll(isAutoCycle = false) { return this.copyAndPurgeTargets(this.getUnpurgedBlocks(), isAutoCycle); }
@@ -218,9 +215,9 @@ class CodeBlockManager {
   buildFallbackAttachmentName(headerName) { return this.verifier ? this.verifier.buildFallbackAttachmentName(headerName) : (headerName || "bloc.txt") + ".txt"; }
   async verifyWithAi(item) { if (!this.verifier) return; this.resetAutoSuiteQuota(); await this.verifier.verifyWithAi(item, (it) => this.extractSingleItemCode(it)); }
   syncItem(item) { if (item?.el && this.controlsUi) { item._mgrRef = this; this.controlsUi.syncItemVisuals(item, this); } }
-  createPurgeBtn(item) { return this.controlsUi ? this.controlsUi.createPurgeBtn(item, (it) => this.copyAndPurge(it)) : document.createElement("button"); }
+  createPurgeBtn(item) { return this.controlsUi ? this.controlsUi.createPurgeBtn(item, (it) => this.copyAndPurgeSingle(it)) : document.createElement("button"); }
   createDownloadBtn(item) { return this.controlsUi ? this.controlsUi.createDownloadBtn(item, (it) => this.extractCombinedCode(it)) : document.createElement("button"); }
-  attachHeaderControls(pre, item) { this.controlsUi?.attachHeaderControls(pre, item, (it) => this.copyAndPurge(it), (it) => this.extractCombinedCode(it)); }
+  attachHeaderControls(pre, item) { this.controlsUi?.attachHeaderControls(pre, item); }
   detectHeaderName(rawCode) { const m = this.spill.findFirstNonEmptyLine(rawCode).match(this.spill.FILE_TAG_REGEX); return m ? m.at(1) : (this.svgPreview?.hasSvg(rawCode) ? "image.svg" : null); }
 
   scan(preExisting = false) {

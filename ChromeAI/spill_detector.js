@@ -42,7 +42,6 @@ class SpillDetector {
 
   /** Identifie les textes d'interface Google AI ou noms de langages isolés. */
   isUiOrLangNoise(text) { return this.heuristics ? this.heuristics.isUiOrLangNoise(text) : false; }
-
   /** Évalue heuristiquement si un paragraphe contient du code débordé. */
   looksLikeSpilledCode(text) {
     const t = text.trim();
@@ -53,17 +52,19 @@ class SpillDetector {
 
   /** Remonte les ancêtres d'un <pre> jusqu'à son conteneur de carte de code unique. */
   findCodeBlockWrapper(el) {
-    const explicit = el?.closest?.(".aiModeUiCodeBlock__Container, .BpxUDf, .md-code-block");
+    const explicit = el?.closest?.(".aiModeUiCodeBlock__Container, .BpxUDf, .md-code-block, .ds-markdown-code-block");
     if (explicit && explicit.querySelectorAll?.("pre").length === 1) return explicit;
     let curr = el;
     for (let depth = 0; depth < 3 && curr && curr.parentElement; depth++) {
       const parent = curr.parentElement;
-      const hasProse = Array.from(parent.children).some((c) => c !== curr && (/^(P|UL|OL|H[1-6])$/.test(c.tagName) || (c.tagName === "DIV" && !c.querySelector("pre") && (c.textContent || "").trim().length > 25)));
-      if (parent.querySelectorAll("pre").length > 1 || ["ARTICLE", "MAIN", "SECTION"].includes(parent.tagName) || hasProse) break;
+      const isTurn = parent.matches?.('.mZJni, .pWvJNd, [data-scope-id="turn"], [data-aim-turn], [data-turn-id], model-response, .ds-markdown, .ds-message');
+      const hasProse = Array.from(parent.children || []).some((c) => c !== curr && (/^(P|UL|OL|H[1-6])$/.test(c.tagName) || (c.tagName === "DIV" && !c.querySelector?.("pre") && (c.textContent || "").trim().length > 25)));
+      if (isTurn || parent.querySelectorAll?.("pre").length > 1 || ["ARTICLE", "MAIN", "SECTION"].includes(parent.tagName) || hasProse) break;
       curr = parent;
     }
     return curr;
   }
+
   /** Convertit un élément liste (UL/OL) en lignes Markdown indentées. */
   formatListToMarkdown(listNode, depth = 0) {
     const isOrdered = listNode.tagName === "OL";
@@ -77,11 +78,8 @@ class SpillDetector {
       const inlineParts = [];
       const subLists = [];
       for (const sub of child.childNodes || []) {
-        if (sub.nodeType === Node.ELEMENT_NODE && (sub.tagName === "UL" || sub.tagName === "OL")) {
-          subLists.push(this.formatListToMarkdown(sub, depth + 1));
-        } else {
-          inlineParts.push(this.extractMarkdownText(sub, depth));
-        }
+        if (sub.nodeType === Node.ELEMENT_NODE && (sub.tagName === "UL" || sub.tagName === "OL")) subLists.push(this.formatListToMarkdown(sub, depth + 1));
+        else inlineParts.push(this.extractMarkdownText(sub, depth));
       }
       const itemBody = inlineParts.join("").replace(/\n+/g, " ").trim();
       if (itemBody) lines.push(`${indent}${prefix}${itemBody}`);
@@ -89,7 +87,6 @@ class SpillDetector {
     }
     return lines.join("\n");
   }
-
   /** Convertit récursivement un nœud DOM en Markdown brut en préservant titres, listes et code. */
   extractMarkdownText(node, listDepth = 0) {
     if (!node) return "";
@@ -99,22 +96,13 @@ class SpillDetector {
     if (tag === "BR") return "\n";
     if (tag === "HR") return "---\n";
     if (tag === "UL" || tag === "OL") return `${this.formatListToMarkdown(node, listDepth)}\n`;
-    if (tag === "CODE" && !node.closest?.("pre")) {
-      const bt = String.fromCharCode(96);
-      return `${bt}${this.normalizeText(node.textContent).trim()}${bt}`;
-    }
-    if (tag === "PRE") {
-      const innerRaw = this.extractRawCode(node);
-      return `${this.TRIPLE_BACKTICK}\n${innerRaw}\n${this.TRIPLE_BACKTICK}\n`;
-    }
+    if (tag === "CODE" && !node.closest?.("pre")) return `${String.fromCharCode(96)}${this.normalizeText(node.textContent).trim()}${String.fromCharCode(96)}`;
+    if (tag === "PRE") return `${this.TRIPLE_BACKTICK}\n${this.extractRawCode(node)}\n${this.TRIPLE_BACKTICK}\n`;
     let inner = "";
     for (const child of node.childNodes || []) inner += this.extractMarkdownText(child, listDepth);
     const trimmed = inner.replace(/\n+$/, "");
     if (/^H[1-6]$/.test(tag)) return `${"#".repeat(Number(tag.slice(1)))} ${trimmed.trim()}\n`;
-    if (tag === "BLOCKQUOTE") {
-      const quoted = trimmed.split("\n").map((l) => `> ${l}`).join("\n");
-      return `${quoted}\n`;
-    }
+    if (tag === "BLOCKQUOTE") return `${trimmed.split("\n").map((l) => `> ${l}`).join("\n")}\n`;
     return /^(DIV|P|LI|TR)$/.test(tag) ? `${inner}\n` : inner;
   }
 
