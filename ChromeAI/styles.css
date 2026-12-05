@@ -176,7 +176,7 @@ pre.gmc-collapsed-code, code.gmc-collapsed-code, .gmc-spilled-hidden, .gmc-colla
   padding: 10px 14px; background: #1e293b; border-top: 1px solid #334155;
 }
 
-.gmc-git-panel-actions button, .gmc-event-action-btn, .gmc-todo-tab, .gmc-git-commit-btn, .gmc-git-push-btn, .gmc-git-error-btn {
+.gmc-git-panel-actions button, .gmc-commit-action-bar button, .gmc-event-action-btn, .gmc-todo-tab, .gmc-git-commit-btn, .gmc-git-push-btn, .gmc-git-error-btn {
   display: inline-flex; align-items: center; gap: 4px; padding: 6px 12px; border-radius: 6px;
   border: 1px solid #475569; background: #334155; color: #f8fafc; font-size: 12px; font-weight: 600; cursor: pointer;
 }
