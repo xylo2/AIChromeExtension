@@ -87,10 +87,7 @@ class ProjectExportRunner:
         base_path: Path = Path(os.path.realpath(self.target_dir))
         ignored = {".git", ".venv", "venv", "env", "__pycache__", "node_modules", ".watch_clipboard", ".native_host", ".idea", ".vscode"}
         try:
-            entries = sorted(
-                d for d in base_path.iterdir()
-                if d.is_dir() and d.name not in ignored and not d.name.endswith(".egg-info")
-            )
+            entries = sorted(d for d in base_path.iterdir() if d.is_dir() and d.name not in ignored and not d.name.endswith(".egg-info"))
         except OSError:
             return []
         exporter_root: Optional[str] = self.resolve_exporter_dir()
@@ -116,19 +113,10 @@ class ProjectExportRunner:
     def list_export_extras(self) -> List[Dict[str, Any]]:
         """Liste les fichiers TODO du projet actif et les contrats d'interface frères."""
         base_real: str = os.path.realpath(self.target_dir)
-        base_path: Path = Path(base_real)
         extras: List[Dict[str, Any]] = []
-        todo_items = discover_project_todo_files(
-            base_real,
-            lambda cand, roots: os.path.commonpath([roots[0], cand]) == roots[0] and cand != roots[0],
-        )
+        todo_items = discover_project_todo_files(base_real, lambda cand, roots: os.path.commonpath([roots[0], cand]) == roots[0] and cand != roots[0])
         if todo_items:
-            extras.append({
-                "id": "TODO.md",
-                "label": "TODO.md" if len(todo_items) == 1 else f"TODO ({len(todo_items)} fichiers)",
-                "kind": "todo",
-                "default_checked": False,
-            })
+            extras.append({"id": "TODO.md", "label": "TODO.md" if len(todo_items) == 1 else f"TODO ({len(todo_items)} fichiers)", "kind": "todo", "default_checked": False})
         exporter_root: Optional[str] = self.resolve_exporter_dir()
         added: bool = bool(exporter_root) and exporter_root not in sys.path
         if added and exporter_root:
@@ -139,7 +127,7 @@ class ProjectExportRunner:
             logger = logging.getLogger("export")
             logger.addHandler(logging.NullHandler())
             excluded = ExporterConfig(Path(exporter_root) / "config.ini", logger).excluded_dirs if exporter_root else set()
-            for raw_id, md_path in find_sibling_interface_paths(base_path, excluded):
+            for raw_id, md_path in find_sibling_interface_paths(Path(base_real), excluded):
                 proj_name = md_path.parent.parent.name
                 extras.append({"id": raw_id, "project": proj_name, "label": proj_name, "kind": "interface", "default_checked": True})
         except Exception:
@@ -158,6 +146,9 @@ class ProjectExportRunner:
                 return "/".join(parts)
         exp_parent: str = os.path.dirname(os.path.realpath(exporter_root))
         workspace_root: str = os.path.dirname(exp_parent) if os.path.basename(exp_parent).lower() == "tools" else exp_parent
+        sys_tmp: str = os.path.realpath(tempfile.gettempdir())
+        if os.path.normcase(workspace_root) == os.path.normcase(sys_tmp):
+            return os.path.basename(target_real) or "project"
         try:
             if os.path.commonpath([workspace_root, target_real]) == workspace_root and target_real != workspace_root:
                 rel_label: str = os.path.relpath(target_real, workspace_root).replace("\\", "/")
@@ -170,6 +161,9 @@ class ProjectExportRunner:
         """Retourne le préfixe relatif au workspace (ex. 'tools') si target est un sous-projet."""
         exp_parent: str = os.path.dirname(os.path.realpath(exporter_root))
         workspace_root: str = os.path.dirname(exp_parent) if os.path.basename(exp_parent).lower() == "tools" else exp_parent
+        sys_tmp: str = os.path.realpath(tempfile.gettempdir())
+        if os.path.normcase(workspace_root) == os.path.normcase(sys_tmp):
+            return ""
         try:
             if os.path.commonpath([workspace_root, target_real]) == workspace_root and os.path.normcase(target_real) != os.path.normcase(workspace_root):
                 rel_prefix: str = os.path.relpath(target_real, workspace_root).replace("\\", "/")
@@ -200,10 +194,7 @@ class ProjectExportRunner:
         target_real: str = os.path.realpath(self.target_dir)
         env = {**os.environ, "PYTHONUTF8": "1", "PYTHONIOENCODING": "utf-8", "PYTHONPATH": exporter_root}
         try:
-            proc = self._run(
-                [sys.executable, "-c", self.PREVIEW_SCRIPT, exporter_root, target_real, json.dumps(clean_subpaths), json.dumps(clean_extras)],
-                cwd=target_real, env=env, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=20, check=False,
-            )
+            proc = self._run([sys.executable, "-c", self.PREVIEW_SCRIPT, exporter_root, target_real, json.dumps(clean_subpaths), json.dumps(clean_extras)], cwd=target_real, env=env, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=20, check=False)
             if proc.returncode != 0:
                 return False, {}, (proc.stderr or proc.stdout or "Erreur aperçu export").strip()
             raw_line: str = next((ln for ln in reversed((proc.stdout or "").splitlines()) if ln.strip()), "{}")
@@ -225,10 +216,7 @@ class ProjectExportRunner:
         path_prefix: str = self.compute_path_prefix(target_real, exporter_root)
         with tempfile.TemporaryDirectory(prefix="watch_clip_export_") as tmp_dir:
             env = {**os.environ, "PYTHONUTF8": "1", "PYTHONIOENCODING": "utf-8", "PYTHONPATH": exporter_root}
-            proc = self._run(
-                [sys.executable, "-c", self.RUN_SCRIPT, exporter_root, target_real, tmp_dir, project_label, path_prefix, clean_mode, json.dumps(clean_subpaths), json.dumps(clean_extras)],
-                cwd=target_real, env=env, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=60, check=False,
-            )
+            proc = self._run([sys.executable, "-c", self.RUN_SCRIPT, exporter_root, target_real, tmp_dir, project_label, path_prefix, clean_mode, json.dumps(clean_subpaths), json.dumps(clean_extras)], cwd=target_real, env=env, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=60, check=False)
             if proc.returncode != 0:
                 return False, "", (proc.stderr or proc.stdout or "Erreur export").strip(), 0
             fname_out, cnt_str = (proc.stdout or "").strip().splitlines()[-1].split("|", 1)

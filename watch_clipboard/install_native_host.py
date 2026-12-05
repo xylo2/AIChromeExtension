@@ -32,19 +32,18 @@ class NativeHostInstaller:
     @staticmethod
     def _is_windowsapps_path(exe_path: str) -> bool:
         """Détecte les alias Python du Microsoft Store incompatibles avec stdio."""
-        return "microsoft\\windowsapps" in os.path.normcase(os.path.normpath(exe_path))
+        norm_slashes: str = str(exe_path or "").replace("\\", "/").lower()
+        return "microsoft/windowsapps" in norm_slashes
 
     @classmethod
     def find_real_windows_python(cls, current_exe: str, project_dir: Optional[Path] = None) -> str:
         """Résout un exécutable python.exe réel en évitant les alias WindowsApps."""
-        search_dirs: List[Path] = (
-            [project_dir / ".venv", project_dir.parent / ".venv", project_dir.parent.parent / ".venv"]
-            if project_dir is not None else []
-        )
-        for venv_dir in search_dirs:
-            venv_py: Path = venv_dir / "Scripts" / "python.exe"
-            if venv_py.is_file():
-                return str(venv_py.resolve())
+        if project_dir is not None:
+            base_p: str = str(project_dir)
+            for venv_dir in (base_p, os.path.dirname(base_p), os.path.dirname(os.path.dirname(base_p))):
+                venv_py: str = os.path.join(venv_dir, ".venv", "Scripts", "python.exe")
+                if os.path.isfile(venv_py):
+                    return os.path.realpath(venv_py)
         base_exe: str = getattr(sys, "_base_executable", "") or ""
         for raw in ([base_exe, current_exe] if base_exe else [current_exe]):
             if not raw:
@@ -56,14 +55,16 @@ class NativeHostInstaller:
                 return resolved
         for entry in os.environ.get("PATH", "").split(os.pathsep):
             clean_dir: str = entry.strip().strip('"')
-            if clean_dir and "windowsapps" not in clean_dir.lower() and (Path(clean_dir) / "python.exe").is_file():
-                return str(Path(clean_dir) / "python.exe")
+            cand_py: str = os.path.join(clean_dir, "python.exe")
+            if clean_dir and "windowsapps" not in clean_dir.lower() and os.path.isfile(cand_py):
+                return cand_py
         local_app, prog_files = os.environ.get("LOCALAPPDATA", ""), os.environ.get("ProgramFiles", r"C:\Program Files")
         for pat in (os.path.join(local_app, "Programs", "Python", "Python*", "python.exe"), os.path.join(prog_files, "Python*", "python.exe"), r"C:\Python*\python.exe"):
             for match in sorted(glob.glob(pat), reverse=True):
                 if os.path.isfile(match):
                     return match
-        return shutil.which("python.exe") or shutil.which("python") or str(Path(current_exe))
+        return shutil.which("python.exe") or shutil.which("python") or str(current_exe)
+
     def _resolve_console_python(self) -> str:
         """Retourne le chemin vers l'interpréteur Python console adapté au système."""
         return self.find_real_windows_python(sys.executable, project_dir=self.project_dir) if os.name == "nt" else str(Path(sys.executable))

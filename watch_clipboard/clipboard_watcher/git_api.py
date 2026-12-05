@@ -64,10 +64,10 @@ class GitOperations:
             "git", "-c", "safe.directory=*", "-c", "core.quotePath=false",
             "status", "--porcelain", "-uall",
         ]
-        same_root: bool = os.path.normcase(base_real) == os.path.normcase(git_root_real)
+        same_root: bool = base_real.lower() == git_root_real.lower()
         if not same_root and self._is_within_allowed_roots(base_real, [git_root_real]):
             rel_sub: str = os.path.relpath(base_real, git_root_real).replace("\\", "/")
-            if rel_sub and rel_sub != ".":
+            if rel_sub and rel_sub != "." and not rel_sub.startswith(".."):
                 cmd.extend(["--", rel_sub])
         proc = self._run(
             cmd, cwd=git_root_real, capture_output=True, text=True,
@@ -175,7 +175,6 @@ class GitOperations:
         )
         out: str = (proc.stdout or proc.stderr or "").strip()
         return (True, out) if proc.returncode == 0 else (False, out or "Échec de git commit.")
-
     def _execute_push(
         self, git_root: str, env: Dict[str, str], remote: str, branch: str
     ) -> Tuple[bool, str]:

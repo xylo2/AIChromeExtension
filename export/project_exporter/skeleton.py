@@ -48,6 +48,8 @@ def extract_skeleton(ext_low: str, source: str) -> str:
     if ext_low == ".js":
         return _extract_js_skeleton(source)
     return source
+
+
 def detect_git_modified_files(root_dir: Path) -> Set[str]:
     """Retourne les chemins relatifs des fichiers modifiés ou non suivis dans root_dir."""
     try:
@@ -88,19 +90,25 @@ def find_sibling_interface_paths(
     if not parent_root.is_dir() or parent_root == root_dir:
         return []
     found: List[Tuple[str, Path]] = []
-    for sibling in sorted(parent_root.iterdir(), key=lambda p: p.name.lower()):
-        if not sibling.is_dir() or sibling.resolve() == root_dir:
-            continue
-        if sibling.name in excluded_dirs or sibling.name.startswith("."):
-            continue
-        for doc_folder_name in ("doc", "docs"):
-            doc_dir: Path = sibling / doc_folder_name
-            if not doc_dir.is_dir():
+    try:
+        siblings = sorted(parent_root.iterdir(), key=lambda p: p.name.lower())
+    except OSError:
+        return []
+    for sibling in siblings:
+        try:
+            if not sibling.is_dir() or sibling.resolve() == root_dir:
                 continue
-            for md_file in sorted(doc_dir.iterdir(), key=lambda p: p.name.lower()):
-                if not md_file.is_file() or not md_file.name.lower().endswith("_interface.md"):
+            if sibling.name in excluded_dirs or sibling.name.startswith("."):
+                continue
+            for doc_folder_name in ("doc", "docs"):
+                doc_dir: Path = sibling / doc_folder_name
+                if not doc_dir.is_dir():
                     continue
-                found.append((f"../{sibling.name}/{doc_folder_name}/{md_file.name}", md_file))
+                for md_file in sorted(doc_dir.iterdir(), key=lambda p: p.name.lower()):
+                    if md_file.is_file() and md_file.name.lower().endswith("_interface.md"):
+                        found.append((f"../{sibling.name}/{doc_folder_name}/{md_file.name}", md_file))
+        except OSError:
+            continue
     return found
 
 
