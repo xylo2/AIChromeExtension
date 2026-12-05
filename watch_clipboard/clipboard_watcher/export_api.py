@@ -139,13 +139,11 @@ class ProjectExportRunner:
         return extras
     @staticmethod
     def _resolve_workspace_root(exporter_root: str) -> str:
-        """Détermine la racine du workspace en évitant le répertoire temporaire parent."""
+        """Retourne la racine du workspace multi-projets si export réside dans tools/."""
         exp_parent: str = os.path.dirname(os.path.realpath(exporter_root))
-        ws_root: str = os.path.dirname(exp_parent) if os.path.basename(exp_parent).lower() == "tools" else exp_parent
-        tmp_roots = {os.path.normcase(os.path.realpath(p)) for p in (tempfile.gettempdir(), "/tmp", "/var/tmp")}
-        if os.path.normcase(ws_root) in tmp_roots:
-            return exp_parent
-        return ws_root
+        if os.path.basename(exp_parent).lower() == "tools":
+            return os.path.dirname(exp_parent)
+        return ""
 
     def compute_project_label(self, target_real: str, exporter_root: str) -> str:
         """Calcule le nom logique du projet utilisé pour nommer le fichier d'export."""
@@ -155,18 +153,21 @@ class ProjectExportRunner:
             if len(parts) >= 2 and ".." not in parts:
                 return "/".join(parts)
         ws_root: str = self._resolve_workspace_root(exporter_root)
-        try:
-            if os.path.commonpath([ws_root, target_real]) == ws_root and target_real != ws_root:
-                rel_label: str = os.path.relpath(target_real, ws_root).replace("\\", "/")
-                if rel_label and not rel_label.startswith(".."):
-                    return rel_label
-        except ValueError:
-            pass
+        if ws_root:
+            try:
+                if os.path.commonpath([ws_root, target_real]) == ws_root and target_real != ws_root:
+                    rel_label: str = os.path.relpath(target_real, ws_root).replace("\\", "/")
+                    if rel_label and not rel_label.startswith(".."):
+                        return rel_label
+            except ValueError:
+                pass
         return os.path.basename(target_real) or "project"
 
     def compute_path_prefix(self, target_real: str, exporter_root: str) -> str:
         """Retourne le préfixe relatif au workspace (ex. 'tools') si target est un sous-projet."""
         ws_root: str = self._resolve_workspace_root(exporter_root)
+        if not ws_root:
+            return ""
         try:
             if os.path.commonpath([ws_root, target_real]) == ws_root and os.path.normcase(target_real) != os.path.normcase(ws_root):
                 rel_prefix: str = os.path.relpath(target_real, ws_root).replace("\\", "/")
