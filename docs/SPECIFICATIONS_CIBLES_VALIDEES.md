@@ -1,8 +1,9 @@
+<!-- Spécifications Cibles Validées — Revue en cours (tools) -->
 # Spécifications Cibles Validées — Revue en cours (`tools`)
 
 Ce document consigne uniquement les décisions **explicitement validées** lors de la revue critique, ainsi que la liste des micro-décisions restant à arbitrer avant fusion finale dans `docs/SPECIFICATIONS_FONCTIONNELLES.md`.
 
-## 1. Décisions validées (Points 1 à 14)
+## 1. Décisions validées (Points 1 à 17)
 
 1. **Sauvegarde avant écrasement (`.prev`) et restauration (`watch_clipboard` & `ChromeAI`)** : sauvegarde dans `.watch_clipboard/<chemin>.prev` avant écrasement et bouton **`↩️ Restaurer`** dans `Suivi d'assemblage`.
 2. **Blocage préventif des troncatures IA (`[TRUNC]`)** : détection avant écriture (`// ... rest of code`, `# ... existing code`, `/* ... */`), purge du cache partiel et réclamation du fichier intégral si `⚡ Fix ON`.
@@ -18,7 +19,10 @@ Ce document consigne uniquement les décisions **explicitement validées** lors 
 12. **Prompts auto-envoyés configurables dans la popup (`Option B` — `prompt_templates.js`)** : centralisation de tous les messages automatiques de `ChromeAI` dans un registre unique `prompt_templates.js` avec variables substituables (`{file}`, `{report}`, `{snippet}`, `{project}`...), persisté dans `chrome.storage.local` et éditable directement depuis la **popup** de l'extension (avec réinitialisation par défaut par modèle ou globalement) sans ajouter de bouton dans la barre flottante.
 13. **Popin `Sortie tests` avec pictos, onglets et rapports personnalisés (`Option A` — `TestOutputPanelManager` & `test_process_utils.py`)** : bandeau de badges pictos/compteurs (**💥 Crashs**, **❌ Tests KO**, **📐 Qualité code**, **⚠️ Avertissements**), vrais onglets visibles (**`📋 Résumé`** / **`📜 Log complet`**), correction de `read_runner_reports` pour lire les chemins personnalisés `--report-file` et `--coverage-file` et boutons **`📄 Voir <fichier>`** permettant de consulter et joindre chaque rapport à l'IA.
 14. **Harmonisation sombre des popins `Périmètre d'export` & `Options de tests` (`Option A` — `export_menu.js`, `test_args_menu.js`, `script_args_inspector.py`, `styles.css`)** : palette sombre unifiée (`#0f172a` / `#1e293b`, bordures `#334155`, `accent-color: #38bdf8`), cartes sombres sobres avec liseré coloré discret, badge **`⭐ Recommandé`**, colonne chiffrée alignée à droite (`~XXk tok · N fic.`) et descriptions françaises complètes sur 100 % des options CLI sans aucun identifiant technique brut (`no_clipboard`, `fix`, `failed_tests`, `min_coverage`).
+15. **Seuil cohérent de confirmation de saturation d'export (`token_budget.js` / `export_chunk_sender.js`)** : ne déclencher la confirmation de saturation que lorsque la projection totale dépasse réellement le seuil de risque du modèle actif (jamais pour un export léger validé en vert).
+16. **Détection des lignes compactées/minifiées & option `--fail-on-warnings` cochée par défaut (`Option AB` — `TestsRunner` & `test_args_menu.js`)** : émission d'un avertissement `WARNING` sur toute ligne compactant plusieurs instructions ; option `--fail-on-warnings` activée par défaut et **cochée par défaut** dans la fenêtre `Options de tests` tout en restant décochable manuellement par l'utilisateur.
+17. **Alerte de cohérence `*_INTERFACE.md` dans `Modifications Git` (`Option B` enrichie — `git_api.py` & `git_panel.js`)** : détection non bloquante si le diff modifie des signatures publiques sans mettre à jour `docs/*_INTERFACE.md`, affichage d'un avertissement dans la popin Git et bouton dédié envoyant à l'IA le `git diff` + le fichier `*_INTERFACE.md` pour mise à jour.
 
 ## 2. Micro-décisions restant à arbitrer (1 choix à la fois, options A/B/C)
 
-- **Point 15 — Arbitrage final sur `TODO_AMELIORATIONS_IA.md`** : tri et arbitrage des propositions d'amélioration (1 point à la fois).
+- **Point 15.3+ — Arbitrage final sur `TODO_AMELIORATIONS_IA.md`** : tri et arbitrage des propositions restantes (1 point à la fois).
