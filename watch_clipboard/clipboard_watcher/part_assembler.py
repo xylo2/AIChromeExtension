@@ -96,6 +96,8 @@ def _sync_batch_total(temp_base_path: str, total_parts: Optional[int], max_parts
             mf.write(new_sig + "\n")
     elif os.path.exists(meta_path):
         os.remove(meta_path)
+
+
 def assemble_partial_file(assembler: Any, header: str, clean_code: str) -> None:
     """Enregistre un fragment dans le cache miroir et tente l'assemblage complet."""
     rel_path, part_info = [x.strip() for x in header.split("|", 1)]
@@ -120,7 +122,7 @@ def assemble_partial_file(assembler: Any, header: str, clean_code: str) -> None:
 def try_assemble_parts(
     assembler: Any, target_path: str, temp_base_path: str, part_num: int, total_parts: Optional[int],
 ) -> None:
-    """Vérifie la présence de tous les fragments et écrit le fichier cible assemblé."""
+    """Vérifie la présence de tous les fragments, sauvegarde .prev et écrit le fichier cible."""
     max_check: int = total_parts if total_parts else assembler.config.max_parts
     assembled: List[str] = []
     missing: List[int] = []
@@ -134,6 +136,8 @@ def try_assemble_parts(
         else:
             break
     if total_parts and not missing:
+        if hasattr(assembler, "protection"):
+            assembler.protection.backup_before_overwrite(target_path)
         os.makedirs(os.path.dirname(target_path) or ".", exist_ok=True)
         with open(target_path, "w", encoding=assembler.config.encoding, newline="\n") as out:
             out.write("\n".join(assembled).rstrip() + "\n")
@@ -142,6 +146,8 @@ def try_assemble_parts(
         assembler._record_event("ATTENTE", target_path, f"{part_num}/{total_parts}, manque {missing}")
         print(f"[ATTENTE] {target_path} (partie {part_num}/{total_parts} sauvée, manque : {missing})")
     elif assembled:
+        if hasattr(assembler, "protection"):
+            assembler.protection.backup_before_overwrite(target_path)
         os.makedirs(os.path.dirname(target_path) or ".", exist_ok=True)
         with open(target_path, "w", encoding=assembler.config.encoding, newline="\n") as out:
             out.write("\n".join(assembled).rstrip() + "\n")

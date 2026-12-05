@@ -111,12 +111,15 @@ class BgMessageRouter {
       GET_SYNTAX_ERROR: () => this.getJson("/last-syntax-error", 5000, "Erreur syntaxe indisponible."),
       GET_PATH_ERROR: () => this.getJson("/last-path-error", 5000, "Erreur emplacement indisponible."),
       GET_HEADER_ERROR: () => this.getJson("/last-header-error", 5000, "Erreur en-tête indisponible."),
+      GET_FILE_PREV_DIFF: () => this.getJson("/diff-file-prev?file=" + enc(String(message.file || message.subject || "")), 5000, "Diff .prev indisponible."),
+      RESTORE_FILE_PREV: () => this.postJson("/restore-file-prev", { file: String(message.file || message.subject || "") }, 5000, "Restauration .prev KO."),
       PROCESS_CLIPBOARD_DIRECT: () => this.postJson("/process-clipboard", { text: String(message.text || "") }, 6000, "Assemblage direct KO."),
       RESET_FILE_EVENT: () => this.postJson("/reset-file-event", { subject: String(message.subject || "") }, 5000, "Réinitialisation KO."),
       IGNORE_FILE_EVENT: () => this.postJson("/ignore-file-event", { subject: String(message.subject || "") }, 5000, "Ignorer KO."),
       READ_SAVED_FILE: () => this.getJson("/read-file?header=" + enc(message.header || ""), 5000, "Lecture KO.")
     };
   }
+
   /** Construit les routes liées à l'export, Git, aux tests et au build de package. */
   buildWorkflowRoutes(message, msgProj) {
     const { prevQuery, exportBody } = this.buildExportArgs(message);

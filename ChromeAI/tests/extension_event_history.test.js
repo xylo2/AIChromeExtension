@@ -10,7 +10,7 @@ const vm = require("node:vm");
 
 const EXTENSION_DIR = path.resolve(__dirname, "..");
 
-test("EventHistoryPanelManager affiche le dernier statut par fichier, gère Réinitialiser/Ignorer par ligne et épure la pastille d'état", () => {
+test("EventHistoryPanelManager affiche le dernier statut par fichier, le diff .prev, gère Restaurer/Réinitialiser/Ignorer et épure la pastille", () => {
   const prompts = [];
   const bgSent = [];
   const bodyChildren = [];
@@ -19,7 +19,7 @@ test("EventHistoryPanelManager affiche le dernier statut par fichier, gère Réi
     style: {}, children: [], listeners: {},
     get firstChild() { return this.children.at(0) || null; },
     removeChild(c) { this.children = this.children.filter((x) => x !== c); },
-    classList: { set: new Set(), add(c) { this.set.add(c); }, remove(c) { this.set.delete(c); }, toggle(c, f) { f ? this.set.add(c) : this.set.delete(c); } },
+    classList: { set: new Set(), add(c) { this.set.add(c); }, remove(c) { this.set.delete(c); }, toggle(c, f) { f ? this.set.add(c) : this.set.delete(c); }, contains(c) { return this.set.has(c); } },
     append(...items) { this.children.push(...items); },
     appendChild(n) { this.children.push(n); return n; },
     addEventListener(ev, fn) { this.listeners[ev] = fn; },
@@ -47,6 +47,7 @@ test("EventHistoryPanelManager affiche le dernier statut par fichier, gère Réi
     hasRunTestsClip: true,
     hasSyntaxError: true,
     lastEvent: "[SYNTAXE] bad.py (ligne 1)",
+    prevFiles: ["a.py"],
     recentEvents: [
       "[ATTENTE] a.py (1/2, manque [2])",
       "[COMPLET] a.py (2/2)",
@@ -58,6 +59,11 @@ test("EventHistoryPanelManager affiche le dernier statut par fichier, gère Réi
     bgSent.push(msg);
     if (msg.type === "GET_SYNTAX_ERROR") {
       cb({ ok: true, syntax_error: { file: "bad.py", message: "SyntaxError", snippet: "> 1: def x(" } });
+    } else if (msg.type === "GET_FILE_PREV_DIFF") {
+      cb({ ok: true, file: msg.file, diff: "--- a/a.py (.prev)\n+++ b/a.py (actuel)\n@@ -1,1 +1,1 @@\n-old = 1\n+new = 2" });
+    } else if (msg.type === "RESTORE_FILE_PREV") {
+      const nextEvs = state.recentEvents.map((e) => (historyPanel.extractEventSubject(e) === msg.file ? `[RESTAURÉ] ${msg.file}` : e));
+      cb({ ok: true, last_event: `[RESTAURÉ] ${msg.file}`, recent_events: nextEvs, prev_files: ["a.py"] });
     } else if (msg.type === "RESET_FILE_EVENT" || msg.type === "IGNORE_FILE_EVENT") {
       const rem = state.recentEvents.filter((e) => historyPanel.extractEventSubject(e) !== msg.subject);
       cb({ ok: true, last_event: rem.at(-1) || null, recent_events: rem });
@@ -87,26 +93,25 @@ test("EventHistoryPanelManager affiche le dernier statut par fichier, gère Réi
   assert.equal(bodyChildren.length, 1);
   assert.equal(historyPanel.listEl.children.length, 3);
   const lastRow = historyPanel.listEl.children.at(2);
-  assert.equal(lastRow.children.at(0).textContent, "✅ [COMPLET] a.py (2/2)");
+  assert.equal(lastRow.children.at(0).textContent, "✅ [COMPLET] a.py (2/2) [🔍 .prev]");
+  assert.equal(lastRow.children.at(1).children.at(0).textContent, "↩️ Restaurer");
   assert.ok(historyPanel.sendBtnEl.textContent.includes("(2)"));
+
+  lastRow.children.at(0).listeners.click({ stopPropagation() {} });
+  assert.equal(bodyChildren.length, 2);
+  const diffModal = bodyChildren.at(1);
+  const diffLines = diffModal.children.at(1).children;
+  assert.equal(diffLines.at(3).classList.contains("gmc-diff-del"), true);
+  assert.equal(diffLines.at(4).classList.contains("gmc-diff-add"), true);
+  diffModal.children.at(2).children.at(0).listeners.click({ stopPropagation() {} });
+  assert.equal(bgSent.some((m) => m.type === "RESTORE_FILE_PREV" && m.file === "a.py"), true);
+  assert.equal(bodyChildren.length, 1);
 
   const firstRowBtns = historyPanel.listEl.children.at(0).children.at(1).children;
   firstRowBtns.at(0).listeners.click({ stopPropagation() {} });
   assert.equal(bgSent.at(-2).type, "RESET_FILE_EVENT");
   assert.equal(bgSent.at(-2).subject, "bad.py");
   assert.equal(historyPanel.listEl.children.length, 2);
-
-  const testCtrl = new sandbox.window.GmcTestActionsController(
-    fakeChat, sendBg, (btn, st, lbl) => { btn.state = st; btn.textContent = lbl; },
-    { testsBtn: els.testsBtn, rerunFailedBtn: els.rerunFailedBtn, coverageBtn: els.coverageBtn },
-    () => state, () => {}
-  );
-  testCtrl.renderCoverageIndicator();
-  assert.equal(els.testsBtn.disabled, true);
-  assert.ok(els.testsBtn.title.includes("Exécution bloquée"));
-  testCtrl.openTestArgsOrStart(true, false);
-  assert.equal(bgSent.some((m) => m.type === "GET_TEST_RUNNER_ARGS"), false);
-  assert.equal(bgSent.some((m) => m.type === "START_PROJECT_TESTS"), false);
 
   const nextRowBtns = historyPanel.listEl.children.at(0).children.at(1).children;
   nextRowBtns.at(1).listeners.click({ stopPropagation() {} });

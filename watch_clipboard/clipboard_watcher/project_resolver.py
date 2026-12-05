@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Copyright (C) 2026 Utilisateur_A
-# Résolution sécurisée du projet actif et listage des projets du workspace.
+# Résolution sécurisée du projet actif et validation des chemins du workspace.
 
 """Module project_resolver.py."""
 import os
@@ -21,9 +21,7 @@ def resolve_project_dir(
     """Résout le chemin réel du sous-dossier projet sous base_dir (ou base_dir si vide)."""
     base_real: str = os.path.realpath(base_dir)
     clean_proj: str = (project or "").strip().replace("\\", "/").strip("/")
-    if not clean_proj or clean_proj == ".":
-        return base_real
-    if clean_proj.startswith("/") or os.path.isabs(clean_proj):
+    if not clean_proj or clean_proj == "." or clean_proj.startswith("/") or os.path.isabs(clean_proj):
         return base_real
     candidate: str = os.path.realpath(os.path.join(base_real, clean_proj))
     if is_within_roots_fn(candidate, [base_real]) and os.path.isdir(candidate):
@@ -39,12 +37,27 @@ def list_workspace_projects(base_dir: str) -> List[str]:
     projects: List[str] = []
     try:
         for entry in os.listdir(base_real):
-            if entry in IGNORED_WORKSPACE_DIRS or entry.startswith("."):
-                continue
-            if entry.endswith(".egg-info"):
+            if entry in IGNORED_WORKSPACE_DIRS or entry.startswith(".") or entry.endswith(".egg-info"):
                 continue
             if os.path.isdir(os.path.join(base_real, entry)):
                 projects.append(entry)
     except OSError:
         return []
     return sorted(projects, key=str.lower)
+
+
+def validate_workspace_rel_path(base_dir: str, rel_clean: str, error_cls: type[ValueError]) -> str:
+    """Vérifie que rel_clean débute par un dossier projet existant du workspace."""
+    parts: List[str] = [p for p in rel_clean.split("/") if p]
+    known_projects: List[str] = list_workspace_projects(base_dir)
+    if not known_projects or os.path.basename(base_dir).lower() == "tools":
+        return rel_clean
+    known_low: set[str] = {p.lower() for p in known_projects}
+    if len(parts) >= 2 and parts[0].lower() in known_low:
+        return rel_clean
+    if len(parts) >= 2 and parts[0] not in (".", ".."):
+        allowed_str: str = ", ".join(known_projects)
+        raise error_cls(
+            f"Répertoire racine '{parts[0]}' absent du workspace (attendus : {allowed_str}) pour '{rel_clean}'"
+        )
+    raise error_cls(f"Chemin sans dossier projet racine du workspace : '{rel_clean}'")

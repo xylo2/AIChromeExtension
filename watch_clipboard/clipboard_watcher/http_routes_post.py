@@ -67,30 +67,40 @@ def _handle_post_git(handler: Any, path: str) -> bool:
     return False
 
 
+def _handle_restore_prev(handler: Any) -> None:
+    """Restaure un fichier depuis sa sauvegarde .prev et renvoie l'état mis à jour."""
+    body_rs = handler._read_json_body()
+    subj_rs: str = str(body_rs.get("file", body_rs.get("subject", ""))).strip()
+    asm = handler.assembler_ref
+    if asm is None or not hasattr(asm, "protection"):
+        handler._send_json(400, {"ok": False, "error": "Assembleur indisponible."})
+        return
+    ok_rs, msg_rs = asm.protection.restore_from_prev(subj_rs, assembler=asm)
+    prev_files: List[str] = asm.list_recent_prev_files() if hasattr(asm, "list_recent_prev_files") else []
+    handler._send_json(200 if ok_rs else 400, {"ok": ok_rs, "message": msg_rs, "error": "" if ok_rs else msg_rs, "last_event": getattr(asm, "last_event", None), "recent_events": list(getattr(asm, "recent_events", [])), "prev_files": prev_files})
+
+
 def _handle_post_file_event(handler: Any, path: str) -> bool:
-    """Traite la sauvegarde TODO, l'assemblage direct et la réinitialisation/ignorance."""
+    """Traite la sauvegarde TODO, la restauration .prev, l'assemblage direct et reset/ignore."""
+    if path == "/restore-file-prev":
+        _handle_restore_prev(handler)
+        return True
     if path == "/process-clipboard":
-        body_pc = handler._read_json_body()
-        raw_text: str = str(body_pc.get("text", ""))
+        raw_text: str = str(handler._read_json_body().get("text", ""))
         updated: int = handler.assembler_ref.process_text(raw_text) if handler.assembler_ref is not None and raw_text else 0
         handler._send_json(200, {"ok": True, "updated": updated, "last_event": getattr(handler.assembler_ref, "last_event", None), "recent_events": list(getattr(handler.assembler_ref, "recent_events", [])), "processed_headers": list(getattr(handler.assembler_ref, "processed_headers", [])), "processed_seq": int(getattr(handler.assembler_ref, "processed_seq", 0))})
         return True
     if path == "/todo-file":
         body_td = handler._read_json_body()
-        proj_td: str = str(body_td.get("project", "")).strip()
-        file_td: str = str(body_td.get("file", "")).strip()
-        ok_td, td_name, msg_td = write_project_todo(handler._resolve_project_dir(proj_td), str(body_td.get("content", "")), handler._is_within_allowed_roots, rel_file=file_td)
+        ok_td, td_name, msg_td = write_project_todo(handler._resolve_project_dir(str(body_td.get("project", "")).strip()), str(body_td.get("content", "")), handler._is_within_allowed_roots, rel_file=str(body_td.get("file", "")).strip())
         handler._send_json(200 if ok_td else 400, {"ok": True, "filename": td_name, "message": msg_td} if ok_td else {"ok": False, "error": msg_td})
         return True
     if path not in ("/reset-file-event", "/ignore-file-event"):
         return False
-    body = handler._read_json_body()
-    subject: str = str(body.get("subject", "")).strip()
+    subject: str = str(handler._read_json_body().get("subject", "")).strip()
     if handler.assembler_ref is not None:
-        if path == "/reset-file-event" and hasattr(handler.assembler_ref, "reset_event_entry"):
-            handler.assembler_ref.reset_event_entry(subject)
-        elif path == "/ignore-file-event" and hasattr(handler.assembler_ref, "ignore_event_entry"):
-            handler.assembler_ref.ignore_event_entry(subject)
+        fn_name: str = "reset_event_entry" if path == "/reset-file-event" else "ignore_event_entry"
+        getattr(handler.assembler_ref, fn_name, lambda _s: None)(subject)
     handler._send_json(200, {"ok": True, "last_event": getattr(handler.assembler_ref, "last_event", None), "recent_events": list(getattr(handler.assembler_ref, "recent_events", []))})
     return True
 

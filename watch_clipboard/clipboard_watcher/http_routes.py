@@ -36,6 +36,7 @@ def _handle_status_get(handler: Any, params: dict) -> None:
     test_script: Optional[str] = handler._resolve_test_runner_path(custom_runner, project=project)
     has_tests: bool = bool(test_script and os.path.isfile(test_script))
     asm = handler.assembler_ref
+    prev_files: List[str] = asm.list_recent_prev_files() if asm is not None and hasattr(asm, "list_recent_prev_files") else []
     handler._send_json(200, {
         "status": "running", "service": "watch_clipboard", "pid": os.getpid(),
         "target_dir": os.path.realpath(handler.target_dir),
@@ -51,6 +52,7 @@ def _handle_status_get(handler: Any, params: dict) -> None:
         "test_runner_path": test_script if has_tests else None,
         "last_event": getattr(asm, "last_event", None),
         "recent_events": list(getattr(asm, "recent_events", [])),
+        "prev_files": prev_files,
         "processed_headers": list(getattr(asm, "processed_headers", [])),
         "processed_seq": int(getattr(asm, "processed_seq", 0)),
         "has_syntax_error": bool(getattr(asm, "last_syntax_error", None)),
@@ -72,10 +74,7 @@ def _dispatch_export_or_git_get(handler: Any, path: str, params: dict, project: 
     if path == "/export-preview":
         raw_sub: str = next(iter(params.get("subpaths", [])), "").strip()
         subpaths: List[str] = [s.strip() for s in raw_sub.split(",") if s.strip()] if raw_sub else []
-        extras: Optional[List[str]] = None
-        if "extras" in params:
-            raw_ext: str = next(iter(params.get("extras", [])), "").strip()
-            extras = [s.strip() for s in raw_ext.split(",") if s.strip()] if raw_ext else []
+        extras: Optional[List[str]] = [s.strip() for s in next(iter(params.get("extras", [])), "").split(",") if s.strip()] if "extras" in params else None
         ok_p, modes_map, err_p = handler._exporter(project=project).preview_all_modes(subpaths=subpaths, extras=extras)
         handler._send_json(200 if ok_p else 500, {"ok": True, "modes": modes_map} if ok_p else {"ok": False, "error": err_p})
         return True
@@ -88,6 +87,32 @@ def _dispatch_export_or_git_get(handler: Any, path: str, params: dict, project: 
         handler._send_json(200, snap)
         return True
     return False
+
+
+def _dispatch_file_or_error_get(handler: Any, path: str, params: dict) -> bool:
+    """Exécute les routes GET de lecture de fichiers, diff .prev et erreurs récentes."""
+    if path == "/diff-file-prev":
+        subj: str = next(iter(params.get("file", [])), "").strip()
+        asm = handler.assembler_ref
+        if asm is None or not hasattr(asm, "protection"):
+            handler._send_json(404, {"ok": False, "error": "Assembleur indisponible."})
+            return True
+        ok_d, diff_txt, err_d = asm.protection.build_unified_diff(subj, context_lines=2)
+        handler._send_json(200 if ok_d else 404, {"ok": True, "file": subj, "diff": diff_txt} if ok_d else {"ok": False, "error": err_d})
+        return True
+    if path == "/read-file":
+        ok, filename, content_or_err = handler._read_saved_file_from_header(next(iter(params.get("header", [])), ""))
+        handler._send_json(200 if ok else 404, {"ok": True, "filename": filename, "content": content_or_err} if ok else {"ok": False, "error": content_or_err})
+        return True
+    err_routes = {"/last-syntax-error": ("syntax_error", "last_syntax_error"), "/last-path-error": ("path_error", "last_path_error"), "/last-header-error": ("header_error", "last_header_error")}
+    if path in err_routes:
+        key, attr = err_routes[path]
+        val = getattr(handler.assembler_ref, attr, None)
+        handler._send_json(200, {"ok": bool(val), key: val})
+        return True
+    return False
+
+
 def _dispatch_get_endpoint(handler: Any, path: str, params: dict, project: str) -> bool:
     """Exécute les routes GET spécialisées et retourne True si la route est traitée."""
     if path == "/workspace-projects":
@@ -103,23 +128,7 @@ def _dispatch_get_endpoint(handler: Any, path: str, params: dict, project: str) 
     if path == "/test-runner-args":
         _handle_test_runner_args(handler, params)
         return True
-    if path == "/read-file":
-        ok, filename, content_or_err = handler._read_saved_file_from_header(next(iter(params.get("header", [])), ""))
-        handler._send_json(200 if ok else 404, {"ok": True, "filename": filename, "content": content_or_err} if ok else {"ok": False, "error": content_or_err})
-        return True
-    if path == "/last-syntax-error":
-        syn_err = getattr(handler.assembler_ref, "last_syntax_error", None)
-        handler._send_json(200, {"ok": bool(syn_err), "syntax_error": syn_err})
-        return True
-    if path == "/last-path-error":
-        path_err = getattr(handler.assembler_ref, "last_path_error", None)
-        handler._send_json(200, {"ok": bool(path_err), "path_error": path_err})
-        return True
-    if path == "/last-header-error":
-        hdr_err = getattr(handler.assembler_ref, "last_header_error", None)
-        handler._send_json(200, {"ok": bool(hdr_err), "header_error": hdr_err})
-        return True
-    return _dispatch_export_or_git_get(handler, path, params, project)
+    return _dispatch_file_or_error_get(handler, path, params) or _dispatch_export_or_git_get(handler, path, params, project)
 
 
 def handle_get_request(handler: Any) -> None:

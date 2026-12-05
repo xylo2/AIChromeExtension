@@ -7,6 +7,7 @@ import os
 import re
 from typing import Dict, List, Optional, Set
 from clipboard_watcher.config import WatcherConfig
+from clipboard_watcher.file_protection import FileProtectionManager
 from clipboard_watcher.part_assembler import (
     MALFORMED_HEADER_RE,
     assemble_partial_file,
@@ -14,7 +15,7 @@ from clipboard_watcher.part_assembler import (
     find_broken_headers,
     reset_assembler_event,
 )
-from clipboard_watcher.project_resolver import list_workspace_projects
+from clipboard_watcher.project_resolver import list_workspace_projects, validate_workspace_rel_path
 from clipboard_watcher.syntax_checker import SyntaxChecker
 
 
@@ -38,6 +39,9 @@ class FileAssembler:
         if not temp_sub or temp_sub in (".", ".."):
             temp_sub = ".watch_clipboard"
         self.temp_dir: str = os.path.realpath(os.path.join(self.base_dir, temp_sub))
+        self.protection: FileProtectionManager = FileProtectionManager(
+            self.base_dir, self.temp_dir, self._is_within_dir, encoding=self.config.encoding
+        )
         self.active_project: str = ""
         self.last_event: Optional[str] = None
         self.recent_events: List[str] = []
@@ -47,6 +51,19 @@ class FileAssembler:
         self.last_syntax_error: Optional[Dict[str, object]] = None
         self.last_path_error: Optional[Dict[str, object]] = None
         self.last_header_error: Optional[Dict[str, object]] = None
+    @staticmethod
+    def _is_within_dir(candidate: str, roots: List[str]) -> bool:
+        """Vérifie qu'un chemin résolu reste strictement sous l'une des racines."""
+        cand_norm: str = os.path.normcase(os.path.realpath(candidate))
+        for root in roots:
+            root_norm: str = os.path.normcase(os.path.realpath(root))
+            try:
+                if os.path.commonpath([root_norm, cand_norm]) == root_norm and cand_norm != root_norm:
+                    return True
+            except ValueError:
+                continue
+        return False
+
     def set_active_project(self, project: str) -> None:
         """Mémorise le sous-projet actif du workspace multi-projets."""
         sep_back: str = chr(92)
@@ -73,22 +90,6 @@ class FileAssembler:
                 return stripped
         return rel_clean
 
-    def _route_and_validate_workspace_path(self, rel_clean: str) -> str:
-        """Valide que le chemin débute par un dossier projet existant du workspace."""
-        parts: List[str] = [p for p in rel_clean.split("/") if p]
-        known_projects: List[str] = list_workspace_projects(self.base_dir)
-        if not known_projects or os.path.basename(self.base_dir).lower() == "tools":
-            return rel_clean
-        known_low: set[str] = {p.lower() for p in known_projects}
-        if len(parts) >= 2 and parts[0].lower() in known_low:
-            return rel_clean
-        if len(parts) >= 2 and parts[0] not in (".", ".."):
-            allowed_str: str = ", ".join(known_projects)
-            raise UnsafePathError(
-                f"Répertoire racine '{parts[0]}' absent du workspace (attendus : {allowed_str}) pour '{rel_clean}'"
-            )
-        raise UnsafePathError(f"Chemin sans dossier projet racine du workspace : '{rel_clean}'")
-
     def _safe_join(self, root_dir: str, rel_path: str) -> str:
         """Résout un chemin relatif sous root_dir après validation du projet cible."""
         sep_back: str = chr(92)
@@ -96,7 +97,7 @@ class FileAssembler:
         if not raw_clean or raw_clean.startswith("/") or os.path.isabs(raw_clean):
             raise UnsafePathError(f"Chemin interdit (absolu ou vide) : '{rel_path}'")
         raw_clean = self._strip_redundant_base_prefix(raw_clean)
-        raw_clean = self._route_and_validate_workspace_path(raw_clean)
+        raw_clean = validate_workspace_rel_path(self.base_dir, raw_clean, UnsafePathError)
         candidate: str = os.path.realpath(os.path.join(root_dir, raw_clean))
         try:
             common: str = os.path.commonpath([root_dir, candidate])
@@ -106,7 +107,7 @@ class FileAssembler:
             raise UnsafePathError(f"Tentative de traversée de répertoire bloquée : '{rel_path}'")
         return candidate
     def has_file_tags(self, raw: str) -> bool:
-        """Indique si le texte brut contient au moins une balise FILE/FILE_PART (valide ou cassée)."""
+        """Indique si le texte brut contient au moins une balise FILE/FILE_PART."""
         clean_raw: str = raw.replace("\u00a0", " ").replace("\r\n", "\n").replace("\r", "\n")
         return bool(re.search(self.FILE_HEADER_PATTERN, clean_raw) or MALFORMED_HEADER_RE.search(clean_raw))
 
@@ -133,8 +134,7 @@ class FileAssembler:
                 lines = lines[1:]
         if lines and lines[-1].strip().startswith(fence):
             lines = lines[:-1]
-        cleaned: List[str] = [ln.rstrip() for ln in lines]
-        return "\n".join(cleaned).rstrip()
+        return "\n".join(ln.rstrip() for ln in lines).rstrip()
 
     @staticmethod
     def _extract_event_subject(event_text: str) -> str:
@@ -150,27 +150,32 @@ class FileAssembler:
         filtered.append(event_text)
         self.recent_events = filtered[-10:]
 
+    def list_recent_prev_files(self) -> List[str]:
+        """Retourne les fichiers de l'historique récent disposant d'une sauvegarde .prev."""
+        found: List[str] = []
+        for ev in self.recent_events:
+            subj: str = self._extract_event_subject(ev)
+            if subj and subj not in found and self.protection.has_prev_backup(subj):
+                found.append(subj)
+        return found
+
     def _record_processed_header(self, header: str) -> None:
         """Enregistre l'en-tête exact reçu pour acquittement auprès de ChromeAI."""
         norm_hdr: str = " ".join(header.strip().replace("\\", "/").split())
         if not norm_hdr:
             return
         self.processed_seq += 1
-        filtered: List[str] = [h for h in self.processed_headers if h != norm_hdr]
-        filtered.append(norm_hdr)
-        self.processed_headers = filtered[-30:]
+        self.processed_headers = [h for h in self.processed_headers if h != norm_hdr][-29:] + [norm_hdr]
+
     def _record_event(self, tag: str, target_path: str, detail: str = "") -> None:
         """Formate et mémorise un événement horodaté pour un fichier cible."""
-        sep_back: str = chr(92)
-        rel_display: str = os.path.relpath(target_path, self.base_dir).replace(sep_back, "/")
-        suffix: str = f" ({detail})" if detail else ""
-        self._push_history(f"[{tag}] {rel_display}{suffix}")
+        rel_display: str = os.path.relpath(target_path, self.base_dir).replace(chr(92), "/")
+        self._push_history(f"[{tag}] {rel_display}" + (f" ({detail})" if detail else ""))
 
     def _purge_file_cache(self, rel_display: str) -> None:
         """Supprime tous les fragments et métadonnées du fichier dans .watch_clipboard."""
         try:
-            temp_base: str = self.resolve_temp_path(rel_display)
-            cleanup_excess_parts(temp_base, 1, self.config.max_parts)
+            cleanup_excess_parts(self.resolve_temp_path(rel_display), 1, self.config.max_parts)
         except (UnsafePathError, ValueError, OSError):
             pass
 
@@ -181,19 +186,19 @@ class FileAssembler:
     def ignore_event_entry(self, subject: str) -> None:
         """Marque une entrée comme ignorée et nettoie son historique et son cache."""
         clean_sub: str = self._extract_event_subject(subject)
-        if not clean_sub:
-            return
-        self.ignored_headers.add(clean_sub.replace("\\", "/").lower())
-        reset_assembler_event(self, clean_sub)
+        if clean_sub:
+            self.ignored_headers.add(clean_sub.replace("\\", "/").lower())
+            reset_assembler_event(self, clean_sub)
 
     def _verify_written_syntax(self, target_path: str, ok_tag: str = "OK", ok_detail: str = "") -> None:
         """Contrôle la syntaxe et la taille du fichier écrit puis met à jour l'historique."""
         SyntaxChecker.verify_written_file(self, target_path, ok_tag=ok_tag, ok_detail=ok_detail)
 
     def _write_single_file(self, header: str, clean_code: str) -> None:
-        """Écrit un fichier complet sur disque et vérifie sa syntaxe."""
+        """Sauvegarde .prev, écrit un fichier complet sur disque et vérifie sa syntaxe."""
         target_path: str = self.resolve_target_path(header)
         cleanup_excess_parts(self.resolve_temp_path(header), 1, self.config.max_parts)
+        self.protection.backup_before_overwrite(target_path)
         os.makedirs(os.path.dirname(target_path) or ".", exist_ok=True)
         with open(target_path, "w", encoding=self.config.encoding, newline="\n") as f_out:
             f_out.write(clean_code + "\n")

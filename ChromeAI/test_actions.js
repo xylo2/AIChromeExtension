@@ -79,7 +79,8 @@ class TestActionsController {
     const seen = new Set();
     const pushName = (raw) => {
       const clean = String(raw || "").replace(/\s*\([0-9.]+m?s\)\s*$/, "").trim();
-      if (clean && !seen.has(clean)) { seen.add(clean); names.push(clean); }
+      if (!clean || /\.(?:test|spec)\.(?:js|mjs|cjs|ts)$/i.test(clean)) return;
+      if (!seen.has(clean)) { seen.add(clean); names.push(clean); }
     };
     for (const line of String(reportText || "").split("\n")) {
       const trimmed = line.trim();
@@ -140,7 +141,6 @@ class TestActionsController {
     const m = String(reportText || "").match(/COUVERTURE GLOBALE\s*:\s*([0-9]+(?:\.[0-9]+)?)%/i);
     return m ? Number.parseFloat(m.at(1)) : null;
   }
-
   /** Met à jour l'affichage des boutons de tests, couverture et relance KO. */
   renderCoverageIndicator() {
     const st = this.getWatcherState();
@@ -171,6 +171,7 @@ class TestActionsController {
     this.coverageBtn.textContent = isFull ? "✅ Couv. 100.0%" : `📊 Couverture de tests${pct !== null ? ` (${pct.toFixed(1)}%)` : ""}`;
     this.coverageBtn.title = isFull ? "Toutes les lignes exécutables mesurées sont couvertes par les tests" : "Envoyer à l'IA le bilan de couverture";
   }
+
   /** Met à jour en direct le compteur d'avancement des tests. */
   updateLiveProgress(progress) {
     if (!progress || typeof progress !== "object") return;
@@ -192,6 +193,20 @@ class TestActionsController {
     return overrides;
   }
 
+  /** Extrait les tests KO effectivement cochés dans extraArgs ou repli sur fallbackList. */
+  resolveChosenFailedTests(extraArgs, fallbackList) {
+    if (Array.isArray(extraArgs)) {
+      const idx = extraArgs.indexOf("--failed-tests");
+      if (idx >= 0 && idx + 1 < extraArgs.length && this.argsMenu?.parseFailedTestsList) {
+        return this.argsMenu.parseFailedTestsList(extraArgs.at(idx + 1));
+      }
+      const inlineFlag = extraArgs.find((a) => String(a).startsWith("--failed-tests="));
+      if (inlineFlag && this.argsMenu?.parseFailedTestsList) {
+        return this.argsMenu.parseFailedTestsList(String(inlineFlag).split("=").slice(1).join("="));
+      }
+    }
+    return Array.isArray(fallbackList) ? fallbackList : [];
+  }
   /** Interroge les options CLI du script et ouvre la fenêtre d'options si disponible. */
   openTestArgsOrStart(isTrustedClick = true, onlyFailed = false) {
     const blockingReason = this.getBlockingStatusReason();
@@ -214,15 +229,18 @@ class TestActionsController {
       } else launch({});
     });
   }
+
   /** Démarre l'exécution de la suite de tests (complète ou ciblée KO) avec extraArgs. */
   startTestExecution(onlyFailed = false, isTrustedClick = true, extraArgs = null) {
     const blockingReason = this.getBlockingStatusReason();
     if (blockingReason) { this.renderCoverageIndicator(); return; }
     if (this.testsBtn.disabled || this.panel.isRunning) { if (!this.panel.panelEl) this.panel.toggle(); return; }
-    const targetFailed = onlyFailed ? this.getFailedTests() : [];
-    if (onlyFailed && targetFailed.length === 0) return;
+    const rawFailed = onlyFailed ? this.getFailedTests() : [];
+    if (onlyFailed && rawFailed.length === 0) return;
     if (Array.isArray(extraArgs)) this.lastExtraArgs = [...extraArgs];
     const activeExtra = Array.isArray(extraArgs) ? extraArgs : this.lastExtraArgs;
+    const targetFailed = onlyFailed ? this.resolveChosenFailedTests(activeExtra, rawFailed) : [];
+    if (onlyFailed && targetFailed.length === 0) return;
     if (isTrustedClick) { this.lastSentFailureSig = ""; this.lastFailureEventSnapshot = null; }
     this.lastFailureReport = ""; this.isTargetedRun = targetFailed.length > 0;
     this.isAutoTriggeredRun = !isTrustedClick;
@@ -256,9 +274,7 @@ class TestActionsController {
     if (res?.stopped) { this.isTargetedRun = false; this.resetTestsButton(); this.panel.finish(false, this.panel.fullReport || "Exécution interrompue.", true, artifacts, rawDetail); this.onRefreshUi(); return; }
     const finalReport = String(res.output ?? this.panel.fullReport ?? "").trim();
     this.panel.finish(Boolean(res.passed), finalReport, false, artifacts, rawDetail);
-    const haltedByCycleLimit = wasAutoRun && typeof this.onAutoTestResult === "function"
-      ? Boolean(this.onAutoTestResult(Boolean(res.passed)))
-      : false;
+    const haltedByCycleLimit = wasAutoRun && typeof this.onAutoTestResult === "function" ? Boolean(this.onAutoTestResult(Boolean(res.passed))) : false;
     if (res.passed) {
       const wasTargeted = this.isTargetedRun; this.isTargetedRun = false; this.lastFailedTests = []; this.resetTestsButton();
       this.setBtnState(this.testsBtn, "pass", wasTargeted ? "✅ Tests KO OK" : "✅ Tests OK");
@@ -298,10 +314,11 @@ class TestActionsController {
 
   /** Attache les écouteurs sur les boutons Couverture, Lancer les tests et Relancer KO. */
   bindEvents() {
+    const ticks = String.fromCharCode(96).repeat(3);
     this.coverageBtn.addEventListener("click", () => {
       if (!this.lastUncoveredReport) return;
       const compactCov = this.truncateReportForPrompt(this.lastUncoveredReport);
-      this.chat.insertPrompt("Voici le bilan de couverture et les lignes non encore couvertes par les tests unitaires :\n\x60\x60\x60text\n" + compactCov + "\n\x60\x60\x60\nPeux-tu ajouter ou compléter les tests unitaires pour améliorer la couverture ?\n", true);
+      this.chat.insertPrompt("Voici le bilan de couverture et les lignes non encore couvertes par les tests unitaires :\n" + ticks + "text\n" + compactCov + "\n" + ticks + "\nPeux-tu ajouter ou compléter les tests unitaires pour améliorer la couverture ?\n", true);
       this.budget?.recordPayload(compactCov); this.lastUncoveredReport = ""; this.lastCoveragePercent = null; this.lastTestsPassed = false; this.lastPassedEventSnapshot = null; this.renderCoverageIndicator();
     });
     this.testsBtn.addEventListener("click", (ev) => this.openTestArgsOrStart(ev?.isTrusted !== false, false));
