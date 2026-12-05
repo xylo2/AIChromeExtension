@@ -183,7 +183,6 @@ class FloatingBarUiHelper {
     toggleRow(testsRow, [els.testsBtn, els.rerunFailedBtn, els.testLogBtn, els.coverageBtn]);
     toggleRow(domRow, [els.eventPill, els.purgeBtn]);
   }
-
   /** Attache les écouteurs Chrome/DOM de cycle de vie et la boucle de scrutin. */
   static bindPageLifecycle(opts) {
     const { isAlive, eventsCtrl, chatInjector, getWatcherState, refreshState, scanAll, floatingBar, stopOrphanedInstance, tokenBudget, updateIndicators, composerUi, chunkSender } = opts;
@@ -224,7 +223,7 @@ class FloatingBarUiHelper {
     for (const item of blockManager?.trackedBlocks || []) {
       if (item?.isSecondaryInGroup && item.origParent && item.el?.parentNode && item.el.parentNode !== item.origParent) item.origParent.insertBefore(item.el, item.origNextSibling || null);
     }
-    const panelSel = [".gmc-floating-bar", ".gmc-composer-quick-group", ".gmc-budget-pill", ".gmc-placeholder", ".gmc-purge-btn", ".gmc-verify-btn", ".gmc-batch-purge-btn", ".gmc-git-panel", ".gmc-commit-action-bar", ".gmc-svg-preview-tooltip", ".gmc-autosuite-banner", ".gmc-prompt-queue-pill"].join(", ");
+    const panelSel = [".gmc-floating-bar", ".gmc-composer-quick-group", ".gmc-budget-pill", ".gmc-placeholder", ".gmc-purge-btn", ".gmc-verify-btn", ".gmc-batch-purge-btn", ".gmc-git-panel", ".gmc-start-error-panel", ".gmc-commit-action-bar", ".gmc-svg-preview-tooltip", ".gmc-autosuite-banner", ".gmc-prompt-queue-pill"].join(", ");
     document.querySelectorAll(panelSel).forEach((node) => node.remove());
     const hiddenCls = ["gmc-collapsed-code", "gmc-spilled-hidden", "gmc-collapsed-turn", "gmc-grouped-secondary-block", "gmc-hidden-native-copy", "gmc-hidden-native-footer", "gmc-code-header-compact", "gmc-purged-code", "gmc-composer-tinted", "gmc-composer-budget-green", "gmc-composer-budget-orange", "gmc-composer-budget-red"];
     document.querySelectorAll("." + hiddenCls.join(", .")).forEach((el) => el.classList?.remove(...hiddenCls));

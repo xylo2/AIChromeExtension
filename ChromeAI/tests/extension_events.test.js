@@ -75,3 +75,53 @@ test("ContentEventsController active Auto-fix par défaut, gère Alt+P/S/T, Nouv
   assert.equal(removedKey, "pendingFreshExportAt");
   assert.equal(sandbox.window.location.href, `${baseOrigin}/search?udm=50`);
 });
+test("startWatcherFromPill affiche la popin d'erreur et la commande install_native_host.py si missingHost", () => {
+  const bodyChildren = [];
+  const makeEl = (tag = "DIV") => ({
+    tagName: tag, className: "", textContent: "", type: "", listeners: {}, children: [],
+    append(...items) { this.children.push(...items); },
+    appendChild(c) { this.children.push(c); return c; },
+    addEventListener(ev, fn) { this.listeners[ev] = fn; },
+    remove() { const i = bodyChildren.indexOf(this); if (i >= 0) bodyChildren.splice(i, 1); }
+  });
+  const installCmd = 'python "C:\\git\\tools\\watch_clipboard\\install_native_host.py" ext-abc';
+  const sandbox = {
+    window: {},
+    document: {
+      createElement: makeEl,
+      querySelector: () => null,
+      body: { appendChild(el) { bodyChildren.push(el); } },
+      addEventListener() {}
+    },
+    chrome: { storage: { local: { get: (_k, cb) => cb({ savedExtraArgs: "" }), set() {} } } },
+    setTimeout: () => {}
+  };
+  vm.createContext(sandbox);
+  vm.runInContext(fs.readFileSync(path.join(EXTENSION_DIR, "content_events.js"), "utf-8"), sandbox);
+  const statusPill = makeEl("BUTTON");
+  let starting = false;
+  const ctrl = new sandbox.window.GmcContentEventsController({
+    els: { statusPill },
+    blockManager: { resetAutoSuiteQuota() {}, copyAndPurgeAll() {}, purgeAll() {} },
+    chatInjector: { insertPrompt() {} },
+    gitManager: {},
+    exportMenu: null,
+    testActions: { panel: { toggle() {} } },
+    composerUi: { pickExcuse: () => "" },
+    sendBgMessage: (msg, cb) => {
+      if (msg.type === "START_WATCHER") {
+        cb({ ok: false, missingHost: true, error: "Specified native messaging host not found.", installCommand: installCmd });
+      }
+    },
+    setBtnState() {}, triggerProjectExport() {}, updateIndicators() {},
+    getWatcherState: () => ({ running: false }), setWatcherState() {},
+    isStarting: () => starting, setStarting: (v) => { starting = v; }, clearCommitMsgFlag() {}
+  });
+  ctrl.bindAll();
+  statusPill.listeners.click();
+  assert.equal(bodyChildren.length, 1);
+  const errPanel = bodyChildren.at(0);
+  assert.equal(errPanel.className, "gmc-git-panel gmc-start-error-panel");
+  assert.equal(errPanel.children.at(0).textContent, "⚠️ Autorisation Native Messaging requise");
+  assert.equal(errPanel.children.at(1).children.at(2).textContent, installCmd);
+});

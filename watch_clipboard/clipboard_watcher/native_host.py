@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright (C) 2026 Utilisateur_A
 # Hôte Native Messaging stdio pilotant watch_clipboard depuis l'extension navigateur.
 
 """Module native_host.py."""
@@ -54,7 +56,7 @@ class NativeMessagingHost:
 
     def _resolve_python_executable(self) -> str:
         """Résout l'exécutable Python console utilisé pour lancer watch_clipboard."""
-        return resolve_python_executable()
+        return resolve_python_executable(project_dir=os.path.dirname(self.script_path))
 
     def _detect_browser_executable(self) -> str:
         """Identifie le nom de l'exécutable du navigateur parent."""
@@ -131,7 +133,6 @@ class NativeMessagingHost:
         sys.stdout.buffer.write(struct.pack("@I", len(encoded)))
         sys.stdout.buffer.write(encoded)
         sys.stdout.buffer.flush()
-
     def _open_stderr_log(self) -> Any:
         """Ouvre le fichier journal d'erreurs du démon ou retourne DEVNULL en repli."""
         try:
@@ -139,6 +140,24 @@ class NativeMessagingHost:
             return open(self.stderr_log_path, "a", encoding="utf-8")
         except OSError:
             return subprocess.DEVNULL
+
+    def _build_spawn_kwargs(self, env: Dict[str, str], err_stream: Any) -> Dict[str, Any]:
+        """Prépare les arguments subprocess.Popen adaptés à Windows ou Unix."""
+        kwargs: Dict[str, Any] = {
+            "cwd": self.work_dir,
+            "env": env,
+            "stdin": subprocess.DEVNULL,
+            "stdout": subprocess.DEVNULL,
+            "stderr": err_stream,
+            "close_fds": (os.name != "nt"),
+        }
+        if os.name == "nt":
+            no_win = getattr(subprocess, "CREATE_NO_WINDOW", 0x08000000)
+            new_grp = getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0x00000200)
+            kwargs["creationflags"] = no_win | new_grp
+        else:
+            kwargs["start_new_session"] = True
+        return kwargs
 
     def _start_watcher_process(self, message: Dict[str, Any]) -> Dict[str, Any]:
         """Démarre watch_clipboard.py en processus détaché avec journalisation stderr."""
@@ -159,13 +178,8 @@ class NativeMessagingHost:
         if browser_exe:
             env["WATCH_CLIPBOARD_BROWSER_EXE"] = browser_exe
         err_stream = self._open_stderr_log()
-        kwargs: Dict[str, Any] = {"cwd": self.work_dir, "env": env, "stdin": subprocess.DEVNULL, "stdout": subprocess.DEVNULL, "stderr": err_stream, "close_fds": True}
-        if os.name == "nt":
-            kwargs["creationflags"] = getattr(subprocess, "CREATE_NO_WINDOW", 0x08000000) | getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0x00000200)
-        else:
-            kwargs["start_new_session"] = True
         try:
-            proc = subprocess.Popen(cmd, **kwargs)
+            proc = subprocess.Popen(cmd, **self._build_spawn_kwargs(env, err_stream))
         finally:
             if err_stream is not subprocess.DEVNULL:
                 err_stream.close()

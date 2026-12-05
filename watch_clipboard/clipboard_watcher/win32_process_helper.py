@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright (C) 2026 Utilisateur_A
 # Utilitaires Win32 pour résoudre Python réel et détecter le navigateur parent.
 
 """Module win32_process_helper.py."""
@@ -33,6 +35,21 @@ def is_bare_windowsapps_alias(exe_path: str) -> bool:
     return os.path.basename(os.path.dirname(norm)) == "windowsapps"
 
 
+def _find_venv_python(project_dir: Optional[str]) -> Optional[str]:
+    """Recherche un environnement virtuel .venv local ou parent."""
+    if not project_dir:
+        return None
+    curr: str = os.path.realpath(project_dir)
+    for _ in range(4):
+        for venv_name in (".venv", "venv"):
+            cand: str = os.path.join(curr, venv_name, "Scripts", "python.exe")
+            if os.path.isfile(cand):
+                return cand
+        parent: str = os.path.dirname(curr)
+        if parent == curr:
+            break
+        curr = parent
+    return None
 def _search_windows_python_in_env_and_dirs() -> Optional[str]:
     """Recherche python.exe dans le PATH et les répertoires standards Windows."""
     for entry in os.environ.get("PATH", "").split(os.pathsep):
@@ -52,10 +69,15 @@ def _search_windows_python_in_env_and_dirs() -> Optional[str]:
             if os.path.isfile(match):
                 return match
     return None
-def resolve_python_executable() -> str:
+
+
+def resolve_python_executable(project_dir: Optional[str] = None) -> str:
     """Résout le chemin vers un exécutable Python console fonctionnel sous Windows/Unix."""
     if os.name != "nt":
         return sys.executable
+    venv_py: Optional[str] = _find_venv_python(project_dir)
+    if venv_py:
+        return venv_py
     base_exe: str = getattr(sys, "_base_executable", "") or ""
     candidates: List[str] = [base_exe, sys.executable] if base_exe else [sys.executable]
     for raw in candidates:

@@ -13,33 +13,24 @@ class ContentEventsController {
     if (this.ctx?.testActions && this.auto?.cycle) {
       this.ctx.testActions.onAutoTestResult = (passed) => this.auto.cycle.onAutoTestRunResult(passed);
     }
-    this.buildRunner = window.GmcBuildPackageRunner
-      ? new window.GmcBuildPackageRunner(ctx, () => this.getSelectedProject())
-      : null;
+    this.buildRunner = window.GmcBuildPackageRunner ? new window.GmcBuildPackageRunner(ctx, () => this.getSelectedProject()) : null;
     this.wasWatcherRunning = false;
   }
 
   /** Retourne le nom du sous-dossier projet actif dans l'interface web. */
   getSelectedProject() {
     const selVal = this.ctx.els?.projectSelect?.value;
-    if (typeof selVal === "string") return selVal.trim();
-    return String(this.ctx.getWatcherState?.()?.activeProject || "").trim();
+    return typeof selVal === "string" ? selVal.trim() : String(this.ctx.getWatcherState?.()?.activeProject || "").trim();
   }
 
   /** Indique si l'auto-fix prend déjà en charge l'erreur courante. */
-  isAutoFixHandlingCurrentError() {
-    return Boolean(this.auto?.isHandlingCurrentError());
-  }
+  isAutoFixHandlingCurrentError() { return Boolean(this.auto?.isHandlingCurrentError()); }
 
   /** Synchronise le texte, aria-pressed et les classes CSS des bascules Auto. */
-  syncToggleButtons() {
-    this.auto?.syncToggleButtons();
-  }
+  syncToggleButtons() { this.auto?.syncToggleButtons(); }
 
   /** Évalue les blocs scannés lorsque le cycle automatique complet est actif. */
-  processScannedBlocks() {
-    this.auto?.processScannedBlocks(this.ctx.blockManager);
-  }
+  processScannedBlocks() { this.auto?.processScannedBlocks(this.ctx.blockManager); }
 
   /** Exécute l'action contextuelle prioritaire affichée près du compositeur (hors tests). */
   executeGuidedAction() {
@@ -48,9 +39,7 @@ class ContentEventsController {
     if (actionId === "fix_syntax") {
       this.auto?.resetSyntaxAttempts(this.ctx.getWatcherState()?.lastEvent || "");
       this.auto?.sendSyntaxErrorToAi();
-      return;
-    }
-    if (actionId === "commit_msg") {
+    } else if (actionId === "commit_msg") {
       const msgPrompt = gitManager.buildCommitMessageOnlyPrompt();
       blockManager.resetAutoSuiteQuota();
       tokenBudget?.recordPayload(msgPrompt);
@@ -83,39 +72,23 @@ class ContentEventsController {
   /** Ouvre une nouvelle conversation vierge après confirmation. */
   openFreshChat() {
     if (typeof window.confirm === "function" && !window.confirm("Ouvrir un nouveau chat ?\nLa discussion actuelle sera perdue.")) return;
-    const { els, gitManager } = this.ctx;
-    if (els.newChatBtn) {
-      els.newChatBtn.disabled = true;
-      els.newChatBtn.textContent = "⏳ Nouveau chat...";
-    }
+    if (this.ctx.els.newChatBtn) { this.ctx.els.newChatBtn.disabled = true; this.ctx.els.newChatBtn.textContent = "⏳ Nouveau chat..."; }
     chrome.storage?.local?.remove?.("pendingFreshExportAt");
-    window.location.href = gitManager?.uiHelper?.buildFreshChatUrl ? gitManager.uiHelper.buildFreshChatUrl(window.location.href) : "/search?udm=50";
+    window.location.href = this.ctx.gitManager?.uiHelper?.buildFreshChatUrl ? this.ctx.gitManager.uiHelper.buildFreshChatUrl(window.location.href) : "/search?udm=50";
   }
 
   /** Bascule le projet actif et réinitialise l'état des tests et du commit. */
   switchActiveProject(nextProject) {
     const { testActions, gitManager, exportMenu, todoPanel, sendBgMessage, clearCommitMsgFlag, updateIndicators } = this.ctx;
     if (testActions) {
-      testActions.lastFailedTests = [];
-      testActions.lastTestsPassed = false;
-      testActions.lastPassedEventSnapshot = null;
-      testActions.lastUncoveredReport = "";
-      testActions.lastCoveragePercent = null;
-      testActions.lastFailureReport = "";
-      testActions.panel?.close?.();
-      testActions.argsMenu?.close?.();
-      testActions.resetTestsButton?.();
+      Object.assign(testActions, { lastFailedTests: [], lastTestsPassed: false, lastPassedEventSnapshot: null, lastUncoveredReport: "", lastCoveragePercent: null, lastFailureReport: "" });
+      testActions.panel?.close?.(); testActions.argsMenu?.close?.(); testActions.resetTestsButton?.();
     }
-    gitManager?.close?.();
-    exportMenu?.close?.();
-    todoPanel?.close?.();
-    clearCommitMsgFlag?.();
+    gitManager?.close?.(); exportMenu?.close?.(); todoPanel?.close?.(); clearCommitMsgFlag?.();
     sendBgMessage({ type: "SET_ACTIVE_PROJECT", project: String(nextProject || "").trim() }, (st) => {
-      if (st) this.handleStateUpdate(st);
-      else updateIndicators?.();
+      if (st) this.handleStateUpdate(st); else updateIndicators?.();
     });
   }
-
   /** Ouvre ou ferme la popin TODO.md à onglets pour le projet sélectionné. */
   toggleTodoPanel() {
     const { els, todoPanel, sendBgMessage, setBtnState } = this.ctx;
@@ -126,21 +99,18 @@ class ContentEventsController {
     sendBgMessage({ type: "GET_TODO_FILE", project: proj }, (res) => {
       if (els.todoBtn) els.todoBtn.disabled = false;
       if (!res?.ok) {
-        if (els.todoBtn) {
-          setBtnState(els.todoBtn, "fail", "❌ TODO introuvable");
-          setTimeout(() => setBtnState(els.todoBtn, null, "📝 TODO"), 2000);
-        }
+        if (els.todoBtn) { setBtnState(els.todoBtn, "fail", "❌ TODO introuvable"); setTimeout(() => setBtnState(els.todoBtn, null, "📝 TODO"), 2000); }
         return;
       }
       todoPanel.open(res.filename || "TODO.md", res.content || "", proj, res.files || null);
     });
   }
+
   /** Ouvre la popin Git status du projet sélectionné. */
   openGitStatusPanel(ev) {
     ev?.preventDefault?.(); ev?.stopPropagation?.(); ev?.stopImmediatePropagation?.();
     const { els, gitManager, sendBgMessage, setBtnState } = this.ctx;
-    els.gitBtn?.blur?.();
-    gitManager.armHostMicGuard?.(900);
+    els.gitBtn?.blur?.(); gitManager.armHostMicGuard?.(900);
     if (gitManager.panelEl) { gitManager.close(); return; }
     const proj = this.getSelectedProject();
     setBtnState(els.gitBtn, "running", "⏳ Git...");
@@ -166,7 +136,31 @@ class ContentEventsController {
     sendBgMessage({ type: "EXPORT_FOLDERS" }, (res) => exportMenu.toggle((m, sub, ext) => triggerProjectExport(m, sub, ext), res?.folders || [], proj, res?.extras || []));
   }
 
-  /** Démarre le watcher local sur clic de la pastille OFF. */
+  /** Affiche une alerte avec la commande d'enregistrement Native Messaging en cas d'échec. */
+  static showStartErrorDialog(reply) {
+    if (typeof document === "undefined" || !document.body?.appendChild) return;
+    document.querySelector?.(".gmc-start-error-panel")?.remove?.();
+    const extId = (typeof chrome !== "undefined" && chrome.runtime?.id) ? chrome.runtime.id : "<ID_EXTENSION>";
+    const installCmd = String(reply?.installCommand || (reply?.missingHost ? `python "C:\\git\\tools\\watch_clipboard\\install_native_host.py" ${extId}` : "")).trim();
+    const detail = String(reply?.error || reply?.response?.error || (reply?.ok ? "Le démon a démarré mais le serveur HTTP 127.0.0.1:18765 ne répond pas." : "Échec du démarrage natif de watch_clipboard.")).trim();
+    const mk = (tag, cls, txt = "") => { const e = document.createElement(tag); e.className = cls; if (txt) e.textContent = txt; return e; };
+    const panel = mk("div", "gmc-git-panel gmc-start-error-panel");
+    const header = mk("div", "gmc-git-panel-header", reply?.missingHost ? "⚠️ Autorisation Native Messaging requise" : "❌ Échec démarrage Watch Clipboard");
+    const body = mk("div", "gmc-git-panel-list");
+    body.appendChild(mk("div", "gmc-git-item-row", detail));
+    const actions = mk("div", "gmc-git-panel-actions");
+    if (installCmd) {
+      body.append(mk("div", "gmc-git-item-row", "Exécute cette commande dans PowerShell pour enregistrer l'ID de l'extension :"), mk("pre", "gmc-test-output-pre", installCmd));
+      const copyBtn = mk("button", "gmc-git-btn-validate", "📋 Copier la commande"); copyBtn.type = "button";
+      copyBtn.addEventListener("click", async (e) => { e?.stopPropagation?.(); try { await navigator.clipboard.writeText(installCmd); } catch (_err) {} copyBtn.textContent = "✅ Copié !"; });
+      actions.appendChild(copyBtn);
+    }
+    const closeBtn = mk("button", "gmc-git-btn-close", "Fermer"); closeBtn.type = "button";
+    closeBtn.addEventListener("click", (e) => { e?.stopPropagation?.(); panel.remove(); });
+    actions.appendChild(closeBtn); panel.append(header, body, actions); document.body.appendChild(panel);
+    window.GmcPanelDragHelper?.attach?.(panel, header, "start_error_panel");
+  }
+  /** Démarre le watcher local sur clic de la pastille OFF et affiche l'aide en cas d'échec. */
   startWatcherFromPill() {
     const { els, sendBgMessage } = this.ctx;
     if (this.ctx.getWatcherState()?.running || this.ctx.isStarting()) return;
@@ -174,10 +168,11 @@ class ContentEventsController {
     this.ctx.setStarting(true);
     els.statusPill.textContent = "⏳ Démarrage...";
     chrome.storage?.local?.get?.(["savedExtraArgs"], (res) => {
-      sendBgMessage({ type: "START_WATCHER", targetDir: ".", extraArgs: (res.savedExtraArgs || "").trim() }, (reply) => {
+      sendBgMessage({ type: "START_WATCHER", targetDir: ".", extraArgs: (res?.savedExtraArgs || "").trim() }, (reply) => {
         this.ctx.setStarting(false);
         if (reply?.state) this.handleStateUpdate(reply.state);
         else this.ctx.updateIndicators();
+        if (!reply?.ok || (reply?.state && !reply.state.running)) ContentEventsController.showStartErrorDialog(reply || {});
       });
     });
   }
