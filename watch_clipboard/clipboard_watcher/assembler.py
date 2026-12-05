@@ -22,7 +22,6 @@ class FileAssembler:
     FILE_HEADER_PATTERN: str = r"(?m)^[ \t]*(?:#\s*)?=== FILE(?:_PART)?:\s*(.+?)\s*===[ \t]*"
     END_FILE_PATTERN: str = r"(?m)^[ \t]*(?:#\s*)?=== END_FILE ===[ \t]*$"
     MAX_SOURCE_LINES: int = 250
-    SIZE_CHECK_EXTS: tuple[str, ...] = (".py", ".js", ".css", ".html")
 
     def __init__(self, base_dir: str, config: WatcherConfig) -> None:
         """Initialise les répertoires racine et cache miroir de l'assembleur."""
@@ -36,6 +35,8 @@ class FileAssembler:
         self.active_project: str = ""
         self.last_event: Optional[str] = None
         self.recent_events: List[str] = []
+        self.processed_headers: List[str] = []
+        self.processed_seq: int = 0
         self.ignored_headers: Set[str] = set()
         self.last_syntax_error: Optional[Dict[str, object]] = None
         self.last_path_error: Optional[Dict[str, object]] = None
@@ -142,27 +143,22 @@ class FileAssembler:
         filtered.append(event_text)
         self.recent_events = filtered[-10:]
 
+    def _record_processed_header(self, header: str) -> None:
+        """Enregistre l'en-tête exact reçu pour acquittement auprès de ChromeAI."""
+        norm_hdr: str = " ".join(header.strip().replace("\\", "/").split())
+        if not norm_hdr:
+            return
+        self.processed_seq += 1
+        filtered: List[str] = [h for h in self.processed_headers if h != norm_hdr]
+        filtered.append(norm_hdr)
+        self.processed_headers = filtered[-30:]
+
     def _record_event(self, tag: str, target_path: str, detail: str = "") -> None:
         """Formate et mémorise un événement horodaté pour un fichier cible."""
         sep_back: str = chr(92)
         rel_display: str = os.path.relpath(target_path, self.base_dir).replace(sep_back, "/")
         suffix: str = f" ({detail})" if detail else ""
         self._push_history(f"[{tag}] {rel_display}{suffix}")
-
-    def _check_source_line_limit(self, target_path: str, rel_display: str) -> Optional[int]:
-        """Retourne le nombre de lignes si un fichier applicatif dépasse MAX_SOURCE_LINES."""
-        parts = [p.lower() for p in rel_display.split("/")]
-        fname = parts[-1] if parts else ""
-        if "tests" in parts or fname.startswith("test_") or fname.endswith(".test.js"):
-            return None
-        if os.path.splitext(fname)[1].lower() not in self.SIZE_CHECK_EXTS:
-            return None
-        try:
-            with open(target_path, "r", encoding=self.config.encoding, errors="replace") as f_in:
-                count = len(f_in.read().splitlines())
-            return count if count > self.MAX_SOURCE_LINES else None
-        except OSError:
-            return None
     def _purge_file_cache(self, rel_display: str) -> None:
         """Supprime tous les fragments et métadonnées du fichier dans .watch_clipboard."""
         try:
@@ -196,7 +192,7 @@ class FileAssembler:
             return
         if self.last_syntax_error and self.last_syntax_error.get("file") == rel_display:
             self.last_syntax_error = None
-        over_lines = self._check_source_line_limit(target_path, rel_display)
+        over_lines = SyntaxChecker.check_line_limit(target_path, rel_display, self.MAX_SOURCE_LINES, self.config.encoding)
         if over_lines is not None:
             self._record_event("TAILLE", target_path, f"{over_lines} lignes > {self.MAX_SOURCE_LINES}")
             print(f"[TAILLE] {target_path} ({over_lines} lignes > {self.MAX_SOURCE_LINES})")
@@ -232,10 +228,12 @@ class FileAssembler:
                     assemble_partial_file(self, header, clean_code)
                 else:
                     self._write_single_file(header, clean_code)
+                self._record_processed_header(header)
                 updated += 1
             except (UnsafePathError, ValueError) as exc:
                 blocked_event = f"[BLOQUÉ] {exc}"
                 invalid_headers.append(header)
+                self._record_processed_header(header)
                 self._push_history(blocked_event)
                 print(blocked_event)
         if invalid_headers:

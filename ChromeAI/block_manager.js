@@ -59,11 +59,11 @@ class CodeBlockManager {
   pruneDisconnectedBlocks() {
     this.trackedBlocks = this.trackedBlocks.filter((b) => b?.el && b.el.isConnected !== false);
   }
-
   /** Retourne tous les blocs suivis encore non purgés. */
   getUnpurgedBlocks() {
     return this.trackedBlocks.filter((b) => b?.el && b.el.isConnected !== false && !this.isItemPurged(b));
   }
+
   /** Retourne les blocs non purgés à partir de startItem inclus. */
   getUnpurgedBlocksFrom(startItem) {
     const idx = this.trackedBlocks.indexOf(startItem);
@@ -94,17 +94,25 @@ class CodeBlockManager {
     return `${hasSvg ? "🖼️" : "📄"} ${headerName}${svgTag} (${lineCount} lignes)`;
   }
 
-  /** Extrait le code complet (bloc + débordement éventuel) d'un élément. */
+  /** Garantit la présence de la balise FILE / FILE_PART en première ligne du bloc. */
+  ensureHeaderLine(headerName, codeText) {
+    if (window.GmcBlockAckHelper) return window.GmcBlockAckHelper.ensureHeaderLine(headerName, codeText, this.spill);
+    return String(codeText || "").trim();
+  }
+
+  /** Extrait le code complet (bloc + débordement éventuel) avec en-tête garanti. */
   extractSingleItemCode(item) {
-    if (this.isItemPurged(item) && item.cachedCombinedCode) return item.cachedCombinedCode;
+    if (this.isItemPurged(item) && item.cachedCombinedCode) {
+      return this.ensureHeaderLine(item.headerName, item.cachedCombinedCode);
+    }
     const baseCode = this.spill.extractRawCode(item.el);
     const sp = this.spill.collect(item.el);
     item.spilledNodes = sp.nodes;
-    const combined = [sp.beforeText, baseCode, sp.afterText].filter(Boolean).join("\n");
+    const rawCombined = [sp.beforeText, baseCode, sp.afterText].filter(Boolean).join("\n");
+    const combined = this.ensureHeaderLine(item.headerName, rawCombined);
     if (combined) item.cachedCombinedCode = combined;
     return combined;
   }
-
   /** Extrait le code d'un bloc seul ou de tout un groupe de tour. */
   extractCombinedCode(item) {
     if (Array.isArray(item?.groupItems) && item.groupItems.length > 1) {
@@ -120,14 +128,9 @@ class CodeBlockManager {
     const rawBeforePurge = this.spill.extractRawCode(el);
     if (!item.cachedCombinedCode) this.extractSingleItemCode(item);
     const sig = item.blockSig || this.computeBlockSignature(headerName, rawBeforePurge || item.cachedCombinedCode);
-    if (sig) {
-      item.blockSig = sig;
-      this.rememberPurgedForTurn(el, sig, customMessage);
-    }
+    if (sig) { item.blockSig = sig; this.rememberPurgedForTurn(el, sig, customMessage); }
     const codeLen = String(item.cachedCombinedCode || "").length;
-    if (codeLen > 0 && !skipBudget) {
-      this.tokenBudget?.recordPurgedBlock?.(`${headerName || "bloc"}|${codeLen}`, codeLen);
-    }
+    if (codeLen > 0 && !skipBudget) this.tokenBudget?.recordPurgedBlock?.(`${headerName || "bloc"}|${codeLen}`, codeLen);
     return this.preserveScrollAround(el.parentElement || el, () => {
       if (this.controlsUi) return this.controlsUi.applyDomPurge(item, customMessage);
       item.purged = true;
@@ -135,6 +138,7 @@ class CodeBlockManager {
       return true;
     });
   }
+
   /** Indique si le bloc présente un débordement hors balise code. */
   isSpilledItem(item) {
     return Boolean(item?.hasSpill || item?.spilledNodes?.length > 0 || item?.cardEl?.classList?.contains?.("gmc-spilled"));
@@ -143,10 +147,7 @@ class CodeBlockManager {
   /** Met à jour les contrôles et libellés de tous les blocs suivis. */
   refreshAllBlockControls() {
     for (const it of this.trackedBlocks) {
-      if (it?.el && it.el.isConnected !== false) {
-        this.attachHeaderControls(it.el, it);
-        this.syncItem(it);
-      }
+      if (it?.el && it.el.isConnected !== false) { this.attachHeaderControls(it.el, it); this.syncItem(it); }
     }
   }
 
@@ -155,24 +156,23 @@ class CodeBlockManager {
     let any = false;
     this.trackedBlocks.forEach((b) => { if (this.purgeDomOnly(b, "Purge manuelle")) any = true; });
     const turns = this.compactOldConversationTurns();
-    if (any || turns > 0) {
-      this.refreshAllBlockControls();
-      if (typeof this.onPurge === "function") this.onPurge();
-    }
+    if (any || turns > 0) { this.refreshAllBlockControls(); if (typeof this.onPurge === "function") this.onPurge(); }
   }
 
   /** Délègue le repliage des anciens tours au compactor manuel. */
-  compactOldConversationTurns() {
-    return this.compactor ? this.compactor.compactOldTurns() : 0;
-  }
+  compactOldConversationTurns() { return this.compactor ? this.compactor.compactOldTurns() : 0; }
 
-  /** Copie dans le presse-papiers et purge une liste de blocs cibles. */
+  /** Copie les cibles et attend la confirmation du watcher avant toute purge DOM. */
+  async confirmCopyTargets(targets, payload) {
+    if (window.GmcBlockAckHelper) return window.GmcBlockAckHelper.copyAndConfirmBeforePurge(targets, payload, this);
+    try { await navigator.clipboard.writeText(payload); } catch (_e) {}
+    return true;
+  }
+  /** Copie dans le presse-papiers, attend confirmation du watcher puis purge. */
   async copyAndPurgeTargets(targets, isAutoCycle = false) {
     if (targets.length === 0) return 0;
-    const chunks = targets.map((it) => this.extractSingleItemCode(it)).filter(Boolean);
-    if (chunks.length > 0) {
-      try { await navigator.clipboard.writeText(chunks.join("\n\n")); } catch (_err) {}
-    }
+    const payload = targets.map((it) => this.extractSingleItemCode(it)).filter(Boolean).join("\n\n");
+    if (!payload || !(await this.confirmCopyTargets(targets, payload))) return 0;
     let purgedCount = 0;
     for (const item of targets) { if (this.purgeDomOnly(item)) purgedCount += 1; }
     if (purgedCount > 0) {
@@ -197,9 +197,11 @@ class CodeBlockManager {
     return idx >= 0 && this.trackedBlocks.slice(idx + 1).some((b) => b?.el && b.el.isConnected !== false && !this.isItemPurged(b));
   }
 
+  /** Copie un bloc individuel ou son groupe, attend l'acquittement du watcher puis purge. */
   async copyAndPurge(item) {
     const members = Array.isArray(item?.groupItems) && item.groupItems.length > 1 ? item.groupItems : [item];
-    await this.copyOnly(item);
+    const payload = this.extractCombinedCode(item);
+    if (!payload || !(await this.confirmCopyTargets(members, payload))) return;
     let anyPurged = false;
     for (const m of members) { if (this.purgeDomOnly(m)) anyPurged = true; }
     if (anyPurged) {

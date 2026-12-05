@@ -63,6 +63,7 @@
         "block_controls_ui.js",
         "turn_compactor.js",
         "turn_grouper.js",
+        "block_ack_helper.js",
         "block_manager.js",
         "floating_bar_ui.js",
         "cycle_directives.js",

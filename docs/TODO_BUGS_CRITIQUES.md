@@ -1,8 +1,15 @@
+<!-- TODO — Bugs fonctionnels & qualité code -->
 # TODO — Bugs fonctionnels & qualité code (Spécifications validées, prêt à implémenter)
 
 *(Les spécifications fonctionnelles ci-dessous ont été arbitrées et intégrées dans `docs/SPECIFICATIONS_FONCTIONNELLES.md` ; il reste à les implémenter et les valider par les tests.)*
 
 ## 1. Gestion multi-TODO (onglets UI), protection utilisateur et survie SPA
+- [ ] **Rendre immédiatement visible l'état transitoire « ⏳ En attente du watcher... » au clic sur « Copier & purger » (`block_ack_helper.js` / `block_controls_ui.js`)** :
+  - Symptôme observé : lors du clic sur `📋 Copier & purger` (notamment sur un groupe multi-blocs), aucun retour visuel immédiat n'apparaît tant que `watch_clipboard` n'a pas acquitté la réception (car `groupTitleEl` et les boutons de groupe `groupPurgeBtn` / `batchBtn` ne sont pas mis à jour).
+  - Comportement attendu : dès le clic, changer immédiatement le libellé du bouton cliqué en `⏳ En attente du watcher...` (désactivé avec curseur d'attente) ainsi que l'en-tête visible (`groupTitleEl` ou `labelEl`), puis basculer sur l'état purgé dès l'acquittement ou afficher l'alerte `⚠️ Non reçu par le watcher (réessayer)` en cas d'expiration.
+- [ ] **Corriger le seuil de déclenchement de la confirmation de saturation à l'export (`token_budget.js` / `export_chunk_sender.js`)** :
+  - Symptôme observé : lors d'un export affiché en vert dans `Périmètre d'export` (ex. `~75.6k tok` sur Google AI, limite `1M`), une boîte de dialogue `confirm()` indique à tort que l'export risque de saturer la conversation.
+  - Comportement attendu : n'afficher le message de confirmation de saturation que lorsqu'il y a réellement un risque au regard du budget restant et de la limite du modèle actif (cohérent avec le niveau `warn`/`fail` du budget de contexte, ex. projection totale ≥ seuil d'alerte ou export lourd sur DeepSeek), et jamais pour un export léger validé en vert.
 - [ ] **Détecter les envois contenant des en-têtes cassés/malformés, les remonter dans l'interface et les renvoyer à l'IA (`assembler.py` / `status_server.py` / `content_automation.js`)** :
   - Symptôme observé : lorsqu'un bloc copié contient une tentative d'en-tête `FILE` ou `FILE_PART` malformée (ex. `===` manquants en début ou fin, séparateur `| k/N` incomplet ou syntaxe d'en-tête cassée), `FileAssembler` l'ignore actuellement silencieusement sans écriture ni signalement.
   - Comportement attendu : détecter dans `FileAssembler` toute ligne ressemblant à un en-tête `FILE` / `FILE_PART` malformé, bloquer l'écriture sans créer de fichier parasite, enregistrer un événement `[ENTÊTE CASSÉ]` dans `last_event` / `recent_events` et exposer l'anomalie via `/status` et `/last-header-error` afin que `ChromeAI` l'affiche dans `Suivi d'assemblage` et la transmette automatiquement à l'IA (`⚡ Fix ON`) pour réémission propre.

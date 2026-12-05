@@ -97,7 +97,9 @@ class WatcherBackgroundService {
       hasTodo: Boolean(data.has_todo), hasSyntaxError: Boolean(data.has_syntax_error),
       hasPathError: Boolean(data.has_path_error),
       testRunnerPath: data.test_runner_path || null, lastEvent: data.last_event || null,
-      recentEvents: Array.isArray(data.recent_events) ? data.recent_events : []
+      recentEvents: Array.isArray(data.recent_events) ? data.recent_events : [],
+      processedHeaders: Array.isArray(data.processed_headers) ? data.processed_headers : [],
+      processedSeq: Number(data.processed_seq || 0)
     });
     if (data.configured_test_runner) state.configuredTestRunner = data.configured_test_runner;
     const root = this.extractWorkspaceRoot(state.targetDir);
@@ -117,6 +119,7 @@ class WatcherBackgroundService {
       hasRunTestsClip: false, hasExporter: false, hasBuildPackage: false,
       hasGit: false, hasTodo: false, hasSyntaxError: false, hasPathError: false,
       testRunnerPath: null, lastEvent: null, recentEvents: [],
+      processedHeaders: [], processedSeq: 0,
       configuredTestRunner: customRunner || this.DEFAULT_TEST_RUNNER,
       checkedAt: new Date().toLocaleTimeString()
     };
@@ -131,7 +134,7 @@ class WatcherBackgroundService {
         if (data?.status === "running") await this.applyRemoteStatusData(state, data, activeProject);
       }
     } catch (_err) { state.running = false; } finally { this.isChecking = false; }
-    const sig = [state.running, state.targetDir, state.activeProject, state.pid, state.hasRunTestsClip, state.hasExporter, state.hasBuildPackage, state.hasGit, state.hasTodo, state.hasSyntaxError, state.hasPathError, state.lastEvent, state.recentEvents.join(";")].join("|");
+    const sig = [state.running, state.targetDir, state.activeProject, state.pid, state.hasRunTestsClip, state.hasExporter, state.hasBuildPackage, state.hasGit, state.hasTodo, state.hasSyntaxError, state.hasPathError, state.lastEvent, state.recentEvents.join(";"), state.processedSeq].join("|");
     await chrome.storage.local.set({ watchClipboardState: state });
     this.updateBadge(state.running);
     if (forceBroadcast || this.lastKnownSignature !== sig) { this.lastKnownSignature = sig; await this.broadcastStateToTabs(state); }

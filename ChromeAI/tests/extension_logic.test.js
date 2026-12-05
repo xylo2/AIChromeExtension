@@ -15,9 +15,9 @@ const JS_MODULES = [
   "todo_panel.js", "test_panel.js", "test_args_menu.js", "test_actions.js",
   "build_package_runner.js", "svg_sanitizer.js", "svg_preview.js", "suite_banner.js",
   "suite_prompt_detector.js", "block_verifier.js", "block_controls_ui.js",
-  "turn_compactor.js", "turn_grouper.js", "block_manager.js", "floating_bar_ui.js",
-  "cycle_directives.js", "cycle_automation.js", "content_automation.js",
-  "content_events.js", "content.js"
+  "turn_compactor.js", "turn_grouper.js", "block_ack_helper.js", "block_manager.js",
+  "floating_bar_ui.js", "cycle_directives.js", "cycle_automation.js",
+  "content_automation.js", "content_events.js", "content.js"
 ];
 
 test("manifest.json déclare les permissions et tous les modules modulaires dans l'ordre", () => {
@@ -41,7 +41,7 @@ test("chaque module respecte les règles d'affichage web (zéro backtick littér
   assert.ok(stylesCss.includes(".gmc-code-header-btn"));
 });
 test("SpillDetector, CodeBlockManager, GitPanelManager (sans scroll au commit, 3 boutons) et WatcherPopupController fonctionnent", async () => {
-  let blurred = false, scrollRestores = 0;
+  let blurred = false, scrollRestores = 0, statusCalls = 0;
   const scrollerParent = {
     tagName: "DIV", scrollTop: 420, scrollLeft: 0, scrollHeight: 1500, clientHeight: 600, parentElement: null, children: [],
     insertBefore(n) { n.parentElement = this; n.parentNode = this; this.children.push(n); }
@@ -61,13 +61,12 @@ test("SpillDetector, CodeBlockManager, GitPanelManager (sans scroll au commit, 3
   const sandbox = {
     window: { scrollX: 0, scrollY: 310, scrollTo(_x, y) { this.scrollY = y; scrollRestores += 1; } },
     Node: { ELEMENT_NODE: 1, TEXT_NODE: 3 },
-    navigator: { clipboard: { writeText: async () => {} } },
     document: { getElementById: () => null, addEventListener() {}, createElement: makeNode, body: makeNode("BODY"), querySelectorAll: (sel) => (sel === "pre" ? [preCommit] : [{ textContent: "x".repeat(400) }]) },
-    chrome: { runtime: { id: "test-ext-id", lastError: null, sendMessage(_p, cb) { scrollerParent.scrollTop = 999; sandbox.window.scrollY = 888; cb({ ok: true }); } }, storage: { local: { get: (_k, cb) => cb({}) } } },
-    setTimeout: () => 1, clearTimeout() {}, requestAnimationFrame: (fn) => fn()
+    chrome: { runtime: { id: "test-ext-id", lastError: null, sendMessage(msg, cb) { if (msg?.type === "REFRESH_STATUS" || msg?.type === "PROCESS_CLIPBOARD_DIRECT") statusCalls += 1; scrollerParent.scrollTop = 999; sandbox.window.scrollY = 888; cb({ ok: true, processedSeq: statusCalls, processedHeaders: statusCalls > 1 ? ["a.py"] : [] }); } }, storage: { local: { get: (_k, cb) => cb({}) } } },
+    setTimeout: (fn, ms) => { if (ms === 220) fn(); return 1; }, clearTimeout() {}, requestAnimationFrame: (fn) => fn()
   };
   vm.createContext(sandbox);
-  for (const mod of ["spill_heuristics.js", "spill_detector.js", "file_attacher.js", "chat_injector.js", "token_budget_storage.js", "token_budget.js", "export_prompt_helper.js", "export_menu.js", "git_commit_ui.js", "git_panel.js", "suite_banner.js", "suite_prompt_detector.js", "block_verifier.js", "block_controls_ui.js", "turn_compactor.js", "turn_grouper.js", "block_manager.js", "cycle_automation.js", "content_events.js", "popup_view.js", "popup.js"]) {
+  for (const mod of ["spill_heuristics.js", "spill_detector.js", "file_attacher.js", "chat_injector.js", "token_budget_storage.js", "token_budget.js", "export_prompt_helper.js", "export_menu.js", "git_commit_ui.js", "git_panel.js", "suite_banner.js", "suite_prompt_detector.js", "block_verifier.js", "block_controls_ui.js", "turn_compactor.js", "turn_grouper.js", "block_ack_helper.js", "block_manager.js", "cycle_automation.js", "content_events.js", "popup_view.js", "popup.js"]) {
     vm.runInContext(fs.readFileSync(path.join(EXTENSION_DIR, mod), "utf-8"), sandbox);
   }
   const budget = new sandbox.window.GmcTokenBudgetManager();
@@ -80,7 +79,9 @@ test("SpillDetector, CodeBlockManager, GitPanelManager (sans scroll au commit, 3
   assert.equal(blockMgr.MAX_SAFE_LINES, 75);
   assert.equal(blockMgr.buildFallbackAttachmentName("tools/ChromeAI/content.js | 2/4"), "content.js.part2.txt");
   const fakePre = { tagName: "PRE", textContent: "print(1)", attrs: {}, getAttribute(k) { return this.attrs[k] || null; }, setAttribute(k, v) { this.attrs[k] = v; }, querySelector() { return null; }, classList: { add() {} } };
-  await blockMgr.copyAndPurge({ el: fakePre, headerName: "a.py", spilledNodes: [], purgeButtons: [] });
+  const fakeItem = { el: fakePre, headerName: "a.py", spilledNodes: [], purgeButtons: [] };
+  assert.equal(blockMgr.extractSingleItemCode(fakeItem), "=== FILE: a.py ===\nprint(1)");
+  await blockMgr.copyAndPurge(fakeItem);
   assert.equal(purgeNotified, 1);
   const btnStub = () => ({ textContent: "", disabled: false, classList: { toggle() {} }, addEventListener() {} });
   const eventsCtrl = new sandbox.window.GmcContentEventsController({

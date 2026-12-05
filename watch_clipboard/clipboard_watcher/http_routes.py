@@ -54,6 +54,8 @@ def _handle_status_get(handler: Any, params: dict) -> None:
         "test_runner_path": test_script if has_tests else None,
         "last_event": getattr(handler.assembler_ref, "last_event", None),
         "recent_events": list(getattr(handler.assembler_ref, "recent_events", [])),
+        "processed_headers": list(getattr(handler.assembler_ref, "processed_headers", [])),
+        "processed_seq": int(getattr(handler.assembler_ref, "processed_seq", 0)),
         "has_syntax_error": bool(syn_err),
         "has_path_error": bool(path_err),
     })

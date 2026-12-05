@@ -1,4 +1,4 @@
-# Validation syntaxique automatique des fichiers Python, JSON et JavaScript assemblés.
+# Validation syntaxique automatique et contrôle de taille des fichiers assemblés.
 
 """Module syntax_checker.py."""
 import json
@@ -12,7 +12,9 @@ from typing import Dict, List, Optional
 
 
 class SyntaxChecker:
-    """Vérifie la syntaxe des fichiers Python, JSON et JavaScript après assemblage."""
+    """Vérifie la syntaxe et le plafond de lignes des fichiers après assemblage."""
+
+    SIZE_CHECK_EXTS: tuple[str, ...] = (".py", ".js", ".css", ".html")
 
     @staticmethod
     def _find_node() -> Optional[str]:
@@ -37,6 +39,24 @@ class SyntaxChecker:
             f"{'>' if ln_no == error_line else ' '} {ln_no}: {lines[ln_no - 1]}"
             for ln_no in range(start, end + 1)
         )
+
+    @classmethod
+    def check_line_limit(
+        cls, target_path: str, rel_display: str, max_lines: int = 250, encoding: str = "utf-8"
+    ) -> Optional[int]:
+        """Retourne le nombre de lignes si un fichier applicatif dépasse max_lines."""
+        parts = [p.lower() for p in rel_display.split("/")]
+        fname = parts[-1] if parts else ""
+        if "tests" in parts or fname.startswith("test_") or fname.endswith(".test.js"):
+            return None
+        if os.path.splitext(fname)[1].lower() not in cls.SIZE_CHECK_EXTS:
+            return None
+        try:
+            with open(target_path, "r", encoding=encoding, errors="replace") as f_in:
+                count = len(f_in.read().splitlines())
+            return count if count > max_lines else None
+        except OSError:
+            return None
     @classmethod
     def _check_js_syntax(cls, file_path: str, rel_path: str, source: str) -> Optional[Dict[str, object]]:
         """Contrôle la syntaxe d'un fichier JavaScript via node --check."""

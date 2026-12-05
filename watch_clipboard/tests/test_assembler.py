@@ -1,12 +1,15 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Copyright (C) 2026 Utilisateur_A
 
+import io
+import json
 import os
 import shutil
 import tempfile
 import unittest
 from clipboard_watcher.assembler import FileAssembler, UnsafePathError
 from clipboard_watcher.config import WatcherConfig
+from clipboard_watcher.status_server import _StatusRequestHandler
 
 
 class TestFileAssembler(unittest.TestCase):
@@ -92,6 +95,28 @@ class TestFileAssembler(unittest.TestCase):
         if os.path.basename(tools_dir).lower() == "tools" and os.path.isdir(nested_tools):
             shutil.rmtree(nested_tools, ignore_errors=True)
         self.assertFalse(os.path.exists(nested_tools))
+
+    def test_processed_headers_and_direct_process_endpoint(self) -> None:
+        """Vérifie le suivi processed_headers/processed_seq et POST /process-clipboard."""
+        handler = object.__new__(_StatusRequestHandler)
+        handler.target_dir = self.base_dir
+        handler.assembler_ref = self.assembler
+        handler.api_token = ""
+        handler.allowed_origin = ""
+        body = json.dumps({"text": "=== FILE: ack_demo.py ===\nVAL = 7\n"}).encode("utf-8")
+        handler.headers = {"Origin": "chrome-extension://abc", "Content-Length": str(len(body))}  # type: ignore[assignment]
+        handler.rfile = io.BytesIO(body)
+        handler.wfile = io.BytesIO()
+        handler.send_response = lambda *_a, **_kw: None  # type: ignore[method-assign]
+        handler.send_header = lambda *_a, **_kw: None  # type: ignore[method-assign]
+        handler.end_headers = lambda: None  # type: ignore[method-assign]
+        handler.path = "/process-clipboard"
+        handler.do_POST()
+        resp = json.loads(handler.wfile.getvalue().decode("utf-8"))
+        self.assertTrue(resp["ok"])
+        self.assertEqual(resp["updated"], 1)
+        self.assertEqual(resp["processed_seq"], 1)
+        self.assertIn("ack_demo.py", resp["processed_headers"])
 
 
 if __name__ == "__main__":

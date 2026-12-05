@@ -42,8 +42,6 @@ def _handle_post_build_or_export(handler: Any, path: str) -> bool:
         handler._send_json(200 if ok else 500, {"ok": ok, "filename": filename, "content": payload_or_err, "file_count": count, "estimated_tokens": est_tokens, "mode": export_mode} if ok else {"ok": False, "error": payload_or_err})
         return True
     return False
-
-
 def _handle_post_git(handler: Any, path: str) -> bool:
     """Traite les routes POST liées aux opérations Git (diff, commit, push)."""
     if path == "/git-diff":
@@ -70,7 +68,13 @@ def _handle_post_git(handler: Any, path: str) -> bool:
 
 
 def _handle_post_file_event(handler: Any, path: str) -> bool:
-    """Traite la sauvegarde TODO et la réinitialisation ou l'ignorance d'entrée fichier."""
+    """Traite la sauvegarde TODO, l'assemblage direct et la réinitialisation/ignorance."""
+    if path == "/process-clipboard":
+        body_pc = handler._read_json_body()
+        raw_text: str = str(body_pc.get("text", ""))
+        updated: int = handler.assembler_ref.process_text(raw_text) if handler.assembler_ref is not None and raw_text else 0
+        handler._send_json(200, {"ok": True, "updated": updated, "last_event": getattr(handler.assembler_ref, "last_event", None), "recent_events": list(getattr(handler.assembler_ref, "recent_events", [])), "processed_headers": list(getattr(handler.assembler_ref, "processed_headers", [])), "processed_seq": int(getattr(handler.assembler_ref, "processed_seq", 0))})
+        return True
     if path == "/todo-file":
         body_td = handler._read_json_body()
         proj_td: str = str(body_td.get("project", "")).strip()
