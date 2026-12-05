@@ -4,6 +4,9 @@
 *(Les spécifications fonctionnelles ci-dessous ont été arbitrées et intégrées dans `docs/SPECIFICATIONS_FONCTIONNELLES.md` ; il reste à les implémenter et les valider par les tests.)*
 
 ## 1. Gestion multi-TODO (onglets UI), protection utilisateur et survie SPA
+- [ ] **Corriger le ciblage du conteneur compositeur (`findFullComposerBox` / `mountBudgetPillNearMic` dans `composer_ui.js`)** :
+  - Symptôme observé : sur Google AI, `findFullComposerBox` sélectionne un sous-conteneur interne qui englobe le champ texte et le bouton `+`, mais exclut la colonne droite (micro et bouton d'envoi) ; la teinte verte (`gmc-composer-tinted`) coupe la boîte en deux et la pastille `📊 ~11.8k / 1M tok` se retrouve collée à gauche du `+` au lieu d'être placée à droite près du micro.
+  - Comportement attendu : remonter jusqu'au conteneur englobant à la fois la zone de saisie, le bouton `+` et le bouton micro/envoi afin d'appliquer la teinte sur toute la largeur du compositeur et positionner la pastille tokens à droite à côté du micro.
 - [ ] **Rendre immédiatement visible l'état transitoire « ⏳ En attente du watcher... » au clic sur « Copier & purger » (`block_ack_helper.js` / `block_controls_ui.js`)** :
   - Symptôme observé : lors du clic sur `📋 Copier & purger` (notamment sur un groupe multi-blocs), aucun retour visuel immédiat n'apparaît tant que `watch_clipboard` n'a pas acquitté la réception (car `groupTitleEl` et les boutons de groupe `groupPurgeBtn` / `batchBtn` ne sont pas mis à jour).
   - Comportement attendu : dès le clic, changer immédiatement le libellé du bouton cliqué en `⏳ En attente du watcher...` (désactivé avec curseur d'attente) ainsi que l'en-tête visible (`groupTitleEl` ou `labelEl`), puis basculer sur l'état purgé dès l'acquittement ou afficher l'alerte `⚠️ Non reçu par le watcher (réessayer)` en cas d'expiration.

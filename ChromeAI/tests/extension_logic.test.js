@@ -62,8 +62,8 @@ test("SpillDetector, CodeBlockManager, GitPanelManager (sans scroll au commit, 3
     window: { scrollX: 0, scrollY: 310, scrollTo(_x, y) { this.scrollY = y; scrollRestores += 1; } },
     Node: { ELEMENT_NODE: 1, TEXT_NODE: 3 },
     document: { getElementById: () => null, addEventListener() {}, createElement: makeNode, body: makeNode("BODY"), querySelectorAll: (sel) => (sel === "pre" ? [preCommit] : [{ textContent: "x".repeat(400) }]) },
-    chrome: { runtime: { id: "test-ext-id", lastError: null, sendMessage(msg, cb) { if (msg?.type === "REFRESH_STATUS" || msg?.type === "PROCESS_CLIPBOARD_DIRECT") statusCalls += 1; scrollerParent.scrollTop = 999; sandbox.window.scrollY = 888; cb({ ok: true, processedSeq: statusCalls, processedHeaders: statusCalls > 1 ? ["a.py"] : [] }); } }, storage: { local: { get: (_k, cb) => cb({}) } } },
-    setTimeout: (fn, ms) => { if (ms === 220) fn(); return 1; }, clearTimeout() {}, requestAnimationFrame: (fn) => fn()
+    chrome: { runtime: { id: "test-ext-id", lastError: null, sendMessage(msg, cb) { if (msg?.type === "REFRESH_STATUS" || msg?.type === "PROCESS_CLIPBOARD_DIRECT") { statusCalls += 1; cb({ ok: true, processedSeq: statusCalls, processedHeaders: statusCalls > 1 ? ["a.py"] : [] }); return; } scrollerParent.scrollTop = 999; sandbox.window.scrollY = 888; cb({ ok: true }); } }, storage: { local: { get: (_k, cb) => cb({}) } } },
+    setTimeout: (fn, ms) => { if (ms === 220 && statusCalls > 0) fn(); return 1; }, clearTimeout() {}, requestAnimationFrame: (fn) => fn()
   };
   vm.createContext(sandbox);
   for (const mod of ["spill_heuristics.js", "spill_detector.js", "file_attacher.js", "chat_injector.js", "token_budget_storage.js", "token_budget.js", "export_prompt_helper.js", "export_menu.js", "git_commit_ui.js", "git_panel.js", "suite_banner.js", "suite_prompt_detector.js", "block_verifier.js", "block_controls_ui.js", "turn_compactor.js", "turn_grouper.js", "block_ack_helper.js", "block_manager.js", "cycle_automation.js", "content_events.js", "popup_view.js", "popup.js"]) {
@@ -83,6 +83,7 @@ test("SpillDetector, CodeBlockManager, GitPanelManager (sans scroll au commit, 3
   assert.equal(blockMgr.extractSingleItemCode(fakeItem), "=== FILE: a.py ===\nprint(1)");
   await blockMgr.copyAndPurge(fakeItem);
   assert.equal(purgeNotified, 1);
+  statusCalls = 0;
   const btnStub = () => ({ textContent: "", disabled: false, classList: { toggle() {} }, addEventListener() {} });
   const eventsCtrl = new sandbox.window.GmcContentEventsController({
     els: { statusPill: btnStub(), purgeBtn: btnStub(), eventPill: btnStub(), commitMsgBtn: btnStub(), gitBtn: btnStub(), exportBtn: btnStub(), testsBtn: btnStub(), testLogBtn: btnStub(), yesBtn: btnStub(), nextBtn: btnStub(), excuseBtn: btnStub() },

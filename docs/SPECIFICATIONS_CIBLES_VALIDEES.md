@@ -3,7 +3,7 @@
 
 Ce document consigne uniquement les décisions **explicitement validées** lors de la revue critique, ainsi que la liste des micro-décisions restant à arbitrer avant fusion finale dans `docs/SPECIFICATIONS_FONCTIONNELLES.md`.
 
-## 1. Décisions validées (Points 1 à 17)
+## 1. Décisions validées (Points 1 à 20)
 
 1. **Sauvegarde avant écrasement (`.prev`) et restauration (`watch_clipboard` & `ChromeAI`)** : sauvegarde dans `.watch_clipboard/<chemin>.prev` avant écrasement et bouton **`↩️ Restaurer`** dans `Suivi d'assemblage`.
 2. **Blocage préventif des troncatures IA (`[TRUNC]`)** : détection avant écriture (`// ... rest of code`, `# ... existing code`, `/* ... */`), purge du cache partiel et réclamation du fichier intégral si `⚡ Fix ON`.
@@ -22,7 +22,10 @@ Ce document consigne uniquement les décisions **explicitement validées** lors 
 15. **Seuil cohérent de confirmation de saturation d'export (`token_budget.js` / `export_chunk_sender.js`)** : ne déclencher la confirmation de saturation que lorsque la projection totale dépasse réellement le seuil de risque du modèle actif (jamais pour un export léger validé en vert).
 16. **Détection des lignes compactées/minifiées & option `--fail-on-warnings` cochée par défaut (`Option AB` — `TestsRunner` & `test_args_menu.js`)** : émission d'un avertissement `WARNING` sur toute ligne compactant plusieurs instructions ; option `--fail-on-warnings` activée par défaut et **cochée par défaut** dans la fenêtre `Options de tests` tout en restant décochable manuellement par l'utilisateur.
 17. **Alerte de cohérence `*_INTERFACE.md` dans `Modifications Git` (`Option B` enrichie — `git_api.py` & `git_panel.js`)** : détection non bloquante si le diff modifie des signatures publiques sans mettre à jour `docs/*_INTERFACE.md`, affichage d'un avertissement dans la popin Git et bouton dédié envoyant à l'IA le `git diff` + le fichier `*_INTERFACE.md` pour mise à jour.
+18. **Verrous mécaniques anti-dérive IA (`Option A` — `INSTRUCTIONS_IA.md`, `token_budget.js`, `event_history_panel.js`)** : plan court validé (≤ 3 lignes) avant tout lot multi-fichiers, plafond strict de **1 à 2 fichiers** modifiés par tour, abaissement du seuil d'alerte orange de `TokenBudgetManager` de `40 %` à **`35 %`** et avertissement visuel dans `Suivi d'assemblage` si plus de 2 fichiers distincts sont modifiés dans un même tour.
+19. **Bouton d'export ciblé sur l'erreur (`🎯 Contexte minimal` — `Option A` — `test_panel.js` / `export_api.py`)** : bouton permettant d'exporter uniquement les fichiers cités dans une trace d'erreur et leurs tests associés, accompagné d'un **tooltip clair listant explicitement les fichiers qui seront envoyés**.
+20. **Diff visuel avant/après dans `Suivi d'assemblage` (`Option A` — `event_history_panel.js` / `assembler.py`)** : clic sur un fichier disposant d'une sauvegarde `.prev` ouvrant une popin dédiée (déplaçable/redimensionnable) affichant un diff unifié coloré rouge/vert (`±2` lignes de contexte) avec bouton **`↩️ Restaurer l'ancienne version`**.
 
-## 2. Micro-décisions restant à arbitrer (1 choix à la fois, options A/B/C)
+## 2. Micro-décisions restant à arbitrer (1 choix à la fois, options A/B)
 
-- **Point 15.3+ — Arbitrage final sur `TODO_AMELIORATIONS_IA.md`** : tri et arbitrage des propositions restantes (1 point à la fois).
+- **Revue unitaire des propositions restantes dans `TODO_AMELIORATIONS_IA.md`** (1 idée à la fois).
