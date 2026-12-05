@@ -37,116 +37,25 @@ Le système repose sur trois sous-ensembles complémentaires :
 ## 3. Spécifications du service local `watch_clipboard`
 
 ### 3.1 Protocole de balisage reconnu (`ClipboardBlockParser`)
-Le parseur reconnait les balises suivantes en première ligne d'un bloc (avec ou sans préfixe commentaire `# ` ou `// `) :
-- **Fichier complet** : `=== FILE: chemin/relatif/fichier.ext ===`
-- **Fichier découpé en parties** : `=== FILE_PART: chemin/relatif/fichier.ext | k/N ===` (avec `1 <= k <= max_parts`, défaut `50`)
-- **Clôture de bloc** : `=== END_FILE ===` (tout texte situé après cette balise dans le presse-papiers est ignoré)
-- **Message de commit** : `=== COMMIT_MESSAGE ===`
+- **Fichier complet** : `=== FILE: chemin/relatif/fichier.ext ===` ; **Fichier découpé** : `=== FILE_PART: chemin/relatif/fichier.ext | k/N ===` (`1 <= k <= 50`) ; **Clôture** : `=== END_FILE ===` ; **Commit** : `=== COMMIT_MESSAGE ===`.
 
 ### 3.2 Assemblage multi-parties, sauvegarde `.prev` et verrouillage
-1. **Stockage des fragments (`.watch_clipboard`)** : chaque partie `k/N` est écrite dans `.watch_clipboard/<chemin_relatif>.part<k>`.
-2. **Changement de découpage (`_sync_batch_total`)** : un fichier `.meta` mémorise `N`. Si une nouvelle partie arrive avec un total `N'` différent (ex. passage de `4/4` à `1/3`), tous les anciens fragments `.part1..partN` sont purgés avant écriture.
-3. **Détection préventive des troncatures IA (`[TRUNC]`)** : avant toute écriture sur disque, `FileAssembler` détecte les marqueurs de troncature IA (`// ... rest of code`, `# ... existing code`, `/* ... */`) ; en cas de détection, l'écriture est bloquée (`[TRUNC]`), le cache partiel purgé et le fichier intégral réclamé lorsque `⚡ Fix ON` est actif.
-4. **Verrouillage manuel 🔒 avec mise en attente `.staged`** : les fichiers verrouillés par l'utilisateur (cadenas 🔒 dans `Suivi d'assemblage`, persistés dans `.watch_clipboard/locked.txt`) bloquent l'écriture directe (`[VERROUILLÉ]`) tout en conservant le contenu assemblé dans `.watch_clipboard/<chemin>.staged` ; dès que l'utilisateur clique sur **🔓** pour déverrouiller le fichier, le contenu `.staged` est immédiatement appliqué sur disque sans rien redemander à l'IA.
-5. **Sauvegarde `.prev` avant écrasement** : avant toute écriture d'un fichier existant, sa version précédente est sauvegardée dans `.watch_clipboard/<chemin>.prev` afin d'alimenter le bouton **`↩️ Restaurer`** dans `Suivi d'assemblage`.
-6. **Assemblage final (`try_assemble_parts`)** :
-   - Tant que des parties `1..N` manquent, l'événement `[ATTENTE] <fichier> (k/N, manque [liste])` est enregistré.
-   - Dès que les `N` parties sont présentes, elles sont concaténées dans l'ordre `1..N` et écrites de manière atomique vers le fichier cible en fins de ligne `LF` et sans espaces traînants en fin de ligne.
-   - Si un fichier complet (`=== FILE: ... ===`) est écrit ultérieurement, ses éventuels fragments résiduels dans `.watch_clipboard` sont supprimés.
+1. **Fragments et changement de découpage** : stockage dans `.watch_clipboard/<chemin>.part<k>` et `.meta` ; purge automatique des fragments obsolètes si `N` change.
+2. **Détection préventive des troncatures IA (`[TRUNC]`)** : blocage avant écriture sur disque des marqueurs de troncature (`// ... rest of code`, `# ... existing code`, `/* ... */`), purge du cache partiel et relance automatique si `⚡ Fix ON`.
+3. **Verrouillage manuel 🔒 avec mise en attente `.staged`** : les fichiers verrouillés (cadenas 🔒 dans `Suivi d'assemblage`, persistés dans `.watch_clipboard/locked.txt`) bloquent l'écriture directe (`[VERROUILLÉ]`) tout en conservant le contenu assemblé dans `.watch_clipboard/<chemin>.staged`, appliqué immédiatement sur disque au clic sur **🔓**.
+4. **Sauvegarde `.prev` avant écrasement** : sauvegarde de la version antérieure dans `.watch_clipboard/<chemin>.prev` pour restauration en un clic via **`↩️ Restaurer`**.
+5. **Assemblage final (`try_assemble_parts`)** : émission de `[ATTENTE]` tant que des fragments manquent, puis écriture atomique en fins de ligne `LF` et sans espaces traînants.
 
 ### 3.3 Validation syntaxique, contrôle de taille, signatures et historique
-- **Contrôle syntaxique automatique (`SyntaxChecker`)** :
-  - `.py` : compilation en mémoire via `compile(..., 'exec')`.
-  - `.json` : analyse via `json.loads`.
-  - `.js` : vérification via `node --check`.
-  - En cas d'erreur : purge immédiate de tous les fragments `.part*` et `.meta` du fichier fautif, enregistrement de `[SYNTAXE] <fichier> (ligne L)` et mémorisation de l'extrait contextuel (`±5` lignes autour de l'erreur) pour transmission à l'IA.
-- **Contrôle de taille des fichiers sources (écriture non bloquante avec alerte)** :
-  - Plafond fixé à **250 lignes** pour le code applicatif (`.py`, `.js`, `.html`, hors fichiers de tests) et **350 lignes** pour les feuilles de style (`.css`).
-  - En cas de dépassement lors de l'assemblage, le fichier est écrit sur disque tout en émettant l'événement `[TAILLE] <fichier> (<L> lignes > <seuil>)` (le blocage strict reste réservé à l'audit qualité `TestsRunner`).
-- **Détection non bloquante des changements de signatures (`[DIFF SIGNATURES]`)** :
-  - Lorsqu'un fichier `.py` ou `.js` existant voit des classes, fonctions ou méthodes publiques supprimées ou modifiées, l'écriture reste autorisée et un simple badge informatif `[DIFF SIGNATURES]` est affiché dans `Suivi d'assemblage`.
-- **Historique dédupliqué (`recent_events`)** :
-  - Conserve uniquement le dernier statut connu pour chacun des **10 derniers fichiers** traités (`[OK]`, `[COMPLET]`, `[ATTENTE]`, `[SYNTAXE]`, `[TAILLE]`, `[TRUNC]`, `[VERROUILLÉ]`, `[BLOQUÉ]`), affiché en ordre chronologique inversé (plus récent en haut).
-  - L'utilisateur peut réinitialiser un fichier (`POST /reset-file-event`), l'ignorer (`POST /ignore-file-event`), le restaurer depuis `.prev` (`↩️ Restaurer`) ou basculer son verrouillage (`🔒 / 🔓`).
+- **Syntaxe (`SyntaxChecker`)** : contrôle `.py` (`compile`), `.json` (`json.loads`), `.js` (`node --check`) ; sur erreur, purge du cache partiel, événement `[SYNTAXE]` et mémorisation de l'extrait `±5` lignes.
+- **Taille et signatures** : écriture non bloquante avec alerte `[TAILLE]` au-delà de **250 lignes** (`.py`, `.js`, `.html` hors tests) et **350 lignes** (`.css`), et badge informatif non bloquant **`[DIFF SIGNATURES]`** en cas de suppression/modification d'API publique.
+- **Historique dédupliqué** : conserve le dernier statut des **10 derniers fichiers** traités (`[OK]`, `[COMPLET]`, `[ATTENTE]`, `[SYNTAXE]`, `[TAILLE]`, `[TRUNC]`, `[VERROUILLÉ]`, `[BLOQUÉ]`).
 
-### 3.4 Cycle de vie et surveillance du presse-papiers (`ClipboardWatcher`)
-- **Scrutation non bloquante et tolérante** : sous Windows, interroge `GetClipboardSequenceNumber()` avant d'ouvrir le presse-papiers afin d'éviter toute contention ; si la séquence change avec un contenu transitoirement vide, relit après `50 ms` avant de figer `_last_seq_num`, protège la boucle contre toute exception transitoire et recrée la fenêtre `tk.Tk()` après 5 erreurs consécutives.
-- **Préservation du presse-papiers utilisateur** : tout texte copié ne contenant pas de balise `FILE`/`FILE_PART` est mémorisé comme presse-papiers utilisateur et restauré immédiatement après traitement d'un bloc de code.
-- **Arrêt automatique à la fermeture du navigateur** : si `auto_exit_on_browser_close = true` et que le processus navigateur parent (ex. `chrome.exe`, `msedge.exe`) n'est plus actif après un délai de grâce de `8s`, le démon s'arrête proprement.
-### 3.5 API HTTP locale (`StatusServer` — `127.0.0.1:18765`)
+### 3.4 Cycle de vie & API HTTP locale (`StatusServer` — `127.0.0.1:18765`)
+- Scrutation presse-papiers sans contention Win32 (`GetClipboardSequenceNumber`), restauration du presse-papiers utilisateur et arrêt automatique à la fermeture du navigateur (`8s` de grâce).
+- Routes authentifiées par `X-Watcher-Token` : `/status`, `/workspace-projects`, `/read-file`, `/last-syntax-error`, `/last-path-error`, `/reset-file-event`, `/ignore-file-event`, `/restore-file-prev`, `/toggle-file-lock`, `/todo-file`, `/export-folders`, `/export-preview`, `/export-project`, `/git-status`, `/git-diff`, `/git-commit`, `/git-push`, `/test-runner-args`, `/run-tests(-start|-stop)`, `/test-stream`, `/build-package(-start|-stop)`, `/build-stream`, `/shutdown`.
 
-| Méthode | Route | Description fonctionnelle |
-| :--- | :--- | :--- |
-| `GET` | `/status`, `/health` | Retourne l'état du service, le PID, le projet actif, les capacités détectées (`has_run_tests_clip`, `has_exporter`, `has_build_package`, `has_git`, `has_todo`), le dernier événement et les indicateurs d'erreur (`has_syntax_error`, `has_path_error`). |
-| `GET` | `/workspace-projects` | Liste les sous-dossiers projets présents à la racine du workspace. |
-| `GET` | `/read-file?header=...` | Relit le contenu assemblé d'un fichier cible ou d'une partie `.partK` depuis `.watch_clipboard`. |
-| `GET` | `/last-syntax-error` | Retourne le détail de la dernière erreur de syntaxe (`file`, `line`, `message`, `snippet`). |
-| `GET` | `/last-path-error` | Retourne les en-têtes bloqués et la liste des projets racines autorisés. |
-| `POST` | `/reset-file-event` | Réinitialise l'état et purge le cache `.watch_clipboard` d'un fichier donné. |
-| `POST` | `/ignore-file-event` | Ajoute un fichier à la liste d'exclusion de session et nettoie son historique. |
-| `POST` | `/restore-file-prev` | Restaure la sauvegarde `.watch_clipboard/<chemin>.prev` d'un fichier donné. |
-| `POST` | `/toggle-file-lock` | Verrouille (`🔒`) ou déverrouille (`🔓`, avec écriture immédiate du `.staged` éventuel) un fichier. |
-| `GET` / `POST` | `/todo-file` | Découvre, lit ou enregistre `TODO.md` et les fichiers `docs/TODO_*.md` du projet actif (avec sauvegarde `.bak`). |
-| `GET` | `/export-folders` | Retourne les sous-dossiers exportables et les éléments complémentaires (fichiers TODO du projet et contrats frères `*_interface.md`). |
-| `GET` | `/export-preview` | Calcule le nombre de fichiers et de tokens estimés pour les modes d'export. |
-| `POST` | `/export-project` | Exécute `ProjectExporter` et retourne l'archive texte consolidée. |
-| `GET` | `/git-status` | Retourne la liste des fichiers modifiés / non suivis (`git status --porcelain -uall`). |
-| `POST` | `/git-diff` | Génère le diff unifié compact (`git diff -U2`) des fichiers sélectionnés. |
-| `POST` | `/git-commit` | Exécute le nettoyage pré-commit (URLs, LF, espaces traînants), `git add` et `git commit`. |
-| `POST` | `/git-push` | Exécute `git push -u <remote> <branch>` avec diagnostic d'erreur détaillé. |
-| `GET` | `/test-runner-args` | Inspecte via `ast` les options CLI du script de tests actif (et de `tests_runner` s'il y délègue). |
-| `POST` | `/run-tests`, `/run-tests-start` | Lance les tests en mode synchrone ou asynchrone (streaming). |
-| `GET` | `/test-stream?offset=N` | Retourne les nouvelles lignes de sortie, l'avancement (`completed`/`total`/`current`) et les artefacts générés. |
-| `POST` | `/run-tests-stop` | Interrompt immédiatement l'arbre de processus des tests (`taskkill /F /T` ou `SIGKILL`). |
-| `POST` | `/build-package`, `/build-package-start` | Lance `tools/build_package.py` en mode synchrone ou streaming. |
-| `GET` | `/build-stream?offset=N` | Retourne le flux de sortie en direct de `build_package.py`. |
-| `POST` | `/build-package-stop` | Interrompt le processus `build_package.py`. |
-| `POST` | `/shutdown` | Arrête proprement le serveur HTTP et le démon `watch_clipboard`. |
-## 4. Spécifications de l'extension navigateur `ChromeAI`
-
-### 4.1 Popup de contrôle (`popup.html` / `popup.js`)
-- Affiche le statut en temps réel (**ACTIF** / **HORS LIGNE**), le répertoire racine du workspace et le PID du processus.
-- Permet de configurer (lorsque le watcher est arrêté) la racine du workspace (`C:\git` par défaut), le chemin relatif du lanceur de tests (`tools/run_tests_clip.py` par défaut) et les options CLI supplémentaires de `watch_clipboard.py`.
-- Affiche l'équivalent CLI copiable et, si l'hôte Native Messaging n'est pas encore enregistré, la commande PowerShell d'installation (`install_native_host.py <ID_EXTENSION>`).
-
-### 4.2 Barre flottante et boutons rapides du compositeur
-La barre flottante (`.gmc-floating-bar`, en bas à droite de la page) s'adapte dynamiquement à l'état du service et aux capacités du projet sélectionné :
-- **État hors ligne** : affiche uniquement `🔴 Watcher OFF` (cliquable pour démarrer le service).
-- **Rangée 1 — Service, projet, budget & automatisation** : `🟢 Watcher actif`, sélecteur de projet (`.gmc-project-select`), pastille de budget de contexte (`📊 ~N / Max`), `⚡ Fix ON/OFF` et `🔄 Cycle ON/OFF` (`⏸️ Cycle (1er bloc)` tant qu'aucune copie manuelle n'a été effectuée).
-- **Rangée 2 — Actions projet** : `🆕 Nouveau chat`, `📝 TODO` (éditeur à onglets pour `TODO.md` et `docs/TODO_*.md`), `📦 Exporter le projet`, `🔨 Générer le package` + `📄 Sortie build`, `🔀 Modifications Git` + `💬 Message de commit`.
-- **Rangée 3 — Tests unitaires** : `🧪 Lancer les tests` (`Alt+T`), `🎯 Relancer les tests KO (N)`, `📋 Sortie tests` et `📊 Couverture de tests (XX.X%)` / `✅ Couv. 100.0%` (uniquement à 100 % de réussite).
-- **Rangée 4 — DOM & historique** : pastille d'état d'assemblage (ouvre la popin `Suivi d'assemblage` des 10 derniers fichiers suivis avec `↩️ Restaurer`, `🔒/🔓`, `Réinitialiser`, `Ignorer`) et `🧹 Purger DOM`.
-- **Groupe rapide près du compositeur (à côté du bouton `+`)** : pastille de file d'attente **`📥 1 message en attente`**, action contextuelle prioritaire (`🚨 Corriger syntaxe` ou `💬 Générer commit`), `📤 Lot k/N` sur DeepSeek, `Oui`, `Continue` (`Alt+S`) et `🎲 Excuse`.
-
-### 4.3 Gestion des blocs de code et récupération des débordements (`CodeBlockManager` & `SpillDetector`)
-1. **Détection et repliage automatique** : tout `<pre>` contenant une balise `=== FILE: ... ===`, `=== FILE_PART: ... ===` ou un `<svg>` autonome est replié derrière une carte compacte (`.gmc-placeholder`), avec badge d'alerte jaune si > `75` lignes ou rouge en cas de débordement hors bloc.
-2. **En-tête et regroupement par tour (`groupTurnBlocks`)** : remplace le bouton natif *Copier* par **`📋 Copier & purger`** et **Vérifier avec l'IA** (`GET /read-file`), et regroupe visuellement les blocs d'un même tour sous la carte de tête.
-3. **Récupération des débordements hors bloc (`SpillDetector`)** : collecte les nœuds frères avant et après le `<pre>` jusqu'à `=== END_FILE ===`, les réintègre dans le code copié et masque les artefacts DOM résiduels.
-4. **Purge DOM explicite, survie SPA/F5 et repliage des anciens tours (`TurnCompactorHelper`)** : la purge (`purgeDomOnly`) n'intervient que sur action explicite ou en mode `Cycle ON`. L'état purgé est indexé par **`(turnIndex, blockSig)`** et persisté dans `chrome.storage.local` par **`conversationKey`** (plafond glissant de **30 conversations**, sans effacement lors du clic sur `🆕 Nouveau chat`). Le bouton **`🧹 Purger DOM`** replie également les tours anciens au-delà des 4 derniers visibles.
-
-### 4.4 Suivi monotone de la consommation de contexte (`TokenBudgetManager`)
-- **Plafonds et persistance** : `1 000 000` tokens sur Google AI Mode (`google.*`), `128 000` tokens sur DeepSeek (`deepseek.com`), persisté par `conversationKey` dans `chrome.storage.local` (avec migration `gmcPendingExportTokens`, TTL `120 s`).
-- **Indicateurs visuels** : vert (< `40 %`), orange (`40 % – 69 %`, recommande `skeleton`), rouge (`≥ 70 %`, demande confirmation avant export volumineux).
-### 4.5 Cycle automatique autonome (`CycleAutomationHelper`)
-- **Armement et exécution** : s'arme après la **première copie manuelle** d'un bloc, attend la fin du streaming (`isAssistantStreaming`), copie et purge automatiquement les blocs propres `650 ms` après stabilisation, et suit les directives de l'IA (`Continue` ou lancement des tests une fois toutes les parties reçues).
-- **Garde-fous d'arrêt (repasse sur `Cycle OFF`)** : arrêt au vert (`Tests OK`), au 4e échec consécutif de tests, sur bloc rouge corrompu (`[SYNTAXE]`), à `75 %` du budget de contexte ou après `12` tours automatiques.
-
-### 4.6 Panneaux flottants et workflows intégrés
-- **Panneau Git (`GitPanelManager` & `GitCommitUiHelper`)** : sélection des fichiers modifiés, **`📤 Diff seul et fermer`** ou **`💬 Diff + Commit et fermer`** (en joignant automatiquement le contenu de `TODO.md` et `docs/TODO_*.md` du projet actif), bouton **`📋✅ Copier & git commit`** sous `=== COMMIT_MESSAGE ===`, puis **`🚀 git push origin HEAD`** et **`🆕 Nouveau chat & Exporter`**.
-- **Panneau Tests & Options CLI (`TestActionsController`, `TestArgsMenuManager`, `TestOutputPanelManager`)** : inspection AST des options CLI, case `--no-clipboard` affichée **cochée et verrouillée (`disabled`)** avec mention obligatoire dans le navigateur, progression en direct (`done/total`), bascule **Synthèse** / **Détail**, boutons **`📄 Voir <fichier>`** sur les rapports générés et insertion tronquée (`6 500` car.) en cas d'échec.
-- **Éditeur multi-TODO (`TodoPanelManager`)** et **Aperçu SVG (`SvgPreviewManager`)** : navigation par onglets sur `TODO.md` et `docs/TODO_*.md` avec sauvegarde `.bak` ; infobulle SVG avec damier et téléchargement `.svg`.
-
----
-
-## 5. Spécifications de l'outil d'export `export` (`ProjectExporter`)
-
-### 5.1 Modes d'export et filtrage
-- **Modes** : `modified` (fichiers modifiés Git), `skeleton` (signatures via `ast` / regex), `code` (hors tests), `tests` (suites de tests uniquement), `full` (export complet).
-- **Filtrage et compléments** : restriction par sous-dossiers (`include_subpaths`), inclusion optionnelle des fichiers TODO du projet actif (décochée par défaut) et des contrats d'interface frères `../<Projet>/doc(s)/*_interface.md` (cochés par défaut).
-- **Manifeste et découpage DeepSeek** : manifeste récapitulatif en tête de fichier (lignes, tokens, alertes `>75l` / `>250l` / `>350l` CSS) et découpage automatique en lots ≤ `22 000` tokens (`_part1_of_N.txt`) sur `deepseek.com`.
-
----
-
-## 6. Règles de qualité transverses
-- **Limites structurelles** : maximum **250 lignes** par fichier source applicatif (`.py`, `.js`, `.html`), **350 lignes** pour les feuilles de style (`.css`), et **35 lignes** recommandées (50 max) par fonction/méthode.
-- **Licence et validation** : en-tête `SPDX-License-Identifier: GPL-3.0-or-later`, identifiants en anglais, docstrings/commentaires en français, **100 % des tests au vert**, **0 avertissement** et couverture minimale de **85 %**.
+## 4. Spécifications de l'extension `ChromeAI` & de l'outil `export`
+- **Popup & barre flottante** : statut en temps réel, configuration workspace/lanceur de tests, sélection de projet, jauge de contexte monotone (`1M` Google AI / `128k` DeepSeek ; recommande `skeleton` dès `40 %`), `⚡ Fix ON/OFF`, `🔄 Cycle ON/OFF` (armé au 1er bloc copié, arrêt au vert, au 4e KO, à `75 %` ou après `12` tours), `📝 TODO` multi-onglets avec `.bak`, `📦 Exporter le projet`, `🔨 Générer le package`, `🔀 Modifications Git` (joignant `TODO.md` et `docs/TODO_*.md`), `🧪 Lancer les tests` (option `--no-clipboard` affichée cochée et verrouillée obligatoire), `🎯 Relancer les tests KO`, `📊 Couverture de tests`, `Suivi d'assemblage` et `🧹 Purger DOM`.
+- **Gestion des blocs & persistance SPA/F5** : repliage des blocs `FILE`/`FILE_PART`/`<svg>`, récupération des débordements (`SpillDetector`), regroupement par tour (`groupTurnBlocks`) et indexation **`(turnIndex, blockSig)`** persistée dans `chrome.storage.local` par **`conversationKey`** (plafond glissant de **30 conversations**, sans effacement au clic sur `🆕 Nouveau chat`).
+- **Outil d'export `export` (`ProjectExporter`)** : 4 modes uniquement (`full`, `code`, `tests`, `skeleton` — le mode `modified` est supprimé partout), filtrage par sous-dossiers, inclusion optionnelle des fichiers TODO du projet actif et des contrats frères `../<Projet>/doc(s)/*_interface.md`, et découpage automatique en lots ≤ `22 000` tokens sur DeepSeek.
