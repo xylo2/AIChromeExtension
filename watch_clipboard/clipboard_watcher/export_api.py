@@ -153,11 +153,15 @@ class ProjectExportRunner:
             return explicit
         return os.path.basename(target_real) or "project"
 
-    def compute_path_prefix(self, target_real: str, _exporter_root: str = "") -> str:
-        """Retourne le nom du dossier projet préfixant les fichiers dans l'export."""
+    def compute_path_prefix(self, target_real: str, exporter_root: str = "") -> str:
+        """Retourne le préfixe projet (vide si l'on exporte la racine du workspace)."""
         explicit: str = self._extract_explicit_subpath()
         if explicit:
             return explicit
+        if exporter_root:
+            exp_parent: str = os.path.dirname(os.path.realpath(exporter_root))
+            if os.path.normcase(target_real) == os.path.normcase(exp_parent):
+                return ""
         return os.path.basename(target_real)
 
     @staticmethod
