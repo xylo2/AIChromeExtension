@@ -81,8 +81,8 @@ class BgMessageRouter {
     return this.postJson(path, { ...body, project: proj }, timeoutMs, errMsg);
   }
 
-  /** Construit la table de correspondance des actions de messages supportées. */
-  buildRoutes(message) {
+  /** Construit les paramètres d'export et de prévisualisation depuis le message. */
+  buildExportArgs(message) {
     const enc = encodeURIComponent;
     const subList = Array.isArray(message.subpaths) ? message.subpaths : [];
     const hasExtras = Array.isArray(message.extras);
@@ -91,14 +91,18 @@ class BgMessageRouter {
     if (subList.length) prevParams.push("subpaths=" + enc(subList.join(",")));
     if (hasExtras) prevParams.push("extras=" + enc(extList.join(",")));
     const prevQuery = prevParams.length ? "?" + prevParams.join("&") : "";
-    const msgProj = typeof message.project === "string" ? message.project : null;
     const exportBody = { mode: message.mode || "full", subpaths: subList, ...(hasExtras ? { extras: extList } : {}) };
+    return { prevQuery, exportBody };
+  }
+
+  /** Construit la table de correspondance des actions de messages supportées. */
+  buildRoutes(message) {
+    const enc = encodeURIComponent;
+    const msgProj = typeof message.project === "string" ? message.project : null;
+    const { prevQuery, exportBody } = this.buildExportArgs(message);
     return {
       REFRESH_STATUS: () => this.svc.checkStatus(true),
-      SET_ACTIVE_PROJECT: async () => {
-        await chrome.storage.local.set({ activeWorkspaceProject: String(message.project || "").trim() });
-        return this.svc.checkStatus(true);
-      },
+      SET_ACTIVE_PROJECT: async () => { await chrome.storage.local.set({ activeWorkspaceProject: String(message.project || "").trim() }); return this.svc.checkStatus(true); },
       START_WATCHER: () => this.svc.startWatcher(".", message.extraArgs),
       STOP_WATCHER: () => this.svc.stopWatcher(),
       LIST_WORKSPACE_PROJECTS: () => this.getJson("/workspace-projects", 6000, "Projets indisponibles."),

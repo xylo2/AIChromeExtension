@@ -124,9 +124,7 @@ class LiveTestManager:
         artifacts: List[Dict[str, str]] = []
         seen_paths: set[str] = set()
         for flag, raw_path in cls._extract_user_artifact_args(clean_extra):
-            resolved: str = os.path.realpath(
-                raw_path if os.path.isabs(raw_path) else os.path.join(base_real, raw_path)
-            )
+            resolved: str = os.path.realpath(raw_path if os.path.isabs(raw_path) else os.path.join(base_real, raw_path))
             try:
                 if os.path.commonpath([base_real, resolved]) != base_real or resolved == base_real:
                     continue
@@ -141,35 +139,29 @@ class LiveTestManager:
             except OSError:
                 continue
             rel_disp: str = os.path.relpath(resolved, base_real).replace("\\", "/")
-            artifacts.append({
-                "flag": flag,
-                "path": rel_disp,
-                "filename": os.path.basename(resolved),
-                "content": content,
-            })
+            artifacts.append({"flag": flag, "path": rel_disp, "filename": os.path.basename(resolved), "content": content})
         return artifacts
     @staticmethod
     def _build_runner_cmd(
-        test_script: str,
-        is_clip_runner: bool,
-        report_path: str,
-        coverage_path: str,
-        clean_failed: List[str],
-        clean_extra: List[str],
+        test_script: str, is_clip_runner: bool, report_path: str,
+        coverage_path: str, clean_failed: List[str], clean_extra: List[str],
     ) -> List[str]:
         """Construit la ligne de commande en fusionnant options par défaut et choix CLI."""
         cmd: List[str] = [sys.executable, "-u", test_script]
+        skip_flags = ("--clipboard", "--with-clipboard")
+        filtered_extra: List[str] = [t for t in clean_extra if t not in skip_flags]
         if is_clip_runner:
-            provided_flags: set[str] = {tok.split("=", 1)[0] for tok in clean_extra if tok.startswith("-")}
-            if "--no-clipboard" not in provided_flags:
+            provided: set[str] = {t.split("=", 1)[0] for t in clean_extra if t.startswith("-")}
+            disable_no_clip: bool = bool(provided & set(skip_flags))
+            if "--no-clipboard" not in provided and not disable_no_clip:
                 cmd.append("--no-clipboard")
-            if "--report-file" not in provided_flags:
+            if "--report-file" not in provided:
                 cmd.extend(["--report-file", report_path])
-            if "--coverage-file" not in provided_flags:
+            if "--coverage-file" not in provided:
                 cmd.extend(["--coverage-file", coverage_path])
-            if clean_failed and "--failed-tests" not in provided_flags:
+            if clean_failed and "--failed-tests" not in provided:
                 cmd.extend(["--failed-tests", json.dumps(clean_failed, ensure_ascii=False)])
-        cmd.extend(clean_extra)
+        cmd.extend(filtered_extra)
         return cmd
 
     def _drain_stdout(self, proc: subprocess.Popen[str], live_lines: List[str]) -> None:
@@ -185,49 +177,41 @@ class LiveTestManager:
                     self._state["lines"].append(line)
         except (ValueError, OSError):
             pass
-
-    def execute_streaming(
-        self,
-        test_script: str,
-        target_dir: str,
-        failed_tests: Optional[List[str]] = None,
-        extra_args: Optional[List[str]] = None,
+    def _run_in_temp_dir(
+        self, test_script: str, target_dir: str,
+        clean_failed: List[str], clean_extra: List[str],
     ) -> Tuple[int, str, str]:
-        """Lance le script de tests, collecte la sortie en direct et lit la couverture."""
-        clean_failed: List[str] = [str(x).strip() for x in (failed_tests or []) if str(x).strip()]
-        clean_extra: List[str] = [str(x).strip() for x in (extra_args or []) if str(x).strip()]
+        """Exécute le script de tests dans un répertoire temporaire dédié."""
         env = {**os.environ, "PYTHONUTF8": "1", "PYTHONIOENCODING": "utf-8", "PYTHONUNBUFFERED": "1"}
         if clean_failed:
             env["WATCH_CLIPBOARD_FAILED_TESTS"] = json.dumps(clean_failed, ensure_ascii=False)
-        is_clip_runner: bool = os.path.basename(test_script) in self.CLIP_RUNNERS
+        is_clip: bool = os.path.basename(test_script) in self.CLIP_RUNNERS
         with tempfile.TemporaryDirectory(prefix="watch_clip_tests_") as tmp_dir:
-            report_path: str = os.path.join(tmp_dir, "compact_report.txt")
-            coverage_path: str = os.path.join(tmp_dir, "coverage_report.txt")
-            cmd: List[str] = self._build_runner_cmd(
-                test_script, is_clip_runner, report_path, coverage_path, clean_failed, clean_extra
-            )
-            popen_kwargs: Dict[str, Any] = {
+            rep_p = os.path.join(tmp_dir, "compact_report.txt")
+            cov_p = os.path.join(tmp_dir, "coverage_report.txt")
+            cmd = self._build_runner_cmd(test_script, is_clip, rep_p, cov_p, clean_failed, clean_extra)
+            kw: Dict[str, Any] = {
                 "cwd": os.path.realpath(target_dir), "env": env,
                 "stdout": subprocess.PIPE, "stderr": subprocess.STDOUT,
                 "text": True, "encoding": "utf-8", "errors": "replace",
             }
             if os.name == "nt":
-                popen_kwargs["creationflags"] = getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0)
+                kw["creationflags"] = getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0)
             else:
-                popen_kwargs["start_new_session"] = True
-            proc: subprocess.Popen[str] = subprocess.Popen(cmd, **popen_kwargs)
+                kw["start_new_session"] = True
+            proc: subprocess.Popen[str] = subprocess.Popen(cmd, **kw)
             with self._lock:
                 self._state["proc"] = proc
             timed_out: List[bool] = []
-            watchdog = threading.Timer(180.0, lambda: (timed_out.append(True), self._terminate_process_tree(proc)))
-            watchdog.daemon = True
-            watchdog.start()
+            timer = threading.Timer(180.0, lambda: (timed_out.append(True), self._terminate_process_tree(proc)))
+            timer.daemon = True
+            timer.start()
             live_lines: List[str] = []
             try:
                 self._drain_stdout(proc, live_lines)
                 rc: int = proc.wait(timeout=10)
             finally:
-                watchdog.cancel()
+                timer.cancel()
                 with self._lock:
                     if self._state.get("proc") is proc:
                         self._state["proc"] = None
@@ -238,10 +222,19 @@ class LiveTestManager:
                         pass
             if timed_out:
                 raise subprocess.TimeoutExpired(cmd=cmd, timeout=180)
-            clean_out, uncovered_out = read_runner_reports(is_clip_runner, live_lines, report_path, coverage_path)
+            clean_out, uncov_out = read_runner_reports(is_clip, live_lines, rep_p, cov_p)
             raw_detail: str = "".join(live_lines).strip()
             artifacts = self.collect_user_artifacts(target_dir, clean_extra)
             with self._lock:
                 self._state["artifacts"] = artifacts
                 self._state["raw_output"] = raw_detail
-            return rc, clean_out, uncovered_out
+            return rc, clean_out, uncov_out
+
+    def execute_streaming(
+        self, test_script: str, target_dir: str,
+        failed_tests: Optional[List[str]] = None, extra_args: Optional[List[str]] = None,
+    ) -> Tuple[int, str, str]:
+        """Lance le script de tests, collecte la sortie en direct et lit la couverture."""
+        clean_failed = [str(x).strip() for x in (failed_tests or []) if str(x).strip()]
+        clean_extra = [str(x).strip() for x in (extra_args or []) if str(x).strip()]
+        return self._run_in_temp_dir(test_script, target_dir, clean_failed, clean_extra)

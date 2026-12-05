@@ -24,17 +24,24 @@ class ProjectExporter:
         "skeleton": "PARTIEL — SQUELETTE / SIGNATURES",
     }
 
+    @staticmethod
+    def _normalize_subpaths(raw_subpaths: Optional[List[str]]) -> List[str]:
+        """Normalise une liste de sous-chemins relatifs en format POSIX."""
+        sep_back: str = chr(92)
+        return [p.strip().replace(sep_back, "/").strip("/") for p in (raw_subpaths or []) if p.strip()]
+
+    @staticmethod
+    def _normalize_extras(raw_extras: Optional[List[str]]) -> Optional[Set[str]]:
+        """Normalise l'ensemble des identifiants d'extras demandés."""
+        if raw_extras is None:
+            return None
+        sep_back: str = chr(92)
+        return {str(x).strip().replace(sep_back, "/") for x in raw_extras if str(x).strip()}
+
     def __init__(
-        self,
-        root_dir: Path,
-        config: ExporterConfig,
-        output_file: Path,
-        script_path: Path,
-        logger: logging.Logger,
-        export_mode: str = "full",
-        include_subpaths: Optional[List[str]] = None,
-        path_prefix: str = "",
-        include_extras: Optional[List[str]] = None,
+        self, root_dir: Path, config: ExporterConfig, output_file: Path, script_path: Path,
+        logger: logging.Logger, export_mode: str = "full", include_subpaths: Optional[List[str]] = None,
+        path_prefix: str = "", include_extras: Optional[List[str]] = None,
     ) -> None:
         """Initialise les chemins, le mode d'export, les sous-dossiers et les extras."""
         self.root_dir: Path = root_dir.resolve()
@@ -44,24 +51,14 @@ class ProjectExporter:
         self.logger: logging.Logger = logger
         clean_mode: str = (export_mode or "full").strip().lower()
         self.export_mode: str = clean_mode if clean_mode in self.MODE_LABELS else "full"
-        sep_back: str = chr(92)
-        self.path_prefix: str = (path_prefix or "").strip().replace(sep_back, "/").strip("/")
-        self.include_subpaths: List[str] = [
-            p.strip().replace(sep_back, "/").strip("/")
-            for p in (include_subpaths or [])
-            if p.strip()
-        ]
-        self.include_extras: Optional[Set[str]] = (
-            {str(x).strip().replace(sep_back, "/") for x in include_extras if str(x).strip()}
-            if include_extras is not None else None
-        )
+        self.path_prefix: str = (path_prefix or "").strip().replace(chr(92), "/").strip("/")
+        self.include_subpaths: List[str] = self._normalize_subpaths(include_subpaths)
+        self.include_extras: Optional[Set[str]] = self._normalize_extras(include_extras)
         self._git_modified_rel: Optional[Set[str]] = (
             detect_git_modified_files(self.root_dir) if self.export_mode == "modified" else None
         )
         self.gitignore_mgr: GitignoreManager = GitignoreManager(
-            root_dir=self.root_dir,
-            logger=self.logger,
-            enabled=self.config.respect_gitignore,
+            root_dir=self.root_dir, logger=self.logger, enabled=self.config.respect_gitignore
         )
     def _format_display_rel(self, rel_posix: str) -> str:
         """Préfixe un chemin relatif avec path_prefix si configuré."""
@@ -198,8 +195,7 @@ class ProjectExporter:
         entries.extend(self._collect_todo_extra())
         entries.extend(collect_sibling_interface_docs(
             self.root_dir, self.config.excluded_dirs, self._format_display_rel,
-            lambda p: self._read_file_content(p, raw_mode=True),
-            allowed_ids=self.include_extras,
+            lambda p: self._read_file_content(p, raw_mode=True), allowed_ids=self.include_extras,
         ))
         with self.output_file.open("w", encoding="utf-8") as out:
             out.write(self.build_manifest(entries, export_mode=self.export_mode, all_files=all_files))

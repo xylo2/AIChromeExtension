@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright (C) 2026 Utilisateur_A
 # Surveillance continue du presse-papiers système sans verrouillage.
 
 """Module watcher.py."""
@@ -103,6 +105,7 @@ class ClipboardWatcher:
                 self._root.update()
             except tk.TclError:
                 pass
+
     def _restore_clipboard_text(self, previous_text: str) -> None:
         """Restaure le contenu précédent dans le presse-papiers ou le vide s'il était vide."""
         if not previous_text:
@@ -115,6 +118,33 @@ class ClipboardWatcher:
                 self._root.update()
             except tk.TclError:
                 pass
+    def _handle_clipboard_text(self, current: str, last_seen: str, saved_user_clip: str) -> tuple[str, str]:
+        """Traite un nouveau texte lu dans le presse-papiers et met à jour l'état."""
+        if not current or current == last_seen:
+            return last_seen, saved_user_clip
+        if not self.assembler.has_file_tags(current):
+            return current, current
+        if self.assembler.process_text(current) > 0:
+            self._restore_clipboard_text(saved_user_clip)
+            self._last_seq_num = self._get_win32_sequence_number()
+            print("--> Bloc(s) traité(s).\n", flush=True)
+            return saved_user_clip, saved_user_clip
+        return current, saved_user_clip
+
+    def _poll_once(self, last_seen: str, saved_user_clip: str, empty_seq_seen: Optional[int]) -> tuple[str, str, Optional[int], float]:
+        """Exécute un cycle de scrutation et retourne le nouvel état et le délai de pause."""
+        seq_num: Optional[int] = self._get_win32_sequence_number()
+        if seq_num is not None and seq_num == self._last_seq_num:
+            return last_seen, saved_user_clip, empty_seq_seen, self.config.poll_interval
+        current: Optional[str] = self._get_clipboard_text()
+        if current == "" and seq_num is not None and empty_seq_seen != seq_num:
+            return last_seen, saved_user_clip, seq_num, 0.05
+        if current is not None:
+            empty_seq_seen = None
+            if seq_num is not None:
+                self._last_seq_num = seq_num
+            last_seen, saved_user_clip = self._handle_clipboard_text(current, last_seen, saved_user_clip)
+        return last_seen, saved_user_clip, empty_seq_seen, self.config.poll_interval
 
     def _poll_loop(self, initial_last_seen: str) -> None:
         """Exécute la boucle infinie de scrutation du presse-papiers jusqu'à interruption."""
@@ -125,34 +155,12 @@ class ClipboardWatcher:
             if self._should_exit_with_browser():
                 print(f"\nNavigateur ({self._browser_exe}) fermé : arrêt automatique de watch_clipboard.")
                 break
+            delay: float = self.config.poll_interval
             try:
-                seq_num: Optional[int] = self._get_win32_sequence_number()
-                if seq_num is not None and seq_num == self._last_seq_num:
-                    time.sleep(self.config.poll_interval)
-                    continue
-                current: Optional[str] = self._get_clipboard_text()
-                if current == "" and seq_num is not None and empty_seq_seen != seq_num:
-                    empty_seq_seen = seq_num
-                    time.sleep(0.05)
-                    continue
-                if current is not None:
-                    empty_seq_seen = None
-                    if seq_num is not None:
-                        self._last_seq_num = seq_num
-                    if current and current != last_seen:
-                        if not self.assembler.has_file_tags(current):
-                            saved_user_clip = current
-                            last_seen = current
-                        elif self.assembler.process_text(current) > 0:
-                            self._restore_clipboard_text(saved_user_clip)
-                            last_seen = saved_user_clip
-                            self._last_seq_num = self._get_win32_sequence_number()
-                            print("--> Bloc(s) traité(s).\n", flush=True)
-                        else:
-                            last_seen = current
+                last_seen, saved_user_clip, empty_seq_seen, delay = self._poll_once(last_seen, saved_user_clip, empty_seq_seen)
             except Exception as exc:
                 print(f"[AVERTISSEMENT] Erreur transitoire presse-papiers : {exc}", flush=True)
-            time.sleep(self.config.poll_interval)
+            time.sleep(delay)
 
     def start(self) -> None:
         """Initialise l'interface Tk, nettoie le presse-papiers initial et lance la boucle."""

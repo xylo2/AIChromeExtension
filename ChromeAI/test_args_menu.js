@@ -60,6 +60,7 @@ class TestArgsMenuManager {
       }
       if (spec.kind === "bool") {
         if (inputEl.checked && spec.flag) argv.push(spec.flag);
+        else if (!inputEl.checked && spec.flag === "--no-clipboard") argv.push("--clipboard");
         continue;
       }
       const val = String(inputEl.value || "").trim();
@@ -162,7 +163,6 @@ class TestArgsMenuManager {
     this.controls.push({ spec, inputEl, isTransient: hasOverride });
     return row;
   }
-
   /** Ajuste la hauteur maximale de la popin selon l'écran et le nombre d'options. */
   applyAdaptiveHeight(panel, listEl, specs, overridesMap = {}) {
     const viewH = (typeof window !== "undefined" && Number(window.innerHeight) > 0)
