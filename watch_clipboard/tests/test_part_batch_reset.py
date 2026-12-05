@@ -9,7 +9,7 @@ from clipboard_watcher.config import WatcherConfig
 
 
 class TestPartBatchReset(unittest.TestCase):
-    """Vérifie qu'un changement de total_parts (4/4 -> 1/3) purge les anciens fragments."""
+    """Vérifie le rehaussement dynamique de N, la réutilisation des .partK et la purge sur baisse."""
 
     def test_changing_total_parts_purges_stale_parts_before_assembly(self) -> None:
         with tempfile.TemporaryDirectory() as tmp_dir:
@@ -34,6 +34,27 @@ class TestPartBatchReset(unittest.TestCase):
             with open(target_file, "r", encoding="utf-8") as f_new:
                 final_txt = f_new.read()
             self.assertEqual(final_txt, "NEW_1 = 1\nNEW_2 = 2\nNEW_3 = 3\n")
+
+    def test_increasing_total_parts_keeps_existing_parts_and_allows_partial_patch(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp_dir:
+            cfg = WatcherConfig(config_path="missing.ini")
+            asm = FileAssembler(base_dir=tmp_dir, config=cfg)
+
+            asm.process_text("=== FILE_PART: app/grow.py | 1/3 ===\nP1 = 1\n")
+            asm.process_text("=== FILE_PART: app/grow.py | 2/3 ===\nP2 = 2\n")
+            asm.process_text("=== FILE_PART: app/grow.py | 3/4 ===\nP3 = 3\n")
+            assert asm.last_event is not None
+            self.assertIn("[ATTENTE]", asm.last_event)
+            self.assertIn("manque [4]", asm.last_event)
+
+            asm.process_text("=== FILE_PART: app/grow.py | 4/4 ===\nP4 = 4\n")
+            target_file = os.path.join(tmp_dir, "app", "grow.py")
+            with open(target_file, "r", encoding="utf-8") as f_out:
+                self.assertEqual(f_out.read(), "P1 = 1\nP2 = 2\nP3 = 3\nP4 = 4\n")
+
+            asm.process_text("=== FILE_PART: app/grow.py | 2/4 ===\nP2 = 200\n")
+            with open(target_file, "r", encoding="utf-8") as f_patched:
+                self.assertEqual(f_patched.read(), "P1 = 1\nP2 = 200\nP3 = 3\nP4 = 4\n")
 
 
 if __name__ == "__main__":

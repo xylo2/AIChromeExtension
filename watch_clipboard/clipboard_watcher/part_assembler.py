@@ -69,8 +69,17 @@ def reset_assembler_event(assembler: Any, subject: str) -> None:
     assembler.last_event = assembler.recent_events[-1] if assembler.recent_events else None
 
 
+def _should_purge_previous_parts(old_sig: Optional[str], new_sig: str) -> bool:
+    """Détermine s'il faut purger les fragments existants lors d'un changement de total."""
+    if old_sig is None or old_sig == new_sig:
+        return False
+    if old_sig.isdigit() and new_sig.isdigit():
+        return int(new_sig) < int(old_sig)
+    return True
+
+
 def _sync_batch_total(temp_base_path: str, total_parts: Optional[int], max_parts: int) -> None:
-    """Purge les anciens fragments si le nombre total de parties du fichier a changé."""
+    """Met à jour .meta en conservant .part1..part_old si new_N > old_N (purge sinon)."""
     meta_path: str = f"{temp_base_path}.meta"
     new_sig: str = str(total_parts) if total_parts else ""
     old_sig: Optional[str] = None
@@ -80,15 +89,13 @@ def _sync_batch_total(temp_base_path: str, total_parts: Optional[int], max_parts
                 old_sig = mf.read().strip()
         except OSError:
             old_sig = None
-    if old_sig is not None and old_sig != new_sig:
+    if _should_purge_previous_parts(old_sig, new_sig):
         cleanup_excess_parts(temp_base_path, 1, max_parts)
     if new_sig:
         with open(meta_path, "w", encoding="utf-8", newline="\n") as mf:
             mf.write(new_sig + "\n")
     elif os.path.exists(meta_path):
         os.remove(meta_path)
-
-
 def assemble_partial_file(assembler: Any, header: str, clean_code: str) -> None:
     """Enregistre un fragment dans le cache miroir et tente l'assemblage complet."""
     rel_path, part_info = [x.strip() for x in header.split("|", 1)]
