@@ -38,6 +38,12 @@ class ProjectExporter:
         sep_back: str = chr(92)
         return {str(x).strip().replace(sep_back, "/") for x in raw_extras if str(x).strip()}
 
+    @classmethod
+    def _resolve_export_mode(cls, raw_mode: str) -> str:
+        """Normalise et valide le mode d'export parmi les libellés supportés."""
+        clean_mode: str = (raw_mode or "full").strip().lower()
+        return clean_mode if clean_mode in cls.MODE_LABELS else "full"
+
     def __init__(
         self, root_dir: Path, config: ExporterConfig, output_file: Path, script_path: Path,
         logger: logging.Logger, export_mode: str = "full", include_subpaths: Optional[List[str]] = None,
@@ -49,8 +55,7 @@ class ProjectExporter:
         self.output_file: Path = output_file.resolve()
         self.script_path: Path = script_path.resolve()
         self.logger: logging.Logger = logger
-        clean_mode: str = (export_mode or "full").strip().lower()
-        self.export_mode: str = clean_mode if clean_mode in self.MODE_LABELS else "full"
+        self.export_mode: str = self._resolve_export_mode(export_mode)
         self.path_prefix: str = (path_prefix or "").strip().replace(chr(92), "/").strip("/")
         self.include_subpaths: List[str] = self._normalize_subpaths(include_subpaths)
         self.include_extras: Optional[Set[str]] = self._normalize_extras(include_extras)
@@ -120,7 +125,6 @@ class ProjectExporter:
         if (self.export_mode == "code" and is_test) or (self.export_mode == "tests" and not is_test):
             return False
         return True
-
     def _read_file_content(self, file_path: Path, raw_mode: bool = False) -> str:
         """Lit un fichier avec repli d'encodage et extrait son squelette si requis."""
         try:
@@ -159,7 +163,6 @@ class ProjectExporter:
             omitted = [f for f in all_files if f not in included_set]
             header_lines.append(f"--- Arborescence omise ({len(omitted)} fichier(s)) : {', '.join(omitted)} ---")
         return "\n".join(header_lines) + "\n\n"
-
     def _collect_todo_extra(self) -> List[Tuple[str, str, int]]:
         """Ajoute TODO.md et doc(s)/TODO_*.md du projet actif si sélectionnés."""
         if not self.include_extras:

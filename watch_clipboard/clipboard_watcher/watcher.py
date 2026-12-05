@@ -163,6 +163,15 @@ class ClipboardWatcher:
             last_seen, saved_user_clip = self._handle_clipboard_text(current, last_seen, saved_user_clip)
         return last_seen, saved_user_clip, empty_seq_seen, self.config.poll_interval
 
+    def _run_poll_step(self, last_seen: str, saved_user_clip: str, empty_seq_seen: Optional[int]) -> tuple[str, str, Optional[int], float]:
+        """Exécute une itération protégée de scrutation avec repli sur erreur Tk."""
+        try:
+            return self._poll_once(last_seen, saved_user_clip, empty_seq_seen)
+        except Exception as exc:
+            print(f"[AVERTISSEMENT] Erreur transitoire presse-papiers : {exc}", flush=True)
+            self._recreate_tk_root()
+            return last_seen, saved_user_clip, empty_seq_seen, self.config.poll_interval
+
     def _poll_loop(self, initial_last_seen: str) -> None:
         """Exécute la boucle infinie de scrutation du presse-papiers jusqu'à interruption."""
         last_seen: str = initial_last_seen
@@ -172,12 +181,7 @@ class ClipboardWatcher:
             if self._should_exit_with_browser():
                 print(f"\nNavigateur ({self._browser_exe}) fermé : arrêt automatique de watch_clipboard.")
                 break
-            delay: float = self.config.poll_interval
-            try:
-                last_seen, saved_user_clip, empty_seq_seen, delay = self._poll_once(last_seen, saved_user_clip, empty_seq_seen)
-            except Exception as exc:
-                print(f"[AVERTISSEMENT] Erreur transitoire presse-papiers : {exc}", flush=True)
-                self._recreate_tk_root()
+            last_seen, saved_user_clip, empty_seq_seen, delay = self._run_poll_step(last_seen, saved_user_clip, empty_seq_seen)
             time.sleep(delay)
 
     def start(self) -> None:

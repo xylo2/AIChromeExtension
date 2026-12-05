@@ -1,5 +1,3 @@
-# Commandes pip à exécuter : Aucune dépendance externe requise (bibliothèque standard uniquement - lancer avec : python -m unittest discover tests)
-
 import json
 import os
 import socket
@@ -28,7 +26,7 @@ class TestGitEndpoints(unittest.TestCase):
 
     def test_format_git_push_error_extracts_fatal_and_credential_hint(self) -> None:
         raw: str = (
-            "To https://example.com\n"
+            "To https://example.com"
             "fatal: could not read Username for 'https://example.com': terminal prompts disabled\n"
         )
         formatted: str = _StatusRequestHandler._format_git_push_error(raw)
@@ -56,7 +54,6 @@ class TestGitEndpoints(unittest.TestCase):
                 f.write("y = 1\n")
             subprocess.run(["git", "add", "app.py", "other.py"], cwd=tmp_dir, check=True)
             subprocess.run(["git", "commit", "-m", "init"], cwd=tmp_dir, check=True, capture_output=True)
-
             with open(tracked, "w", encoding="utf-8") as f:
                 f.write("x = 2\n")
             with open(other, "w", encoding="utf-8") as f:
@@ -103,6 +100,7 @@ class TestGitEndpoints(unittest.TestCase):
                 with self.assertRaises(urllib.error.HTTPError) as push_err:
                     opener.open(bad_push, timeout=5.0)
                 self.assertEqual(push_err.exception.code, 400)
+                push_err.exception.close()
 
                 push_req = urllib.request.Request(
                     f"http://127.0.0.1:{port}/git-push",
