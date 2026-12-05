@@ -2,7 +2,7 @@
 
 Ce document consigne uniquement les décisions **explicitement validées** lors de la revue critique, ainsi que la liste des micro-décisions restant à arbitrer avant fusion finale dans `docs/SPECIFICATIONS_FONCTIONNELLES.md`.
 
-## 1. Décisions validées (Points 1 à 13)
+## 1. Décisions validées (Points 1 à 14)
 
 1. **Sauvegarde avant écrasement (`.prev`) et restauration (`watch_clipboard` & `ChromeAI`)** : sauvegarde dans `.watch_clipboard/<chemin>.prev` avant écrasement et bouton **`↩️ Restaurer`** dans `Suivi d'assemblage`.
 2. **Blocage préventif des troncatures IA (`[TRUNC]`)** : détection avant écriture (`// ... rest of code`, `# ... existing code`, `/* ... */`), purge du cache partiel et réclamation du fichier intégral si `⚡ Fix ON`.
@@ -17,8 +17,8 @@ Ce document consigne uniquement les décisions **explicitement validées** lors 
 11. **Redimensionnement omnidirectionnel des popins par bords et coins sans poignée (`Option D` — `PanelDragHelper`)** : suppression de la poignée visuelle bas-droite ; redimensionnement direct au survol/glisser des **4 bords et 4 coins** de chaque popin (curseurs `ns-resize`, `ew-resize`, `nwse-resize`, `nesw-resize`) en maintenant le coin opposé fixe.
 12. **Prompts auto-envoyés configurables dans la popup (`Option B` — `prompt_templates.js`)** : centralisation de tous les messages automatiques de `ChromeAI` dans un registre unique `prompt_templates.js` avec variables substituables (`{file}`, `{report}`, `{snippet}`, `{project}`...), persisté dans `chrome.storage.local` et éditable directement depuis la **popup** de l'extension (avec réinitialisation par défaut par modèle ou globalement) sans ajouter de bouton dans la barre flottante.
 13. **Popin `Sortie tests` avec pictos, onglets et rapports personnalisés (`Option A` — `TestOutputPanelManager` & `test_process_utils.py`)** : bandeau de badges pictos/compteurs (**💥 Crashs**, **❌ Tests KO**, **📐 Qualité code**, **⚠️ Avertissements**), vrais onglets visibles (**`📋 Résumé`** / **`📜 Log complet`**), correction de `read_runner_reports` pour lire les chemins personnalisés `--report-file` et `--coverage-file` et boutons **`📄 Voir <fichier>`** permettant de consulter et joindre chaque rapport à l'IA.
+14. **Harmonisation sombre des popins `Périmètre d'export` & `Options de tests` (`Option A` — `export_menu.js`, `test_args_menu.js`, `script_args_inspector.py`, `styles.css`)** : palette sombre unifiée (`#0f172a` / `#1e293b`, bordures `#334155`, `accent-color: #38bdf8`), cartes sombres sobres avec liseré coloré discret, badge **`⭐ Recommandé`**, colonne chiffrée alignée à droite (`~XXk tok · N fic.`) et descriptions françaises complètes sur 100 % des options CLI sans aucun identifiant technique brut (`no_clipboard`, `fix`, `failed_tests`, `min_coverage`).
 
 ## 2. Micro-décisions restant à arbitrer (1 choix à la fois, options A/B/C)
 
-- **Point 14 — Harmonisation sombre des popins `Périmètre d'export` & `Options de tests`** : suppression des noms techniques Python bruts et descriptions françaises complètes.
-- **Point 15 — Arbitrage final sur `TODO_AMELIORATIONS_IA.md`** : une micro-décision à la fois.
+- **Point 15 — Arbitrage final sur `TODO_AMELIORATIONS_IA.md`** : tri et arbitrage des propositions d'amélioration (1 point à la fois).

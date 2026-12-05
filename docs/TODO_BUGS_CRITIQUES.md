@@ -1,8 +1,11 @@
 # TODO — Bugs fonctionnels & qualité code (Spécifications validées, prêt à implémenter)
 
-*(Toutes les spécifications fonctionnelles ci-dessous ont été arbitrées et intégrées dans `docs/SPECIFICATIONS_FONCTIONNELLES.md` ; il reste à les implémenter et les valider par les tests.)*
+*(Les spécifications fonctionnelles ci-dessous ont été arbitrées et intégrées dans `docs/SPECIFICATIONS_FONCTIONNELLES.md` ; il reste à les implémenter et les valider par les tests.)*
 
 ## 1. Gestion multi-TODO (onglets UI), protection utilisateur et survie SPA
+- [ ] **Détecter les envois contenant des en-têtes cassés/malformés, les remonter dans l'interface et les renvoyer à l'IA (`assembler.py` / `status_server.py` / `content_automation.js`)** :
+  - Symptôme observé : lorsqu'un bloc copié contient une tentative d'en-tête `FILE` ou `FILE_PART` malformée (ex. `===` manquants en début ou fin, séparateur `| k/N` incomplet ou syntaxe d'en-tête cassée), `FileAssembler` l'ignore actuellement silencieusement sans écriture ni signalement.
+  - Comportement attendu : détecter dans `FileAssembler` toute ligne ressemblant à un en-tête `FILE` / `FILE_PART` malformé, bloquer l'écriture sans créer de fichier parasite, enregistrer un événement `[ENTÊTE CASSÉ]` dans `last_event` / `recent_events` et exposer l'anomalie via `/status` et `/last-header-error` afin que `ChromeAI` l'affiche dans `Suivi d'assemblage` et la transmette automatiquement à l'IA (`⚡ Fix ON`) pour réémission propre.
 - [ ] **Implémenter la gestion multi-TODO par onglets (`TODO.md` + `docs/TODO_*.md`), `.gitignore` et inclusion Git/Export (`todo_api.py` / `todo_panel.js` / `export_api.py` / `.gitignore`)** :
   - Ajouter `docs/TODO_*.md` et `doc/TODO_*.md` dans `.gitignore`, afficher les fichiers TODO découverts en onglets navigables dans `TodoPanelManager` avec sauvegarde `.bak`, les joindre lors des actions Git `Diff seul` / `Diff + Commit` et ajouter la case d'inclusion dans `Périmètre d'export`.
 - [ ] **Implémenter la protection stricte de la saisie utilisateur et la file d'attente `📥 1 message en attente` (`chat_injector.js` / `file_attacher.js` / `cycle_automation.js`)** :
