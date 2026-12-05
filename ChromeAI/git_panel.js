@@ -39,7 +39,7 @@ class GitPanelManager {
   /** Construit le prompt demandant à l'IA d'analyser le diff joint puis de proposer un commit. */
   buildVerifyPrompt(selectedFiles, diffFilename) {
     const count = Array.isArray(selectedFiles) ? selectedFiles.length : 0;
-    return "Analyse le diff complet joint dans \x60" + diffFilename + "\x60 (" + count + " fichier(s) sélectionné(s)).\n1. **Vérification du diff** : contrôle qu'il n'y a pas de problème (code supprimé par erreur, régression, troncature, secret ou fichier indésirable).\n2. **Action selon le résultat** :\n   - **S'il y a un problème** : signale l'anomalie et fournis directement la **correction**, sans générer de message de commit.\n   - **S'il n'y a pas un problème** : précise en une phrase que **tout va bien** et propose uniquement le message de commit (balise \x60=== COMMIT_MESSAGE ===\x60, titre et corps en français).";
+    return "Analyse le diff complet joint dans \x60" + diffFilename + "\x60 (" + count + " fichier(s) sélectionné(s)).\n1. **Vérification stricte du diff** : contrôle l'exhaustivité du `GIT STATUS` (aucun fichier attendu manquant), l'absence de suppression accidentelle, de troncature, de secret ou de régression multi-OS (casse Linux/Windows, séparateurs, `/tmp`).\n2. **Action selon le résultat** :\n   - **S'il y a un problème** : signale l'anomalie et fournis directement la **correction**, sans générer de message de commit.\n   - **S'il n'y a pas un problème** : précise en une phrase que **tout va bien** et propose uniquement le message de commit (balise \x60=== COMMIT_MESSAGE ===\x60, titre et corps en français).";
   }
 
   /** Construit le prompt transmettant uniquement le diff complet sans demande de commit. */
@@ -115,6 +115,7 @@ class GitPanelManager {
     window.GmcPanelDragHelper?.attach?.(panel, header, "git_panel");
     this.panelEl = panel;
   }
+
   /** Génère le diff des fichiers cochés, le joint au chat et ferme la popin. */
   submitSelection(checkboxes, triggerBtn, actionBtns, mode) {
     const selected = checkboxes.filter((c) => c.checked).map((c) => c.dataset.path); if (selected.length === 0) return;

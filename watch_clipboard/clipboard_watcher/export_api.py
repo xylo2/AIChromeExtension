@@ -139,12 +139,12 @@ class ProjectExportRunner:
         return extras
     @staticmethod
     def _resolve_workspace_root(exporter_root: str) -> str:
-        """Détermine la racine du workspace en ignorant les répertoires temporaires système."""
+        """Détermine la racine du workspace en évitant le répertoire temporaire parent."""
         exp_parent: str = os.path.dirname(os.path.realpath(exporter_root))
         ws_root: str = os.path.dirname(exp_parent) if os.path.basename(exp_parent).lower() == "tools" else exp_parent
-        tmp_roots = {os.path.realpath(tempfile.gettempdir()), os.path.realpath("/tmp"), os.path.realpath("/var/tmp")}
-        if os.path.normcase(ws_root) in {os.path.normcase(t) for t in tmp_roots}:
-            return ""
+        tmp_roots = {os.path.normcase(os.path.realpath(p)) for p in (tempfile.gettempdir(), "/tmp", "/var/tmp")}
+        if os.path.normcase(ws_root) in tmp_roots:
+            return exp_parent
         return ws_root
 
     def compute_project_label(self, target_real: str, exporter_root: str) -> str:
@@ -155,8 +155,6 @@ class ProjectExportRunner:
             if len(parts) >= 2 and ".." not in parts:
                 return "/".join(parts)
         ws_root: str = self._resolve_workspace_root(exporter_root)
-        if not ws_root:
-            return os.path.basename(target_real) or "project"
         try:
             if os.path.commonpath([ws_root, target_real]) == ws_root and target_real != ws_root:
                 rel_label: str = os.path.relpath(target_real, ws_root).replace("\\", "/")
@@ -169,8 +167,6 @@ class ProjectExportRunner:
     def compute_path_prefix(self, target_real: str, exporter_root: str) -> str:
         """Retourne le préfixe relatif au workspace (ex. 'tools') si target est un sous-projet."""
         ws_root: str = self._resolve_workspace_root(exporter_root)
-        if not ws_root:
-            return ""
         try:
             if os.path.commonpath([ws_root, target_real]) == ws_root and os.path.normcase(target_real) != os.path.normcase(ws_root):
                 rel_prefix: str = os.path.relpath(target_real, ws_root).replace("\\", "/")
@@ -190,6 +186,7 @@ class ProjectExportRunner:
         """Valide et normalise le mode d'export demandé (full par défaut)."""
         clean: str = (mode or "full").strip().lower()
         return clean if clean in cls.VALID_MODES else "full"
+
     def preview_all_modes(self, subpaths: Optional[List[str]] = None, extras: Optional[List[str]] = None) -> Tuple[bool, Dict[str, Dict[str, int]], str]:
         """Calcule le nombre de fichiers et de tokens estimés pour chaque mode d'export."""
         exporter_root: Optional[str] = self.resolve_exporter_dir()

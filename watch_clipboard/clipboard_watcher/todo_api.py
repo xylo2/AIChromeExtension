@@ -33,6 +33,28 @@ def _resolve_explicit_todo(
         return None
     resolved: str = os.path.realpath(os.path.join(base_real, *parts))
     return resolved if is_within_roots_fn(resolved, [base_real]) and os.path.isfile(resolved) else None
+
+
+def _find_root_todo_case_insensitive(
+    base_real: str,
+    is_within_roots_fn: Callable[[str, List[str]], bool],
+) -> Optional[str]:
+    """Localise TODO.md à la racine quelle que soit sa casse (Linux/Windows)."""
+    try:
+        entries_by_low = {
+            name.lower(): name
+            for name in os.listdir(base_real)
+            if os.path.isfile(os.path.join(base_real, name))
+        }
+    except OSError:
+        return None
+    for cand in TODO_CANDIDATES:
+        actual: Optional[str] = entries_by_low.get(cand.lower())
+        if actual:
+            resolved: str = os.path.realpath(os.path.join(base_real, actual))
+            if is_within_roots_fn(resolved, [base_real]) and os.path.isfile(resolved):
+                return resolved
+    return None
 def discover_project_todo_files(
     project_dir: str,
     is_within_roots_fn: Callable[[str, List[str]], bool],
@@ -43,9 +65,7 @@ def discover_project_todo_files(
         return []
     found: List[Dict[str, str]] = []
     seen_rel: set[str] = set()
-    root_path: Optional[str] = find_project_todo_path(
-        base_real, is_within_roots_fn, rel_file="TODO.md"
-    )
+    root_path: Optional[str] = _find_root_todo_case_insensitive(base_real, is_within_roots_fn)
     if root_path:
         root_name: str = os.path.basename(root_path)
         found.append({"path": root_name, "label": root_name})
@@ -81,22 +101,11 @@ def find_project_todo_path(
     clean_rel: str = _normalize_rel_todo(rel_file)
     if clean_rel:
         return _resolve_explicit_todo(base_real, clean_rel, is_within_roots_fn)
-    try:
-        entries_by_low = {
-            name.lower(): name
-            for name in os.listdir(base_real)
-            if os.path.isfile(os.path.join(base_real, name))
-        }
-    except OSError:
-        return None
-    for cand in TODO_CANDIDATES:
-        actual: Optional[str] = entries_by_low.get(cand.lower())
-        if actual:
-            resolved = os.path.realpath(os.path.join(base_real, actual))
-            if is_within_roots_fn(resolved, [base_real]) and os.path.isfile(resolved):
-                return resolved
+    root_found: Optional[str] = _find_root_todo_case_insensitive(base_real, is_within_roots_fn)
+    if root_found:
+        return root_found
     for item in discover_project_todo_files(base_real, is_within_roots_fn):
-        resolved = os.path.realpath(os.path.join(base_real, item["path"]))
+        resolved: str = os.path.realpath(os.path.join(base_real, item["path"]))
         if is_within_roots_fn(resolved, [base_real]) and os.path.isfile(resolved):
             return resolved
     return None

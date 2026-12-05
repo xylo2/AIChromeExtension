@@ -16,7 +16,12 @@ Consulter `docs/TOOLS_ENVIRONMENT_INTERFACE.md` (ou `../tools/docs/TOOLS_ENVIRON
   1. Partager ce fichier via lien physique : `New-Item -ItemType HardLink -Path "c:\git\<Projet>\INSTRUCTIONS_IA.md" -Target "c:\git\shared\INSTRUCTIONS_IA.md"` et créer `.github/copilot-instructions.md` qui y renvoie.
   2. Générer **systématiquement** dès la création du dépôt ses deux scripts autonomes adaptés à ses dossiers sources : **`tools/check_code_rules.py`** (SPDX, docstrings, backticks) et **`tools/run_tests_clip.py`** (`--report-file`, `--coverage-file`, `--failed-tests`, échec sur warnings).
 * **Explications légères** : va directement au code ou au diagnostic court, sans théorie superflue.
-* **Relecture des `git diff`** : relis systématiquement tout `git diff` fourni pour détecter toute régression ou altération avant de valider.
+* **Relecture stricte des `git diff`** : avant de valider un `git diff` ou de générer un `COMMIT_MESSAGE`, contrôler systématiquement 4 points :
+  1. **Exhaustivité du `GIT STATUS`** : vérifier que tous les fichiers attendus pour le correctif sont bien présents (aucun fichier resté en `[ATTENTE]` ou oublié).
+  2. **Intégrité des suppressions (`-`)** : vérifier qu'aucune fonction, méthode ou garde-fou existant n'a été supprimé par erreur.
+  3. **Compatibilité multi-OS (Windows & Linux/CI)** : vérifier la casse des noms de fichiers (`TODO.md` vs `todo.md`), les séparateurs (`\` vs `/`), les répertoires temporaires (`/tmp`, `tempfile.gettempdir()`) et le comportement de `os.path.normcase` / `pathlib.Path`.
+  4. **Propreté & plafonds** : vérifier l'absence de fichiers temporaires/secrets, de triples backticks littéraux et le respect du plafond de 250 lignes/fichier.
+
 ## 1. Format & limites des blocs Markdown (transport uniquement)
 * **Encadrement obligatoire** : encadre **chaque** fichier ou fragment dans un bloc de code Markdown (trois backticks ouvrants et fermants), avec la balise de fin `END_FILE` placée **à l'extérieur** du bloc. Pour les fichiers `.md` (ou tout fichier contenant des balises `FILE`), utilise toujours le langage `text` sur la clôture ouvrante (jamais `markdown`) afin d'éviter que l'extension `ChromeAI` n'avale la balise de fin.
 * **Préfixe racine exact (mode multi-projet)** : conserve **impérativement** le préfixe de dossier tel qu'il apparaît dans les en-têtes de l'export (`--- AnonVault/... ---` -> `=== FILE: AnonVault/... ===`, `--- tools/... ---` -> `=== FILE: tools/... ===`), sans `/` initial ni `..`.
