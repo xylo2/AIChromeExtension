@@ -17,6 +17,7 @@ class ClipboardWatcher:
     """Surveille le presse-papiers, assemble les fichiers et restaure l'ancien contenu."""
 
     STARTUP_GRACE_SECONDS: float = 8.0
+    MAX_READ_ERRORS_BEFORE_RESET: int = 3
 
     def __init__(self, base_dir: str, assembler: FileAssembler, config: WatcherConfig) -> None:
         """Initialise l'état de scrutation et la détection du navigateur parent."""
@@ -26,6 +27,7 @@ class ClipboardWatcher:
         self._root: Optional[tk.Tk] = None
         self._last_seq_num: Optional[int] = None
         self._consecutive_read_errors: int = 0
+        self._empty_seq_retries: int = 0
         self._browser_exe: str = os.environ.get("WATCH_CLIPBOARD_BROWSER_EXE", "").strip()
         self._started_at: float = time.monotonic()
         self._last_browser_check: float = self._started_at
@@ -52,6 +54,15 @@ class ClipboardWatcher:
             return int(ctypes.windll.user32.GetClipboardSequenceNumber())
         except Exception:
             return None
+    def _pump_tk_events(self) -> None:
+        """Pompe les événements Win32 de la fenêtre Tk cachée pour éviter son gel."""
+        if self._root is None:
+            return
+        try:
+            self._root.update_idletasks()
+        except Exception:
+            self._recreate_tk_root()
+
     def _recreate_tk_root(self) -> None:
         """Recrée la fenêtre Tk cachée si la boucle Win32 du presse-papiers est figée."""
         if self._root is not None:
@@ -84,7 +95,7 @@ class ClipboardWatcher:
                 if attempt < retries - 1:
                     time.sleep(0.015)
         self._consecutive_read_errors += 1
-        if self._consecutive_read_errors >= 5:
+        if self._consecutive_read_errors >= self.MAX_READ_ERRORS_BEFORE_RESET:
             self._recreate_tk_root()
         return None
 
@@ -104,8 +115,7 @@ class ClipboardWatcher:
                 self._root.clipboard_clear()
                 self._root.update()
             except tk.TclError:
-                pass
-
+                self._recreate_tk_root()
     def _restore_clipboard_text(self, previous_text: str) -> None:
         """Restaure le contenu précédent dans le presse-papiers ou le vide s'il était vide."""
         if not previous_text:
@@ -117,7 +127,8 @@ class ClipboardWatcher:
                 self._root.clipboard_append(previous_text)
                 self._root.update()
             except tk.TclError:
-                pass
+                self._recreate_tk_root()
+
     def _handle_clipboard_text(self, current: str, last_seen: str, saved_user_clip: str) -> tuple[str, str]:
         """Traite un nouveau texte lu dans le presse-papiers et met à jour l'état."""
         if not current or current == last_seen:
@@ -126,6 +137,7 @@ class ClipboardWatcher:
             return current, current
         if self.assembler.process_text(current) > 0:
             self._restore_clipboard_text(saved_user_clip)
+            time.sleep(0.01)
             self._last_seq_num = self._get_win32_sequence_number()
             print("--> Bloc(s) traité(s).\n", flush=True)
             return saved_user_clip, saved_user_clip
@@ -133,13 +145,18 @@ class ClipboardWatcher:
 
     def _poll_once(self, last_seen: str, saved_user_clip: str, empty_seq_seen: Optional[int]) -> tuple[str, str, Optional[int], float]:
         """Exécute un cycle de scrutation et retourne le nouvel état et le délai de pause."""
+        self._pump_tk_events()
         seq_num: Optional[int] = self._get_win32_sequence_number()
         if seq_num is not None and seq_num == self._last_seq_num:
             return last_seen, saved_user_clip, empty_seq_seen, self.config.poll_interval
         current: Optional[str] = self._get_clipboard_text()
-        if current == "" and seq_num is not None and empty_seq_seen != seq_num:
+        if current == "" and seq_num is not None and self._empty_seq_retries < 3:
+            self._empty_seq_retries += 1
+            if self._empty_seq_retries == 2:
+                self._recreate_tk_root()
             return last_seen, saved_user_clip, seq_num, 0.05
         if current is not None:
+            self._empty_seq_retries = 0
             empty_seq_seen = None
             if seq_num is not None:
                 self._last_seq_num = seq_num
@@ -160,6 +177,7 @@ class ClipboardWatcher:
                 last_seen, saved_user_clip, empty_seq_seen, delay = self._poll_once(last_seen, saved_user_clip, empty_seq_seen)
             except Exception as exc:
                 print(f"[AVERTISSEMENT] Erreur transitoire presse-papiers : {exc}", flush=True)
+                self._recreate_tk_root()
             time.sleep(delay)
 
     def start(self) -> None:

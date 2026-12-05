@@ -38,8 +38,9 @@ class NativeMessagingHost:
             script_path = os.path.join(watcher_dir, "watch_clipboard.py")
         self.script_path: str = os.path.abspath(script_path)
         self.work_dir: str = self._resolve_work_dir()
-        self.token_cache_path: str = os.path.join(os.path.dirname(self.script_path), ".native_host", "session_token.txt")
-
+        native_dir: str = os.path.join(os.path.dirname(self.script_path), ".native_host")
+        self.token_cache_path: str = os.path.join(native_dir, "session_token.txt")
+        self.stderr_log_path: str = os.path.join(native_dir, "watch_clipboard_stderr.log")
     def _resolve_work_dir(self) -> str:
         """Détermine la racine du workspace parent contenant le dossier tools."""
         watch_clip_dir: str = os.path.dirname(self.script_path)
@@ -67,6 +68,7 @@ class NativeMessagingHost:
         if clean_extra:
             cmd.extend(shlex.split(clean_extra, posix=(os.name != "nt")))
         return cmd
+
     def list_workspace_folders(self, root_dir: str = "") -> Dict[str, Any]:
         """Retourne les sous-dossiers non ignorés présents sous root_dir."""
         clean_root: str = (root_dir or "").strip() or self.work_dir
@@ -87,7 +89,6 @@ class NativeMessagingHost:
             return {"ok": True, "root_dir": resolved_root, "folders": folders}
         except OSError as exc:
             return {"ok": False, "folders": [], "error": str(exc)}
-
     def _save_session_token(self, token: str) -> None:
         """Persiste le jeton d'authentification HTTP dans .native_host/session_token.txt."""
         try:
@@ -131,8 +132,16 @@ class NativeMessagingHost:
         sys.stdout.buffer.write(encoded)
         sys.stdout.buffer.flush()
 
+    def _open_stderr_log(self) -> Any:
+        """Ouvre le fichier journal d'erreurs du démon ou retourne DEVNULL en repli."""
+        try:
+            os.makedirs(os.path.dirname(self.stderr_log_path), exist_ok=True)
+            return open(self.stderr_log_path, "a", encoding="utf-8")
+        except OSError:
+            return subprocess.DEVNULL
+
     def _start_watcher_process(self, message: Dict[str, Any]) -> Dict[str, Any]:
-        """Démarre watch_clipboard.py en processus détaché avec les paramètres reçus."""
+        """Démarre watch_clipboard.py en processus détaché avec journalisation stderr."""
         if not os.path.isfile(self.script_path):
             return {"ok": False, "error": f"Script introuvable : {self.script_path}"}
         target_dir: str = str(message.get("target_dir", ".")).strip() or "."
@@ -149,12 +158,17 @@ class NativeMessagingHost:
         browser_exe: str = self._detect_browser_executable()
         if browser_exe:
             env["WATCH_CLIPBOARD_BROWSER_EXE"] = browser_exe
-        kwargs: Dict[str, Any] = {"cwd": self.work_dir, "env": env, "stdin": subprocess.DEVNULL, "stdout": subprocess.DEVNULL, "stderr": subprocess.DEVNULL, "close_fds": True}
+        err_stream = self._open_stderr_log()
+        kwargs: Dict[str, Any] = {"cwd": self.work_dir, "env": env, "stdin": subprocess.DEVNULL, "stdout": subprocess.DEVNULL, "stderr": err_stream, "close_fds": True}
         if os.name == "nt":
             kwargs["creationflags"] = getattr(subprocess, "CREATE_NO_WINDOW", 0x08000000) | getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0x00000200)
         else:
             kwargs["start_new_session"] = True
-        proc = subprocess.Popen(cmd, **kwargs)
+        try:
+            proc = subprocess.Popen(cmd, **kwargs)
+        finally:
+            if err_stream is not subprocess.DEVNULL:
+                err_stream.close()
         return {"ok": True, "pid": proc.pid, "work_dir": self.work_dir}
 
     def run_once(self) -> None:
