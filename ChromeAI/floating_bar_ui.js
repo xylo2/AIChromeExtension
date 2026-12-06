@@ -34,6 +34,7 @@ class FloatingBarUiHelper {
     if (/^\[ATTENTE\]/i.test(evStr)) return { text: "⏳ [EN ATTENTE]", isNonFunc: true };
     if (/^\[VERROUILL[EÉ]\]/i.test(evStr)) return { text: "🔒 [VERROUILLÉ]", isNonFunc: false };
     if (/^\[D[ÉE]VERROUILL[EÉ]\]/i.test(evStr)) return { text: "🔓 [DÉVERROUILLÉ]", isNonFunc: false };
+    if (/^\[SUPPRIM[EÉ]\]/i.test(evStr)) return { text: "🗑️ [SUPPRIMÉ]", isNonFunc: false };
     if (/^\[COMPLET\]/i.test(evStr)) return { text: "✅ [COMPLET]", isNonFunc: false };
     return { text: "✅ [OK]", isNonFunc };
   }
@@ -186,6 +187,7 @@ class FloatingBarUiHelper {
     toggleRow(testsRow, [els.testsBtn, els.rerunFailedBtn, els.testLogBtn, els.coverageBtn]);
     toggleRow(domRow, [els.eventPill, els.purgeBtn]);
   }
+
   /** Attache les écouteurs Chrome/DOM de cycle de vie et la boucle de scrutin. */
   static bindPageLifecycle(opts) {
     const { isAlive, eventsCtrl, chatInjector, getWatcherState, refreshState, scanAll, floatingBar, stopOrphanedInstance, tokenBudget, updateIndicators, composerUi, chunkSender } = opts;

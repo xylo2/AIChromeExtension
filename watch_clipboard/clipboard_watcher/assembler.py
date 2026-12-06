@@ -1,11 +1,11 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Copyright (C) 2026 Utilisateur_A
-# Analyse, validation des chemins, nettoyage et assemblage des blocs du presse-papiers.
+# Analyse, validation des chemins, nettoyage, suppression et assemblage des blocs.
 
 """Module assembler.py."""
 import os
 import re
-from typing import Callable, Dict, List, Optional, Set
+from typing import Dict, List, Optional, Set
 from clipboard_watcher.config import WatcherConfig
 from clipboard_watcher.file_protection import FileProtectionManager
 from clipboard_watcher.part_assembler import (
@@ -26,9 +26,9 @@ class UnsafePathError(ValueError):
 
 
 class FileAssembler:
-    """Analyse les blocs extraits du presse-papiers, nettoie et assemble les fichiers cibles."""
+    """Analyse les blocs du presse-papiers, nettoie, supprime et assemble les fichiers."""
 
-    FILE_HEADER_PATTERN: str = r"(?m)^[ \t]*(?:#\s*)?=== FILE(?:_PART)?:\s*(.+?)\s*===[ \t]*"
+    FILE_HEADER_PATTERN: str = r"(?m)^[ \t]*(?:#\s*)?=== (FILE|FILE_PART|DELETE_FILE):\s*(.+?)\s*===[ \t]*"
     MAX_SOURCE_LINES: int = 250
 
     def __init__(self, base_dir: str, config: WatcherConfig) -> None:
@@ -102,7 +102,7 @@ class FileAssembler:
             raise UnsafePathError(f"Tentative de traversée de répertoire bloquée : '{rel_path}'")
         return candidate
     def has_file_tags(self, raw: str) -> bool:
-        """Indique si le texte brut contient au moins une balise FILE/FILE_PART."""
+        """Indique si le texte brut contient au moins une balise FILE/FILE_PART/DELETE_FILE."""
         clean_raw: str = raw.replace("\u00a0", " ").replace("\r\n", "\n").replace("\r", "\n")
         return bool(re.search(self.FILE_HEADER_PATTERN, clean_raw) or MALFORMED_HEADER_RE.search(clean_raw))
 
@@ -127,14 +127,9 @@ class FileAssembler:
         m = re.match(r"^\[[^\]]+\]\s+([^\s(]+)", event_text.strip())
         return m.group(1) if m else event_text.strip()
 
-    def _filter_recent_subjects(self, predicate: Callable[[str], bool]) -> List[str]:
-        """Filtre les sujets uniques de l'historique récent selon predicate."""
-        subjects = dict.fromkeys(self._extract_event_subject(e) for e in self.recent_events)
-        return [s for s in subjects if s and predicate(s)]
-
     def list_recent_prev_files(self) -> List[str]:
         """Retourne les fichiers récents disposant d'une sauvegarde .prev."""
-        return self._filter_recent_subjects(self.protection.has_prev_backup)
+        return self.protection.filter_subjects([self._extract_event_subject(e) for e in self.recent_events], "prev")
 
     def list_locked_files(self) -> List[str]:
         """Retourne la liste triée des fichiers verrouillés manuellement 🔒."""
@@ -142,7 +137,8 @@ class FileAssembler:
 
     def list_recent_staged_files(self) -> List[str]:
         """Retourne les fichiers récents disposant d'un contenu .staged en attente."""
-        return self._filter_recent_subjects(self.protection.has_staged_content)
+        return self.protection.filter_subjects([self._extract_event_subject(e) for e in self.recent_events], "staged")
+
     def _record_processed_header(self, header: str) -> None:
         """Enregistre l'en-tête exact reçu pour acquittement auprès de ChromeAI."""
         norm_hdr: str = " ".join(header.strip().replace("\\", "/").split())
@@ -161,7 +157,6 @@ class FileAssembler:
             cleanup_excess_parts(self.resolve_temp_path(rel_display), 1, self.config.max_parts)
         except (UnsafePathError, ValueError, OSError):
             pass
-
     def reset_event_entry(self, subject: str) -> None:
         """Réinitialise le statut d'un fichier, purge son cache et efface ses erreurs."""
         reset_assembler_event(self, subject)
@@ -209,26 +204,34 @@ class FileAssembler:
         cleanup_excess_parts(self.resolve_temp_path(header), 1, self.config.max_parts)
         self._write_validated_content(target_path, clean_code, ok_tag="OK")
 
+    def _dispatch_parsed_block(self, kind: str, header: str, clean_code: str) -> None:
+        """Exécute la suppression, l'assemblage partiel ou l'écriture d'un bloc validé."""
+        if kind == "DELETE_FILE":
+            self.protection.delete_with_backup(self.resolve_target_path(header), assembler=self)
+        elif kind == "FILE_PART" or "|" in header:
+            assemble_partial_file(self, header, clean_code)
+        else:
+            self._write_single_file(header, clean_code)
+
     def process_text(self, raw: str) -> int:
-        """Découpe le texte du presse-papiers en blocs FILE/FILE_PART et écrit les fichiers."""
+        """Découpe le texte du presse-papiers en blocs FILE/FILE_PART/DELETE_FILE."""
         clean_raw: str = raw.replace("\u00a0", " ").replace("\r\n", "\n").replace("\r", "\n")
         broken_headers: List[str] = find_broken_headers(clean_raw)
         if broken_headers:
-            self.last_header_error = {"headers": broken_headers, "message": f"En-tête FILE/FILE_PART malformé : '{broken_headers[0]}'"}
+            self.last_header_error = {"headers": broken_headers, "message": f"En-tête malformé : '{broken_headers[0]}'"}
             push_history_event(self, f"[ENTÊTE CASSÉ] {broken_headers[0]}")
             return 0
         parts: List[str] = re.split(self.FILE_HEADER_PATTERN, clean_raw)
-        if len(parts) < 3:
+        if len(parts) < 4:
             return 0
         self.last_header_error = None
         updated, blocked_event, invalid_headers = 0, None, []
-        for idx in range(1, len(parts), 2):
-            header: str = parts[idx].strip()
+        for idx in range(1, len(parts), 3):
+            kind, header = parts[idx].strip(), parts[idx + 1].strip()
             if header.split("|", 1)[0].strip().replace("\\", "/").lower() in self.ignored_headers:
                 continue
-            clean_code: str = self._clean_block_lines(parts[idx + 1])
             try:
-                assemble_partial_file(self, header, clean_code) if "|" in header else self._write_single_file(header, clean_code)
+                self._dispatch_parsed_block(kind, header, self._clean_block_lines(parts[idx + 2]))
                 self._record_processed_header(header)
                 updated += 1
             except (UnsafePathError, ValueError) as exc:

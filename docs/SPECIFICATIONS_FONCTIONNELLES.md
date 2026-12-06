@@ -1,6 +1,6 @@
 # Spécifications Fonctionnelles Détaillées — AIChromeExtension (`ChromeAI`, `watch_clipboard`, `export`)
 
-Document unique de référence regroupant l'architecture actuelle, les comportements implémentés et les 31 spécifications cibles validées (lots 2 à 4).
+Document unique de référence regroupant l'architecture actuelle, les comportements implémentés et les spécifications cibles validées (lots 3 et 4).
 
 ## 1. Objet, périmètre et architecture modulaire
 
@@ -20,21 +20,22 @@ Document unique de référence regroupant l'architecture actuelle, les comportem
 - **Garde-fou anti-traversée de chemin (`_safe_join` / `_is_within_allowed_roots`)** : tout chemin cible, cache partiel, fichier lu, script de tests ou dossier projet est résolu via `os.path.realpath` et vérifié par `os.path.commonpath`.
 - **Validation des projets du workspace** : en mode multi-projets, tout chemin extrait du presse-papiers doit débuter par un répertoire projet existant à la racine du workspace ; tout chemin orphelin ou inconnu est bloqué (`[BLOQUÉ]`).
 - **Protection stricte de la saisie utilisateur et file d'attente (`PromptQueueHelper`)** : toute soumission ou modification automatique est bloquée tant que le champ de saisie contient un brouillon non vide ou vient de recevoir une frappe clavier ; une pastille **`📥 N message(s) en attente`** permet d'envoyer dès que le champ est libre, de fusionner avec le brouillon ou d'annuler (sans persistance des brouillons dans `chrome.storage.local`).
-- **Gestion des fichiers TODO (`todo_api.py`)** : découverte de `TODO.md` (insensible à la casse) et `doc(s)/TODO_*.md` (exclus dans `.gitignore`), lecture/écriture sécurisée via `GET/POST /todo-file` *(cible : sauvegarde `.watch_clipboard/<fichier>.bak` avant réécriture)*.
+- **Gestion des fichiers TODO (`todo_api.py`)** : découverte de `TODO.md` (insensible à la casse) et `doc(s)/TODO_*.md` (exclus dans `.gitignore`), lecture/écriture sécurisée via `GET/POST /todo-file`.
 - **Assainissement SVG (`SvgSanitizerHelper`)** : suppression des balises actives (`<script>`, `<foreignObject>`, `<embed>`, `<object>`, `<iframe>`, `<use>`, `<set>`), des attributs `on*`, des imports CSS externes et des liens externes, tout en autorisant les animations `@keyframes` et SMIL (`<animate>`, `<animateTransform>`).
 - **Bouclier d'interface hôte (`ChatFileAttacher`)** : blocage des clics/focus parasites sur les boutons natifs **Microphone**, **Ajouter (+)** et **Modifier (ancien prompt)** lors des interactions automatisées.
 ## 3. Spécifications du service local `watch_clipboard`
 
 ### 3.1 Protocole de balisage, assemblage et protection des fichiers
-- **Balises reconnues** : `=== FILE: chemin/relatif/fichier.ext ===`, `=== FILE_PART: chemin/relatif/fichier.ext | k/N ===` (`1 <= k <= 50`), `=== END_FILE ===`, `=== COMMIT_MESSAGE ===`. Tout en-tête malformé émet `[ENTÊTE CASSÉ]` et expose `/last-header-error`.
+- **Balises reconnues** : `=== FILE: chemin/relatif/fichier.ext ===`, `=== FILE_PART: chemin/relatif/fichier.ext | k/N ===` (`1 <= k <= 50`), `=== DELETE_FILE: chemin/relatif/fichier.ext ===`, `=== END_FILE ===`, `=== COMMIT_MESSAGE ===`. Tout en-tête malformé émet `[ENTÊTE CASSÉ]` et expose `/last-header-error`.
 - **Rehaussement dynamique de `N` et réutilisation des `.partK` (`part_assembler.py`)** : lorsque `new_N > old_N` (`1/3 -> 3/4, 4/4`), `.meta` est mis à jour sans supprimer les `.part1..part_old` existants (purge uniquement si `new_N < old_N`, au démarrage du watcher ou sur reset/erreur syntaxique) ; en cours de conversation, l'IA peut ne renvoyer que les fragments `k/N` modifiés tant que `N` est inchangé.
 - **Blocage préventif des troncatures (`[TRUNC]`)** : détection avant écriture des marqueurs de troncature (`// ... rest of code`, `# ... existing code`, `/* ... */`), purge du cache partiel et relance automatique si `⚡ Fix ON`.
 - **Sauvegarde avant écrasement (`.prev`) & restauration (`file_protection.py`)** : sauvegarde systématique dans `.watch_clipboard/<chemin>.prev` avant écrasement pour diff unifié coloré (`±2` lignes via `GET /diff-file-prev`) et restauration (`POST /restore-file-prev`) dans `Suivi d'assemblage`.
-- **Verrouillage manuel 🔒 (`.staged`) *(cible tâche `2.3`)*** : verrouillage par fichier persisté dans `.watch_clipboard/locked.txt`, mise en attente `.staged` tant que verrouillé et écriture automatique sur disque au déverrouillage **🔓** via `POST /toggle-file-lock`.
+- **Suppression sécurisée (`=== DELETE_FILE: chemin/relatif ===`)** : sauvegarde le fichier existant dans `.watch_clipboard/<chemin>.prev` avant suppression (restauration possible via `↩️ Restaurer`), respecte le verrouillage manuel 🔒 (émet `[VERROUILLÉ]` sans supprimer si verrouillé), purge le cache partiel et émet `[SUPPRIMÉ]` (`🗑️ [SUPPRIMÉ]` dans la barre flottante).
+- **Verrouillage manuel 🔒 (`.staged`)** : verrouillage par fichier persisté dans `.watch_clipboard/locked.txt`, mise en attente `.staged` tant que verrouillé et écriture automatique sur disque au déverrouillage **🔓** via `POST /toggle-file-lock`.
 
 ### 3.2 Validation syntaxique, taille et API HTTP (`127.0.0.1:18765`)
 - **Syntaxe & taille** : contrôle `.py` (`compile`), `.json` (`json.loads`), `.js` (`node --check`) avec purge du cache partiel sur erreur ; écriture non bloquante avec alerte `[TAILLE]` au-delà de **250 lignes** (code hors tests) et **350 lignes** (`.css`).
-- **Routes HTTP actives** : authentification par `X-Watcher-Token` sur `/status`, `/workspace-projects`, `/read-file`, `/diff-file-prev`, `/restore-file-prev`, `/process-clipboard`, `/last-syntax-error`, `/last-path-error`, `/last-header-error`, `/reset-file-event`, `/ignore-file-event`, `/todo-file`, `/export-folders`, `/export-preview`, `/export-project`, `/git-status`, `/git-diff`, `/git-commit`, `/git-push`, `/test-runner-args`, `/run-tests(-start|-stop)`, `/test-stream`, `/build-package(-start|-stop)`, `/build-stream`, `/shutdown`.
+- **Routes HTTP actives** : authentification par `X-Watcher-Token` sur `/status`, `/workspace-projects`, `/read-file`, `/diff-file-prev`, `/restore-file-prev`, `/toggle-file-lock`, `/process-clipboard`, `/last-syntax-error`, `/last-path-error`, `/last-header-error`, `/reset-file-event`, `/ignore-file-event`, `/todo-file`, `/export-folders`, `/export-preview`, `/export-project`, `/git-status`, `/git-diff`, `/git-commit`, `/git-push`, `/test-runner-args`, `/run-tests(-start|-stop)`, `/test-stream`, `/build-package(-start|-stop)`, `/build-stream`, `/shutdown`.
 
 ## 4. Spécifications de `ChromeAI` et `ProjectExporter`
 - **Popup & barre flottante** : configuration du workspace/lanceur, sélecteur de projet, jauge de contexte monotone par conversation (`1M` Google AI / `128k` DeepSeek), raccourcis clavier (`Alt+P` purger, `Alt+S` Continue, `Alt+T` tests), `⚡ Fix ON/OFF`, `🔄 Cycle ON/OFF` (armé à la 1re copie manuelle, plafond 12 tours, 75 % contexte, 4 échecs tests) et suivi d'assemblage des 10 derniers fichiers.

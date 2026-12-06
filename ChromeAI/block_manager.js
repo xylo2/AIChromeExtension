@@ -59,6 +59,7 @@ class CodeBlockManager {
   pruneDisconnectedBlocks() {
     this.trackedBlocks = this.trackedBlocks.filter((b) => b?.el && b.el.isConnected !== false);
   }
+
   /** Retourne tous les blocs suivis encore non purgés. */
   getUnpurgedBlocks() {
     return this.trackedBlocks.filter((b) => b?.el && b.el.isConnected !== false && !this.isItemPurged(b));
@@ -88,24 +89,24 @@ class CodeBlockManager {
     return `${hasSvg ? "🖼️" : "📄"} ${headerName}${svgTag} (${lineCount} lignes)`;
   }
 
-  /** Garantit la présence de la balise FILE / FILE_PART en première ligne du bloc. */
-  ensureHeaderLine(headerName, codeText) {
-    if (window.GmcBlockAckHelper) return window.GmcBlockAckHelper.ensureHeaderLine(headerName, codeText, this.spill);
+  /** Garantit la présence de la balise FILE / FILE_PART / DELETE_FILE en première ligne. */
+  ensureHeaderLine(headerName, codeText, isDelete = false) {
+    if (window.GmcBlockAckHelper) return window.GmcBlockAckHelper.ensureHeaderLine(headerName, codeText, this.spill, isDelete);
     return String(codeText || "").trim();
   }
 
   /** Extrait le code complet (bloc + débordement éventuel) avec en-tête garanti. */
   extractSingleItemCode(item) {
-    if (this.isItemPurged(item) && item.cachedCombinedCode) return this.ensureHeaderLine(item.headerName, item.cachedCombinedCode);
+    const isDel = Boolean(item?.isDeleteBlock);
+    if (this.isItemPurged(item) && item.cachedCombinedCode) return this.ensureHeaderLine(item.headerName, item.cachedCombinedCode, isDel);
     const baseCode = this.spill.extractRawCode(item.el);
     const sp = this.spill.collect(item.el);
     item.spilledNodes = sp.nodes;
     const rawCombined = [sp.beforeText, baseCode, sp.afterText].filter(Boolean).join("\n");
-    const combined = this.ensureHeaderLine(item.headerName, rawCombined);
+    const combined = this.ensureHeaderLine(item.headerName, rawCombined, isDel);
     if (combined) item.cachedCombinedCode = combined;
     return combined;
   }
-
   /** Extrait le code d'un bloc seul ou de tout un groupe de tour. */
   extractCombinedCode(item) {
     if (Array.isArray(item?.groupItems) && item.groupItems.length > 1) {
@@ -129,6 +130,7 @@ class CodeBlockManager {
       item.purged = true; el.setAttribute("data-gmc-purged", "true"); return true;
     });
   }
+
   /** Indique si le bloc présente un débordement hors balise code. */
   isSpilledItem(item) {
     return Boolean(item?.hasSpill || item?.spilledNodes?.length > 0 || item?.cardEl?.classList?.contains?.("gmc-spilled"));
@@ -218,6 +220,7 @@ class CodeBlockManager {
   createPurgeBtn(item) { return this.controlsUi ? this.controlsUi.createPurgeBtn(item, (it) => this.copyAndPurgeSingle(it)) : document.createElement("button"); }
   createDownloadBtn(item) { return this.controlsUi ? this.controlsUi.createDownloadBtn(item, (it) => this.extractCombinedCode(it)) : document.createElement("button"); }
   attachHeaderControls(pre, item) { this.controlsUi?.attachHeaderControls(pre, item); }
+  isDeleteHeader(rawCode) { const first = this.spill.findFirstNonEmptyLine(rawCode); return Boolean((this.spill.DELETE_FILE_REGEX || /^(?:(?:#|\/\/)\s*)?=== DELETE_FILE:\s*(.+?)\s*===\s*$/).test(first)); }
   detectHeaderName(rawCode) { const m = this.spill.findFirstNonEmptyLine(rawCode).match(this.spill.FILE_TAG_REGEX); return m ? m.at(1) : (this.svgPreview?.hasSvg(rawCode) ? "image.svg" : null); }
 
   scan(preExisting = false) {
@@ -225,11 +228,13 @@ class CodeBlockManager {
     for (const pre of document.querySelectorAll("pre")) {
       if (pre.getAttribute("data-gmc-processed") === "true") continue;
       const rawCode = this.spill.extractRawCode(pre);
-      if (!rawCode.includes("\n") && !preExisting) continue;
+      const isDel = this.isDeleteHeader(rawCode);
+      if (!rawCode.includes("\n") && !preExisting && !isDel) continue;
       const headerName = this.detectHeaderName(rawCode);
       if (!headerName || !this.controlsUi) continue;
       pre.setAttribute("data-gmc-processed", "true");
       const item = this.controlsUi.buildTrackedBlockItem(pre, headerName, preExisting, this);
+      item.isDeleteBlock = isDel;
       item.blockSig = this.computeBlockSignature(headerName, rawCode);
       this.trackedBlocks.push(item);
       this.preserveScrollAround(pre.parentElement || pre, () => { pre.parentNode.insertBefore(item.placeholderEl, pre); pre.classList.add("gmc-collapsed-code"); });

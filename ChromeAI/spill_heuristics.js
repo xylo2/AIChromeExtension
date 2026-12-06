@@ -7,7 +7,8 @@
 class SpillTextHeuristics {
   /** Initialise les expressions régulières de balises et de motifs de code. */
   constructor() {
-    this.FILE_TAG_REGEX = /^(?:(?:#|\/\/)\s*)?=== FILE(?:_PART)?:\s*(.+?)\s*===\s*$/;
+    this.FILE_TAG_REGEX = /^(?:(?:#|\/\/)\s*)?=== (?:FILE(?:_PART)?|DELETE_FILE):\s*(.+?)\s*===\s*$/;
+    this.DELETE_FILE_REGEX = /^(?:(?:#|\/\/)\s*)?=== DELETE_FILE:\s*(.+?)\s*===\s*$/;
     this.END_FILE_REGEX = /^(?:(?:#|\/\/)\s*)?=== END_FILE ===\s*$/;
     this.COMMIT_TAG_REGEX = /^(?:(?:#|\/\/)\s*)?=== COMMIT_MESSAGE ===\s*$/;
     this.TRIPLE_BACKTICK = String.fromCharCode(96).repeat(3);
@@ -27,7 +28,7 @@ class SpillTextHeuristics {
     return "";
   }
 
-  /** Indique si la ligne correspond à une balise FILE, END_FILE ou COMMIT_MESSAGE. */
+  /** Indique si la ligne correspond à une balise FILE, DELETE_FILE, END_FILE ou COMMIT_MESSAGE. */
   isBoundaryTag(text) {
     const first = this.findFirstNonEmptyLine(text);
     return this.FILE_TAG_REGEX.test(first) || this.END_FILE_REGEX.test(first) || this.COMMIT_TAG_REGEX.test(first);

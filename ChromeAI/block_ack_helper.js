@@ -2,23 +2,24 @@
 // Copyright (C) 2026 Utilisateur_A
 
 /**
- * Copie sécurisée dans le presse-papiers, garantie d'en-tête FILE et acquittement
+ * Copie sécurisée dans le presse-papiers, garantie d'en-tête FILE / DELETE_FILE et acquittement
  * en deux temps auprès de watch_clipboard avant d'autoriser la purge DOM.
  */
 class BlockAckHelper {
-  /** Normalise un en-tête FILE ou FILE_PART pour comparaison avec processed_headers. */
+  /** Normalise un en-tête FILE, FILE_PART ou DELETE_FILE pour comparaison avec processed_headers. */
   static normalizeHeader(headerName) {
     return String(headerName || "").trim().replace(/\\/g, "/").replace(/\s+/g, " ");
   }
 
-  /** Garantit la présence de la balise FILE / FILE_PART en première ligne du bloc. */
-  static ensureHeaderLine(headerName, codeText, spill) {
+  /** Garantit la présence de la balise FILE / FILE_PART / DELETE_FILE en première ligne du bloc. */
+  static ensureHeaderLine(headerName, codeText, spill, isDelete = false) {
     const hdr = String(headerName || "").trim();
     const body = String(codeText || "").trim();
     if (!hdr || hdr === "image.svg") return body;
     const firstLine = spill ? spill.findFirstNonEmptyLine(body) : (body.split("\n").map((l) => l.trim()).find(Boolean) || "");
-    const tagRe = spill?.FILE_TAG_REGEX || /^(?:(?:#|\/\/)\s*)?=== FILE(?:_PART)?:\s*(.+?)\s*===\s*$/;
+    const tagRe = spill?.FILE_TAG_REGEX || /^(?:(?:#|\/\/)\s*)?=== (?:FILE(?:_PART)?|DELETE_FILE):\s*(.+?)\s*===\s*$/;
     if (tagRe.test(firstLine)) return body;
+    if (isDelete) return `=== DELETE_FILE: ${hdr} ===\n=== END_FILE ===`;
     const tag = hdr.includes("|") ? `=== FILE_PART: ${hdr} ===` : `=== FILE: ${hdr} ===`;
     return body ? `${tag}\n${body}` : tag;
   }
@@ -49,7 +50,6 @@ class BlockAckHelper {
       return false;
     }
   }
-
   /** Met à jour l'état visuel transitoire du bouton batch et des lignes visibles d'un bloc. */
   static syncSingleTargetPending(item, pendingText) {
     const isPending = Boolean(pendingText);

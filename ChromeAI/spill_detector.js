@@ -8,7 +8,8 @@ class SpillDetector {
   /** Initialise les expressions régulières et le moteur heuristique associé. */
   constructor() {
     this.heuristics = window.GmcSpillTextHeuristics ? new window.GmcSpillTextHeuristics() : null;
-    this.FILE_TAG_REGEX = /^(?:(?:#|\/\/)\s*)?=== FILE(?:_PART)?:\s*(.+?)\s*===\s*$/;
+    this.FILE_TAG_REGEX = /^(?:(?:#|\/\/)\s*)?=== (?:FILE(?:_PART)?|DELETE_FILE):\s*(.+?)\s*===\s*$/;
+    this.DELETE_FILE_REGEX = /^(?:(?:#|\/\/)\s*)?=== DELETE_FILE:\s*(.+?)\s*===\s*$/;
     this.END_FILE_REGEX = /^(?:(?:#|\/\/)\s*)?=== END_FILE ===\s*$/;
     this.COMMIT_TAG_REGEX = /^(?:(?:#|\/\/)\s*)?=== COMMIT_MESSAGE ===\s*$/;
     this.TRIPLE_BACKTICK = String.fromCharCode(96).repeat(3);
@@ -31,10 +32,10 @@ class SpillDetector {
     return this.normalizeText(rawText).split("\n").map((l) => l.trim()).find(Boolean) || "";
   }
 
-  /** Indique si le texte est ou contient une ligne frontière FILE / END_FILE. */
+  /** Indique si le texte est ou contient une ligne frontière FILE / DELETE_FILE / END_FILE. */
   isBoundaryTag(text) {
     const lines = this.normalizeText(text).split("\n").map((l) => l.trim()).filter(Boolean);
-    return lines.some((ln) => this.heuristics ? this.heuristics.isBoundaryTag(ln) : /^===\s*(?:FILE|END_FILE|COMMIT_MESSAGE)/.test(ln));
+    return lines.some((ln) => this.heuristics ? this.heuristics.isBoundaryTag(ln) : /^===\s*(?:FILE|DELETE_FILE|END_FILE|COMMIT_MESSAGE)/.test(ln));
   }
 
   /** Détecte les artefacts internes FollowUp à exclure du code. */
@@ -42,6 +43,7 @@ class SpillDetector {
 
   /** Identifie les textes d'interface Google AI ou noms de langages isolés. */
   isUiOrLangNoise(text) { return this.heuristics ? this.heuristics.isUiOrLangNoise(text) : false; }
+
   /** Évalue heuristiquement si un paragraphe contient du code débordé. */
   looksLikeSpilledCode(text) {
     const t = text.trim();
@@ -49,7 +51,6 @@ class SpillDetector {
     if (!t.includes("\n") && /\b(?:voici|corrigé|lignes|chacun|bloc|blocs|fichier|dans|avec|pour|cette|ceci|cela|here|below|following)\b/i.test(t) && !/^(?:\/\/|#|\/\*|import|from|const|let|var|def|class|function)\b/.test(t)) return false;
     return this.heuristics ? this.heuristics.looksLikeSpilledCode(text) : false;
   }
-
   /** Remonte les ancêtres d'un <pre> jusqu'à son conteneur de carte de code unique. */
   findCodeBlockWrapper(el) {
     const explicit = el?.closest?.(".aiModeUiCodeBlock__Container, .BpxUDf, .md-code-block, .ds-markdown-code-block");
@@ -75,8 +76,7 @@ class SpillDetector {
       if (child.nodeType !== Node.ELEMENT_NODE || child.tagName !== "LI") continue;
       const prefix = isOrdered ? `${idx}. ` : "- ";
       idx += 1;
-      const inlineParts = [];
-      const subLists = [];
+      const inlineParts = [], subLists = [];
       for (const sub of child.childNodes || []) {
         if (sub.nodeType === Node.ELEMENT_NODE && (sub.tagName === "UL" || sub.tagName === "OL")) subLists.push(this.formatListToMarkdown(sub, depth + 1));
         else inlineParts.push(this.extractMarkdownText(sub, depth));
@@ -87,6 +87,7 @@ class SpillDetector {
     }
     return lines.join("\n");
   }
+
   /** Convertit récursivement un nœud DOM en Markdown brut en préservant titres, listes et code. */
   extractMarkdownText(node, listDepth = 0) {
     if (!node) return "";

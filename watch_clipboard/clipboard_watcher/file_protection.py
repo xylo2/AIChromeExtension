@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Copyright (C) 2026 Utilisateur_A
-"""Sauvegarde .prev avant écrasement, verrouillage .staged, diff unifié et restauration."""
+"""Sauvegarde .prev, suppression sécurisée, verrouillage .staged et restauration."""
 
 import difflib
 import os
@@ -10,7 +10,7 @@ from clipboard_watcher.file_lock_manager import FileLockManager
 
 
 class FileProtectionManager:
-    """Gère les sauvegardes .prev dans .watch_clipboard, le verrouillage 🔒 et la restauration."""
+    """Gère les sauvegardes .prev, suppressions sécurisées, verrous 🔒 et restaurations."""
 
     def __init__(
         self,
@@ -56,6 +56,12 @@ class FileProtectionManager:
         """Retourne l'ensemble des fichiers actuellement verrouillés."""
         return self.locks.load_locked_files()
 
+    def filter_subjects(self, subjects: List[str], kind: str) -> List[str]:
+        """Filtre les sujets uniques selon l'existence de .prev ou .staged."""
+        pred = self.has_prev_backup if kind == "prev" else self.has_staged_content
+        unique = dict.fromkeys(subjects)
+        return [s for s in unique if s and pred(s)]
+
     def toggle_lock(self, rel_path: str, assembler: Any = None) -> Tuple[bool, bool, str]:
         """Bascule le cadenas 🔒/🔓 et applique un éventuel .staged au déverrouillage."""
         clean_rel: str = FileLockManager.normalize_rel(rel_path)
@@ -92,6 +98,31 @@ class FileProtectionManager:
         shutil.copy2(target_real, prev_p)
         return True
 
+    def delete_with_backup(self, target_path: str, assembler: Any = None) -> bool:
+        """Sauvegarde dans .prev et supprime target_path (respecte le verrou 🔒)."""
+        target_real: str = os.path.realpath(target_path)
+        if not self._is_within_allowed_roots(target_real, [self.base_dir]):
+            return False
+        rel_path: str = os.path.relpath(target_real, self.base_dir).replace("\\", "/")
+        if self.is_locked(rel_path):
+            if assembler is not None and hasattr(assembler, "_record_event"):
+                assembler._record_event("VERROUILLÉ", target_real, "suppression bloquée 🔒")
+            return False
+        if not os.path.isfile(target_real):
+            if assembler is not None and hasattr(assembler, "_record_event"):
+                assembler._record_event("SUPPRIMÉ", target_real, "déjà absent")
+            return True
+        self.backup_before_overwrite(target_real)
+        self.locks.clear_staged(rel_path)
+        os.remove(target_real)
+        if assembler is not None:
+            if hasattr(assembler, "_purge_file_cache"):
+                assembler._purge_file_cache(rel_path)
+            if getattr(assembler, "last_syntax_error", None) and assembler.last_syntax_error.get("file") == rel_path:
+                assembler.last_syntax_error = None
+            if hasattr(assembler, "_record_event"):
+                assembler._record_event("SUPPRIMÉ", target_real)
+        return True
     def has_prev_backup(self, rel_path: str) -> bool:
         """Indique si une sauvegarde .prev valide existe pour rel_path."""
         pair = self._resolve_pair(rel_path)
