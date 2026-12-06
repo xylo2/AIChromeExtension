@@ -2,12 +2,15 @@
 // Copyright (C) 2026 Utilisateur_A
 
 /**
- * Assistant centralisé permettant de déplacer et redimensionner à la souris toutes les popins
- * flottantes de l'extension (.gmc-git-panel) et de mémoriser leur position et taille.
+ * Déplacement souris corrigé et redimensionnement omnidirectionnel (4 bords et 4 coins)
+ * pour toutes les popins flottantes (.gmc-git-panel) avec mémorisation par popin.
  */
 class PanelDragHelper {
   static positions = new Map();
   static sizes = new Map();
+  static EDGE_MARGIN_PX = 8;
+  static MIN_WIDTH_PX = 300;
+  static MIN_HEIGHT_PX = 160;
 
   /** Formate le badge de projet actif pour les en-têtes de popins. */
   static formatProjectBadge(projectName = "") {
@@ -29,49 +32,134 @@ class PanelDragHelper {
     };
   }
 
-  /** Installe une poignée de redimensionnement en bas à droite de panel. */
-  static attachResizeHandle(panel, storageKey) {
-    if (!panel || typeof document === "undefined" || typeof document.createElement !== "function") return;
-    if (panel.querySelector?.(".gmc-panel-resize-handle")) return;
-    const grip = document.createElement("div");
-    grip.className = "gmc-panel-resize-handle";
-    grip.title = "Cliquer-glisser pour agrandir ou redimensionner cette fenêtre";
-    grip.addEventListener("mousedown", (ev) => {
-      if (ev.button !== 0 || typeof panel.getBoundingClientRect !== "function") return;
-      ev.preventDefault();
-      ev.stopPropagation();
-      const rect = panel.getBoundingClientRect();
-      const startX = ev.clientX;
-      const startY = ev.clientY;
-      const startW = rect.width || 420;
-      const startH = rect.height || 260;
-      const clampedStart = PanelDragHelper.clampPosition(rect.left, rect.top, startW, startH);
-      panel.style.left = `${clampedStart.left}px`;
-      panel.style.top = `${clampedStart.top}px`;
-      panel.style.right = "auto";
-      panel.style.bottom = "auto";
-      const onMove = (moveEv) => {
-        const maxW = Math.max(300, (window.innerWidth || 1200) - clampedStart.left - 8);
-        const maxH = Math.max(160, (window.innerHeight || 800) - clampedStart.top - 8);
-        const nextW = Math.min(maxW, Math.max(300, Math.round(startW + (moveEv.clientX - startX))));
-        const nextH = Math.min(maxH, Math.max(160, Math.round(startH + (moveEv.clientY - startY))));
-        panel.style.width = `${nextW}px`;
-        panel.style.height = `${nextH}px`;
-        panel.style.maxWidth = "none";
-        panel.style.maxHeight = "none";
-        PanelDragHelper.sizes.set(storageKey, { width: nextW, height: nextH });
-      };
-      const onUp = () => {
-        document.removeEventListener?.("mousemove", onMove);
-        document.removeEventListener?.("mouseup", onUp);
-      };
-      document.addEventListener?.("mousemove", onMove);
-      document.addEventListener?.("mouseup", onUp);
-    });
-    panel.appendChild?.(grip);
+  /** Détecte le bord ou coin survolé ('n','s','e','w','ne','nw','se','sw' ou ''). */
+  static detectResizeEdge(rect, clientX, clientY) {
+    if (!rect || rect.width <= 0 || rect.height <= 0) return "";
+    const right = Number.isFinite(rect.right) ? rect.right : (rect.left + rect.width);
+    const bottom = Number.isFinite(rect.bottom) ? rect.bottom : (rect.top + rect.height);
+    const m = PanelDragHelper.EDGE_MARGIN_PX;
+    const onLeft = clientX >= rect.left - 2 && clientX <= rect.left + m;
+    const onRight = clientX <= right + 2 && clientX >= right - m;
+    const onTop = clientY >= rect.top - 2 && clientY <= rect.top + m;
+    const onBottom = clientY <= bottom + 2 && clientY >= bottom - m;
+    const v = onTop ? "n" : (onBottom ? "s" : "");
+    const h = onLeft ? "w" : (onRight ? "e" : "");
+    return v + h;
   }
 
-  /** Restaure position et taille bornées et rend panel déplaçable (en-tête ou Alt+clic). */
+  /** Retourne le curseur CSS associé à la direction de redimensionnement. */
+  static getCursorForEdge(edge) {
+    if (edge === "n" || edge === "s") return "ns-resize";
+    if (edge === "e" || edge === "w") return "ew-resize";
+    if (edge === "nw" || edge === "se") return "nwse-resize";
+    if (edge === "ne" || edge === "sw") return "nesw-resize";
+    return "";
+  }
+  /** Calcule le nouveau rectangle borné en gardant le bord/coin opposé fixe. */
+  static computeResizedRect(startRect, edge, dx, dy) {
+    const viewW = typeof window !== "undefined" && Number(window.innerWidth) > 0 ? window.innerWidth : 1200;
+    const viewH = typeof window !== "undefined" && Number(window.innerHeight) > 0 ? window.innerHeight : 800;
+    const minW = Math.min(PanelDragHelper.MIN_WIDTH_PX, Math.max(220, viewW - 16));
+    const minH = Math.min(PanelDragHelper.MIN_HEIGHT_PX, Math.max(120, viewH - 16));
+    let { left, top, right, bottom } = startRect;
+    if (edge.includes("w")) {
+      left = Math.max(8, Math.min(right - minW, startRect.left + dx));
+    } else if (edge.includes("e")) {
+      right = Math.min(viewW - 8, Math.max(left + minW, startRect.right + dx));
+    }
+    if (edge.includes("n")) {
+      top = Math.max(8, Math.min(bottom - minH, startRect.top + dy));
+    } else if (edge.includes("s")) {
+      bottom = Math.min(viewH - 8, Math.max(top + minH, startRect.bottom + dy));
+    }
+    return {
+      left: Math.round(left),
+      top: Math.round(top),
+      width: Math.round(right - left),
+      height: Math.round(bottom - top)
+    };
+  }
+
+  /** Applique le positionnement absolu explicite (sans transform translate). */
+  static applyExplicitFrame(panel, left, top, width = null, height = null) {
+    panel.style.transform = "none";
+    panel.style.margin = "0";
+    panel.style.right = "auto";
+    panel.style.bottom = "auto";
+    panel.style.left = `${Math.round(left)}px`;
+    panel.style.top = `${Math.round(top)}px`;
+    if (width !== null && height !== null) {
+      panel.style.width = `${Math.round(width)}px`;
+      panel.style.height = `${Math.round(height)}px`;
+      panel.style.maxWidth = "none";
+      panel.style.maxHeight = "none";
+    }
+  }
+
+  /** Démarre le redimensionnement omnidirectionnel par les 4 bords ou 4 coins. */
+  static beginEdgeResize(panel, storageKey, edge, downEv) {
+    if (typeof panel.getBoundingClientRect !== "function") return;
+    downEv.preventDefault?.();
+    downEv.stopPropagation?.();
+    const r = panel.getBoundingClientRect();
+    const startRect = { left: r.left, top: r.top, right: r.left + (r.width || 420), bottom: r.top + (r.height || 260) };
+    const startX = downEv.clientX;
+    const startY = downEv.clientY;
+    PanelDragHelper.applyExplicitFrame(panel, startRect.left, startRect.top, startRect.right - startRect.left, startRect.bottom - startRect.top);
+    const onMove = (moveEv) => {
+      const next = PanelDragHelper.computeResizedRect(startRect, edge, moveEv.clientX - startX, moveEv.clientY - startY);
+      PanelDragHelper.applyExplicitFrame(panel, next.left, next.top, next.width, next.height);
+      PanelDragHelper.positions.set(storageKey, { left: next.left, top: next.top });
+      PanelDragHelper.sizes.set(storageKey, { width: next.width, height: next.height });
+    };
+    const onUp = () => {
+      document.removeEventListener?.("mousemove", onMove);
+      document.removeEventListener?.("mouseup", onUp);
+    };
+    document.addEventListener?.("mousemove", onMove);
+    document.addEventListener?.("mouseup", onUp);
+  }
+  /** Démarre le déplacement fluide à la souris sans décalage CSS transform. */
+  static beginPanelDrag(panel, storageKey, downEv) {
+    if (typeof panel.getBoundingClientRect !== "function") return;
+    downEv.preventDefault?.();
+    downEv.stopPropagation?.();
+    const rect = panel.getBoundingClientRect();
+    const offsetX = downEv.clientX - rect.left;
+    const offsetY = downEv.clientY - rect.top;
+    PanelDragHelper.applyExplicitFrame(panel, rect.left, rect.top);
+    const onMove = (moveEv) => {
+      const curRect = panel.getBoundingClientRect();
+      const clamped = PanelDragHelper.clampPosition(
+        moveEv.clientX - offsetX,
+        moveEv.clientY - offsetY,
+        curRect.width || rect.width || 420,
+        curRect.height || rect.height || 260
+      );
+      PanelDragHelper.applyExplicitFrame(panel, clamped.left, clamped.top);
+      PanelDragHelper.positions.set(storageKey, clamped);
+    };
+    const onUp = () => {
+      document.removeEventListener?.("mousemove", onMove);
+      document.removeEventListener?.("mouseup", onUp);
+    };
+    document.addEventListener?.("mousemove", onMove);
+    document.addEventListener?.("mouseup", onUp);
+  }
+
+  /** Installe la zone d'angle SE invisible pour compatibilité et redimensionnement coin. */
+  static attachCornerZone(panel, storageKey) {
+    if (!panel || typeof document === "undefined" || typeof document.createElement !== "function") return;
+    if (panel.querySelector?.(".gmc-panel-resize-handle")) return;
+    const corner = document.createElement("div");
+    corner.className = "gmc-panel-resize-handle";
+    corner.addEventListener("mousedown", (ev) => {
+      if (ev.button === 0) PanelDragHelper.beginEdgeResize(panel, storageKey, "se", ev);
+    });
+    panel.appendChild?.(corner);
+  }
+
+  /** Restaure position/taille bornées et câble le déplacement et le redimensionnement 8 directions. */
   static attach(panel, handle, storageKey = "default") {
     if (!panel || !handle || typeof handle.addEventListener !== "function") return;
     handle.title = handle.title || "Cliquer-glisser pour déplacer cette fenêtre (ou Alt + glisser)";
@@ -86,44 +174,24 @@ class PanelDragHelper {
     if (saved) {
       const rect = typeof panel.getBoundingClientRect === "function" ? panel.getBoundingClientRect() : null;
       const clamped = PanelDragHelper.clampPosition(saved.left, saved.top, savedSize?.width || rect?.width || 420, savedSize?.height || rect?.height || 260);
-      panel.style.left = `${clamped.left}px`;
-      panel.style.top = `${clamped.top}px`;
-      panel.style.right = "auto";
-      panel.style.bottom = "auto";
+      PanelDragHelper.applyExplicitFrame(panel, clamped.left, clamped.top);
       PanelDragHelper.positions.set(storageKey, clamped);
     }
-    PanelDragHelper.attachResizeHandle(panel, storageKey);
-    const startDrag = (ev) => {
+    PanelDragHelper.attachCornerZone(panel, storageKey);
+    panel.addEventListener?.("mousemove", (ev) => {
+      if (typeof panel.getBoundingClientRect !== "function" || !panel.style) return;
+      const edge = PanelDragHelper.detectResizeEdge(panel.getBoundingClientRect(), ev.clientX, ev.clientY);
+      panel.style.cursor = PanelDragHelper.getCursorForEdge(edge);
+    });
+    panel.addEventListener?.("mousedown", (ev) => {
       if (ev.button !== 0 || typeof panel.getBoundingClientRect !== "function") return;
-      ev.preventDefault();
-      const rect = panel.getBoundingClientRect();
-      const offsetX = ev.clientX - rect.left;
-      const offsetY = ev.clientY - rect.top;
-      panel.style.left = `${rect.left}px`;
-      panel.style.top = `${rect.top}px`;
-      panel.style.right = "auto";
-      panel.style.bottom = "auto";
-      const onMove = (moveEv) => {
-        const curRect = panel.getBoundingClientRect();
-        const clamped = PanelDragHelper.clampPosition(
-          moveEv.clientX - offsetX,
-          moveEv.clientY - offsetY,
-          curRect.width || rect.width || 420,
-          curRect.height || rect.height || 260
-        );
-        panel.style.left = `${clamped.left}px`;
-        panel.style.top = `${clamped.top}px`;
-        PanelDragHelper.positions.set(storageKey, clamped);
-      };
-      const onUp = () => {
-        document.removeEventListener?.("mousemove", onMove);
-        document.removeEventListener?.("mouseup", onUp);
-      };
-      document.addEventListener?.("mousemove", onMove);
-      document.addEventListener?.("mouseup", onUp);
-    };
-    handle.addEventListener("mousedown", startDrag);
-    panel.addEventListener?.("mousedown", (ev) => { if (ev.altKey) startDrag(ev); });
+      const edge = PanelDragHelper.detectResizeEdge(panel.getBoundingClientRect(), ev.clientX, ev.clientY);
+      if (edge) { PanelDragHelper.beginEdgeResize(panel, storageKey, edge, ev); return; }
+      if (ev.altKey) PanelDragHelper.beginPanelDrag(panel, storageKey, ev);
+    });
+    handle.addEventListener("mousedown", (ev) => {
+      if (ev.button === 0) PanelDragHelper.beginPanelDrag(panel, storageKey, ev);
+    });
   }
 }
 window.GmcPanelDragHelper = PanelDragHelper;
