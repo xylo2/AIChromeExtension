@@ -9,6 +9,7 @@ description = "Outils de développement et extension ChromeAI"
 requires-python = ">=3.10"
 dependencies = [
     "nodeenv>=1.9.1",
+    "project-exporter @ git+https://github.com/xylo2/AIChromeExtension.git",
     "tests-runner @ git+https://github.com/xylo2/TestsRunner.git",
 ]
 
@@ -19,10 +20,9 @@ packages = []
 repo_name = "AIChromeExtension"
 source_dirs = [
     "watch_clipboard/clipboard_watcher",
-    "export/project_exporter",
     "ChromeAI",
 ]
-suites = ["watch_clipboard", "export", "ChromeAI"]
+suites = ["watch_clipboard", "ChromeAI"]
 require_spdx = false
 fail_on_warnings = false
 max_file_lines = 250

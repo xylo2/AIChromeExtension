@@ -48,7 +48,6 @@ class ExportChunkSenderManager {
     this.onUpdate();
     return true;
   }
-
   /** Détecte la confirmation « Lot k/N reçu » de l'IA et planifie l'envoi suivant. */
   checkAutoNextChunk() {
     if (!this.isRuntimeAlive() || this.pendingChunks.length === 0 || this.autoChunkTimer) return;
@@ -64,16 +63,26 @@ class ExportChunkSenderManager {
   }
 
   /** Affiche temporairement un badge de statut sur le bouton Exporter. */
-  flashExportBadge(state, label, delayMs) {
+  flashExportBadge(state, label, delayMs, detailTitle = "") {
     this.setBtnState(this.exportBtn, state, label);
-    this.badgeTimer = setTimeout(() => { this.badgeTimer = null; this.setBtnState(this.exportBtn, null, "📦 Exporter le projet"); }, delayMs);
+    if (this.exportBtn && detailTitle) this.exportBtn.title = detailTitle;
+    this.badgeTimer = setTimeout(() => {
+      this.badgeTimer = null;
+      this.setBtnState(this.exportBtn, null, "📦 Exporter le projet");
+      if (this.exportBtn) this.exportBtn.title = "Exporter le projet vers le chat";
+    }, delayMs);
   }
 
   /** Traite la réponse de EXPORT_PROJECT et planifie l'envoi des lots. */
   handleExportResponse(res, mode, subpaths) {
     if (!this.isRuntimeAlive()) return;
     this.exportBtn.disabled = false;
-    if (!res?.ok || !res.content) { this.flashExportBadge("fail", "❌ Erreur export", 2500); return; }
+    if (!res?.ok || !res.content) {
+      const detail = String(res?.error || "Erreur export inconnue.").trim();
+      console.error("[ChromeAI] Échec export :", detail);
+      this.flashExportBadge("fail", "❌ Erreur export", 4500, detail);
+      return;
+    }
     const fname = res.filename || "project_export.txt";
     const chunks = (this.exportMenu && this.exportMenu.isDeepSeekHost())
       ? this.exportMenu.splitExportIntoChunks(res.content, fname)

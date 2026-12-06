@@ -72,7 +72,7 @@ class TestPrecommitExportBuildCov(unittest.TestCase):
             root = Path(tmp)
             sub_proj = root / "tools" / "ChromeAI"
             sub_proj.mkdir(parents=True)
-            exp_dir = root / "tools" / "export"
+            exp_dir = root / "site-packages"
             (exp_dir / "project_exporter").mkdir(parents=True)
 
             runner = ProjectExportRunner(target_dir="tools/ChromeAI")
@@ -84,6 +84,7 @@ class TestPrecommitExportBuildCov(unittest.TestCase):
                 runner.compute_path_prefix(str(sub_proj.resolve()), str(exp_dir)),
                 "tools/ChromeAI",
             )
+            self.assertTrue(runner._resolve_config_file(str(exp_dir)).endswith("config.ini"))
 
             isolated = root / "isolated"
             isolated.mkdir()
@@ -100,6 +101,10 @@ class TestPrecommitExportBuildCov(unittest.TestCase):
                     ok_p, _, err_p = iso_runner.preview_all_modes()
                     self.assertFalse(ok_p)
                     self.assertIn("json invalide", err_p)
+                with patch.object(iso_runner, "_run", side_effect=RuntimeError("boom export")):
+                    ok_re, _, err_re, _ = iso_runner.run_export()
+                    self.assertFalse(ok_re)
+                    self.assertIn("boom export", err_re)
 
             bld = PackageBuildRunner(str(isolated), lambda *_a: True)
             ok_s, err_s, code_s = bld.start_streaming()
