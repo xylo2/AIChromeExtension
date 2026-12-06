@@ -114,15 +114,19 @@ class ProjectExportRunner:
                 env = {**os.environ, "PYTHONUTF8": "1", "PYTHONIOENCODING": "utf-8", "PYTHONPATH": exporter_root}
                 proc = self._run([sys.executable, "-c", self.RUN_SCRIPT, cfg_file, target_real, tmp_dir, lbl, pfx, clean_mode, json.dumps(clean_sub), json.dumps(clean_ext)], cwd=target_real, env=env, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=60, check=False)
                 if proc.returncode != 0:
-                    return False, "", (proc.stderr or proc.stdout or "Erreur export").strip(), 0
+                    detail = "\n".join(p.strip() for p in (proc.stderr, proc.stdout) if p and p.strip())
+                    return False, "", detail or f"Erreur export (code {proc.returncode}).", 0
                 lines = [ln.strip() for ln in (proc.stdout or "").splitlines() if "|" in ln]
                 if not lines:
-                    return False, "", f"Sortie export invalide : {(proc.stdout or '').strip()}", 0
+                    raw_out = "\n".join(p.strip() for p in (proc.stdout, proc.stderr) if p and p.strip())
+                    return False, "", f"Sortie export invalide : {raw_out or '(sortie vide)'}", 0
                 fname_out, cnt_str = lines[-1].split("|", 1)
                 out_path: str = os.path.join(tmp_dir, fname_out)
                 if not os.path.isfile(out_path):
                     return False, "", f"Fichier d'export non généré ({fname_out}).", 0
                 with open(out_path, "r", encoding="utf-8", errors="replace") as f_out:
                     return True, fname_out, f_out.read(), int(cnt_str)
+        except subprocess.TimeoutExpired:
+            return False, "", "Délai dépassé (60s) pendant la génération de l'export.", 0
         except Exception as exc:
             return False, "", str(exc), 0

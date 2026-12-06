@@ -73,14 +73,42 @@ class ExportChunkSenderManager {
     }, delayMs);
   }
 
+  /** Affiche une fenêtre mobile détaillant l'échec d'export avec copie et envoi à l'IA. */
+  showExportErrorDialog(detailText) {
+    if (typeof document === "undefined" || !document.body?.appendChild) return;
+    document.querySelector?.(".gmc-export-error-panel")?.remove?.();
+    const mk = (tag, cls, txt = "") => { const e = document.createElement(tag); e.className = cls; if (txt) e.textContent = txt; return e; };
+    const panel = mk("div", "gmc-git-panel gmc-start-error-panel gmc-export-error-panel");
+    const header = mk("div", "gmc-git-panel-header", "❌ Échec de l'export du projet");
+    const body = mk("div", "gmc-git-panel-list");
+    body.appendChild(mk("pre", "gmc-test-output-pre", detailText));
+    const actions = mk("div", "gmc-git-panel-actions");
+    const copyBtn = mk("button", "gmc-git-btn-verify", "📋 Copier l'erreur"); copyBtn.type = "button";
+    copyBtn.addEventListener("click", async (e) => { e?.stopPropagation?.(); try { await navigator.clipboard.writeText(detailText); } catch (_err) {} copyBtn.textContent = "✅ Copié !"; });
+    const askBtn = mk("button", "gmc-git-btn-validate", "→ Envoyer à l'IA"); askBtn.type = "button";
+    askBtn.addEventListener("click", (e) => {
+      e?.stopPropagation?.();
+      const ticks = String.fromCharCode(96).repeat(3);
+      const prompt = `Erreur lors de l'export du projet :\n${ticks}text\n${detailText}\n${ticks}\nPeux-tu analyser et corriger ce problème ?`;
+      this.tokenBudget?.recordPayload?.(prompt);
+      this.chat?.insertPrompt?.(prompt, true);
+      panel.remove();
+    });
+    const closeBtn = mk("button", "gmc-git-btn-close", "Fermer"); closeBtn.type = "button";
+    closeBtn.addEventListener("click", (e) => { e?.stopPropagation?.(); panel.remove(); });
+    actions.append(copyBtn, askBtn, closeBtn); panel.append(header, body, actions); document.body.appendChild(panel);
+    window.GmcPanelDragHelper?.attach?.(panel, header, "export_error_panel");
+  }
+
   /** Traite la réponse de EXPORT_PROJECT et planifie l'envoi des lots. */
   handleExportResponse(res, mode, subpaths) {
     if (!this.isRuntimeAlive()) return;
     this.exportBtn.disabled = false;
     if (!res?.ok || !res.content) {
-      const detail = String(res?.error || "Erreur export inconnue.").trim();
+      const detail = String(res?.error || (!res?.ok ? "Erreur export inconnue." : "Archive d'export vide (0 fichier exporté).")).trim();
       console.error("[ChromeAI] Échec export :", detail);
-      this.flashExportBadge("fail", "❌ Erreur export", 4500, detail);
+      this.flashExportBadge("fail", "❌ Erreur export", 5000, detail);
+      this.showExportErrorDialog(detail);
       return;
     }
     const fname = res.filename || "project_export.txt";
