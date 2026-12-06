@@ -98,15 +98,36 @@ class BlockAckHelper {
     }
   }
 
-  /** Indique si le snapshot /status confirme la réception de tous les en-têtes attendus. */
-  static hasConfirmedHeaders(statusObj, expectedHeaders, _baselineSeq = 0) {
+  /** Extrait la table normalisée des compteurs d'occurrences d'en-têtes reçus. */
+  static extractHeaderCountsMap(statusObj) {
+    const raw = statusObj?.processedHeaderCounts || statusObj?.processed_header_counts;
+    const map = new Map();
+    if (!raw || typeof raw !== "object") return map;
+    for (const [k, v] of Object.entries(raw)) {
+      map.set(BlockAckHelper.normalizeHeader(k), Number(v || 0));
+    }
+    return map;
+  }
+
+  /** Indique si le snapshot /status confirme une nouvelle réception de tous les en-têtes. */
+  static hasConfirmedHeaders(statusObj, expectedHeaders, baselineSeq = 0, baselineCounts = null) {
     if (!statusObj || statusObj.running === false) return false;
+    if (expectedHeaders.length === 0) return true;
+    const curCounts = BlockAckHelper.extractHeaderCountsMap(statusObj);
+    if (curCounts.size > 0 && baselineCounts instanceof Map) {
+      return expectedHeaders.every((h) => {
+        const norm = BlockAckHelper.normalizeHeader(h);
+        return (curCounts.get(norm) || 0) > (baselineCounts.get(norm) || 0);
+      });
+    }
     const list = Array.isArray(statusObj.processedHeaders)
       ? statusObj.processedHeaders
       : (Array.isArray(statusObj.processed_headers) ? statusObj.processed_headers : []);
-    if (expectedHeaders.length === 0) return true;
     const normSet = new Set(list.map((h) => BlockAckHelper.normalizeHeader(h)));
-    return expectedHeaders.every((h) => normSet.has(BlockAckHelper.normalizeHeader(h)));
+    if (!expectedHeaders.every((h) => normSet.has(BlockAckHelper.normalizeHeader(h)))) return false;
+    const curSeq = Number(statusObj.processedSeq ?? statusObj.processed_seq ?? 0);
+    if (baselineSeq > 0 && !statusObj.directProcessed && curSeq <= baselineSeq) return false;
+    return true;
   }
   /** Interroge le service worker via chrome.runtime.sendMessage avec délai maximal. */
   static sendRuntime(payload, timeoutMs = 2500) {
@@ -131,26 +152,26 @@ class BlockAckHelper {
   }
 
   /** Envoie directement le payload au serveur local si le presse-papiers est bloqué ou lent. */
-  static async tryDirectServerFallback(expected, baseSeq, combinedPayload) {
+  static async tryDirectServerFallback(expected, baseSeq, baseCounts, combinedPayload) {
     const directRes = await BlockAckHelper.sendRuntime({ type: "PROCESS_CLIPBOARD_DIRECT", text: combinedPayload }, 2500);
     if (!directRes || directRes.ok === false) return false;
     const enriched = { ...directRes, running: true, directProcessed: true };
-    if (BlockAckHelper.hasConfirmedHeaders(enriched, expected, baseSeq)) return true;
+    if (BlockAckHelper.hasConfirmedHeaders(enriched, expected, baseSeq, baseCounts)) return true;
     return Number(directRes.updated || 0) >= expected.length;
   }
 
   /** Scrute /status puis bascule vers PROCESS_CLIPBOARD_DIRECT si nécessaire. */
-  static async pollWatcherAck(expected, baseSeq, combinedPayload, clipboardOk = true) {
-    if (!clipboardOk && await BlockAckHelper.tryDirectServerFallback(expected, baseSeq, combinedPayload)) return true;
+  static async pollWatcherAck(expected, baseSeq, baseCounts, combinedPayload, clipboardOk = true) {
+    if (!clipboardOk && await BlockAckHelper.tryDirectServerFallback(expected, baseSeq, baseCounts, combinedPayload)) return true;
     let fallbackSent = !clipboardOk;
     const deadline = Date.now() + 2600;
     while (Date.now() < deadline) {
       await new Promise((r) => setTimeout(r, 180));
       const snap = await BlockAckHelper.sendRuntime({ type: "REFRESH_STATUS" }, 1500);
-      if (BlockAckHelper.hasConfirmedHeaders(snap, expected, baseSeq)) return true;
+      if (BlockAckHelper.hasConfirmedHeaders(snap, expected, baseSeq, baseCounts)) return true;
       if (!fallbackSent && (Date.now() + 1800) >= deadline) {
         fallbackSent = true;
-        if (await BlockAckHelper.tryDirectServerFallback(expected, baseSeq, combinedPayload)) return true;
+        if (await BlockAckHelper.tryDirectServerFallback(expected, baseSeq, baseCounts, combinedPayload)) return true;
       }
     }
     return false;
@@ -175,8 +196,9 @@ class BlockAckHelper {
       return false;
     }
     const baseSeq = Number(beforeSt?.processedSeq ?? beforeSt?.processed_seq ?? 0);
+    const baseCounts = BlockAckHelper.extractHeaderCountsMap(beforeSt);
     const clipOk = await BlockAckHelper.writeClipboardSafe(combinedPayload);
-    const confirmed = await BlockAckHelper.pollWatcherAck(expected, baseSeq, combinedPayload, clipOk);
+    const confirmed = await BlockAckHelper.pollWatcherAck(expected, baseSeq, baseCounts, combinedPayload, clipOk);
     BlockAckHelper.updateTargetsPending(valid, "");
     if (!confirmed) {
       for (const it of valid) {

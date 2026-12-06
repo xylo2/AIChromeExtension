@@ -118,7 +118,7 @@ class ClipboardWatcher:
                 self._recreate_tk_root()
     def _restore_clipboard_text(self, previous_text: str) -> None:
         """Restaure le contenu précédent dans le presse-papiers ou le vide s'il était vide."""
-        if not previous_text:
+        if not previous_text or self.assembler.has_file_tags(previous_text):
             self._clear_clipboard_once()
             return
         if self._root is not None:
@@ -131,16 +131,20 @@ class ClipboardWatcher:
 
     def _handle_clipboard_text(self, current: str, last_seen: str, saved_user_clip: str) -> tuple[str, str]:
         """Traite un nouveau texte lu dans le presse-papiers et met à jour l'état."""
-        if not current or current == last_seen:
+        if not current:
             return last_seen, saved_user_clip
-        if not self.assembler.has_file_tags(current):
+        has_tags: bool = self.assembler.has_file_tags(current)
+        if not has_tags:
+            if current == last_seen:
+                return last_seen, saved_user_clip
             return current, current
         if self.assembler.process_text(current) > 0:
-            self._restore_clipboard_text(saved_user_clip)
+            safe_restore: str = "" if self.assembler.has_file_tags(saved_user_clip) else saved_user_clip
+            self._restore_clipboard_text(safe_restore)
             time.sleep(0.01)
             self._last_seq_num = self._get_win32_sequence_number()
             print("--> Bloc(s) traité(s).\n", flush=True)
-            return saved_user_clip, saved_user_clip
+            return safe_restore, safe_restore
         return current, saved_user_clip
 
     def _poll_once(self, last_seen: str, saved_user_clip: str, empty_seq_seen: Optional[int]) -> tuple[str, str, Optional[int], float]:

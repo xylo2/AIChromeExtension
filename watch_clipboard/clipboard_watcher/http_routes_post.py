@@ -96,7 +96,7 @@ def _handle_post_file_event(handler: Any, path: str) -> bool:
     if path == "/process-clipboard":
         raw_text: str = str(handler._read_json_body().get("text", ""))
         updated: int = handler.assembler_ref.process_text(raw_text) if handler.assembler_ref is not None and raw_text else 0
-        handler._send_json(200, {"ok": True, "updated": updated, "last_event": getattr(handler.assembler_ref, "last_event", None), "recent_events": list(getattr(handler.assembler_ref, "recent_events", [])), "processed_headers": list(getattr(handler.assembler_ref, "processed_headers", [])), "processed_seq": int(getattr(handler.assembler_ref, "processed_seq", 0))})
+        handler._send_json(200, {"ok": True, "updated": updated, "last_event": getattr(handler.assembler_ref, "last_event", None), "recent_events": list(getattr(handler.assembler_ref, "recent_events", [])), "processed_headers": list(getattr(handler.assembler_ref, "processed_headers", [])), "processed_header_counts": dict(getattr(handler.assembler_ref, "processed_header_counts", {})), "processed_seq": int(getattr(handler.assembler_ref, "processed_seq", 0))})
         return True
     if path == "/todo-file":
         body_td = handler._read_json_body()

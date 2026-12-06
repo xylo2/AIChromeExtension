@@ -10,6 +10,7 @@ import unittest
 from clipboard_watcher.assembler import FileAssembler, UnsafePathError
 from clipboard_watcher.config import WatcherConfig
 from clipboard_watcher.status_server import _StatusRequestHandler
+from clipboard_watcher.watcher import ClipboardWatcher
 
 
 class TestFileAssembler(unittest.TestCase):
@@ -53,7 +54,6 @@ class TestFileAssembler(unittest.TestCase):
         asm.process_text("=== FILE: tools/ChromeAI/demo.js ===\nconst x = 1;\n")
         self.assertTrue(os.path.exists(os.path.join(tools_base, "ChromeAI", "demo.js")))
         self.assertFalse(os.path.exists(os.path.join(tools_base, "tools", "ChromeAI", "demo.js")))
-
     def test_partial_assembly_and_excess_cleanup(self) -> None:
         for i in range(1, 5):
             self.assembler.process_text(f"=== FILE_PART: app/mod.py | {i}/4 ===\nline_{i} = {i}\n")
@@ -65,6 +65,7 @@ class TestFileAssembler(unittest.TestCase):
             content: str = f.read()
         self.assertIn("return 1", content)
         self.assertIn("return 42", content)
+
     def test_safe_join_and_part_bounds_validation(self) -> None:
         with self.assertRaises(UnsafePathError):
             self.assembler.resolve_target_path("/etc/passwd")
@@ -112,7 +113,14 @@ class TestFileAssembler(unittest.TestCase):
         self.assertFalse(os.path.exists(nested_tools))
 
     def test_processed_headers_and_direct_process_endpoint(self) -> None:
-        """Vérifie le suivi processed_headers/processed_seq et POST /process-clipboard."""
+        """Vérifie processed_header_counts monotone, watcher et POST /process-clipboard."""
+        watcher = ClipboardWatcher(base_dir=self.base_dir, assembler=self.assembler, config=self.config)
+        block_a: str = "=== FILE: ack_demo.py ===\nVAL = 1\n"
+        last_seen, saved_clip = watcher._handle_clipboard_text(block_a, block_a, block_a)
+        self.assertEqual(last_seen, "")
+        self.assertEqual(saved_clip, "")
+        self.assertEqual(self.assembler.processed_header_counts.get("ack_demo.py"), 1)
+
         handler = object.__new__(_StatusRequestHandler)
         handler.target_dir = self.base_dir
         handler.assembler_ref = self.assembler
@@ -130,8 +138,8 @@ class TestFileAssembler(unittest.TestCase):
         resp = json.loads(handler.wfile.getvalue().decode("utf-8"))
         self.assertTrue(resp["ok"])
         self.assertEqual(resp["updated"], 1)
-        self.assertEqual(resp["processed_seq"], 1)
-        self.assertIn("ack_demo.py", resp["processed_headers"])
+        self.assertEqual(resp["processed_seq"], 2)
+        self.assertEqual(resp["processed_header_counts"]["ack_demo.py"], 2)
 
 
 if __name__ == "__main__":

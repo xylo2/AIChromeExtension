@@ -102,6 +102,7 @@ class WatcherBackgroundService {
       lockedFiles: Array.isArray(data.locked_files) ? data.locked_files : [],
       stagedFiles: Array.isArray(data.staged_files) ? data.staged_files : [],
       processedHeaders: Array.isArray(data.processed_headers) ? data.processed_headers : [],
+      processedHeaderCounts: data.processed_header_counts && typeof data.processed_header_counts === "object" ? data.processed_header_counts : {},
       processedSeq: Number(data.processed_seq || 0)
     });
     if (data.configured_test_runner) state.configuredTestRunner = data.configured_test_runner;
@@ -122,7 +123,7 @@ class WatcherBackgroundService {
       hasRunTestsClip: false, hasExporter: false, hasBuildPackage: false,
       hasGit: false, hasTodo: false, hasSyntaxError: false, hasPathError: false, hasHeaderError: false,
       testRunnerPath: null, lastEvent: null, recentEvents: [], prevFiles: [], lockedFiles: [], stagedFiles: [],
-      processedHeaders: [], processedSeq: 0,
+      processedHeaders: [], processedHeaderCounts: {}, processedSeq: 0,
       configuredTestRunner: customRunner || this.DEFAULT_TEST_RUNNER,
       checkedAt: new Date().toLocaleTimeString()
     };
@@ -176,7 +177,6 @@ class WatcherBackgroundService {
     })();
     return this.activeStartPromise;
   }
-
   /** Arrête le serveur local watch_clipboard via POST /shutdown. */
   async stopWatcher() {
     try {

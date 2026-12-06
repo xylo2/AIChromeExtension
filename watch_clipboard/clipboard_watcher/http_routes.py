@@ -77,6 +77,7 @@ def _handle_status_get(handler: Any, params: dict) -> None:
         "locked_files": asm.list_locked_files() if asm and hasattr(asm, "list_locked_files") else [],
         "staged_files": asm.list_recent_staged_files() if asm and hasattr(asm, "list_recent_staged_files") else [],
         "processed_headers": list(getattr(asm, "processed_headers", [])),
+        "processed_header_counts": dict(getattr(asm, "processed_header_counts", {})),
         "processed_seq": int(getattr(asm, "processed_seq", 0)),
         "has_syntax_error": bool(getattr(asm, "last_syntax_error", None)),
         "has_path_error": bool(getattr(asm, "last_path_error", None)),
@@ -88,6 +89,8 @@ def _parse_offset_param(params: dict) -> int:
     """Extrait l'indice offset entier positif depuis les paramètres d'URL."""
     raw_off: str = next(iter(params.get("offset", ["0"])), "0").strip()
     return max(0, int(raw_off)) if raw_off.isdigit() else 0
+
+
 def _dispatch_export_or_git_get(handler: Any, path: str, params: dict, project: str) -> bool:
     """Exécute les routes GET d'export, Git et flux de sortie."""
     if path == "/export-folders":

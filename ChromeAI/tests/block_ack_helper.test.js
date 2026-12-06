@@ -10,7 +10,7 @@ const vm = require("node:vm");
 
 const EXTENSION_DIR = path.resolve(__dirname, "..");
 
-test("BlockAckHelper.syncSingleTargetPending supporte HTMLCollection sans .at()", () => {
+test("BlockAckHelper.syncSingleTargetPending supporte HTMLCollection sans .at() et vérifie les compteurs monotones", () => {
   const sandbox = { window: {} };
   vm.createContext(sandbox);
   vm.runInContext(fs.readFileSync(path.join(EXTENSION_DIR, "block_ack_helper.js"), "utf-8"), sandbox);
@@ -41,6 +41,26 @@ test("BlockAckHelper.syncSingleTargetPending supporte HTMLCollection sans .at()"
   assert.equal(batchBtn.disabled, false);
   assert.equal(batchBtn.textContent, "📋 Copier & purger");
   assert.equal(purgeBtn.disabled, false);
+
+  const baseCounts = new Map([["app.py | 2/2", 1]]);
+  assert.equal(
+    AckHelper.hasConfirmedHeaders(
+      { running: true, processedSeq: 10, processedHeaderCounts: { "app.py | 2/2": 1 }, processedHeaders: ["app.py | 2/2"] },
+      ["app.py | 2/2"],
+      10,
+      baseCounts
+    ),
+    false
+  );
+  assert.equal(
+    AckHelper.hasConfirmedHeaders(
+      { running: true, processedSeq: 11, processedHeaderCounts: { "app.py | 2/2": 2 }, processedHeaders: ["app.py | 2/2"] },
+      ["app.py | 2/2"],
+      10,
+      baseCounts
+    ),
+    true
+  );
 });
 test("BlockAckHelper et CodeBlockManager copient et purgent le dernier bloc malgré NotAllowedError ou re-rendu DOM", async () => {
   const sentMsgs = [];
@@ -74,8 +94,8 @@ test("BlockAckHelper et CodeBlockManager copient et purgent le dernier bloc malg
         id: "ext-ack", lastError: null,
         sendMessage(msg, cb) {
           sentMsgs.push(msg);
-          if (msg.type === "REFRESH_STATUS") cb({ running: true, processedSeq: 5, processedHeaders: ["app.py | 1/2"] });
-          else if (msg.type === "PROCESS_CLIPBOARD_DIRECT") cb({ ok: true, updated: 1, processedSeq: 5, processedHeaders: ["app.py | 1/2", "app.py | 2/2"] });
+          if (msg.type === "REFRESH_STATUS") cb({ running: true, processedSeq: 5, processedHeaderCounts: { "app.py | 1/2": 1 }, processedHeaders: ["app.py | 1/2"] });
+          else if (msg.type === "PROCESS_CLIPBOARD_DIRECT") cb({ ok: true, updated: 1, processedSeq: 6, processedHeaderCounts: { "app.py | 1/2": 1, "app.py | 2/2": 1 }, processedHeaders: ["app.py | 1/2", "app.py | 2/2"] });
         }
       }
     },
@@ -86,7 +106,7 @@ test("BlockAckHelper et CodeBlockManager copient et purgent le dernier bloc malg
     vm.runInContext(fs.readFileSync(path.join(EXTENSION_DIR, mod), "utf-8"), sandbox);
   }
   const AckHelper = sandbox.window.GmcBlockAckHelper;
-  assert.equal(AckHelper.hasConfirmedHeaders({ running: true, processedSeq: 5, processedHeaders: ["app.py | 2/2"] }, ["app.py | 2/2"], 5), true);
+  assert.equal(AckHelper.hasConfirmedHeaders({ running: true, processedSeq: 6, processedHeaders: ["app.py | 2/2"] }, ["app.py | 2/2"], 5), true);
 
   const mgr = new sandbox.window.GmcCodeBlockManager(new sandbox.window.GmcSpillDetector(), null);
   mgr.scan(false);

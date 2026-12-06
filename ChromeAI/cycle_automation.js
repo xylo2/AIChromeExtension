@@ -17,6 +17,7 @@ class CycleAutomationHelper {
     this.pendingVerifyFiles = new Set();
     this.copyFailedFiles = new Set();
     this.copyTimer = null;
+    this.isCopyInProgress = false;
     this.consecutiveTestFailures = 0;
     this.MAX_CONSECUTIVE_TEST_FAILURES = 4;
     this.autoTurnsCount = 0;
@@ -28,6 +29,7 @@ class CycleAutomationHelper {
   stop() {
     this.enabled = false;
     this.armedByManualCopy = false;
+    this.isCopyInProgress = false;
     this.consecutiveTestFailures = 0;
     this.autoTurnsCount = 0;
     this.pendingVerifyFiles.clear();
@@ -94,11 +96,29 @@ class CycleAutomationHelper {
 
   /** Copie et purge les blocs complets fournis en enregistrant leurs fichiers. */
   copyBlocksAndTrack(blocks) {
+    if (this.isCopyInProgress) return;
+    const trackedPaths = [];
     for (const blk of blocks) {
       const fp = this.extractHeaderFilePath(blk.headerName);
-      if (fp) this.pendingVerifyFiles.add(fp);
+      if (fp) { this.pendingVerifyFiles.add(fp); trackedPaths.push(fp); }
     }
-    this.parent.ctx.blockManager?.copyAndPurgeAll?.(true);
+    const res = this.parent.ctx.blockManager?.copyAndPurgeAll?.(true);
+    if (res && typeof res.then === "function") {
+      this.isCopyInProgress = true;
+      res.then(
+        (purged) => {
+          this.isCopyInProgress = false;
+          if (purged === 0) { for (const fp of trackedPaths) this.pendingVerifyFiles.delete(fp); }
+          else if (this.pendingVerifyFiles.size === 0) this.evaluateDirectives(this.parent.ctx.blockManager);
+        },
+        () => {
+          this.isCopyInProgress = false;
+          for (const fp of trackedPaths) this.pendingVerifyFiles.delete(fp);
+        }
+      );
+    } else if (res === 0) {
+      for (const fp of trackedPaths) this.pendingVerifyFiles.delete(fp);
+    }
   }
 
   /** Planifie la copie différée des blocs propres après fin de streaming. */
@@ -106,7 +126,7 @@ class CycleAutomationHelper {
     if (this.copyTimer) clearTimeout(this.copyTimer);
     this.copyTimer = setTimeout(() => {
       this.copyTimer = null;
-      if (!this.enabled || !this.armedByManualCopy) return;
+      if (!this.enabled || !this.armedByManualCopy || this.isCopyInProgress) return;
       if (this.isAssistantStreaming()) { this.scheduleCleanBlocksCopy(blockManager); return; }
       if (!this.ensureBudgetWithinSafetyLimit()) return;
       const fresh = blockManager.getUnpurgedBlocks?.() || [];
@@ -117,7 +137,7 @@ class CycleAutomationHelper {
 
   /** Vérifie les blocs complets en mode Cycle ON armé et surveille les blocs rouges. */
   processScannedBlocks(blockManager) {
-    if (!this.enabled || !this.armedByManualCopy || !blockManager) return;
+    if (!this.enabled || !this.armedByManualCopy || !blockManager || this.isCopyInProgress) return;
     if (this.isAssistantStreaming()) { this.scheduleCleanBlocksCopy(blockManager); return; }
     const unpurged = blockManager.getUnpurgedBlocks?.() || [];
     if (unpurged.length === 0) { this.evaluateDirectives(blockManager); return; }
@@ -136,7 +156,7 @@ class CycleAutomationHelper {
 
   /** Déclenche Continue, les tests ou réclame les blocs manquants en mode Cycle ON armé. */
   evaluateDirectives(blockManager) {
-    if (!this.enabled || !this.armedByManualCopy || this.pendingVerifyFiles.size > 0 || this.isAssistantStreaming()) return;
+    if (!this.enabled || !this.armedByManualCopy || this.isCopyInProgress || this.pendingVerifyFiles.size > 0 || this.isAssistantStreaming()) return;
     const ctx = this.parent.ctx;
     const st = ctx.getWatcherState?.();
     if (!st?.running || st?.hasSyntaxError || st?.hasPathError || st?.hasHeaderError || (blockManager?.getUnpurgedCount?.() || 0) > 0) return;

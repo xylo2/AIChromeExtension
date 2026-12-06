@@ -46,12 +46,12 @@ class FileAssembler:
         self.last_event: Optional[str] = None
         self.recent_events: List[str] = []
         self.processed_headers: List[str] = []
+        self.processed_header_counts: Dict[str, int] = {}
         self.processed_seq: int = 0
         self.ignored_headers: Set[str] = set()
         self.last_syntax_error: Optional[Dict[str, object]] = None
         self.last_path_error: Optional[Dict[str, object]] = None
         self.last_header_error: Optional[Dict[str, object]] = None
-
     @staticmethod
     def _is_within_dir(candidate: str, roots: List[str]) -> bool:
         """Vérifie qu'un chemin résolu reste strictement sous l'une des racines."""
@@ -141,12 +141,12 @@ class FileAssembler:
         return self.protection.filter_subjects([self._extract_event_subject(e) for e in self.recent_events], "staged")
 
     def _record_processed_header(self, header: str) -> None:
-        """Enregistre l'en-tête exact reçu pour acquittement auprès de ChromeAI."""
+        """Enregistre l'en-tête et incrémente son compteur monotone pour acquittement."""
         norm_hdr: str = " ".join(header.strip().replace("\\", "/").split())
         if norm_hdr:
             self.processed_seq += 1
+            self.processed_header_counts[norm_hdr] = self.processed_header_counts.get(norm_hdr, 0) + 1
             self.processed_headers = [h for h in self.processed_headers if h != norm_hdr][-29:] + [norm_hdr]
-
     def _record_event(self, tag: str, target_path: str, detail: str = "") -> None:
         """Formate et mémorise un événement horodaté pour un fichier cible."""
         rel_display: str = os.path.relpath(target_path, self.base_dir).replace(chr(92), "/")
