@@ -43,7 +43,6 @@ class SpillDetector {
 
   /** Identifie les textes d'interface Google AI ou noms de langages isolés. */
   isUiOrLangNoise(text) { return this.heuristics ? this.heuristics.isUiOrLangNoise(text) : false; }
-
   /** Évalue heuristiquement si un paragraphe contient du code débordé. */
   looksLikeSpilledCode(text) {
     const t = text.trim();
@@ -51,6 +50,32 @@ class SpillDetector {
     if (!t.includes("\n") && /\b(?:voici|corrigé|lignes|chacun|bloc|blocs|fichier|dans|avec|pour|cette|ceci|cela|here|below|following)\b/i.test(t) && !/^(?:\/\/|#|\/\*|import|from|const|let|var|def|class|function)\b/.test(t)) return false;
     return this.heuristics ? this.heuristics.looksLikeSpilledCode(text) : false;
   }
+
+  /** Découpe un texte fusionnant plusieurs balises FILE / FILE_PART / DELETE_FILE en segments distincts. */
+  splitMergedBlocks(rawText) {
+    const lines = this.normalizeText(rawText).split("\n");
+    const segments = [];
+    let current = null;
+    for (const rawLine of lines) {
+      const trimmed = rawLine.trim();
+      const mTag = trimmed.match(this.FILE_TAG_REGEX);
+      if (mTag) {
+        if (current) segments.push({ ...current, code: current.lines.join("\n").trim() });
+        current = { headerName: mTag.at(1).trim(), isDeleteBlock: this.DELETE_FILE_REGEX.test(trimmed), lines: [rawLine] };
+        continue;
+      }
+      if (!current) continue;
+      if (this.END_FILE_REGEX.test(trimmed)) {
+        segments.push({ ...current, code: current.lines.join("\n").trim() });
+        current = null;
+        continue;
+      }
+      current.lines.push(rawLine);
+    }
+    if (current) segments.push({ ...current, code: current.lines.join("\n").trim() });
+    return segments;
+  }
+
   /** Remonte les ancêtres d'un <pre> jusqu'à son conteneur de carte de code unique. */
   findCodeBlockWrapper(el) {
     const explicit = el?.closest?.(".aiModeUiCodeBlock__Container, .BpxUDf, .md-code-block, .ds-markdown-code-block");
@@ -87,7 +112,6 @@ class SpillDetector {
     }
     return lines.join("\n");
   }
-
   /** Convertit récursivement un nœud DOM en Markdown brut en préservant titres, listes et code. */
   extractMarkdownText(node, listDepth = 0) {
     if (!node) return "";
@@ -129,7 +153,7 @@ class SpillDetector {
 
   /** Parcourt les frères adjacents dans une direction pour récupérer le code ou Markdown débordé. */
   scanDirection(startNode, direction) {
-    const nodes = [], chunks = [], ticks = this.TRIPLE_BACKTICK, prop = direction === "prev" ? "previousSibling" : "nextSibling";
+    const nodes = [], endMarkerNodes = [], chunks = [], ticks = this.TRIPLE_BACKTICK, prop = direction === "prev" ? "previousSibling" : "nextSibling";
     const boundedByEndFile = direction === "next" && this.hasClosingEndFileAhead(startNode);
     for (let sib = startNode; sib && nodes.length < 120; sib = sib[prop]) {
       if (sib.nodeType !== Node.ELEMENT_NODE || sib.classList?.contains("gmc-floating-bar")) continue;
@@ -144,21 +168,29 @@ class SpillDetector {
       if (!boundedByEndFile && (["HR", "UL", "OL"].includes(sib.tagName) || /^H[1-6]$/.test(sib.tagName))) break;
       const rawFmt = this.extractMarkdownText(sib), trimmed = rawFmt.trim();
       if (!trimmed) continue;
-      if (this.isFollowUpArtifact(trimmed) || this.isBoundaryTag(trimmed) || trimmed.startsWith(ticks)) break;
-      if (this.isUiOrLangNoise(trimmed)) { if (direction === "prev") break; continue; }
+      if (this.isFollowUpArtifact(trimmed)) break;
+      if (this.END_FILE_REGEX.test(trimmed)) {
+        if (boundedByEndFile) endMarkerNodes.push(sib);
+        break;
+      }
+      if (this.isBoundaryTag(trimmed) || trimmed.startsWith(ticks)) break;
+      if (!boundedByEndFile && this.isUiOrLangNoise(trimmed)) { if (direction === "prev") break; continue; }
       if (!boundedByEndFile && !this.looksLikeSpilledCode(trimmed)) break;
       nodes.push(sib); chunks.push(rawFmt.replace(/\n+$/, ""));
     }
     if (direction === "prev") { nodes.reverse(); chunks.reverse(); }
-    return { nodes, chunks };
+    return { nodes, endMarkerNodes, chunks };
   }
 
   /** Collecte et assemble les fragments débordés avant et après l'élément <pre>. */
   collect(el) {
-    if (!el || el.getAttribute("data-gmc-purged") === "true") return { nodes: [], text: "", beforeText: "", afterText: "" };
+    if (!el || el.getAttribute("data-gmc-purged") === "true") return { nodes: [], endMarkerNodes: [], text: "", beforeText: "", afterText: "" };
     const before = this.scanDirection(this.findEdgeSibling(el, "prev"), "prev"), after = this.scanDirection(this.findEdgeSibling(el, "next"), "next");
+    for (const marker of after.endMarkerNodes) {
+      if (typeof marker.classList?.add === "function") marker.classList.add("gmc-spilled-hidden");
+    }
     const text = [...before.chunks, ...after.chunks].join("\n").replace(/\n{3,}/g, "\n\n").trim();
-    return { nodes: [...before.nodes, ...after.nodes], text, beforeText: before.chunks.join("\n").trim(), afterText: after.chunks.join("\n").trim() };
+    return { nodes: [...before.nodes, ...after.nodes], endMarkerNodes: after.endMarkerNodes, text, beforeText: before.chunks.join("\n").trim(), afterText: after.chunks.join("\n").trim() };
   }
 }
 window.GmcSpillDetector = SpillDetector;

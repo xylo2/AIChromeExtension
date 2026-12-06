@@ -30,7 +30,10 @@ class BlockControlsUiHelper {
     btn.className = className;
     btn.textContent = text;
     btn.title = title;
-    btn.addEventListener("click", (e) => { e?.stopPropagation?.(); return onClickFn(); });
+    btn.addEventListener("click", (e) => {
+      e?.stopPropagation?.();
+      return onClickFn();
+    });
     return btn;
   }
 
@@ -93,21 +96,23 @@ class BlockControlsUiHelper {
   reintegrateSpilledIntoPre(item, combinedCode) {
     if (!item?.el || !Array.isArray(item.spilledNodes) || item.spilledNodes.length === 0) return;
     for (const node of item.spilledNodes) node.classList?.add("gmc-spilled-hidden");
-    if (combinedCode && !item.spilledMerged) {
+    if (!item.isVirtualSegment && combinedCode && !item.spilledMerged) {
       const codeNode = item.el.tagName === "CODE" ? item.el : (item.el.querySelector?.("code") || item.el);
       codeNode.textContent = combinedCode;
       item.spilledMerged = true;
     }
   }
-  /** Applique la purge DOM sur un bloc suivi tout en préservant son cache. */
-  applyDomPurge(item, customMessage) {
+  /** Applique la purge DOM sur un bloc suivi tout en préservant les éventuels frères virtuels. */
+  applyDomPurge(item, customMessage, purgeDomNode = true) {
     const { el, labelEl, purgeButtons, verifyBtn, batchBtn, headerName, spilledNodes } = item;
-    const codeNode = el.tagName === "CODE" ? el : (el.querySelector("code") || el);
-    codeNode.textContent = headerName ? `${headerName} — ${customMessage}` : customMessage;
     item.purged = true;
     item.purgeMessage = customMessage;
-    el.setAttribute("data-gmc-purged", "true");
-    el.classList.add("gmc-purged-code", "gmc-collapsed-code");
+    if (purgeDomNode) {
+      const codeNode = el.tagName === "CODE" ? el : (el.querySelector("code") || el);
+      codeNode.textContent = headerName ? `${headerName} — ${customMessage}` : customMessage;
+      el.setAttribute("data-gmc-purged", "true");
+      el.classList.add("gmc-purged-code", "gmc-collapsed-code");
+    }
     (spilledNodes || []).forEach((n) => n.remove());
     item.spilledNodes = [];
     if (labelEl) labelEl.textContent = `✅ ${headerName || "Bloc"} — ${customMessage}`;
@@ -143,6 +148,7 @@ class BlockControlsUiHelper {
     if (!Array.isArray(item.purgeButtons)) item.purgeButtons = [];
     item.purgeButtons.push(btn); return btn;
   }
+
   /** Instancie l'objet de suivi d'un <pre> et sa carte placeholder associée. */
   buildTrackedBlockItem(pre, headerName, preExisting, mgr) {
     const placeholderEl = document.createElement("div"); placeholderEl.className = "gmc-placeholder";
@@ -206,7 +212,8 @@ class BlockControlsUiHelper {
       item.hasSpill = hasSpill;
       if (item.downloadBtn?.style) item.downloadBtn.style.display = hasSvg ? "inline-flex" : "none";
       if (hasSvg && this.svgPreview?.bindHoverTarget) { const getText = () => mgr.extractCombinedCode(item); this.svgPreview.bindHoverTarget(item.placeholderEl, getText); this.svgPreview.bindHoverTarget(item.el, getText); }
-      item.placeholderEl.classList?.toggle("gmc-spilled", hasSpill); item.placeholderEl.classList?.toggle("gmc-oversized", !hasSpill && lineCount > this.MAX_SAFE_LINES);
+      item.placeholderEl.classList?.toggle("gmc-spilled", hasSpill);
+      item.placeholderEl.classList?.toggle("gmc-oversized", !hasSpill && lineCount > this.MAX_SAFE_LINES);
       if (item.labelEl) item.labelEl.textContent = mgr.formatLabel(item.headerName, lineCount, hasSpill, hasSvg);
     }
   }

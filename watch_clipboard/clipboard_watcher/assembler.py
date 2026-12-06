@@ -5,7 +5,7 @@
 """Module assembler.py."""
 import os
 import re
-from typing import Dict, List, Optional, Set
+from typing import Dict, List, Optional, Set, Tuple
 from clipboard_watcher.config import WatcherConfig
 from clipboard_watcher.file_protection import FileProtectionManager
 from clipboard_watcher.part_assembler import (
@@ -28,15 +28,15 @@ class UnsafePathError(ValueError):
 class FileAssembler:
     """Analyse les blocs du presse-papiers, nettoie, supprime et assemble les fichiers."""
 
-    FILE_HEADER_PATTERN: str = r"(?m)^[ \t]*(?:#\s*)?=== (FILE|FILE_PART|DELETE_FILE):\s*(.+?)\s*===[ \t]*"
+    FILE_HEADER_PATTERN: str = r"(?m)^[ \t]*(?:(?:#|//)\s*)?=== (FILE|FILE_PART|DELETE_FILE):\s*(.+?)\s*===[ \t]*"
     MAX_SOURCE_LINES: int = 250
 
     def __init__(self, base_dir: str, config: WatcherConfig) -> None:
         """Initialise les répertoires racine et cache miroir de l'assembleur."""
         self.base_dir: str = os.path.realpath(base_dir)
         self.config: WatcherConfig = config
-        temp_sub: str = (self.config.temp_dir_name or "").strip().strip(chr(92) + "/")
-        if not temp_sub or temp_sub in (".", ".."):
+        temp_sub: str = (self.config.temp_dir_name or "").strip().strip(chr(92) + "/") or ".watch_clipboard"
+        if temp_sub in (".", ".."):
             temp_sub = ".watch_clipboard"
         self.temp_dir: str = os.path.realpath(os.path.join(self.base_dir, temp_sub))
         self.protection: FileProtectionManager = FileProtectionManager(
@@ -51,6 +51,7 @@ class FileAssembler:
         self.last_syntax_error: Optional[Dict[str, object]] = None
         self.last_path_error: Optional[Dict[str, object]] = None
         self.last_header_error: Optional[Dict[str, object]] = None
+
     @staticmethod
     def _is_within_dir(candidate: str, roots: List[str]) -> bool:
         """Vérifie qu'un chemin résolu reste strictement sous l'une des racines."""
@@ -157,6 +158,7 @@ class FileAssembler:
             cleanup_excess_parts(self.resolve_temp_path(rel_display), 1, self.config.max_parts)
         except (UnsafePathError, ValueError, OSError):
             pass
+
     def reset_event_entry(self, subject: str) -> None:
         """Réinitialise le statut d'un fichier, purge son cache et efface ses erreurs."""
         reset_assembler_event(self, subject)
@@ -198,12 +200,6 @@ class FileAssembler:
             f_out.write(full_source + "\n")
         self._verify_written_syntax(target_path, ok_tag=ok_tag, ok_detail=ok_detail)
 
-    def _write_single_file(self, header: str, clean_code: str) -> None:
-        """Nettoie les fragments résiduels et écrit ou met en attente le fichier cible."""
-        target_path: str = self.resolve_target_path(header)
-        cleanup_excess_parts(self.resolve_temp_path(header), 1, self.config.max_parts)
-        self._write_validated_content(target_path, clean_code, ok_tag="OK")
-
     def _dispatch_parsed_block(self, kind: str, header: str, clean_code: str) -> None:
         """Exécute la suppression, l'assemblage partiel ou l'écriture d'un bloc validé."""
         if kind == "DELETE_FILE":
@@ -211,7 +207,29 @@ class FileAssembler:
         elif kind == "FILE_PART" or "|" in header:
             assemble_partial_file(self, header, clean_code)
         else:
-            self._write_single_file(header, clean_code)
+            target_path: str = self.resolve_target_path(header)
+            cleanup_excess_parts(self.resolve_temp_path(header), 1, self.config.max_parts)
+            self._write_validated_content(target_path, clean_code, ok_tag="OK")
+
+    def _apply_parsed_parts(self, parts: List[str]) -> Tuple[int, Optional[str], List[str], Set[str]]:
+        """Traite chaque bloc extrait et retourne (nb_ok, dernier_blocage, invalides, fichiers)."""
+        updated, blocked_event, invalid_headers, touched_files = 0, None, [], set()
+        for idx in range(1, len(parts), 3):
+            kind, header = parts[idx].strip(), parts[idx + 1].strip()
+            file_key: str = header.split("|", 1)[0].strip().replace("\\", "/").lower()
+            if file_key in self.ignored_headers:
+                continue
+            try:
+                self._dispatch_parsed_block(kind, header, self._clean_block_lines(parts[idx + 2]))
+                self._record_processed_header(header)
+                updated += 1
+                touched_files.add(file_key)
+            except (UnsafePathError, ValueError) as exc:
+                blocked_event = f"[BLOQUÉ] {exc}"
+                invalid_headers.append(header)
+                self._record_processed_header(header)
+                push_history_event(self, blocked_event)
+        return updated, blocked_event, invalid_headers, touched_files
 
     def process_text(self, raw: str) -> int:
         """Découpe le texte du presse-papiers en blocs FILE/FILE_PART/DELETE_FILE."""
@@ -225,23 +243,8 @@ class FileAssembler:
         if len(parts) < 4:
             return 0
         self.last_header_error = None
-        updated, blocked_event, invalid_headers = 0, None, []
-        for idx in range(1, len(parts), 3):
-            kind, header = parts[idx].strip(), parts[idx + 1].strip()
-            if header.split("|", 1)[0].strip().replace("\\", "/").lower() in self.ignored_headers:
-                continue
-            try:
-                self._dispatch_parsed_block(kind, header, self._clean_block_lines(parts[idx + 2]))
-                self._record_processed_header(header)
-                updated += 1
-            except (UnsafePathError, ValueError) as exc:
-                blocked_event = f"[BLOQUÉ] {exc}"
-                invalid_headers.append(header)
-                self._record_processed_header(header)
-                push_history_event(self, blocked_event)
-        if invalid_headers:
-            self.last_path_error = {"headers": invalid_headers, "allowed_projects": list_workspace_projects(self.base_dir), "message": blocked_event or ""}
-        elif updated > 0:
-            self.last_path_error = None
-        self.last_event = blocked_event if blocked_event is not None else (f"{self.last_event} (+{updated - 1})" if updated > 1 and self.last_event else self.last_event)
+        updated, blocked_event, invalid_headers, touched = self._apply_parsed_parts(parts)
+        self.last_path_error = {"headers": invalid_headers, "allowed_projects": list_workspace_projects(self.base_dir), "message": blocked_event or ""} if invalid_headers else (None if updated > 0 else self.last_path_error)
+        extra_files: int = max(0, len(touched) - 1)
+        self.last_event = blocked_event if blocked_event is not None else (f"{self.last_event} (+{extra_files})" if extra_files > 0 and self.last_event else self.last_event)
         return updated

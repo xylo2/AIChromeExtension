@@ -31,6 +31,7 @@ class TurnBlockGrouperHelper {
 
   /** Remonte le DOM pour trouver le conteneur de carte propre au bloc secondaire. */
   findSecondaryCardRoot(secEl, leadEl, turnRoot) {
+    if (!secEl || secEl === leadEl || secEl.contains?.(leadEl)) return null;
     let curr = secEl;
     for (let depth = 0; depth < 35 && curr && curr.parentElement; depth += 1) {
       const parent = curr.parentElement;
@@ -108,12 +109,16 @@ class TurnBlockGrouperHelper {
       item.groupListEl.appendChild(row);
     }
   }
+
   /** Bascule l'affichage d'un bloc (seul ou membre secondaire d'une carte groupée). */
   toggleBlockDisplay(item, mgr) {
     const collapsed = item.el.classList.toggle("gmc-collapsed-code");
-    if (item.toggleBtn) item.toggleBtn.textContent = collapsed ? "Afficher" : "Masquer";
+    const siblings = Array.isArray(mgr?.trackedBlocks) ? mgr.trackedBlocks.filter((b) => b?.el === item.el) : [item];
+    for (const sib of siblings) {
+      if (sib.toggleBtn) sib.toggleBtn.textContent = collapsed ? "Afficher" : "Masquer";
+    }
     const leadItem = item.groupLeadRef || item;
-    if (item.isSecondaryInGroup && leadItem.el?.parentNode && typeof leadItem.el.parentNode.insertBefore === "function") {
+    if (item.isSecondaryInGroup && item.el !== leadItem.el && leadItem.el?.parentNode && typeof leadItem.el.parentNode.insertBefore === "function") {
       if (!collapsed && item.el.parentNode !== leadItem.el.parentNode) {
         if (!item.origParent) {
           item.origParent = item.el.parentNode;

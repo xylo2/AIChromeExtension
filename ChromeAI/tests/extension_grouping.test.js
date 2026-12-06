@@ -132,3 +132,42 @@ test("SpillDetector rattache le Markdown avant END_FILE, colore la ligne de grou
   assert.equal(mgr.isItemPurged(lead), false);
   assert.equal(mgr.getUnpurgedCount(), 1);
 });
+test("CodeBlockManager scinde les blocs fusionnés dans un seul <pre> et absorbe les lignes isolées jusqu'à === END_FILE ===", async () => {
+  const { sandbox, makeEl, fakeChat, getCopied, setActivePres } = createDomSandbox();
+  const turnEl = makeEl("MODEL-RESPONSE");
+  const card = makeEl("DIV");
+  const mergedPre = makeEl("PRE", [
+    "=== FILE_PART: tools/ChromeAI/demo.js | 1/2 ===",
+    "function alpha() {",
+    "  return 1;",
+    "=== END_FILE ===",
+    "=== FILE_PART: tools/ChromeAI/demo.js | 2/2 ===",
+    "  const extra = 2;",
+    "  return extra;"
+  ].join("\n"));
+  card.appendChild(mergedPre);
+  const spilledClosingBrace = makeEl("P");
+  spilledClosingBrace.appendChild({ nodeType: 3, textContent: "}" });
+  const endMarker = makeEl("P");
+  endMarker.appendChild({ nodeType: 3, textContent: "=== END_FILE ===" });
+  turnEl.append(card, spilledClosingBrace, endMarker);
+  setActivePres([mergedPre]);
+
+  const mgr = new sandbox.window.GmcCodeBlockManager(new sandbox.window.GmcSpillDetector(), fakeChat);
+  mgr.scan(false);
+  assert.equal(mgr.trackedBlocks.length, 2);
+  const seg1 = mgr.trackedBlocks.at(0), seg2 = mgr.trackedBlocks.at(1);
+  assert.equal(seg1.headerName, "tools/ChromeAI/demo.js | 1/2");
+  assert.equal(seg2.headerName, "tools/ChromeAI/demo.js | 2/2");
+
+  await seg1._groupPurgeBtn.listeners.click({ stopPropagation() {} });
+  assert.equal(getCopied(), "=== FILE_PART: tools/ChromeAI/demo.js | 1/2 ===\nfunction alpha() {\n  return 1;");
+  assert.equal(mgr.isItemPurged(seg1), true);
+  assert.equal(mgr.isItemPurged(seg2), false);
+  assert.equal(mergedPre.getAttribute("data-gmc-purged"), null);
+
+  await seg2._groupPurgeBtn.listeners.click({ stopPropagation() {} });
+  assert.equal(getCopied(), "=== FILE_PART: tools/ChromeAI/demo.js | 2/2 ===\n  const extra = 2;\n  return extra;\n}");
+  assert.equal(mgr.isItemPurged(seg2), true);
+  assert.equal(mergedPre.getAttribute("data-gmc-purged"), "true");
+});

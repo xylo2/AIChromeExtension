@@ -10,7 +10,7 @@ from typing import Any, List, Optional, Tuple
 MALFORMED_HEADER_RE = re.compile(r"^[ \t]*(?:(?:#|//)\s*)?={2,}\s*(?:FILE(?:_PART)?|DELETE_FILE)\b.*$", re.MULTILINE)
 VALID_HEADER_LINE_RE = re.compile(r"^(?:(?:#|//)\s*)?=== (FILE|FILE_PART|DELETE_FILE):\s*(.+?)\s*===$")
 PART_SPEC_RE = re.compile(r"^\d+\s*(?:/\s*\d+)?$")
-END_FILE_LINE_RE = re.compile(r"(?m)^[ \t]*(?:#\s*)?=== END_FILE ===[ \t]*$")
+END_FILE_LINE_RE = re.compile(r"(?m)^[ \t]*(?:(?:#|//)\s*)?=== END_FILE ===[ \t]*$")
 
 
 def clean_block_lines(raw_block: str, strip_lang_tags: List[str]) -> str:
@@ -47,14 +47,14 @@ def find_broken_headers(clean_raw: str) -> List[str]:
             if not rel_p or not PART_SPEC_RE.match(spec):
                 broken.append(line)
     return broken
+
+
 def parse_part_info(part_info: str) -> Tuple[int, Optional[int]]:
     """Extrait l'indice de partie et le total éventuel depuis 'k/N' ou 'k'."""
     if "/" in part_info:
         num_str, tot_str = [x.strip() for x in part_info.split("/", 1)]
         return int(num_str), int(tot_str)
     return int(part_info), None
-
-
 def cleanup_excess_parts(temp_base_path: str, start: int, end: int) -> None:
     """Supprime les anciens fragments résiduels et leur métadonnée de découpage."""
     for n in range(start, end + 1):
@@ -93,6 +93,8 @@ def reset_assembler_event(assembler: Any, subject: str) -> None:
     if getattr(assembler, "last_header_error", None) is not None:
         assembler.last_header_error = None
     assembler.last_event = assembler.recent_events[-1] if assembler.recent_events else None
+
+
 def _should_purge_previous_parts(old_sig: Optional[str], new_sig: str) -> bool:
     """Détermine s'il faut purger les fragments existants lors d'un changement de total."""
     if old_sig is None or old_sig == new_sig:

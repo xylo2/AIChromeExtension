@@ -31,6 +31,21 @@ class TestFileAssembler(unittest.TestCase):
         with open(os.path.join(self.base_dir, "src", "hello.py"), "r", encoding="utf-8") as f:
             self.assertEqual(f.read(), "print('Bonjour')\n")
 
+    def test_merged_blocks_in_single_payload_split_cleanly(self) -> None:
+        payload: str = (
+            "// === FILE_PART: app/merged.js | 1/2 ===\n"
+            "function run() {\n"
+            "// === END_FILE ===\n"
+            "// === FILE_PART: app/merged.js | 2/2 ===\n"
+            "  return 42;\n"
+            "}\n"
+            "// === END_FILE ===\n"
+        )
+        self.assertEqual(self.assembler.process_text(payload), 2)
+        self.assertEqual(self.assembler.last_event, "[COMPLET] app/merged.js (2/2)")
+        with open(os.path.join(self.base_dir, "app", "merged.js"), "r", encoding="utf-8") as f_js:
+            self.assertEqual(f_js.read(), "function run() {\n  return 42;\n}\n")
+
     def test_strip_redundant_base_prefix_even_if_duplicate_dir_exists(self) -> None:
         tools_base: str = os.path.join(self.base_dir, "tools")
         os.makedirs(os.path.join(tools_base, "tools"), exist_ok=True)

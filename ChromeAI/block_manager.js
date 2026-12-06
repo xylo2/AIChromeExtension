@@ -14,57 +14,46 @@ class CodeBlockManager {
     this.canAutoSuite = typeof canAutoSuiteFn === "function" ? canAutoSuiteFn : () => true;
     this.svgPreview = svgPreview;
     this.tokenBudget = tokenBudget;
-    this.verifier = window.GmcBlockVerificationHelper
-      ? new window.GmcBlockVerificationHelper(chatInjector, spillDetector) : null;
-    this.controlsUi = window.GmcBlockControlsUiHelper
-      ? new window.GmcBlockControlsUiHelper(spillDetector, svgPreview) : null;
-    this.grouper = window.GmcTurnBlockGrouperHelper
-      ? new window.GmcTurnBlockGrouperHelper() : null;
-    this.suiteHelper = window.GmcSuiteBannerHelper
-      ? new window.GmcSuiteBannerHelper(chatInjector, this.canAutoSuite) : null;
+    this.verifier = window.GmcBlockVerificationHelper ? new window.GmcBlockVerificationHelper(chatInjector, spillDetector) : null;
+    this.controlsUi = window.GmcBlockControlsUiHelper ? new window.GmcBlockControlsUiHelper(spillDetector, svgPreview) : null;
+    this.grouper = window.GmcTurnBlockGrouperHelper ? new window.GmcTurnBlockGrouperHelper() : null;
+    this.suiteHelper = window.GmcSuiteBannerHelper ? new window.GmcSuiteBannerHelper(chatInjector, this.canAutoSuite) : null;
     this.MAX_SAFE_LINES = 75;
     this.MAX_ACTIVE_DOM_BLOCKS = 4;
     this.MAX_VISIBLE_TURNS = 4;
-    this.TURN_SELECTOR = '.mZJni, .pWvJNd, [data-scope-id="turn"], [data-aim-turn], ' +
-      "[data-turn-id], message-content, model-response, user-query, .ds-message, .ds-markdown";
-    this.compactor = window.GmcTurnCompactorHelper
-      ? new window.GmcTurnCompactorHelper(this.MAX_VISIBLE_TURNS, this.TURN_SELECTOR) : null;
+    this.TURN_SELECTOR = '.mZJni, .pWvJNd, [data-scope-id="turn"], [data-aim-turn], [data-turn-id], message-content, model-response, user-query, .ds-message, .ds-markdown';
+    this.compactor = window.GmcTurnCompactorHelper ? new window.GmcTurnCompactorHelper(this.MAX_VISIBLE_TURNS, this.TURN_SELECTOR) : null;
     this.trackedBlocks = [];
   }
 
   /** Calcule une empreinte stable par en-tête et début de contenu. */
   computeBlockSignature(headerName, rawCode) {
     const hdr = String(headerName || "").trim();
-    if (!hdr) return "";
-    const body = String(rawCode || "").replace(/\s+/g, " ").trim();
-    return `${hdr}|${body.slice(0, 160)}`;
+    return hdr ? `${hdr}|${String(rawCode || "").replace(/\s+/g, " ").trim().slice(0, 160)}` : "";
   }
 
   /** Mémorise l'état purgé d'un bloc pour son tour de conversation parent. */
-  rememberPurgedForTurn(el, sig, customMessage) {
-    this.grouper?.rememberPurgedForTurn(this.findTurnContainer(el), sig, customMessage);
-  }
+  rememberPurgedForTurn(el, sig, customMessage) { this.grouper?.rememberPurgedForTurn(this.findTurnContainer(el), sig, customMessage); }
 
   /** Retourne le message de purge si ce bloc a déjà été purgé dans ce tour. */
-  getPurgedMessageForTurn(el, sig) {
-    return this.grouper ? this.grouper.getPurgedMessageForTurn(this.findTurnContainer(el), sig) : null;
-  }
+  getPurgedMessageForTurn(el, sig) { return this.grouper ? this.grouper.getPurgedMessageForTurn(this.findTurnContainer(el), sig) : null; }
 
   /** Vérifie si un bloc suivi a déjà été purgé du DOM. */
   isItemPurged(item) {
-    return Boolean(item?.purged || item?.el?.getAttribute?.("data-gmc-purged") === "true");
+    if (!item) return false;
+    return item.isVirtualSegment ? Boolean(item.purged) : Boolean(item.purged || item.el?.getAttribute?.("data-gmc-purged") === "true");
+  }
+
+  /** Indique si d'autres segments virtuels partagent encore ce <pre> sans être purgés. */
+  hasUnpurgedVirtualSiblings(item) {
+    return Boolean(item?.isVirtualSegment && item.el && this.trackedBlocks.some((b) => b && b !== item && b.el === item.el && !this.isItemPurged(b)));
   }
 
   /** Retire les blocs dont le nœud DOM a été détaché. */
-  pruneDisconnectedBlocks() {
-    this.trackedBlocks = this.trackedBlocks.filter((b) => b?.el && b.el.isConnected !== false);
-  }
+  pruneDisconnectedBlocks() { this.trackedBlocks = this.trackedBlocks.filter((b) => b?.el && b.el.isConnected !== false); }
 
   /** Retourne tous les blocs suivis encore non purgés. */
-  getUnpurgedBlocks() {
-    return this.trackedBlocks.filter((b) => b?.el && b.el.isConnected !== false && !this.isItemPurged(b));
-  }
-
+  getUnpurgedBlocks() { return this.trackedBlocks.filter((b) => b?.el && b.el.isConnected !== false && !this.isItemPurged(b)); }
   /** Retourne les blocs non purgés à partir de startItem inclus. */
   getUnpurgedBlocksFrom(startItem) {
     const idx = this.trackedBlocks.indexOf(startItem);
@@ -91,22 +80,32 @@ class CodeBlockManager {
 
   /** Garantit la présence de la balise FILE / FILE_PART / DELETE_FILE en première ligne. */
   ensureHeaderLine(headerName, codeText, isDelete = false) {
-    if (window.GmcBlockAckHelper) return window.GmcBlockAckHelper.ensureHeaderLine(headerName, codeText, this.spill, isDelete);
-    return String(codeText || "").trim();
+    return window.GmcBlockAckHelper ? window.GmcBlockAckHelper.ensureHeaderLine(headerName, codeText, this.spill, isDelete) : String(codeText || "").trim();
   }
 
-  /** Extrait le code complet (bloc + débordement éventuel) avec en-tête garanti. */
+  /** Extrait le code complet (bloc ou segment virtuel + débordement éventuel) avec en-tête garanti. */
   extractSingleItemCode(item) {
     const isDel = Boolean(item?.isDeleteBlock);
     if (this.isItemPurged(item) && item.cachedCombinedCode) return this.ensureHeaderLine(item.headerName, item.cachedCombinedCode, isDel);
+    if (item?.isVirtualSegment) {
+      let extraAfter = "";
+      if (item.isLastVirtualSegment) {
+        const sp = this.spill.collect(item.el);
+        item.spilledNodes = sp.nodes;
+        extraAfter = sp.afterText;
+      }
+      const combinedSeg = this.ensureHeaderLine(item.headerName, [item.virtualRawCode, extraAfter].filter(Boolean).join("\n"), isDel);
+      if (combinedSeg) item.cachedCombinedCode = combinedSeg;
+      return combinedSeg;
+    }
     const baseCode = this.spill.extractRawCode(item.el);
     const sp = this.spill.collect(item.el);
     item.spilledNodes = sp.nodes;
-    const rawCombined = [sp.beforeText, baseCode, sp.afterText].filter(Boolean).join("\n");
-    const combined = this.ensureHeaderLine(item.headerName, rawCombined, isDel);
+    const combined = this.ensureHeaderLine(item.headerName, [sp.beforeText, baseCode, sp.afterText].filter(Boolean).join("\n"), isDel);
     if (combined) item.cachedCombinedCode = combined;
     return combined;
   }
+
   /** Extrait le code d'un bloc seul ou de tout un groupe de tour. */
   extractCombinedCode(item) {
     if (Array.isArray(item?.groupItems) && item.groupItems.length > 1) {
@@ -119,22 +118,20 @@ class CodeBlockManager {
   purgeDomOnly(item, customMessage = "Contenu copié et purgé", skipBudget = false) {
     const { el, headerName } = item;
     if (!el || this.isItemPurged(item)) return false;
-    const rawBeforePurge = this.spill.extractRawCode(el);
+    const rawBeforePurge = item.isVirtualSegment ? item.virtualRawCode : this.spill.extractRawCode(el);
     if (!item.cachedCombinedCode) this.extractSingleItemCode(item);
     const sig = item.blockSig || this.computeBlockSignature(headerName, rawBeforePurge || item.cachedCombinedCode);
     if (sig) { item.blockSig = sig; this.rememberPurgedForTurn(el, sig, customMessage); }
     const codeLen = String(item.cachedCombinedCode || "").length;
     if (codeLen > 0 && !skipBudget) this.tokenBudget?.recordPurgedBlock?.(`${headerName || "bloc"}|${codeLen}`, codeLen);
-    return this.preserveScrollAround(el.parentElement || el, () => {
-      if (this.controlsUi) return this.controlsUi.applyDomPurge(item, customMessage);
-      item.purged = true; el.setAttribute("data-gmc-purged", "true"); return true;
-    });
+    const purgeDomNode = !this.hasUnpurgedVirtualSiblings(item);
+    if (this.controlsUi) return this.controlsUi.applyDomPurge(item, customMessage, purgeDomNode);
+    item.purged = true;
+    if (purgeDomNode) el.setAttribute("data-gmc-purged", "true");
+    return true;
   }
-
   /** Indique si le bloc présente un débordement hors balise code. */
-  isSpilledItem(item) {
-    return Boolean(item?.hasSpill || item?.spilledNodes?.length > 0 || item?.cardEl?.classList?.contains?.("gmc-spilled"));
-  }
+  isSpilledItem(item) { return Boolean(item?.hasSpill || item?.spilledNodes?.length > 0 || item?.cardEl?.classList?.contains?.("gmc-spilled")); }
 
   /** Met à jour les contrôles et libellés de tous les blocs suivis. */
   refreshAllBlockControls() {
@@ -178,12 +175,7 @@ class CodeBlockManager {
     return purgedCount;
   }
 
-  /** Copie et purge un unique bloc (y compris un membre secondaire d'un groupe). */
-  async copyAndPurgeSingle(item) {
-    if (!item || this.isItemPurged(item)) return 0;
-    return this.copyAndPurgeTargets([item], false);
-  }
-
+  async copyAndPurgeSingle(item) { return (!item || this.isItemPurged(item)) ? 0 : this.copyAndPurgeTargets([item], false); }
   async copyAndPurgeAll(isAutoCycle = false) { return this.copyAndPurgeTargets(this.getUnpurgedBlocks(), isAutoCycle); }
   async copyAndPurgeFrom(startItem) { return this.copyAndPurgeTargets(this.getUnpurgedBlocksFrom(startItem), false); }
   async copyOnly(item) { const text = this.extractCombinedCode(item); try { await navigator.clipboard.writeText(text); } catch (_err) {} return text; }
@@ -199,17 +191,7 @@ class CodeBlockManager {
   /** Copie un bloc individuel ou son groupe, attend l'acquittement du watcher puis purge. */
   async copyAndPurge(item) {
     const members = Array.isArray(item?.groupItems) && item.groupItems.length > 1 ? item.groupItems : [item];
-    const payload = this.extractCombinedCode(item);
-    if (!payload || !(await this.confirmCopyTargets(members, payload))) return;
-    let anyPurged = false;
-    for (const m of members) { if (this.purgeDomOnly(m)) anyPurged = true; }
-    if (anyPurged) {
-      this.refreshAllBlockControls();
-      if (typeof this.onPurge === "function") this.onPurge();
-      if (typeof this.onManualCopy === "function") this.onManualCopy();
-      const lastMember = members.at(-1) || item;
-      if (!this.hasNextUnpurgedBlock(lastMember)) this.maybeAutoSendSuite(lastMember);
-    }
+    await this.copyAndPurgeTargets(members, false);
   }
 
   toggleBlockDisplay(item) { this.grouper?.toggleBlockDisplay(item, this); }
@@ -223,6 +205,18 @@ class CodeBlockManager {
   isDeleteHeader(rawCode) { const first = this.spill.findFirstNonEmptyLine(rawCode); return Boolean((this.spill.DELETE_FILE_REGEX || /^(?:(?:#|\/\/)\s*)?=== DELETE_FILE:\s*(.+?)\s*===\s*$/).test(first)); }
   detectHeaderName(rawCode) { const m = this.spill.findFirstNonEmptyLine(rawCode).match(this.spill.FILE_TAG_REGEX); return m ? m.at(1) : (this.svgPreview?.hasSvg(rawCode) ? "image.svg" : null); }
 
+  /** Enregistre un item de suivi (unique ou segment virtuel) dans trackedBlocks. */
+  registerTrackedSegment(pre, seg, preExisting, insertAnchor = true) {
+    const item = this.controlsUi.buildTrackedBlockItem(pre, seg.headerName, preExisting, this);
+    item.isDeleteBlock = Boolean(seg.isDeleteBlock);
+    if (seg.isVirtualSegment) { item.isVirtualSegment = true; item.isLastVirtualSegment = Boolean(seg.isLastVirtualSegment); item.virtualRawCode = seg.code; }
+    item.blockSig = this.computeBlockSignature(seg.headerName, seg.code);
+    this.trackedBlocks.push(item);
+    if (insertAnchor) { pre.parentNode.insertBefore(item.placeholderEl, pre); pre.classList.add("gmc-collapsed-code"); }
+    const prevPurgeMsg = item.blockSig ? this.getPurgedMessageForTurn(pre, item.blockSig) : null;
+    if (prevPurgeMsg) this.purgeDomOnly(item, prevPurgeMsg, true);
+  }
+
   scan(preExisting = false) {
     this.pruneDisconnectedBlocks();
     for (const pre of document.querySelectorAll("pre")) {
@@ -233,13 +227,9 @@ class CodeBlockManager {
       const headerName = this.detectHeaderName(rawCode);
       if (!headerName || !this.controlsUi) continue;
       pre.setAttribute("data-gmc-processed", "true");
-      const item = this.controlsUi.buildTrackedBlockItem(pre, headerName, preExisting, this);
-      item.isDeleteBlock = isDel;
-      item.blockSig = this.computeBlockSignature(headerName, rawCode);
-      this.trackedBlocks.push(item);
-      this.preserveScrollAround(pre.parentElement || pre, () => { pre.parentNode.insertBefore(item.placeholderEl, pre); pre.classList.add("gmc-collapsed-code"); });
-      const prevPurgeMsg = item.blockSig ? this.getPurgedMessageForTurn(pre, item.blockSig) : null;
-      if (prevPurgeMsg) this.purgeDomOnly(item, prevPurgeMsg, true);
+      const merged = typeof this.spill.splitMergedBlocks === "function" ? this.spill.splitMergedBlocks(rawCode) : [];
+      if (merged.length > 1) merged.forEach((seg, idx) => this.registerTrackedSegment(pre, { ...seg, isVirtualSegment: true, isLastVirtualSegment: idx === merged.length - 1 }, preExisting, idx === 0));
+      else this.registerTrackedSegment(pre, { headerName, isDeleteBlock: isDel, code: rawCode }, preExisting, true);
     }
     this.groupTurnBlocks();
     for (const item of this.trackedBlocks) { this.attachHeaderControls(item.el, item); this.syncItem(item); }
