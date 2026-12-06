@@ -32,10 +32,11 @@ class FloatingBarUiHelper {
     if (/^\[BLOQU[EÉ]\]/i.test(evStr)) return { text: "⛔ [BLOQUÉ]", isNonFunc: true };
     if (/^\[TAILLE\]/i.test(evStr)) return { text: "⚠️ [TAILLE >250l]", isNonFunc: true };
     if (/^\[ATTENTE\]/i.test(evStr)) return { text: "⏳ [EN ATTENTE]", isNonFunc: true };
+    if (/^\[VERROUILL[EÉ]\]/i.test(evStr)) return { text: "🔒 [VERROUILLÉ]", isNonFunc: false };
+    if (/^\[D[ÉE]VERROUILL[EÉ]\]/i.test(evStr)) return { text: "🔓 [DÉVERROUILLÉ]", isNonFunc: false };
     if (/^\[COMPLET\]/i.test(evStr)) return { text: "✅ [COMPLET]", isNonFunc: false };
     return { text: "✅ [OK]", isNonFunc };
   }
-
   /** Initialise la barre flottante, ses 4 rangées, le sélecteur projet et tous ses boutons. */
   static buildBarElements() {
     let floatingBar = document.querySelector(".gmc-floating-bar");
@@ -89,7 +90,6 @@ class FloatingBarUiHelper {
     if (els.projectSelect.parentElement !== serviceRow) serviceRow.appendChild(els.projectSelect);
     return { floatingBar, serviceRow, projectRow, testsRow, domRow, els };
   }
-
   /** Attache les boutons rapides près du compositeur (Continue, jamais Suite seul -> erreurs serveur IA). */
   static attachQuickButtons(composerUi, els) {
     const mkQuick = (cls, text, title = "", hidden = false) => {
@@ -131,6 +131,7 @@ class FloatingBarUiHelper {
     }
     selectEl.value = cleanActive;
   }
+
   /** Synchronise la visibilité des boutons, badges et rangées de la barre flottante. */
   static syncBarVisibility(ctx) {
     const { floatingBar, projectRow, testsRow, domRow, els, watcherState, isStartingWatcher, tokenBudget, blockManager, canRequestCommitMsg, todoPanel, testActions, eventsCtrl, eventHistoryPanel } = ctx;
@@ -185,7 +186,6 @@ class FloatingBarUiHelper {
     toggleRow(testsRow, [els.testsBtn, els.rerunFailedBtn, els.testLogBtn, els.coverageBtn]);
     toggleRow(domRow, [els.eventPill, els.purgeBtn]);
   }
-
   /** Attache les écouteurs Chrome/DOM de cycle de vie et la boucle de scrutin. */
   static bindPageLifecycle(opts) {
     const { isAlive, eventsCtrl, chatInjector, getWatcherState, refreshState, scanAll, floatingBar, stopOrphanedInstance, tokenBudget, updateIndicators, composerUi, chunkSender } = opts;

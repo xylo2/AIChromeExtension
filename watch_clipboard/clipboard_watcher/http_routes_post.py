@@ -67,23 +67,31 @@ def _handle_post_git(handler: Any, path: str) -> bool:
     return False
 
 
-def _handle_restore_prev(handler: Any) -> None:
-    """Restaure un fichier depuis sa sauvegarde .prev et renvoie l'état mis à jour."""
-    body_rs = handler._read_json_body()
-    subj_rs: str = str(body_rs.get("file", body_rs.get("subject", ""))).strip()
+def _handle_restore_or_lock(handler: Any, path: str) -> bool:
+    """Gère la restauration .prev et le verrouillage manuel 🔒/🔓."""
+    if path not in ("/restore-file-prev", "/toggle-file-lock"):
+        return False
+    body = handler._read_json_body()
+    subj: str = str(body.get("file", body.get("subject", ""))).strip()
     asm = handler.assembler_ref
     if asm is None or not hasattr(asm, "protection"):
         handler._send_json(400, {"ok": False, "error": "Assembleur indisponible."})
-        return
-    ok_rs, msg_rs = asm.protection.restore_from_prev(subj_rs, assembler=asm)
+        return True
+    if path == "/restore-file-prev":
+        ok_op, msg_op = asm.protection.restore_from_prev(subj, assembler=asm)
+        locked_state: bool = asm.protection.is_locked(subj)
+    else:
+        ok_op, locked_state, msg_op = asm.protection.toggle_lock(subj, assembler=asm)
     prev_files: List[str] = asm.list_recent_prev_files() if hasattr(asm, "list_recent_prev_files") else []
-    handler._send_json(200 if ok_rs else 400, {"ok": ok_rs, "message": msg_rs, "error": "" if ok_rs else msg_rs, "last_event": getattr(asm, "last_event", None), "recent_events": list(getattr(asm, "recent_events", [])), "prev_files": prev_files})
+    locked_files: List[str] = asm.list_locked_files() if hasattr(asm, "list_locked_files") else []
+    staged_files: List[str] = asm.list_recent_staged_files() if hasattr(asm, "list_recent_staged_files") else []
+    handler._send_json(200 if ok_op else 400, {"ok": ok_op, "locked": locked_state, "message": msg_op, "error": "" if ok_op else msg_op, "last_event": getattr(asm, "last_event", None), "recent_events": list(getattr(asm, "recent_events", [])), "prev_files": prev_files, "locked_files": locked_files, "staged_files": staged_files})
+    return True
 
 
 def _handle_post_file_event(handler: Any, path: str) -> bool:
-    """Traite la sauvegarde TODO, la restauration .prev, l'assemblage direct et reset/ignore."""
-    if path == "/restore-file-prev":
-        _handle_restore_prev(handler)
+    """Traite la sauvegarde TODO, la restauration/verrou, l'assemblage direct et reset/ignore."""
+    if _handle_restore_or_lock(handler, path):
         return True
     if path == "/process-clipboard":
         raw_text: str = str(handler._read_json_body().get("text", ""))

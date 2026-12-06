@@ -10,6 +10,21 @@ from typing import Any, List, Optional, Tuple
 MALFORMED_HEADER_RE = re.compile(r"^[ \t]*(?:(?:#|//)\s*)?={2,}\s*FILE(?:_PART)?\b.*$", re.MULTILINE)
 VALID_HEADER_LINE_RE = re.compile(r"^(?:(?:#|//)\s*)?=== (FILE|FILE_PART):\s*(.+?)\s*===$")
 PART_SPEC_RE = re.compile(r"^\d+\s*(?:/\s*\d+)?$")
+END_FILE_LINE_RE = re.compile(r"(?m)^[ \t]*(?:#\s*)?=== END_FILE ===[ \t]*$")
+
+
+def clean_block_lines(raw_block: str, strip_lang_tags: List[str]) -> str:
+    """Retire les marqueurs de fin, les clôtures Markdown et les espaces superflus."""
+    truncated: str = next(iter(END_FILE_LINE_RE.split(raw_block, maxsplit=1)), "")
+    lines: List[str] = truncated.strip("\n").splitlines()
+    fence: str = chr(96) * 3
+    if next(iter(lines), "").lstrip().startswith(fence):
+        lines = lines[1:]
+        if lines and next(iter(lines), "").strip() in strip_lang_tags:
+            lines = lines[1:]
+    if lines and lines[-1].strip().startswith(fence):
+        lines = lines[:-1]
+    return "\n".join(ln.rstrip() for ln in lines).rstrip()
 
 
 def find_broken_headers(clean_raw: str) -> List[str]:
@@ -52,12 +67,23 @@ def cleanup_excess_parts(temp_base_path: str, start: int, end: int) -> None:
         meta_path: str = f"{temp_base_path}.meta"
         if os.path.exists(meta_path):
             os.remove(meta_path)
+def push_history_event(assembler: Any, event_text: str) -> None:
+    """Conserve uniquement le dernier statut de chacun des 10 derniers fichiers."""
+    assembler.last_event = event_text
+    subject: str = assembler._extract_event_subject(event_text)
+    assembler.recent_events = [
+        ev for ev in assembler.recent_events if assembler._extract_event_subject(ev) != subject
+    ][-9:] + [event_text]
+
+
 def reset_assembler_event(assembler: Any, subject: str) -> None:
     """Purge le cache, l'historique et les erreurs associés à subject."""
     clean_sub: str = assembler._extract_event_subject(subject)
     if not clean_sub:
         return
     assembler._purge_file_cache(clean_sub)
+    if hasattr(assembler, "protection") and hasattr(assembler.protection, "locks"):
+        assembler.protection.locks.clear_staged(clean_sub)
     assembler.recent_events = [ev for ev in assembler.recent_events if assembler._extract_event_subject(ev) != clean_sub]
     if assembler.last_syntax_error and assembler.last_syntax_error.get("file") == clean_sub:
         assembler.last_syntax_error = None
@@ -96,6 +122,8 @@ def _sync_batch_total(temp_base_path: str, total_parts: Optional[int], max_parts
             mf.write(new_sig + "\n")
     elif os.path.exists(meta_path):
         os.remove(meta_path)
+
+
 def assemble_partial_file(assembler: Any, header: str, clean_code: str) -> None:
     """Enregistre un fragment dans le cache miroir et tente l'assemblage complet."""
     rel_path, part_info = [x.strip() for x in header.split("|", 1)]
@@ -120,7 +148,10 @@ def assemble_partial_file(assembler: Any, header: str, clean_code: str) -> None:
 def _write_assembled_output(
     assembler: Any, target_path: str, full_source: str, ok_tag: str, ok_detail: str
 ) -> None:
-    """Vérifie l'absence de troncature, sauvegarde .prev et écrit le fichier assemblé."""
+    """Délègue l'écriture sécurisée (avec support verrouillage 🔒/.staged) à assembler."""
+    if hasattr(assembler, "_write_validated_content"):
+        assembler._write_validated_content(target_path, full_source, ok_tag=ok_tag, ok_detail=ok_detail)
+        return
     if hasattr(assembler, "_check_truncation_before_write") and assembler._check_truncation_before_write(
         target_path, full_source
     ):

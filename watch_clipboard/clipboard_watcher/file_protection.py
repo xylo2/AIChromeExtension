@@ -1,15 +1,16 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Copyright (C) 2026 Utilisateur_A
-"""Sauvegarde .prev avant écrasement, diff unifié et restauration de fichiers."""
+"""Sauvegarde .prev avant écrasement, verrouillage .staged, diff unifié et restauration."""
 
 import difflib
 import os
 import shutil
-from typing import Any, Callable, List, Optional, Tuple
+from typing import Any, Callable, List, Optional, Set, Tuple
+from clipboard_watcher.file_lock_manager import FileLockManager
 
 
 class FileProtectionManager:
-    """Gère les sauvegardes .prev dans .watch_clipboard, le diff unifié et la restauration."""
+    """Gère les sauvegardes .prev dans .watch_clipboard, le verrouillage 🔒 et la restauration."""
 
     def __init__(
         self,
@@ -18,15 +19,18 @@ class FileProtectionManager:
         is_within_roots_fn: Callable[[str, List[str]], bool],
         encoding: str = "utf-8",
     ) -> None:
-        """Initialise les chemins racine et cache miroir pour les sauvegardes .prev."""
+        """Initialise les chemins racine, cache miroir et gestionnaire de verrous."""
         self.base_dir: str = os.path.realpath(base_dir)
         self.temp_dir: str = os.path.realpath(temp_dir)
         self._is_within_allowed_roots = is_within_roots_fn
         self.encoding: str = encoding
+        self.locks: FileLockManager = FileLockManager(
+            self.base_dir, self.temp_dir, is_within_roots_fn, encoding=encoding
+        )
 
     def _resolve_pair(self, rel_path: str) -> Optional[Tuple[str, str]]:
         """Résout et valide le couple (fichier_cible, sauvegarde_prev) sous base_dir."""
-        clean_rel: str = str(rel_path or "").strip().replace("\\", "/").lstrip("/")
+        clean_rel: str = FileLockManager.normalize_rel(rel_path)
         if not clean_rel or clean_rel.startswith("/") or os.path.isabs(clean_rel):
             return None
         target_p: str = os.path.realpath(os.path.join(self.base_dir, clean_rel))
@@ -37,12 +41,47 @@ class FileProtectionManager:
             return None
         return target_p, prev_p
 
+    def is_locked(self, rel_path: str) -> bool:
+        """Indique si rel_path est verrouillé manuellement."""
+        return self.locks.is_locked(rel_path)
+
+    def has_staged_content(self, rel_path: str) -> bool:
+        """Indique si une mise à jour .staged est en attente pour rel_path."""
+        return self.locks.has_staged_content(rel_path)
+
+    def stage_content(self, rel_path: str, content: str) -> bool:
+        """Stocke content dans .watch_clipboard/<chemin>.staged tant que verrouillé."""
+        return self.locks.stage_content(rel_path, content)
+    def load_locked_files(self) -> Set[str]:
+        """Retourne l'ensemble des fichiers actuellement verrouillés."""
+        return self.locks.load_locked_files()
+
+    def toggle_lock(self, rel_path: str, assembler: Any = None) -> Tuple[bool, bool, str]:
+        """Bascule le cadenas 🔒/🔓 et applique un éventuel .staged au déverrouillage."""
+        clean_rel: str = FileLockManager.normalize_rel(rel_path)
+        pair = self.locks.resolve_pair(clean_rel)
+        if pair is None:
+            return False, False, "Chemin relatif non autorisé."
+        target_p, staged_p = pair
+        locked: Set[str] = self.locks.load_locked_files()
+        if clean_rel not in locked:
+            locked.add(clean_rel)
+            self.locks.save_locked_files(locked)
+            if assembler is not None and hasattr(assembler, "_record_event"):
+                assembler._record_event("VERROUILLÉ", target_p, "verrou manuel 🔒")
+            return True, True, f"Fichier '{clean_rel}' verrouillé 🔒."
+        locked.discard(clean_rel)
+        self.locks.save_locked_files(locked)
+        if self.locks.apply_staged_if_present(target_p, staged_p, self.backup_before_overwrite, assembler):
+            return True, False, f"Fichier '{clean_rel}' déverrouillé 🔓 et mis à jour (.staged appliqué)."
+        if assembler is not None and hasattr(assembler, "_record_event"):
+            assembler._record_event("DÉVERROUILLÉ", target_p, "verrou levé 🔓")
+        return True, False, f"Fichier '{clean_rel}' déverrouillé 🔓."
+
     def backup_before_overwrite(self, target_path: str) -> bool:
         """Copie le fichier existant vers .watch_clipboard/<chemin>.prev avant écrasement."""
         target_real: str = os.path.realpath(target_path)
-        if not os.path.isfile(target_real):
-            return False
-        if not self._is_within_allowed_roots(target_real, [self.base_dir]):
+        if not os.path.isfile(target_real) or not self._is_within_allowed_roots(target_real, [self.base_dir]):
             return False
         rel_path: str = os.path.relpath(target_real, self.base_dir).replace("\\", "/")
         pair = self._resolve_pair(rel_path)
@@ -52,6 +91,7 @@ class FileProtectionManager:
         os.makedirs(os.path.dirname(prev_p) or ".", exist_ok=True)
         shutil.copy2(target_real, prev_p)
         return True
+
     def has_prev_backup(self, rel_path: str) -> bool:
         """Indique si une sauvegarde .prev valide existe pour rel_path."""
         pair = self._resolve_pair(rel_path)
@@ -72,14 +112,7 @@ class FileProtectionManager:
             with open(target_p, "r", encoding=self.encoding, errors="replace") as f_cur:
                 cur_lines = f_cur.read().splitlines()
         diff_lines: List[str] = list(
-            difflib.unified_diff(
-                old_lines,
-                cur_lines,
-                fromfile=f"a/{rel_path} (.prev)",
-                tofile=f"b/{rel_path} (actuel)",
-                n=context_lines,
-                lineterm="",
-            )
+            difflib.unified_diff(old_lines, cur_lines, fromfile=f"a/{rel_path} (.prev)", tofile=f"b/{rel_path} (actuel)", n=context_lines, lineterm="")
         )
         return True, ("\n".join(diff_lines) or "Aucune différence avec la sauvegarde .prev."), ""
 
@@ -91,6 +124,7 @@ class FileProtectionManager:
         target_p, prev_p = pair
         if not os.path.isfile(prev_p):
             return False, f"Aucune sauvegarde .prev disponible pour '{rel_path}'."
+        self.locks.clear_staged(rel_path)
         os.makedirs(os.path.dirname(target_p) or ".", exist_ok=True)
         shutil.copy2(prev_p, target_p)
         if assembler is not None:

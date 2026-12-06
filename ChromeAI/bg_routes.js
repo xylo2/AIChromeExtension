@@ -113,6 +113,7 @@ class BgMessageRouter {
       GET_HEADER_ERROR: () => this.getJson("/last-header-error", 5000, "Erreur en-tête indisponible."),
       GET_FILE_PREV_DIFF: () => this.getJson("/diff-file-prev?file=" + enc(String(message.file || message.subject || "")), 5000, "Diff .prev indisponible."),
       RESTORE_FILE_PREV: () => this.postJson("/restore-file-prev", { file: String(message.file || message.subject || "") }, 5000, "Restauration .prev KO."),
+      TOGGLE_FILE_LOCK: () => this.postJson("/toggle-file-lock", { file: String(message.file || message.subject || "") }, 5000, "Verrouillage KO."),
       PROCESS_CLIPBOARD_DIRECT: () => this.postJson("/process-clipboard", { text: String(message.text || "") }, 6000, "Assemblage direct KO."),
       RESET_FILE_EVENT: () => this.postJson("/reset-file-event", { subject: String(message.subject || "") }, 5000, "Réinitialisation KO."),
       IGNORE_FILE_EVENT: () => this.postJson("/ignore-file-event", { subject: String(message.subject || "") }, 5000, "Ignorer KO."),

@@ -5,14 +5,16 @@
 """Module assembler.py."""
 import os
 import re
-from typing import Dict, List, Optional, Set
+from typing import Callable, Dict, List, Optional, Set
 from clipboard_watcher.config import WatcherConfig
 from clipboard_watcher.file_protection import FileProtectionManager
 from clipboard_watcher.part_assembler import (
     MALFORMED_HEADER_RE,
     assemble_partial_file,
+    clean_block_lines,
     cleanup_excess_parts,
     find_broken_headers,
+    push_history_event,
     reset_assembler_event,
 )
 from clipboard_watcher.project_resolver import list_workspace_projects, validate_workspace_rel_path
@@ -27,7 +29,6 @@ class FileAssembler:
     """Analyse les blocs extraits du presse-papiers, nettoie et assemble les fichiers cibles."""
 
     FILE_HEADER_PATTERN: str = r"(?m)^[ \t]*(?:#\s*)?=== FILE(?:_PART)?:\s*(.+?)\s*===[ \t]*"
-    END_FILE_PATTERN: str = r"(?m)^[ \t]*(?:#\s*)?=== END_FILE ===[ \t]*$"
     MAX_SOURCE_LINES: int = 250
 
     def __init__(self, base_dir: str, config: WatcherConfig) -> None:
@@ -117,17 +118,8 @@ class FileAssembler:
         return candidate
 
     def _clean_block_lines(self, raw_block: str) -> str:
-        """Retire les marqueurs de fin, les clôtures Markdown et les espaces superflus."""
-        truncated: str = next(iter(re.split(self.END_FILE_PATTERN, raw_block, maxsplit=1)), "")
-        lines: List[str] = truncated.strip("\n").splitlines()
-        fence: str = chr(96) * 3
-        if next(iter(lines), "").lstrip().startswith(fence):
-            lines = lines[1:]
-            if lines and next(iter(lines), "").strip() in self.config.strip_lang_tags:
-                lines = lines[1:]
-        if lines and lines[-1].strip().startswith(fence):
-            lines = lines[:-1]
-        return "\n".join(ln.rstrip() for ln in lines).rstrip()
+        """Délègue le nettoyage des marqueurs de fin et clôtures Markdown."""
+        return clean_block_lines(raw_block, self.config.strip_lang_tags)
 
     @staticmethod
     def _extract_event_subject(event_text: str) -> str:
@@ -135,21 +127,22 @@ class FileAssembler:
         m = re.match(r"^\[[^\]]+\]\s+([^\s(]+)", event_text.strip())
         return m.group(1) if m else event_text.strip()
 
-    def _push_history(self, event_text: str) -> None:
-        """Conserve uniquement le dernier statut de chacun des 10 derniers fichiers."""
-        self.last_event = event_text
-        subject: str = self._extract_event_subject(event_text)
-        self.recent_events = [ev for ev in self.recent_events if self._extract_event_subject(ev) != subject][-9:] + [event_text]
+    def _filter_recent_subjects(self, predicate: Callable[[str], bool]) -> List[str]:
+        """Filtre les sujets uniques de l'historique récent selon predicate."""
+        subjects = dict.fromkeys(self._extract_event_subject(e) for e in self.recent_events)
+        return [s for s in subjects if s and predicate(s)]
 
     def list_recent_prev_files(self) -> List[str]:
-        """Retourne les fichiers de l'historique récent disposant d'une sauvegarde .prev."""
-        found: List[str] = []
-        for ev in self.recent_events:
-            subj: str = self._extract_event_subject(ev)
-            if subj and subj not in found and self.protection.has_prev_backup(subj):
-                found.append(subj)
-        return found
+        """Retourne les fichiers récents disposant d'une sauvegarde .prev."""
+        return self._filter_recent_subjects(self.protection.has_prev_backup)
 
+    def list_locked_files(self) -> List[str]:
+        """Retourne la liste triée des fichiers verrouillés manuellement 🔒."""
+        return sorted(self.protection.load_locked_files())
+
+    def list_recent_staged_files(self) -> List[str]:
+        """Retourne les fichiers récents disposant d'un contenu .staged en attente."""
+        return self._filter_recent_subjects(self.protection.has_staged_content)
     def _record_processed_header(self, header: str) -> None:
         """Enregistre l'en-tête exact reçu pour acquittement auprès de ChromeAI."""
         norm_hdr: str = " ".join(header.strip().replace("\\", "/").split())
@@ -160,7 +153,7 @@ class FileAssembler:
     def _record_event(self, tag: str, target_path: str, detail: str = "") -> None:
         """Formate et mémorise un événement horodaté pour un fichier cible."""
         rel_display: str = os.path.relpath(target_path, self.base_dir).replace(chr(92), "/")
-        self._push_history(f"[{tag}] {rel_display}" + (f" ({detail})" if detail else ""))
+        push_history_event(self, f"[{tag}] {rel_display}" + (f" ({detail})" if detail else ""))
 
     def _purge_file_cache(self, rel_display: str) -> None:
         """Supprime tous les fragments et métadonnées du fichier dans .watch_clipboard."""
@@ -168,6 +161,7 @@ class FileAssembler:
             cleanup_excess_parts(self.resolve_temp_path(rel_display), 1, self.config.max_parts)
         except (UnsafePathError, ValueError, OSError):
             pass
+
     def reset_event_entry(self, subject: str) -> None:
         """Réinitialise le statut d'un fichier, purge son cache et efface ses erreurs."""
         reset_assembler_event(self, subject)
@@ -188,39 +182,40 @@ class FileAssembler:
         self._purge_file_cache(rel_display)
         self.last_syntax_error = trunc_err
         self._record_event("TRUNC", target_path, f"ligne {trunc_err['line']}")
-        print(f"[TRUNC] {rel_display}:{trunc_err['line']} -> {trunc_err['message']}")
         return True
 
     def _verify_written_syntax(self, target_path: str, ok_tag: str = "OK", ok_detail: str = "") -> None:
         """Contrôle la syntaxe et la taille du fichier écrit puis met à jour l'historique."""
         SyntaxChecker.verify_written_file(self, target_path, ok_tag=ok_tag, ok_detail=ok_detail)
 
-    def _write_single_file(self, header: str, clean_code: str) -> None:
-        """Vérifie l'absence de troncature, sauvegarde .prev, écrit et valide la syntaxe."""
-        target_path: str = self.resolve_target_path(header)
-        cleanup_excess_parts(self.resolve_temp_path(header), 1, self.config.max_parts)
-        if self._check_truncation_before_write(target_path, clean_code):
+    def _write_validated_content(self, target_path: str, full_source: str, ok_tag: str = "OK", ok_detail: str = "") -> None:
+        """Vérifie troncature, respecte le verrou 🔒 (.staged) ou écrit sur disque."""
+        if self._check_truncation_before_write(target_path, full_source):
+            return
+        rel_display: str = os.path.relpath(target_path, self.base_dir).replace(chr(92), "/")
+        if self.protection.is_locked(rel_display):
+            self.protection.stage_content(rel_display, full_source + "\n")
+            self._record_event("VERROUILLÉ", target_path, "en attente .staged 🔒")
             return
         self.protection.backup_before_overwrite(target_path)
         os.makedirs(os.path.dirname(target_path) or ".", exist_ok=True)
         with open(target_path, "w", encoding=self.config.encoding, newline="\n") as f_out:
-            f_out.write(clean_code + "\n")
-        self._verify_written_syntax(target_path, ok_tag="OK")
+            f_out.write(full_source + "\n")
+        self._verify_written_syntax(target_path, ok_tag=ok_tag, ok_detail=ok_detail)
 
-    def _record_broken_headers(self, broken_headers: List[str]) -> None:
-        """Mémorise les en-têtes malformés et émet l'événement [ENTÊTE CASSÉ]."""
-        first_bad: str = broken_headers[0]
-        msg: str = f"En-tête FILE/FILE_PART malformé : '{first_bad}'"
-        self.last_header_error = {"headers": broken_headers, "message": msg}
-        self._push_history(f"[ENTÊTE CASSÉ] {first_bad}")
-        print(f"[ENTÊTE CASSÉ] {msg}")
+    def _write_single_file(self, header: str, clean_code: str) -> None:
+        """Nettoie les fragments résiduels et écrit ou met en attente le fichier cible."""
+        target_path: str = self.resolve_target_path(header)
+        cleanup_excess_parts(self.resolve_temp_path(header), 1, self.config.max_parts)
+        self._write_validated_content(target_path, clean_code, ok_tag="OK")
 
     def process_text(self, raw: str) -> int:
         """Découpe le texte du presse-papiers en blocs FILE/FILE_PART et écrit les fichiers."""
         clean_raw: str = raw.replace("\u00a0", " ").replace("\r\n", "\n").replace("\r", "\n")
         broken_headers: List[str] = find_broken_headers(clean_raw)
         if broken_headers:
-            self._record_broken_headers(broken_headers)
+            self.last_header_error = {"headers": broken_headers, "message": f"En-tête FILE/FILE_PART malformé : '{broken_headers[0]}'"}
+            push_history_event(self, f"[ENTÊTE CASSÉ] {broken_headers[0]}")
             return 0
         parts: List[str] = re.split(self.FILE_HEADER_PATTERN, clean_raw)
         if len(parts) < 3:
@@ -240,7 +235,7 @@ class FileAssembler:
                 blocked_event = f"[BLOQUÉ] {exc}"
                 invalid_headers.append(header)
                 self._record_processed_header(header)
-                self._push_history(blocked_event)
+                push_history_event(self, blocked_event)
         if invalid_headers:
             self.last_path_error = {"headers": invalid_headers, "allowed_projects": list_workspace_projects(self.base_dir), "message": blocked_event or ""}
         elif updated > 0:

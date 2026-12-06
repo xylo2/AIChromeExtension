@@ -30,17 +30,17 @@ def _handle_status_get(handler: Any, params: dict) -> None:
     """Retourne l'état courant du service et des outils du projet sélectionné."""
     custom_runner: str = next(iter(params.get("test_runner", [])), "")
     project: str = next(iter(params.get("project", [])), "").strip()
-    if handler.assembler_ref is not None and hasattr(handler.assembler_ref, "set_active_project"):
-        handler.assembler_ref.set_active_project(project)
+    asm = handler.assembler_ref
+    if asm is not None and hasattr(asm, "set_active_project"):
+        asm.set_active_project(project)
+    base_real: str = os.path.realpath(handler.target_dir)
     proj_dir: str = handler._resolve_project_dir(project)
     test_script: Optional[str] = handler._resolve_test_runner_path(custom_runner, project=project)
     has_tests: bool = bool(test_script and os.path.isfile(test_script))
-    asm = handler.assembler_ref
-    prev_files: List[str] = asm.list_recent_prev_files() if asm is not None and hasattr(asm, "list_recent_prev_files") else []
     handler._send_json(200, {
         "status": "running", "service": "watch_clipboard", "pid": os.getpid(),
-        "target_dir": os.path.realpath(handler.target_dir),
-        "active_project": os.path.relpath(proj_dir, os.path.realpath(handler.target_dir)).replace("\\", "/") if proj_dir != os.path.realpath(handler.target_dir) else "",
+        "target_dir": base_real,
+        "active_project": os.path.relpath(proj_dir, base_real).replace("\\", "/") if proj_dir != base_real else "",
         "active_project_dir": proj_dir,
         "command": " ".join(shlex.quote(a) for a in [sys.executable, *sys.argv]),
         "has_run_tests_clip": has_tests,
@@ -52,7 +52,9 @@ def _handle_status_get(handler: Any, params: dict) -> None:
         "test_runner_path": test_script if has_tests else None,
         "last_event": getattr(asm, "last_event", None),
         "recent_events": list(getattr(asm, "recent_events", [])),
-        "prev_files": prev_files,
+        "prev_files": asm.list_recent_prev_files() if asm and hasattr(asm, "list_recent_prev_files") else [],
+        "locked_files": asm.list_locked_files() if asm and hasattr(asm, "list_locked_files") else [],
+        "staged_files": asm.list_recent_staged_files() if asm and hasattr(asm, "list_recent_staged_files") else [],
         "processed_headers": list(getattr(asm, "processed_headers", [])),
         "processed_seq": int(getattr(asm, "processed_seq", 0)),
         "has_syntax_error": bool(getattr(asm, "last_syntax_error", None)),
