@@ -15,17 +15,6 @@
   - *Attendus* :
     1. Supprimer le repli silencieux `git add -A` sans chemin dans `GitOperations._execute_commit` : exiger une liste explicite de fichiers validés (ou au minimum restreindre au sous-projet actif après confirmation), et retourner une erreur explicite si aucun fichier cible n'est fourni.
     2. Persister la sélection par projet (`savedGitSelectedFilesByProject`) dans `git_panel.js`, l'afficher dans le bouton/confirmation de commit (`📋✅ Commit (N fichier(s))`) et refuser le commit si la sélection est vide ou a divergé.
-- [ ] **3.24 [WATCHER CLI & SUIVI] Zéro erreur silencieuse, horodatage & logs explicites**
-  (`watch_clipboard/clipboard_watcher/assembler.py`,
-  `watch_clipboard/clipboard_watcher/part_assembler.py`,
-  `watch_clipboard/clipboard_watcher/watcher.py`,
-  `ChromeAI/event_history_panel.js`) :
-  - *Besoin* : ne plus dépendre uniquement de l'extension navigateur pour signaler les anomalies (lorsque l'extension est cassée, le watcher est lancé manuellement dans une console PowerShell), rendre les logs d'assemblage explicites et horodater chaque entrée dans `Suivi d'assemblage` pour vérifier immédiatement qu'une nouvelle modification d'un même fichier a bien été prise en compte.
-  - *Attendus* :
-    1. Afficher systématiquement un diagnostic explicite (via `SyntaxChecker._safe_print(..., flush=True)`) pour tout événement bloquant ou anormal : `[BLOQUÉ]`, `[ENTÊTE CASSÉ]`, `[TRUNC]`, `[VERROUILLÉ]`, `[SUPPRIMÉ]`, `[RESTAURÉ]` et erreur de syntaxe/taille.
-    2. Dans `ClipboardWatcher._handle_clipboard_text`, afficher un message explicite sur la console lorsque `has_file_tags(current)` est vrai mais que `process_text(current) == 0` au lieu de rester silencieux.
-    3. Préciser le numéro de la partie qui vient d'être reçue lors de l'assemblage final (`[COMPLET] ... (partie 4/4 reçue -> 4/4)`) ainsi que la liste des blocs traités dans `--> Bloc(s) traité(s)`.
-    4. Horodater (`HH:MM:SS`) chaque ligne d'événement dans `push_history_event` et l'afficher dans la popin `Suivi d'assemblage` (`event_history_panel.js`).
 - [ ] **3.22 Récupération des débordements hors carte `<pre>` imbriquée (Google AI Mode)**
   (`ChromeAI/spill_detector.js`, `ChromeAI/block_controls_ui.js`) :
   - *Cause* : lorsque Google AI Mode coupe une carte code longue (`.aiModeUiCodeBlock__Container`), le `<pre>` est encapsulé à plus de 3 niveaux de profondeur ou dans un conteneur frère des `<p>` débordés (`proc = self._run(...)`), empêchant `findEdgeSibling` et `scanDirection` de rattacher les lignes suivantes avant un `=== END_FILE ===` tronqué.
