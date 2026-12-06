@@ -7,14 +7,6 @@
   - *Attendus* :
     1. Détecter les chemins de fichiers de tests dans `event_history_panel.js` et afficher un bouton d'action rapide à côté du fichier dans `Suivi d'assemblage`.
     2. Transmettre ce fichier cible à `POST /run-tests` (`test_actions.js` -> `test_runner_api.py`) pour n'exécuter que les tests de ce module (sans `--min-coverage`).
-- [ ] **3.26 [COPIE BLOC] Fiabiliser le clic unique de copie d'un bloc (zéro « bourrinage »)**
-  (`ChromeAI/block_ack_helper.js`, `ChromeAI/block_controls_ui.js`,
-  `ChromeAI/block_manager.js`, `ChromeAI/turn_grouper.js`) :
-  - *Problème* : il faut parfois cliquer à répétition sur l'icône de copie d'un bloc individuel pour qu'il soit effectivement pris en compte et purgé.
-  - *Causes probables & attendus* :
-    1. **Capture immédiate du payload au `pointerdown`/`click` + anti-double-clic** : figer immédiatement le code extrait (`extractSingleItemCode`) au déclenchement du clic avant tout re-rendu DOM du `<pre>` pendant le streaming, et ignorer les clics concurrents tant que `awaitingWatcherAck` est actif.
-    2. **Envoi rapide vers `/process-clipboard` (`PROCESS_CLIPBOARD_DIRECT`)** : ne plus attendre 800 ms avant le repli HTTP direct ; déclencher `PROCESS_CLIPBOARD_DIRECT` dès que le presse-papiers échoue ou après un court délai (≤ 300 ms) si `REFRESH_STATUS` n'a pas encore incrémenté `processed_header_counts`, et mettre à jour le libellé de la ligne de groupe (`rowLbl`) dès l'acquittement.
-    3. **Stabilité des boutons dans les cartes groupées** : empêcher `renderGroupMembersList` (`MutationObserver` toutes les 300 ms) de recréer/détacher le bouton `m._groupPurgeBtn` ou `item.placeholderPurgeBtn` pendant le clic.
 - [ ] **3.25 [GIT WORKFLOW] Sécuriser le périmètre exact du `git commit` (interdire `git add -A` involontaire)**
   (`ChromeAI/git_panel.js`, `ChromeAI/bg_routes.js`,
   `watch_clipboard/clipboard_watcher/git_api.py`,

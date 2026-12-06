@@ -49,6 +49,7 @@ class WatcherBackgroundService {
     const stored = await chrome.storage.local.get("activeWorkspaceProject");
     return (stored.activeWorkspaceProject || "").trim();
   }
+
   /** Ajoute le paramètre ?project=... à une URL HTTP locale si un projet est actif. */
   appendProjectQuery(endpoint, project) {
     const clean = (project || "").trim();
@@ -98,6 +99,7 @@ class WatcherBackgroundService {
       hasPathError: Boolean(data.has_path_error), hasHeaderError: Boolean(data.has_header_error),
       testRunnerPath: data.test_runner_path || null, lastEvent: data.last_event || null,
       recentEvents: Array.isArray(data.recent_events) ? data.recent_events : [],
+      eventTimestamps: data.event_timestamps && typeof data.event_timestamps === "object" ? data.event_timestamps : {},
       prevFiles: Array.isArray(data.prev_files) ? data.prev_files : [],
       lockedFiles: Array.isArray(data.locked_files) ? data.locked_files : [],
       stagedFiles: Array.isArray(data.staged_files) ? data.staged_files : [],
@@ -122,7 +124,7 @@ class WatcherBackgroundService {
       running: false, targetDir: null, activeProject, pid: null, command: null,
       hasRunTestsClip: false, hasExporter: false, hasBuildPackage: false,
       hasGit: false, hasTodo: false, hasSyntaxError: false, hasPathError: false, hasHeaderError: false,
-      testRunnerPath: null, lastEvent: null, recentEvents: [], prevFiles: [], lockedFiles: [], stagedFiles: [],
+      testRunnerPath: null, lastEvent: null, recentEvents: [], eventTimestamps: {}, prevFiles: [], lockedFiles: [], stagedFiles: [],
       processedHeaders: [], processedHeaderCounts: {}, processedSeq: 0,
       configuredTestRunner: customRunner || this.DEFAULT_TEST_RUNNER,
       checkedAt: new Date().toLocaleTimeString()
@@ -138,7 +140,7 @@ class WatcherBackgroundService {
         if (data?.status === "running") await this.applyRemoteStatusData(state, data, activeProject);
       }
     } catch (_err) { state.running = false; } finally { this.isChecking = false; }
-    const sig = [state.running, state.targetDir, state.activeProject, state.pid, state.hasRunTestsClip, state.hasExporter, state.hasBuildPackage, state.hasGit, state.hasTodo, state.hasSyntaxError, state.hasPathError, state.hasHeaderError, state.lastEvent, state.recentEvents.join(";"), state.prevFiles.join(";"), state.lockedFiles.join(";"), state.stagedFiles.join(";"), state.processedSeq].join("|");
+    const sig = [state.running, state.targetDir, state.activeProject, state.pid, state.hasRunTestsClip, state.hasExporter, state.hasBuildPackage, state.hasGit, state.hasTodo, state.hasSyntaxError, state.hasPathError, state.hasHeaderError, state.lastEvent, state.recentEvents.join(";"), JSON.stringify(state.eventTimestamps), state.prevFiles.join(";"), state.lockedFiles.join(";"), state.stagedFiles.join(";"), state.processedSeq].join("|");
     await chrome.storage.local.set({ watchClipboardState: state });
     this.updateBadge(state.running);
     if (forceBroadcast || this.lastKnownSignature !== sig) { this.lastKnownSignature = sig; await this.broadcastStateToTabs(state); }
@@ -177,6 +179,7 @@ class WatcherBackgroundService {
     })();
     return this.activeStartPromise;
   }
+
   /** Arrête le serveur local watch_clipboard via POST /shutdown. */
   async stopWatcher() {
     try {

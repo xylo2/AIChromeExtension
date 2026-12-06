@@ -24,7 +24,7 @@ class FloatingBarUiHelper {
 
   /** Formate un libellé d'état synthétique sans exposer de nom de fichier. */
   static formatCleanEventPill(watcherState) {
-    const evStr = String(watcherState?.lastEvent || "").trim();
+    const evStr = String(watcherState?.lastEvent || "").trim().replace(/^\d{2}:\d{2}:\d{2}\s+/, "");
     const isNonFunc = Boolean(watcherState?.hasSyntaxError || watcherState?.hasHeaderError || /^\[(?:SYNTAXE|TRUNC|ATTENTE|BLOQU[EÉ]|TAILLE|ENT[ÊE]TE CASS[ÉE])\]/i.test(evStr));
     if (watcherState?.hasHeaderError || /^\[ENT[ÊE]TE CASS[ÉE]\]/i.test(evStr)) return { text: "⚠️ [ENTÊTE CASSÉ]", isNonFunc: true };
     if (/^\[TRUNC\]/i.test(evStr)) return { text: "⚠️ [TRUNC]", isNonFunc: true };
@@ -69,11 +69,10 @@ class FloatingBarUiHelper {
     const mk = (parent, cls, text, title, hidden, aria) => FloatingBarUiHelper.makeBarButton(floatingBar, parent, cls, text, title, hidden, aria);
     const els = {
       statusPill: mk(serviceRow, "gmc-global-status-pill offline", "🔴 Watcher OFF", "Démarrer ou inspecter Watch Clipboard", false, "Statut Watch Clipboard"),
-      projectSelect,
-      budgetPill,
+      projectSelect, budgetPill,
       autoSyntaxBtn: mk(serviceRow, "gmc-auto-syntax-btn", "⚡ Fix ON", "Corriger automatiquement les erreurs de syntaxe", true, "Correction automatique de syntaxe"),
       autoTestBtn: mk(serviceRow, "gmc-auto-test-btn", "🔄 Cycle OFF", "Enchaîner automatiquement copie, Continue et tests", true, "Cycle automatique complet"),
-      newChatBtn: mk(projectRow, "gmc-new-chat-btn", "🆕 Nouveau chat", "Ouvrir une nouvelle conversation AI vierge", true, "Ouvrir un nouveau chat"),
+      newChatBtn: mk(projectRow, "gmc-new-chat-btn", "🆕 Nouveau chat", "Ouvre une nouvelle conversation AI vierge", true, "Ouvre un nouveau chat"),
       todoBtn: mk(projectRow, "gmc-todo-btn", "📝 TODO", "Afficher le fichier TODO.md du projet actif", true, "Afficher TODO.md"),
       exportBtn: mk(projectRow, "gmc-export-btn", "📦 Exporter le projet", "Exporter le projet vers le chat", true, "Exporter le projet"),
       buildBtn: mk(projectRow, "gmc-build-btn", "🔨 Générer le package", "Générer le package (tools/build_package.py)", true, "Générer le package"),
@@ -91,7 +90,6 @@ class FloatingBarUiHelper {
     if (els.projectSelect.parentElement !== serviceRow) serviceRow.appendChild(els.projectSelect);
     return { floatingBar, serviceRow, projectRow, testsRow, domRow, els };
   }
-
   /** Attache les boutons rapides près du compositeur (Continue, jamais Suite seul -> erreurs serveur IA). */
   static attachQuickButtons(composerUi, els) {
     const mkQuick = (cls, text, title = "", hidden = false) => {
@@ -111,6 +109,7 @@ class FloatingBarUiHelper {
     els.consignesBtn = mkQuick("gmc-composer-consignes", "⚡ Consignes ▾", "Insérer une consigne dans le champ (sans envoyer)");
     els.excuseBtn = mkQuick("gmc-composer-excuse", "🎲 Excuse", "Insérer une excuse");
   }
+
   /** Met à jour les options du sélecteur déroulant de projets. */
   static renderProjectOptions(selectEl, projects, activeProj) {
     const cleanActive = String(activeProj || "").trim();

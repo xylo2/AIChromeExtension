@@ -29,6 +29,7 @@ class TestFileAssembler(unittest.TestCase):
         payload: str = "  \u00a0=== FILE: src/hello.py ===\nprint('Bonjour')\n=== END_FILE ===\nNote ignorée\n"
         self.assertEqual(self.assembler.process_text(payload), 1)
         self.assertEqual(self.assembler.last_event, "[OK] src/hello.py")
+        self.assertRegex(self.assembler.event_timestamps.get("src/hello.py", ""), r"^\d{2}:\d{2}:\d{2}$")
         with open(os.path.join(self.base_dir, "src", "hello.py"), "r", encoding="utf-8") as f:
             self.assertEqual(f.read(), "print('Bonjour')\n")
 
@@ -43,10 +44,9 @@ class TestFileAssembler(unittest.TestCase):
             "// === END_FILE ===\n"
         )
         self.assertEqual(self.assembler.process_text(payload), 2)
-        self.assertEqual(self.assembler.last_event, "[COMPLET] app/merged.js (2/2)")
+        self.assertEqual(self.assembler.last_event, "[COMPLET] app/merged.js (partie 2/2 reçue -> 2/2)")
         with open(os.path.join(self.base_dir, "app", "merged.js"), "r", encoding="utf-8") as f_js:
             self.assertEqual(f_js.read(), "function run() {\n  return 42;\n}\n")
-
     def test_strip_redundant_base_prefix_even_if_duplicate_dir_exists(self) -> None:
         tools_base: str = os.path.join(self.base_dir, "tools")
         os.makedirs(os.path.join(tools_base, "tools"), exist_ok=True)
@@ -54,6 +54,7 @@ class TestFileAssembler(unittest.TestCase):
         asm.process_text("=== FILE: tools/ChromeAI/demo.js ===\nconst x = 1;\n")
         self.assertTrue(os.path.exists(os.path.join(tools_base, "ChromeAI", "demo.js")))
         self.assertFalse(os.path.exists(os.path.join(tools_base, "tools", "ChromeAI", "demo.js")))
+
     def test_partial_assembly_and_excess_cleanup(self) -> None:
         for i in range(1, 5):
             self.assembler.process_text(f"=== FILE_PART: app/mod.py | {i}/4 ===\nline_{i} = {i}\n")
@@ -89,11 +90,10 @@ class TestFileAssembler(unittest.TestCase):
         self.assembler.ignore_event_entry("fake/not_a_file.txt")
         self.assertEqual(self.assembler.recent_events, [])
         self.assertEqual(self.assembler.process_text("=== FILE: fake/not_a_file.txt ===\nagain\n"), 0)
-
     def test_history_deduplicates_per_file_and_caps_ten_distinct_files(self) -> None:
         self.assembler.process_text("=== FILE_PART: multi.py | 1/2 ===\nx = 1\n")
         self.assembler.process_text("=== FILE_PART: multi.py | 2/2 ===\ny = 2\n")
-        self.assertEqual(self.assembler.recent_events, ["[COMPLET] multi.py (2/2)"])
+        self.assertEqual(self.assembler.recent_events, ["[COMPLET] multi.py (partie 2/2 reçue -> 2/2)"])
 
         for idx in range(12):
             self.assembler.process_text(f"=== FILE: hist_{idx}.py ===\nv = {idx}\n")

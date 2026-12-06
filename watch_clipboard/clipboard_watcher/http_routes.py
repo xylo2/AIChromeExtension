@@ -34,6 +34,8 @@ def _handle_test_runner_args(handler: Any, params: dict) -> None:
     handler._send_json(
         200, {"ok": True, "script": os.path.basename(test_script), "args": args_list}
     )
+
+
 def _handle_status_get(handler: Any, params: dict) -> None:
     """Retourne l'état courant du service et des outils du projet sélectionné."""
     custom_runner: str = next(iter(params.get("test_runner", [])), "")
@@ -47,32 +49,21 @@ def _handle_status_get(handler: Any, params: dict) -> None:
         custom_runner, project=project
     )
     has_tests: bool = bool(test_script and os.path.isfile(test_script))
-    rel_proj: str = (
-        os.path.relpath(proj_dir, base_real).replace("\\", "/")
-        if proj_dir != base_real
-        else ""
-    )
-    build_ok: bool = (
-        PackageBuildRunner(proj_dir, handler._is_within_allowed_roots).resolve_build_script()
-        is not None
-    )
-    todo_ok: bool = (
-        find_project_todo_path(proj_dir, handler._is_within_allowed_roots) is not None
-    )
+    rel_proj: str = os.path.relpath(proj_dir, base_real).replace("\\", "/") if proj_dir != base_real else ""
+    build_ok: bool = PackageBuildRunner(proj_dir, handler._is_within_allowed_roots).resolve_build_script() is not None
+    todo_ok: bool = find_project_todo_path(proj_dir, handler._is_within_allowed_roots) is not None
     handler._send_json(200, {
         "status": "running", "service": "watch_clipboard", "pid": os.getpid(),
-        "target_dir": base_real, "active_project": rel_proj,
-        "active_project_dir": proj_dir,
+        "target_dir": base_real, "active_project": rel_proj, "active_project_dir": proj_dir,
         "command": " ".join(shlex.quote(a) for a in [sys.executable, *sys.argv]),
         "has_run_tests_clip": has_tests,
         "has_exporter": handler._resolve_exporter_package_dir(project=project) is not None,
-        "has_build_package": build_ok,
-        "has_git": handler._find_git_root(project=project) is not None,
-        "has_todo": todo_ok,
-        "configured_test_runner": custom_runner or handler.default_test_runner,
+        "has_build_package": build_ok, "has_git": handler._find_git_root(project=project) is not None,
+        "has_todo": todo_ok, "configured_test_runner": custom_runner or handler.default_test_runner,
         "test_runner_path": test_script if has_tests else None,
         "last_event": getattr(asm, "last_event", None),
         "recent_events": list(getattr(asm, "recent_events", [])),
+        "event_timestamps": dict(getattr(asm, "event_timestamps", {})),
         "prev_files": asm.list_recent_prev_files() if asm and hasattr(asm, "list_recent_prev_files") else [],
         "locked_files": asm.list_locked_files() if asm and hasattr(asm, "list_locked_files") else [],
         "staged_files": asm.list_recent_staged_files() if asm and hasattr(asm, "list_recent_staged_files") else [],
@@ -83,8 +74,6 @@ def _handle_status_get(handler: Any, params: dict) -> None:
         "has_path_error": bool(getattr(asm, "last_path_error", None)),
         "has_header_error": bool(getattr(asm, "last_header_error", None)),
     })
-
-
 def _parse_offset_param(params: dict) -> int:
     """Extrait l'indice offset entier positif depuis les paramètres d'URL."""
     raw_off: str = next(iter(params.get("offset", ["0"])), "0").strip()

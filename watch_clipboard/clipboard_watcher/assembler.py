@@ -45,6 +45,7 @@ class FileAssembler:
         self.active_project: str = ""
         self.last_event: Optional[str] = None
         self.recent_events: List[str] = []
+        self.event_timestamps: Dict[str, str] = {}
         self.processed_headers: List[str] = []
         self.processed_header_counts: Dict[str, int] = {}
         self.processed_seq: int = 0
@@ -102,11 +103,11 @@ class FileAssembler:
         if common != root_dir or candidate == root_dir:
             raise UnsafePathError(f"Tentative de traversée de répertoire bloquée : '{rel_path}'")
         return candidate
+
     def has_file_tags(self, raw: str) -> bool:
         """Indique si le texte brut contient au moins une balise FILE/FILE_PART/DELETE_FILE."""
         clean_raw: str = raw.replace("\u00a0", " ").replace("\r\n", "\n").replace("\r", "\n")
         return bool(re.search(self.FILE_HEADER_PATTERN, clean_raw) or MALFORMED_HEADER_RE.search(clean_raw))
-
     def resolve_target_path(self, rel_path: str) -> str:
         """Résout et valide le chemin de destination final sous base_dir."""
         return self._safe_join(self.base_dir, rel_path)
@@ -147,10 +148,14 @@ class FileAssembler:
             self.processed_seq += 1
             self.processed_header_counts[norm_hdr] = self.processed_header_counts.get(norm_hdr, 0) + 1
             self.processed_headers = [h for h in self.processed_headers if h != norm_hdr][-29:] + [norm_hdr]
+
     def _record_event(self, tag: str, target_path: str, detail: str = "") -> None:
-        """Formate et mémorise un événement horodaté pour un fichier cible."""
+        """Formate, mémorise et journalise un événement pour un fichier cible."""
         rel_display: str = os.path.relpath(target_path, self.base_dir).replace(chr(92), "/")
-        push_history_event(self, f"[{tag}] {rel_display}" + (f" ({detail})" if detail else ""))
+        raw_ev: str = f"[{tag}] {rel_display}" + (f" ({detail})" if detail else "")
+        push_history_event(self, raw_ev)
+        if tag not in ("OK", "COMPLET", "ATTENTE", "SYNTAXE", "TAILLE"):
+            SyntaxChecker._safe_print(raw_ev)
 
     def _purge_file_cache(self, rel_display: str) -> None:
         """Supprime tous les fragments et métadonnées du fichier dans .watch_clipboard."""
@@ -169,7 +174,6 @@ class FileAssembler:
         if clean_sub:
             self.ignored_headers.add(clean_sub.replace("\\", "/").lower())
             reset_assembler_event(self, clean_sub)
-
     def _check_truncation_before_write(self, target_path: str, source: str) -> bool:
         """Bloque l'écriture si une troncature IA est détectée et purge le cache."""
         rel_display: str = os.path.relpath(target_path, self.base_dir).replace(chr(92), "/")
@@ -178,7 +182,7 @@ class FileAssembler:
             return False
         self._purge_file_cache(rel_display)
         self.last_syntax_error = trunc_err
-        self._record_event("TRUNC", target_path, f"ligne {trunc_err['line']}")
+        self._record_event("TRUNC", target_path, f"ligne {trunc_err['line']} : {trunc_err['message']}")
         return True
 
     def _verify_written_syntax(self, target_path: str, ok_tag: str = "OK", ok_detail: str = "") -> None:
@@ -218,6 +222,7 @@ class FileAssembler:
             kind, header = parts[idx].strip(), parts[idx + 1].strip()
             file_key: str = header.split("|", 1)[0].strip().replace("\\", "/").lower()
             if file_key in self.ignored_headers:
+                SyntaxChecker._safe_print(f"[IGNORÉ] {header} (dans ignored_headers)")
                 continue
             try:
                 self._dispatch_parsed_block(kind, header, self._clean_block_lines(parts[idx + 2]))
@@ -229,6 +234,7 @@ class FileAssembler:
                 invalid_headers.append(header)
                 self._record_processed_header(header)
                 push_history_event(self, blocked_event)
+                SyntaxChecker._safe_print(blocked_event)
         return updated, blocked_event, invalid_headers, touched_files
 
     def process_text(self, raw: str) -> int:
@@ -236,8 +242,10 @@ class FileAssembler:
         clean_raw: str = raw.replace("\u00a0", " ").replace("\r\n", "\n").replace("\r", "\n")
         broken_headers: List[str] = find_broken_headers(clean_raw)
         if broken_headers:
+            err_ev: str = f"[ENTÊTE CASSÉ] {broken_headers[0]}"
             self.last_header_error = {"headers": broken_headers, "message": f"En-tête malformé : '{broken_headers[0]}'"}
-            push_history_event(self, f"[ENTÊTE CASSÉ] {broken_headers[0]}")
+            push_history_event(self, err_ev)
+            SyntaxChecker._safe_print(err_ev)
             return 0
         parts: List[str] = re.split(self.FILE_HEADER_PATTERN, clean_raw)
         if len(parts) < 4:
@@ -245,6 +253,8 @@ class FileAssembler:
         self.last_header_error = None
         updated, blocked_event, invalid_headers, touched = self._apply_parsed_parts(parts)
         self.last_path_error = {"headers": invalid_headers, "allowed_projects": list_workspace_projects(self.base_dir), "message": blocked_event or ""} if invalid_headers else (None if updated > 0 else self.last_path_error)
-        extra_files: int = max(0, len(touched) - 1)
-        self.last_event = blocked_event if blocked_event is not None else (f"{self.last_event} (+{extra_files})" if extra_files > 0 and self.last_event else self.last_event)
+        if blocked_event is not None:
+            push_history_event(self, blocked_event)
+        elif len(touched) > 1 and self.last_event:
+            self.last_event = f"{self.last_event} (+{len(touched) - 1})"
         return updated

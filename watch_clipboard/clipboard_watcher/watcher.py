@@ -7,10 +7,11 @@ import ctypes
 import os
 import time
 import tkinter as tk
-from typing import Optional
+from typing import List, Optional
 from clipboard_watcher.assembler import FileAssembler
 from clipboard_watcher.browser_monitor import is_process_running
 from clipboard_watcher.config import WatcherConfig
+from clipboard_watcher.syntax_checker import SyntaxChecker
 
 
 class ClipboardWatcher:
@@ -54,6 +55,7 @@ class ClipboardWatcher:
             return int(ctypes.windll.user32.GetClipboardSequenceNumber())
         except Exception:
             return None
+
     def _pump_tk_events(self) -> None:
         """Pompe les événements Win32 de la fenêtre Tk cachée pour éviter son gel."""
         if self._root is None:
@@ -77,7 +79,6 @@ class ClipboardWatcher:
             self._consecutive_read_errors = 0
         except Exception:
             self._root = None
-
     def _get_clipboard_text(self, retries: int = 3) -> Optional[str]:
         """Lit le contenu texte du presse-papiers avec tentatives et réinitialisation Tk."""
         if self._root is None:
@@ -116,6 +117,7 @@ class ClipboardWatcher:
                 self._root.update()
             except tk.TclError:
                 self._recreate_tk_root()
+
     def _restore_clipboard_text(self, previous_text: str) -> None:
         """Restaure le contenu précédent dans le presse-papiers ou le vide s'il était vide."""
         if not previous_text or self.assembler.has_file_tags(previous_text):
@@ -138,13 +140,21 @@ class ClipboardWatcher:
             if current == last_seen:
                 return last_seen, saved_user_clip
             return current, current
-        if self.assembler.process_text(current) > 0:
+        prev_seq: int = int(getattr(self.assembler, "processed_seq", 0))
+        updated: int = self.assembler.process_text(current)
+        if updated > 0:
             safe_restore: str = "" if self.assembler.has_file_tags(saved_user_clip) else saved_user_clip
             self._restore_clipboard_text(safe_restore)
             time.sleep(0.01)
             self._last_seq_num = self._get_win32_sequence_number()
-            print("--> Bloc(s) traité(s).\n", flush=True)
+            delta: int = max(1, int(getattr(self.assembler, "processed_seq", 0)) - prev_seq)
+            recent_hdrs: List[str] = list(getattr(self.assembler, "processed_headers", []))[-delta:]
+            summary: str = ", ".join(recent_hdrs) if recent_hdrs else f"{updated} bloc(s)"
+            SyntaxChecker._safe_print(f"--> Bloc(s) traité(s) : {summary}\n")
             return safe_restore, safe_restore
+        if current != last_seen:
+            detail: str = getattr(self.assembler, "last_event", None) or "aucun bloc valide ou entrée ignorée"
+            SyntaxChecker._safe_print(f"[REJET] Bloc presse-papiers non écrit : {detail}")
         return current, saved_user_clip
 
     def _poll_once(self, last_seen: str, saved_user_clip: str, empty_seq_seen: Optional[int]) -> tuple[str, str, Optional[int], float]:
@@ -172,7 +182,7 @@ class ClipboardWatcher:
         try:
             return self._poll_once(last_seen, saved_user_clip, empty_seq_seen)
         except Exception as exc:
-            print(f"[AVERTISSEMENT] Erreur transitoire presse-papiers : {exc}", flush=True)
+            SyntaxChecker._safe_print(f"[AVERTISSEMENT] Erreur transitoire presse-papiers : {exc}")
             self._recreate_tk_root()
             return last_seen, saved_user_clip, empty_seq_seen, self.config.poll_interval
 
@@ -183,7 +193,7 @@ class ClipboardWatcher:
         empty_seq_seen: Optional[int] = None
         while True:
             if self._should_exit_with_browser():
-                print(f"\nNavigateur ({self._browser_exe}) fermé : arrêt automatique de watch_clipboard.")
+                SyntaxChecker._safe_print(f"\nNavigateur ({self._browser_exe}) fermé : arrêt automatique de watch_clipboard.")
                 break
             last_seen, saved_user_clip, empty_seq_seen, delay = self._run_poll_step(last_seen, saved_user_clip, empty_seq_seen)
             time.sleep(delay)
@@ -201,12 +211,12 @@ class ClipboardWatcher:
             last_seen = ""
         self._last_seq_num = self._get_win32_sequence_number()
         self._started_at = self._last_browser_check = time.monotonic()
-        print(f"Écoute activée (dossier parent : '{os.path.abspath(self.base_dir)}')...", flush=True)
-        print(f"Cache miroir : '{os.path.abspath(self.assembler.temp_dir)}'", flush=True)
+        SyntaxChecker._safe_print(f"Écoute activée (dossier parent : '{os.path.abspath(self.base_dir)}')...")
+        SyntaxChecker._safe_print(f"Cache miroir : '{os.path.abspath(self.assembler.temp_dir)}'")
         try:
             self._poll_loop(last_seen)
         except KeyboardInterrupt:
-            print("\nArrêt de l'écoute.")
+            SyntaxChecker._safe_print("\nArrêt de l'écoute.")
         finally:
             if self._root is not None:
                 self._root.destroy()

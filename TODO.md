@@ -5,7 +5,6 @@ Suivi centralisé des spécifications validées (consignées dans [`docs/SPECIFI
 ## Ordre d'exécution des chantiers
 1. **[`docs/TODO_3_POPINS_ET_WORKFLOW.md`](docs/TODO_3_POPINS_ET_WORKFLOW.md)** :
    - **3.27 [TESTS CIBLÉS]** : bouton dans `Suivi d'assemblage` pour exécuter uniquement un fichier de tests reçu/assemblé.
-   - **3.26 [COPIE BLOC]** : fiabiliser le clic unique de copie d'un bloc individuel (zéro « bourrinage », capture immédiate du payload et repli HTTP rapide).
    - **3.25 [GIT WORKFLOW]** : sécuriser le périmètre exact du `git commit` (interdire `git add -A` involontaire lors d'un diff partiel).
    - **3.24 [WATCHER CLI & SUIVI]** : zéro erreur silencieuse, horodatage `HH:MM:SS` dans `Suivi d'assemblage` & logs console explicites (`[BLOQUÉ]`, `[ENTÊTE CASSÉ]`, `[TRUNC]`, `[VERROUILLÉ]`, rejets et numéro de partie reçue lors de `[COMPLET]`).
    - **3.22 [SPILL]** : récupération des débordements hors carte `<pre>` imbriquée dans Google AI Mode.

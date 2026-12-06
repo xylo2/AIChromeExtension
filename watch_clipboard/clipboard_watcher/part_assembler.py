@@ -3,9 +3,11 @@
 # Sauvegarde des fragments .partN, validation d'en-têtes et assemblage multi-parties.
 
 """Module part_assembler.py."""
+from datetime import datetime
 import os
 import re
 from typing import Any, List, Optional, Tuple
+from clipboard_watcher.syntax_checker import SyntaxChecker
 
 MALFORMED_HEADER_RE = re.compile(r"^[ \t]*(?:(?:#|//)\s*)?={2,}\s*(?:FILE(?:_PART)?|DELETE_FILE)\b.*$", re.MULTILINE)
 VALID_HEADER_LINE_RE = re.compile(r"^(?:(?:#|//)\s*)?=== (FILE|FILE_PART|DELETE_FILE):\s*(.+?)\s*===$")
@@ -68,12 +70,18 @@ def cleanup_excess_parts(temp_base_path: str, start: int, end: int) -> None:
 
 
 def push_history_event(assembler: Any, event_text: str) -> None:
-    """Conserve uniquement le dernier statut de chacun des 10 derniers fichiers."""
-    assembler.last_event = event_text
-    subject: str = assembler._extract_event_subject(event_text)
+    """Conserve le dernier statut des 10 derniers fichiers et mémorise son heure HH:MM:SS."""
+    clean_ev: str = event_text.strip()
+    assembler.last_event = clean_ev
+    subject: str = assembler._extract_event_subject(clean_ev)
     assembler.recent_events = [
         ev for ev in assembler.recent_events if assembler._extract_event_subject(ev) != subject
-    ][-9:] + [event_text]
+    ][-9:] + [clean_ev]
+    if hasattr(assembler, "event_timestamps") and isinstance(assembler.event_timestamps, dict):
+        assembler.event_timestamps[subject] = datetime.now().strftime("%H:%M:%S")
+        active_subs = {assembler._extract_event_subject(ev) for ev in assembler.recent_events}
+        for stale in [k for k in assembler.event_timestamps if k not in active_subs]:
+            del assembler.event_timestamps[stale]
 
 
 def reset_assembler_event(assembler: Any, subject: str) -> None:
@@ -85,6 +93,8 @@ def reset_assembler_event(assembler: Any, subject: str) -> None:
     if hasattr(assembler, "protection") and hasattr(assembler.protection, "locks"):
         assembler.protection.locks.clear_staged(clean_sub)
     assembler.recent_events = [ev for ev in assembler.recent_events if assembler._extract_event_subject(ev) != clean_sub]
+    if hasattr(assembler, "event_timestamps") and isinstance(assembler.event_timestamps, dict):
+        assembler.event_timestamps.pop(clean_sub, None)
     if assembler.last_syntax_error and assembler.last_syntax_error.get("file") == clean_sub:
         assembler.last_syntax_error = None
     if assembler.last_path_error and isinstance(assembler.last_path_error.get("headers"), list):
@@ -102,8 +112,6 @@ def _should_purge_previous_parts(old_sig: Optional[str], new_sig: str) -> bool:
     if old_sig.isdigit() and new_sig.isdigit():
         return int(new_sig) < int(old_sig)
     return True
-
-
 def _sync_batch_total(temp_base_path: str, total_parts: Optional[int], max_parts: int) -> None:
     """Met à jour .meta en conservant .part1..part_old si new_N > old_N (purge sinon)."""
     meta_path: str = f"{temp_base_path}.meta"
@@ -181,9 +189,10 @@ def try_assemble_parts(
         else:
             break
     if total_parts and not missing:
-        _write_assembled_output(assembler, target_path, "\n".join(assembled).rstrip(), "COMPLET", f"{total_parts}/{total_parts}")
+        detail_ok: str = f"partie {part_num}/{total_parts} reçue -> {total_parts}/{total_parts}"
+        _write_assembled_output(assembler, target_path, "\n".join(assembled).rstrip(), "COMPLET", detail_ok)
     elif total_parts and missing:
         assembler._record_event("ATTENTE", target_path, f"{part_num}/{total_parts}, manque {missing}")
-        print(f"[ATTENTE] {target_path} (partie {part_num}/{total_parts} sauvée, manque : {missing})")
+        SyntaxChecker._safe_print(f"[ATTENTE] {target_path} (partie {part_num}/{total_parts} sauvée, manque : {missing})")
     elif assembled:
         _write_assembled_output(assembler, target_path, "\n".join(assembled).rstrip(), "OK", f"partie {part_num}")

@@ -49,6 +49,7 @@ class SyntaxChecker:
                     "snippet": cls._extract_context(source, idx),
                 }
         return None
+
     @staticmethod
     def _find_node() -> Optional[str]:
         """Recherche le binaire Node.js dans l'environnement Python ou le PATH."""
@@ -72,7 +73,6 @@ class SyntaxChecker:
             f"{'>' if ln_no == error_line else ' '} {ln_no}: {lines[ln_no - 1]}"
             for ln_no in range(start, end + 1)
         )
-
     @classmethod
     def check_line_limit(
         cls, target_path: str, rel_display: str, max_lines: int = 250, encoding: str = "utf-8"
@@ -105,6 +105,7 @@ class SyntaxChecker:
         err_ln: int = int(m_line.group(1)) if m_line else 1
         first_msg: str = next((ln_txt.strip() for ln_txt in raw_err.splitlines() if "SyntaxError" in ln_txt), "") or (raw_err.splitlines()[-1].strip() if raw_err else "Erreur syntaxe JS")
         return {"file": rel_path, "line": err_ln, "message": first_msg, "snippet": cls._extract_context(source, err_ln)}
+
     @classmethod
     def check_file(cls, file_path: str, rel_path: str, encoding: str = "utf-8") -> Optional[Dict[str, object]]:
         """Contrôle la syntaxe d'un fichier (.py, .json, .js) et retourne le diagnostic."""
@@ -134,11 +135,11 @@ class SyntaxChecker:
         return cls._check_js_syntax(file_path, rel_path, source)
 
     @staticmethod
-    def _safe_print(msg: str) -> None:
-        """Affiche msg sur stdout en remplaçant tout caractère non encodable (cp1252)."""
+    def _safe_print(msg: str, flush: bool = True) -> None:
+        """Affiche msg sur stdout avec flush immédiat et remplacement cp1252."""
         enc: str = getattr(sys.stdout, "encoding", None) or "utf-8"
         safe_msg: str = msg.encode(enc, errors="replace").decode(enc, errors="replace")
-        print(safe_msg)
+        print(safe_msg, flush=flush)
 
     @classmethod
     def verify_written_file(

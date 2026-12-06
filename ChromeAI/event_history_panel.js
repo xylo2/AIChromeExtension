@@ -2,7 +2,7 @@
 // Copyright (C) 2026 Utilisateur_A
 
 /**
- * Popin mobile affichant le dernier statut de chacun des 10 derniers fichiers,
+ * Popin mobile affichant le dernier statut horodaté de chacun des 10 derniers fichiers,
  * le verrouillage manuel 🔒/🔓 (.staged), le diff unifié (.prev), la restauration et l'envoi des KO.
  */
 class EventHistoryPanelManager {
@@ -68,6 +68,7 @@ class EventHistoryPanelManager {
     if (!st || !res?.ok) return;
     st.lastEvent = res.last_event ?? null;
     st.recentEvents = Array.isArray(res.recent_events) ? res.recent_events : [];
+    if (res.event_timestamps && typeof res.event_timestamps === "object") st.eventTimestamps = res.event_timestamps;
     if (Array.isArray(res.prev_files)) st.prevFiles = res.prev_files;
     if (Array.isArray(res.locked_files)) st.lockedFiles = res.locked_files;
     if (Array.isArray(res.staged_files)) st.stagedFiles = res.staged_files;
@@ -107,6 +108,7 @@ class EventHistoryPanelManager {
     }
     return box;
   }
+
   /** Ouvre la popin de diff unifié avant/après (.prev) avec bouton Restaurer. */
   openPrevDiffModal(subject) {
     if (typeof this.sendBgMessage !== "function" || !subject) return;
@@ -127,7 +129,6 @@ class EventHistoryPanelManager {
       this.diffPanelEl = modal;
     });
   }
-
   /** Construit un bouton d'action compact pour une ligne de suivi. */
   makeRowActionBtn(label, title, onClickFn) {
     const btn = document.createElement("button");
@@ -139,10 +140,11 @@ class EventHistoryPanelManager {
     return btn;
   }
 
-  /** Construit une ligne de statut avec diff .prev, boutons d'action et cadenas 🔒/🔓. */
-  buildEventRow(ev, prevSet = new Set(), lockSet = new Set(), stagedSet = new Set()) {
+  /** Construit une ligne de statut horodatée avec diff .prev, actions et cadenas 🔒/🔓. */
+  buildEventRow(ev, prevSet = new Set(), lockSet = new Set(), stagedSet = new Set(), timestamps = {}) {
     const isBad = this.isNonFunctionalStatus(ev), subj = this.extractEventSubject(ev);
     const hasPrev = prevSet.has(subj), isLocked = lockSet.has(subj), isStaged = stagedSet.has(subj);
+    const tsPrefix = timestamps && typeof timestamps[subj] === "string" && timestamps[subj] ? `${timestamps[subj]} ` : "";
     const row = document.createElement("div");
     row.className = "gmc-git-item-row gmc-event-row";
     row.style.borderLeft = isBad ? "3px solid #ef4444" : (isLocked ? "3px solid #f59e0b" : "3px solid #22c55e");
@@ -150,7 +152,7 @@ class EventHistoryPanelManager {
     const lbl = document.createElement("span");
     lbl.className = "gmc-git-item-path";
     const tags = [isLocked ? "[🔒]" : "", isStaged ? "[⏸️ .staged]" : "", hasPrev ? "[🔍 .prev]" : ""].filter(Boolean).join(" ");
-    lbl.textContent = (isBad ? "⚠️ " : (isLocked ? "🔒 " : "✅ ")) + ev + (tags ? " " + tags : "");
+    lbl.textContent = (isBad ? "⚠️ " : (isLocked ? "🔒 " : "✅ ")) + tsPrefix + ev + (tags ? " " + tags : "");
     if (hasPrev) {
       lbl.style.cursor = "pointer";
       lbl.title = "Cliquer pour afficher le diff avant/après (.prev)";
@@ -167,6 +169,7 @@ class EventHistoryPanelManager {
     row.append(lbl, btnBox);
     return row;
   }
+
   /** Met à jour dynamiquement le contenu et le projet de la fenêtre ouverte. */
   refresh(watcherState) {
     if (!this.panelEl || !this.listEl) return;
@@ -179,11 +182,12 @@ class EventHistoryPanelManager {
     const prevSet = new Set(Array.isArray(watcherState?.prevFiles) ? watcherState.prevFiles : []);
     const lockSet = new Set(Array.isArray(watcherState?.lockedFiles) ? watcherState.lockedFiles : []);
     const stagedSet = new Set(Array.isArray(watcherState?.stagedFiles) ? watcherState.stagedFiles : []);
+    const timestamps = watcherState?.eventTimestamps && typeof watcherState.eventTimestamps === "object" ? watcherState.eventTimestamps : {};
     while (this.listEl.firstChild) this.listEl.removeChild(this.listEl.firstChild);
     if (items.length === 0) {
       const empty = document.createElement("div"); empty.className = "gmc-git-item-row"; empty.textContent = "Aucun fichier copié récemment.";
       this.listEl.appendChild(empty);
-    } else for (const ev of items) this.listEl.appendChild(this.buildEventRow(ev, prevSet, lockSet, stagedSet));
+    } else for (const ev of items) this.listEl.appendChild(this.buildEventRow(ev, prevSet, lockSet, stagedSet, timestamps));
     if (this.sendBtnEl) {
       this.sendBtnEl.disabled = broken.length === 0;
       this.sendBtnEl.textContent = broken.length > 0 ? `📤 Transmettre à l'IA (${broken.length})` : "📤 Aucun statut KO";
