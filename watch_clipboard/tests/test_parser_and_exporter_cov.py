@@ -1,33 +1,17 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Copyright (C) 2026 Utilisateur_A
-"""Tests unitaires pour ClipboardBlockParser et project_exporter."""
+"""Tests unitaires pour ClipboardBlockParser et l'intégration ProjectExporter."""
 
-import logging
 import os
-from pathlib import Path
-import sys
 import tempfile
 import unittest
 
+from clipboard_watcher.export_api import ProjectExportRunner
 from clipboard_watcher.parser import ClipboardBlockParser
-
-_EXPORT_ROOT: str = os.path.abspath(
-    os.path.join(os.path.dirname(__file__), "..", "..", "export")
-)
-if _EXPORT_ROOT not in sys.path:
-    sys.path.insert(0, _EXPORT_ROOT)
-
-from project_exporter.config import ExporterConfig  # noqa: E402
-from project_exporter.exporter import ProjectExporter  # noqa: E402
-from project_exporter.gitignore import GitignoreManager, GitignoreRule  # noqa: E402
-from project_exporter.skeleton import (  # noqa: E402
-    collect_sibling_interface_docs,
-    extract_skeleton,
-)
 
 
 class TestParserAndExporterCov(unittest.TestCase):
-    """Vérifie ClipboardBlockParser et les modules project_exporter."""
+    """Vérifie ClipboardBlockParser et la résolution du dépôt frère ProjectExporter."""
 
     def test_clipboard_block_parser_files_parts_and_commit(self) -> None:
         """Vérifie l'extraction de blocs FILE, FILE_PART et COMMIT_MESSAGE."""
@@ -54,58 +38,22 @@ class TestParserAndExporterCov(unittest.TestCase):
         self.assertEqual(parsed[0], ("pkg/a.py", "x = 1", None))
         self.assertEqual(parsed[1], ("pkg/b.py", "y = 2", (1, 2)))
         self.assertEqual(parsed[2], ("pkg/b.py", "z = 3", (2, 2)))
-    def test_project_exporter_config_gitignore_and_skeleton(self) -> None:
-        """Vérifie ExporterConfig, GitignoreRule, skeleton et ProjectExporter."""
-        logger = logging.getLogger("cov_exp")
-        logger.addHandler(logging.NullHandler())
-        py_src: str = (
-            "import os\n\n"
-            "class Demo:\n"
-            "    def run(self) -> int:\n"
-            "        return 1\n\n"
-            "def top() -> None:\n"
-            "    pass\n"
-        )
-        skel_py: str = extract_skeleton(".py", py_src)
-        self.assertIn("def run(self) -> int: ...", skel_py)
-        self.assertIn("def top() -> None: ...", skel_py)
-        self.assertEqual(extract_skeleton(".txt", "brut"), "brut")
 
-        with tempfile.TemporaryDirectory() as tmp:
-            root = Path(tmp)
-            proj = root / "AppA"
-            proj.mkdir()
-            (proj / ".gitignore").write_text("*.tmp\n!keep.tmp\n", encoding="utf-8")
-            (proj / "skip.tmp").write_text("no", encoding="utf-8")
-            (proj / "keep.tmp").write_text("yes", encoding="utf-8")
-            (proj / "main.py").write_text(py_src, encoding="utf-8")
-
-            sib_docs = root / "LibB" / "docs"
-            sib_docs.mkdir(parents=True)
-            (sib_docs / "LIBB_INTERFACE.md").write_text("# Contrat\n", encoding="utf-8")
-
-            gi = GitignoreManager(proj, logger, enabled=True)
-            gi.register_directory(proj)
-            self.assertTrue(gi.is_ignored(proj / "skip.tmp"))
-            self.assertFalse(gi.is_ignored(proj / "keep.tmp"))
-            self.assertFalse(GitignoreRule("sub/").matches("sub", is_dir=False))
-
-            cfg = ExporterConfig(root / "missing.ini", logger)
-            cfg.included_extensions.add(".tmp")
-            out_file = root / "out.txt"
-            exp = ProjectExporter(
-                proj, cfg, out_file, root / "export_project.py", logger,
-                export_mode="skeleton", path_prefix="AppA",
-            )
-            cnt: int = exp.export()
-            self.assertEqual(cnt, 3)
-            exported_txt: str = out_file.read_text(encoding="utf-8")
-            self.assertIn("--- AppA/main.py ---", exported_txt)
-            self.assertIn("LIBB_INTERFACE.md", exported_txt)
-            docs_list = collect_sibling_interface_docs(
-                proj, set(), lambda p: p, lambda p: p.read_text(encoding="utf-8")
-            )
-            self.assertEqual(len(docs_list), 1)
+    def test_resolve_sibling_project_exporter_repo(self) -> None:
+        """Vérifie que ProjectExportRunner détecte ProjectExporter/src et son config.ini."""
+        with tempfile.TemporaryDirectory() as ws:
+            pkg_dir = os.path.join(ws, "ProjectExporter", "src", "project_exporter")
+            os.makedirs(pkg_dir)
+            ini_path = os.path.join(ws, "ProjectExporter", "config.ini")
+            with open(ini_path, "w", encoding="utf-8") as f_ini:
+                f_ini.write("[export]\n")
+            app_dir = os.path.join(ws, "AppA")
+            os.makedirs(app_dir)
+            runner = ProjectExportRunner(target_dir=app_dir)
+            resolved = runner.resolve_exporter_dir()
+            self.assertEqual(resolved, os.path.realpath(os.path.join(ws, "ProjectExporter", "src")))
+            assert resolved is not None
+            self.assertEqual(runner._resolve_config_file(resolved), os.path.realpath(ini_path))
 
 
 if __name__ == "__main__":

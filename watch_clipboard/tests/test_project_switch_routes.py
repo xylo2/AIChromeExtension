@@ -80,13 +80,13 @@ class TestProjectSwitchRoutes(unittest.TestCase):
             self.assertNotIn("--", status_cmd)
 
     def test_workspace_projects_status_git_tests_build_export_and_cache(self) -> None:
-        real_exporter = Path(__file__).resolve().parents[2] / "export"
+        real_exporter_repo = Path(__file__).resolve().parents[3] / "ProjectExporter"
         with tempfile.TemporaryDirectory() as ws_tmp:
             ws = Path(ws_tmp)
             (ws / "tools").mkdir()
             (ws / ".watch_clipboard").mkdir()
-            if (real_exporter / "project_exporter").is_dir():
-                shutil.copytree(real_exporter, ws / "tools" / "export")
+            if (real_exporter_repo / "src" / "project_exporter").is_dir():
+                shutil.copytree(real_exporter_repo / "src", ws / "ProjectExporter" / "src")
             proj_a = ws / "ProjA"
             (proj_a / "tools").mkdir(parents=True)
             (proj_a / "tools" / "run_tests_clip.py").write_text("print('PROJ_A_TESTS_OK')\n", encoding="utf-8")
@@ -98,7 +98,7 @@ class TestProjectSwitchRoutes(unittest.TestCase):
             (proj_b / "docs" / "PROJB_INTERFACE.md").write_text("# Interface ProjB\n", encoding="utf-8")
 
             h_list = _ProjectHandler("GET", "/workspace-projects", target_dir=str(ws)); h_list.do_GET()
-            self.assertEqual(h_list.json_body()["projects"], ["ProjA", "ProjB", "tools"])
+            self.assertEqual(h_list.json_body()["projects"], ["ProjA", "ProjB", "ProjectExporter", "tools"] if (ws / "ProjectExporter").is_dir() else ["ProjA", "ProjB", "tools"])
             h_st = _ProjectHandler("GET", "/status?project=ProjA", target_dir=str(ws)); h_st.do_GET()
             self.assertTrue(h_st.json_body()["has_git"] and h_st.json_body()["has_run_tests_clip"])
             h_git = _ProjectHandler("GET", "/git-status?project=ProjA", target_dir=str(ws)); h_git.do_GET()
@@ -107,7 +107,7 @@ class TestProjectSwitchRoutes(unittest.TestCase):
             self.assertIn("BUILD_PROJ_A_OK", h_bld.json_body()["output"])
             h_run = _ProjectHandler("POST", "/run-tests", body=b'{"project":"ProjA"}', target_dir=str(ws)); h_run.do_POST()
             self.assertTrue(h_run.json_body()["passed"])
-            if (real_exporter / "project_exporter").is_dir():
+            if (real_exporter_repo / "src" / "project_exporter").is_dir():
                 h_exp = _ProjectHandler("POST", "/export-project", body=b'{"mode":"full","project":"ProjA"}', target_dir=str(ws)); h_exp.do_POST()
                 exp_content = h_exp.json_body()["content"]
                 self.assertIn("--- ProjA/app.py ---", exp_content)

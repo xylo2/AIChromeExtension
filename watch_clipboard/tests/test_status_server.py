@@ -1,3 +1,7 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright (C) 2026 Utilisateur_A
+"""Tests unitaires vérifiant le serveur HTTP local, l'authentification et les routes."""
+
 import json
 import os
 import shutil
@@ -16,10 +20,7 @@ from clipboard_watcher.status_server import StatusServer
 
 
 class TestStatusServer(unittest.TestCase):
-    """
-    Tests unitaires vérifiant le serveur HTTP local, l'authentification par jeton,
-    CORS/OPTIONS, GET /read-file, POST /shutdown, POST /run-tests et POST /export-project.
-    """
+    """Vérifie StatusServer, l'authentification, /read-file, /run-tests et /export-project."""
 
     def _find_free_port(self) -> int:
         with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as sock:
@@ -164,13 +165,13 @@ class TestStatusServer(unittest.TestCase):
 
     def test_export_project_and_folders_endpoints(self) -> None:
         opener = self._no_proxy_opener()
-        workspace_root: str = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-        real_exporter_dir: str = os.path.join(workspace_root, "export")
-        if not os.path.isdir(os.path.join(real_exporter_dir, "project_exporter")):
-            self.skipTest("Dossier export/project_exporter non disponible dans cet environnement")
+        workspace_root: str = os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
+        real_exporter_repo: str = os.path.join(workspace_root, "ProjectExporter")
+        if not os.path.isdir(os.path.join(real_exporter_repo, "src", "project_exporter")):
+            self.skipTest("Dépôt frère ProjectExporter non disponible dans cet environnement")
 
         with tempfile.TemporaryDirectory() as tmp_workspace:
-            shutil.copytree(real_exporter_dir, os.path.join(tmp_workspace, "export"))
+            shutil.copytree(os.path.join(real_exporter_repo, "src"), os.path.join(tmp_workspace, "ProjectExporter", "src"))
             sample_proj: str = os.path.join(tmp_workspace, "demo_app")
             os.makedirs(os.path.join(sample_proj, "pkg_a"), exist_ok=True)
             with open(os.path.join(sample_proj, "pkg_a", "app.py"), "w", encoding="utf-8") as f_app:

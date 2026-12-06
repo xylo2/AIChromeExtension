@@ -1,5 +1,9 @@
 # Lot 3 — Ergonomie des popins, tests, workflow Git & jauge T6
 
+- [ ] **3.22 Récupération des débordements hors carte `<pre>` imbriquée (Google AI Mode)**
+  (`ChromeAI/spill_detector.js`, `ChromeAI/block_controls_ui.js`) :
+  - *Cause* : lorsque Google AI Mode coupe une carte code longue (`.aiModeUiCodeBlock__Container`), le `<pre>` est encapsulé à plus de 3 niveaux de profondeur ou dans un conteneur frère des `<p>` débordés (`proc = self._run(...)`), empêchant `findEdgeSibling` et `scanDirection` de rattacher les lignes suivantes avant un `=== END_FILE ===` tronqué.
+  - *Pistes* : élargir la remontée de `findCodeBlockWrapper` (jusqu'à 6 niveaux sans franchir la frontière du tour ni englober de prose sœur) et autoriser la récupération de paragraphes de code contigus même lorsque `=== END_FILE ===` a été omis/tronqué en fin de carte.
 - [ ] **3.18 Réponse autonome de `Cycle ON` aux demandes de renvoi**
   (`ChromeAI/cycle_directives.js`, `ChromeAI/cycle_automation.js`) :
   - Détecter les questions fermées demandant s'il faut renvoyer des

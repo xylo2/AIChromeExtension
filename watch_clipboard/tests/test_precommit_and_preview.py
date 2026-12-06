@@ -17,15 +17,16 @@ class TestPrecommitAndExportPreview(unittest.TestCase):
     """Vérifie GET /export-preview, /export-folders (extras) et le nettoyage pré-commit."""
 
     def test_export_preview_endpoint_and_error_branches(self) -> None:
-        workspace_root = Path(__file__).resolve().parents[2]
-        real_exporter = workspace_root / "export"
-        if not (real_exporter / "project_exporter").is_dir():
-            self.skipTest("project_exporter absent")
+        workspace_root = Path(__file__).resolve().parents[3]
+        real_exporter_repo = workspace_root / "ProjectExporter"
+        if not (real_exporter_repo / "src" / "project_exporter").is_dir():
+            self.skipTest("Dépôt frère ProjectExporter absent")
 
         with tempfile.TemporaryDirectory() as tmp_dir:
             root = Path(tmp_dir)
-            shutil.copytree(real_exporter, root / "export")
-            (root / "export" / "export_project.py").write_text("def main():\n    pass\n", encoding="utf-8")
+            shutil.copytree(real_exporter_repo / "src", root / "ProjectExporter" / "src")
+            if (real_exporter_repo / "config.ini").is_file():
+                shutil.copy2(real_exporter_repo / "config.ini", root / "ProjectExporter" / "config.ini")
             sib = root / "BrotherLib"
             (sib / "docs").mkdir(parents=True)
             (sib / "docs" / "BROTHER_INTERFACE.md").write_text("# Brother\n", encoding="utf-8")
@@ -74,9 +75,9 @@ class TestPrecommitAndExportPreview(unittest.TestCase):
             self.assertNotIn("BROTHER_INTERFACE.md", exp_todo_txt)
 
             runner_ws = ProjectExportRunner(target_dir=str(root))
-            ok_exp, _, exported_txt, _ = runner_ws.run_export(mode="code", subpaths=["export"])
+            ok_exp, _, exported_txt, _ = runner_ws.run_export(mode="code", subpaths=["ProjectExporter"])
             self.assertTrue(ok_exp)
-            self.assertIn("--- export/export_project.py ---", exported_txt)
+            self.assertIn("--- ProjectExporter/src/project_exporter/", exported_txt)
 
             runner_missing = ProjectExportRunner(target_dir=str(proj / "isolated"))
             runner_missing.resolve_exporter_dir = lambda: None  # type: ignore[method-assign]
