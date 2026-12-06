@@ -42,3 +42,61 @@ test("BlockAckHelper.syncSingleTargetPending supporte HTMLCollection sans .at()"
   assert.equal(batchBtn.textContent, "📋 Copier & purger");
   assert.equal(purgeBtn.disabled, false);
 });
+test("BlockAckHelper et CodeBlockManager copient et purgent le dernier bloc malgré NotAllowedError ou re-rendu DOM", async () => {
+  const sentMsgs = [];
+  const makeEl = (tag, text = "") => ({
+    nodeType: 1, tagName: tag, className: "", textContent: text, title: "", type: "",
+    disabled: false, style: {}, attrs: {}, children: [], listeners: {},
+    parentNode: null, parentElement: null, isConnected: true,
+    classList: { set: new Set(), add(...cs) { cs.forEach((c) => this.set.add(c)); }, remove(...cs) { cs.forEach((c) => this.set.delete(c)); }, toggle(c, f) { f ? this.set.add(c) : this.set.delete(c); }, contains(c) { return this.set.has(c); } },
+    setAttribute(k, v) { this.attrs[k] = v; }, getAttribute(k) { return this.attrs[k] || null; }, removeAttribute(k) { delete this.attrs[k]; },
+    closest: () => null, querySelector: () => null, querySelectorAll: () => [],
+    append(...items) { items.forEach((it) => { it.parentNode = this; it.parentElement = this; this.children.push(it); }); },
+    appendChild(it) { it.parentNode = this; it.parentElement = this; this.children.push(it); return it; },
+    insertBefore(it, ref) { it.parentNode = this; it.parentElement = this; const idx = this.children.indexOf(ref); if (idx >= 0) this.children.splice(idx, 0, it); else this.children.push(it); return it; },
+    addEventListener(ev, fn) { this.listeners[ev] = fn; }, remove() {}
+  });
+  const pre1 = makeEl("PRE", "=== FILE_PART: app.py | 1/2 ===\na = 1\n");
+  const pre2Old = makeEl("PRE", "=== FILE_PART: app.py | 2/2 ===\nb = 2\n");
+  const pre2Live = makeEl("PRE", "=== FILE_PART: app.py | 2/2 ===\nb = 2\n");
+  const oldBox = makeEl("DIV");
+  oldBox.append(pre2Old);
+  const box = makeEl("DIV");
+  box.append(pre1, pre2Live);
+  let activePres = [pre1, pre2Old];
+
+  const sandbox = {
+    window: {}, Node: { ELEMENT_NODE: 1, TEXT_NODE: 3 },
+    navigator: { clipboard: { writeText: async () => { throw new Error("NotAllowedError"); } } },
+    document: { body: makeEl("BODY"), addEventListener() {}, createElement: makeEl, querySelectorAll: (sel) => (sel === "pre" ? activePres : []) },
+    chrome: {
+      runtime: {
+        id: "ext-ack", lastError: null,
+        sendMessage(msg, cb) {
+          sentMsgs.push(msg);
+          if (msg.type === "REFRESH_STATUS") cb({ running: true, processedSeq: 5, processedHeaders: ["app.py | 1/2"] });
+          else if (msg.type === "PROCESS_CLIPBOARD_DIRECT") cb({ ok: true, updated: 1, processedSeq: 5, processedHeaders: ["app.py | 1/2", "app.py | 2/2"] });
+        }
+      }
+    },
+    setTimeout, clearTimeout
+  };
+  vm.createContext(sandbox);
+  for (const mod of ["spill_heuristics.js", "spill_detector.js", "block_controls_ui.js", "turn_grouper.js", "block_ack_helper.js", "block_manager.js"]) {
+    vm.runInContext(fs.readFileSync(path.join(EXTENSION_DIR, mod), "utf-8"), sandbox);
+  }
+  const AckHelper = sandbox.window.GmcBlockAckHelper;
+  assert.equal(AckHelper.hasConfirmedHeaders({ running: true, processedSeq: 5, processedHeaders: ["app.py | 2/2"] }, ["app.py | 2/2"], 5), true);
+
+  const mgr = new sandbox.window.GmcCodeBlockManager(new sandbox.window.GmcSpillDetector(), null);
+  mgr.scan(false);
+  const item1 = mgr.trackedBlocks.at(0), item2Stale = mgr.trackedBlocks.at(1);
+  mgr.purgeDomOnly(item1);
+  pre2Old.isConnected = false;
+  activePres = [pre1, pre2Live];
+
+  const purged = await mgr.copyAndPurgeFrom(item2Stale);
+  assert.equal(purged, 1);
+  assert.equal(sentMsgs.some((m) => m.type === "PROCESS_CLIPBOARD_DIRECT"), true);
+  assert.equal(mgr.getUnpurgedCount(), 0);
+});

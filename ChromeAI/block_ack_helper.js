@@ -11,6 +11,19 @@ class BlockAckHelper {
     return String(headerName || "").trim().replace(/\\/g, "/").replace(/\s+/g, " ");
   }
 
+  /** Resynchronise les cibles dont le <pre> a été re-rendu pendant le streaming. */
+  static resolveLiveTargets(targets, mgr) {
+    const rawList = Array.isArray(targets) ? targets.filter(Boolean) : [];
+    if (rawList.some((it) => it.el && it.el.isConnected === false) && typeof mgr?.scan === "function") mgr.scan(false);
+    const resolved = [];
+    for (const it of rawList) {
+      if (!it.el || it.el.isConnected !== false) { resolved.push(it); continue; }
+      const live = (mgr?.trackedBlocks || []).find((b) => b?.el && b.el.isConnected !== false && b.headerName === it.headerName && !mgr.isItemPurged(b));
+      if (live) resolved.push(live);
+    }
+    return resolved;
+  }
+
   /** Garantit la présence de la balise FILE / FILE_PART / DELETE_FILE en première ligne du bloc. */
   static ensureHeaderLine(headerName, codeText, spill, isDelete = false) {
     const hdr = String(headerName || "").trim();
@@ -86,18 +99,15 @@ class BlockAckHelper {
   }
 
   /** Indique si le snapshot /status confirme la réception de tous les en-têtes attendus. */
-  static hasConfirmedHeaders(statusObj, expectedHeaders, baselineSeq) {
+  static hasConfirmedHeaders(statusObj, expectedHeaders, _baselineSeq = 0) {
     if (!statusObj || statusObj.running === false) return false;
-    const seq = Number(statusObj.processedSeq ?? statusObj.processed_seq ?? 0);
     const list = Array.isArray(statusObj.processedHeaders)
       ? statusObj.processedHeaders
       : (Array.isArray(statusObj.processed_headers) ? statusObj.processed_headers : []);
     if (expectedHeaders.length === 0) return true;
-    if (seq <= baselineSeq && baselineSeq > 0) return false;
     const normSet = new Set(list.map((h) => BlockAckHelper.normalizeHeader(h)));
     return expectedHeaders.every((h) => normSet.has(BlockAckHelper.normalizeHeader(h)));
   }
-
   /** Interroge le service worker via chrome.runtime.sendMessage avec délai maximal. */
   static sendRuntime(payload, timeoutMs = 2500) {
     return new Promise((resolve) => {
@@ -120,18 +130,27 @@ class BlockAckHelper {
     });
   }
 
+  /** Envoie directement le payload au serveur local si le presse-papiers est bloqué ou lent. */
+  static async tryDirectServerFallback(expected, baseSeq, combinedPayload) {
+    const directRes = await BlockAckHelper.sendRuntime({ type: "PROCESS_CLIPBOARD_DIRECT", text: combinedPayload }, 2500);
+    if (!directRes || directRes.ok === false) return false;
+    const enriched = { ...directRes, running: true, directProcessed: true };
+    if (BlockAckHelper.hasConfirmedHeaders(enriched, expected, baseSeq)) return true;
+    return Number(directRes.updated || 0) >= expected.length;
+  }
+
   /** Scrute /status puis bascule vers PROCESS_CLIPBOARD_DIRECT si nécessaire. */
-  static async pollWatcherAck(expected, baseSeq, combinedPayload) {
-    let fallbackSent = false;
-    const deadline = Date.now() + 3000;
+  static async pollWatcherAck(expected, baseSeq, combinedPayload, clipboardOk = true) {
+    if (!clipboardOk && await BlockAckHelper.tryDirectServerFallback(expected, baseSeq, combinedPayload)) return true;
+    let fallbackSent = !clipboardOk;
+    const deadline = Date.now() + 2600;
     while (Date.now() < deadline) {
-      await new Promise((r) => setTimeout(r, 220));
+      await new Promise((r) => setTimeout(r, 180));
       const snap = await BlockAckHelper.sendRuntime({ type: "REFRESH_STATUS" }, 1500);
       if (BlockAckHelper.hasConfirmedHeaders(snap, expected, baseSeq)) return true;
-      if (!fallbackSent && (Date.now() + 2400) >= deadline) {
+      if (!fallbackSent && (Date.now() + 1800) >= deadline) {
         fallbackSent = true;
-        const directRes = await BlockAckHelper.sendRuntime({ type: "PROCESS_CLIPBOARD_DIRECT", text: combinedPayload }, 2500);
-        if (BlockAckHelper.hasConfirmedHeaders({ ...directRes, running: true }, expected, baseSeq)) return true;
+        if (await BlockAckHelper.tryDirectServerFallback(expected, baseSeq, combinedPayload)) return true;
       }
     }
     return false;
@@ -156,8 +175,8 @@ class BlockAckHelper {
       return false;
     }
     const baseSeq = Number(beforeSt?.processedSeq ?? beforeSt?.processed_seq ?? 0);
-    await BlockAckHelper.writeClipboardSafe(combinedPayload);
-    const confirmed = await BlockAckHelper.pollWatcherAck(expected, baseSeq, combinedPayload);
+    const clipOk = await BlockAckHelper.writeClipboardSafe(combinedPayload);
+    const confirmed = await BlockAckHelper.pollWatcherAck(expected, baseSeq, combinedPayload, clipOk);
     BlockAckHelper.updateTargetsPending(valid, "");
     if (!confirmed) {
       for (const it of valid) {

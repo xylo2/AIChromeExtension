@@ -1,25 +1,5 @@
 # Lot 3 — Ergonomie des popins, tests, workflow Git & jauge T6
 
-- [ ] **3.17 [BUG CRITIQUE] Dernier bloc d'un tour impossible à copier**
-  (`ChromeAI/block_ack_helper.js`, `ChromeAI/block_manager.js`,
-  `ChromeAI/turn_grouper.js`, `ChromeAI/spill_detector.js`) :
-  - *Symptôme* : dans un groupe multi-blocs (`1/N .. N/N`), les `N-1`
-    premiers blocs sont copiés et purgés (`✅`), mais le dernier bloc
-    reste non copié (`⏳ [EN ATTENTE]`). Ni `Cycle ON`, ni
-    `📋 Copier le reste & purger (1 bloc)`, ni l'icône copie de la
-    ligne ne déclenchent l'écriture ni la purge DOM.
-  - *Pistes techniques* :
-    1. `BlockAckHelper.hasConfirmedHeaders` / `pollWatcherAck` :
-       vérifier `seq <= baselineSeq && baselineSeq > 0`, le rejet
-       `NotAllowedError` de `navigator.clipboard.writeText` sans focus
-       et la correspondance entre `item.headerName` et
-       `processed_headers`. Si `PROCESS_CLIPBOARD_DIRECT` réussit côté
-       serveur, autoriser la purge DOM même si le presse-papiers
-       système échoue.
-    2. `CodeBlockManager` / `SpillDetector` : vérifier si le dernier
-       `<pre>` du tour est re-rendu pendant le streaming (référence
-       `item.el` détachée) ou si un marqueur `=== END_FILE ===` /
-       `<FollowUp>` hors bloc fait échouer `process_text`.
 - [ ] **3.18 Réponse autonome de `Cycle ON` aux demandes de renvoi**
   (`ChromeAI/cycle_directives.js`, `ChromeAI/cycle_automation.js`) :
   - Détecter les questions fermées demandant s'il faut renvoyer des

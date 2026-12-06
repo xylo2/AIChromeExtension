@@ -56,7 +56,9 @@ class CodeBlockManager {
   getUnpurgedBlocks() { return this.trackedBlocks.filter((b) => b?.el && b.el.isConnected !== false && !this.isItemPurged(b)); }
   /** Retourne les blocs non purgés à partir de startItem inclus. */
   getUnpurgedBlocksFrom(startItem) {
-    const idx = this.trackedBlocks.indexOf(startItem);
+    if (startItem?.el && startItem.el.isConnected === false) this.scan(false);
+    let idx = this.trackedBlocks.indexOf(startItem);
+    if (idx < 0 && startItem?.headerName) idx = this.trackedBlocks.findIndex((b) => b?.headerName === startItem.headerName && !this.isItemPurged(b));
     const slice = idx >= 0 ? this.trackedBlocks.slice(idx) : this.trackedBlocks;
     return slice.filter((b) => b?.el && b.el.isConnected !== false && !this.isItemPurged(b));
   }
@@ -105,7 +107,6 @@ class CodeBlockManager {
     if (combined) item.cachedCombinedCode = combined;
     return combined;
   }
-
   /** Extrait le code d'un bloc seul ou de tout un groupe de tour. */
   extractCombinedCode(item) {
     if (Array.isArray(item?.groupItems) && item.groupItems.length > 1) {
@@ -130,6 +131,7 @@ class CodeBlockManager {
     if (purgeDomNode) el.setAttribute("data-gmc-purged", "true");
     return true;
   }
+
   /** Indique si le bloc présente un débordement hors balise code. */
   isSpilledItem(item) { return Boolean(item?.hasSpill || item?.spilledNodes?.length > 0 || item?.cardEl?.classList?.contains?.("gmc-spilled")); }
 
@@ -160,21 +162,21 @@ class CodeBlockManager {
 
   /** Copie dans le presse-papiers, attend confirmation du watcher puis purge. */
   async copyAndPurgeTargets(targets, isAutoCycle = false) {
-    if (targets.length === 0) return 0;
-    const payload = targets.map((it) => this.extractSingleItemCode(it)).filter(Boolean).join("\n\n");
-    if (!payload || !(await this.confirmCopyTargets(targets, payload))) return 0;
+    const liveTargets = window.GmcBlockAckHelper ? window.GmcBlockAckHelper.resolveLiveTargets(targets, this) : (Array.isArray(targets) ? targets.filter(Boolean) : []);
+    if (liveTargets.length === 0) return 0;
+    const payload = liveTargets.map((it) => this.extractSingleItemCode(it)).filter(Boolean).join("\n\n");
+    if (!payload || !(await this.confirmCopyTargets(liveTargets, payload))) return 0;
     let purgedCount = 0;
-    for (const item of targets) { if (this.purgeDomOnly(item)) purgedCount += 1; }
+    for (const item of liveTargets) { if (this.purgeDomOnly(item)) purgedCount += 1; }
     if (purgedCount > 0) {
       this.refreshAllBlockControls();
       if (typeof this.onPurge === "function") this.onPurge();
       if (!isAutoCycle && typeof this.onManualCopy === "function") this.onManualCopy();
-      const lastItem = targets.at(-1);
+      const lastItem = liveTargets.at(-1);
       if (lastItem && !this.hasNextUnpurgedBlock(lastItem)) this.maybeAutoSendSuite(lastItem);
     }
     return purgedCount;
   }
-
   async copyAndPurgeSingle(item) { return (!item || this.isItemPurged(item)) ? 0 : this.copyAndPurgeTargets([item], false); }
   async copyAndPurgeAll(isAutoCycle = false) { return this.copyAndPurgeTargets(this.getUnpurgedBlocks(), isAutoCycle); }
   async copyAndPurgeFrom(startItem) { return this.copyAndPurgeTargets(this.getUnpurgedBlocksFrom(startItem), false); }

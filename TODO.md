@@ -4,7 +4,6 @@ Suivi centralisé des spécifications validées (consignées dans [`docs/SPECIFI
 
 ## Ordre d'exécution des chantiers
 1. **[`docs/TODO_3_POPINS_ET_WORKFLOW.md`](docs/TODO_3_POPINS_ET_WORKFLOW.md)** :
-   - **3.17 [BUG CRITIQUE]** : dernier bloc d'un tour impossible à copier (`Cycle ON`, `Copier le reste & purger`, bouton de ligne).
    - **3.18 [CYCLE ON]** : réponse autonome aux questions de renvoi/complément de parties en croisant les statuts `watch_clipboard`.
    - **3.19 [SPILL MD]** : récupération et réparation JS des débordements Markdown hors carte `<pre>`.
    - **3.20 [CYCLE ON UX]** : notification explicite des pauses volontaires anti-blocage IA avec raison et compte à rebours.
