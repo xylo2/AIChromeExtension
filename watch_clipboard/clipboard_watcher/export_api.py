@@ -70,6 +70,26 @@ class ProjectExportRunner:
         return os.path.basename(target_real)
 
     @staticmethod
+    def _build_subprocess_env(exporter_root: str) -> Dict[str, str]:
+        """Construit l'environnement avec exporter_root en tête de PYTHONPATH."""
+        existing_py: str = os.environ.get("PYTHONPATH", "").strip()
+        py_path: str = f"{exporter_root}{os.pathsep}{existing_py}" if existing_py else exporter_root
+        return {**os.environ, "PYTHONUTF8": "1", "PYTHONIOENCODING": "utf-8", "PYTHONPATH": py_path}
+
+    @staticmethod
+    def _resolve_python_bin(target_real: str, exporter_root: str) -> str:
+        """Résout l'exécutable Python d'un éventuel .venv local ou parent."""
+        repo_dir: str = os.path.dirname(exporter_root) if os.path.basename(exporter_root).lower() == "src" else exporter_root
+        for base in (target_real, os.path.dirname(target_real), repo_dir, os.path.dirname(repo_dir)):
+            if not base:
+                continue
+            for vname in (".venv", "venv"):
+                cand: str = os.path.join(base, vname, "Scripts" if os.name == "nt" else "bin", "python.exe" if os.name == "nt" else "python")
+                if os.path.isfile(cand):
+                    return cand
+        return sys.executable
+
+    @staticmethod
     def estimate_tokens(text: str) -> int:
         """Estime le volume en tokens d'une chaîne (~4 caractères par token)."""
         return max(1, (len(text) + 3) // 4) if text else 0
@@ -88,9 +108,9 @@ class ProjectExportRunner:
         clean_sub = [str(s).strip() for s in (subpaths or []) if str(s).strip()]
         clean_ext = [str(x).strip() for x in extras if str(x).strip()] if extras is not None else None
         target_real, cfg_file = os.path.realpath(self.target_dir), self._resolve_config_file(exporter_root)
-        env = {**os.environ, "PYTHONUTF8": "1", "PYTHONIOENCODING": "utf-8", "PYTHONPATH": exporter_root}
+        env, py_bin = self._build_subprocess_env(exporter_root), self._resolve_python_bin(target_real, exporter_root)
         try:
-            proc = self._run([sys.executable, "-c", self.PREVIEW_SCRIPT, cfg_file, target_real, json.dumps(clean_sub), json.dumps(clean_ext)], cwd=target_real, env=env, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=20, check=False)
+            proc = self._run([py_bin, "-c", self.PREVIEW_SCRIPT, cfg_file, target_real, json.dumps(clean_sub), json.dumps(clean_ext)], cwd=target_real, env=env, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=20, check=False)
             if proc.returncode != 0:
                 return False, {}, (proc.stderr or proc.stdout or "Erreur aperçu export").strip()
             raw_line: str = next((ln for ln in reversed((proc.stdout or "").splitlines()) if ln.strip()), "{}")
@@ -109,10 +129,10 @@ class ProjectExportRunner:
         clean_ext = [str(x).strip() for x in extras if str(x).strip()] if extras is not None else None
         target_real = os.path.realpath(self.target_dir)
         lbl, pfx, cfg_file = self.compute_project_label(target_real, exporter_root), self.compute_path_prefix(target_real, exporter_root), self._resolve_config_file(exporter_root)
+        env, py_bin = self._build_subprocess_env(exporter_root), self._resolve_python_bin(target_real, exporter_root)
         try:
             with tempfile.TemporaryDirectory(prefix="watch_clip_export_") as tmp_dir:
-                env = {**os.environ, "PYTHONUTF8": "1", "PYTHONIOENCODING": "utf-8", "PYTHONPATH": exporter_root}
-                proc = self._run([sys.executable, "-c", self.RUN_SCRIPT, cfg_file, target_real, tmp_dir, lbl, pfx, clean_mode, json.dumps(clean_sub), json.dumps(clean_ext)], cwd=target_real, env=env, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=60, check=False)
+                proc = self._run([py_bin, "-c", self.RUN_SCRIPT, cfg_file, target_real, tmp_dir, lbl, pfx, clean_mode, json.dumps(clean_sub), json.dumps(clean_ext)], cwd=target_real, env=env, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=60, check=False)
                 if proc.returncode != 0:
                     detail = "\n".join(p.strip() for p in (proc.stderr, proc.stdout) if p and p.strip())
                     return False, "", detail or f"Erreur export (code {proc.returncode}).", 0

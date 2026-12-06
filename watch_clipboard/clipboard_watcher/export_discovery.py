@@ -12,30 +12,42 @@ from typing import Any, Dict, List, Optional
 from clipboard_watcher.todo_api import discover_project_todo_files
 
 
+def _is_valid_exporter_root(candidate_root: str) -> bool:
+    """Vérifie que candidate_root contient un package project_exporter complet."""
+    pkg_dir: str = os.path.join(candidate_root, "project_exporter")
+    return (
+        os.path.isfile(os.path.join(pkg_dir, "config.py"))
+        and os.path.isfile(os.path.join(pkg_dir, "exporter.py"))
+    )
+
+
 def resolve_exporter_dir(target_dir: str) -> Optional[str]:
     """Localise le dossier contenant project_exporter (dépôt frère, venv ou local)."""
     base_real: str = os.path.realpath(target_dir)
     parent_real: str = os.path.dirname(base_real)
+    grandparent_real: str = os.path.dirname(parent_real)
     watcher_dir: str = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
     watcher_parent: str = os.path.dirname(watcher_dir)
     ws_parent: str = os.path.dirname(watcher_parent)
-    for root_cand in (base_real, parent_real, watcher_parent, ws_parent):
-        if not root_cand:
+    seen: set[str] = set()
+    for root_cand in (base_real, parent_real, grandparent_real, watcher_parent, ws_parent):
+        if not root_cand or root_cand in seen:
             continue
+        seen.add(root_cand)
         for rel_pkg in (os.path.join("ProjectExporter", "src"), "export"):
-            cand: str = os.path.join(root_cand, rel_pkg)
-            if os.path.isdir(os.path.join(cand, "project_exporter")):
+            cand: str = os.path.realpath(os.path.join(root_cand, rel_pkg))
+            if _is_valid_exporter_root(cand):
                 return cand
     try:
         spec = importlib.util.find_spec("project_exporter")
         if spec and spec.submodule_search_locations:
-            pkg_loc: str = next(iter(spec.submodule_search_locations))
-            return os.path.dirname(os.path.realpath(pkg_loc))
+            for pkg_loc in spec.submodule_search_locations:
+                cand_root: str = os.path.dirname(os.path.realpath(pkg_loc))
+                if _is_valid_exporter_root(cand_root):
+                    return cand_root
     except Exception:
         pass
     return None
-
-
 def resolve_config_file(exporter_root: str) -> str:
     """Résout config.ini à la racine de ProjectExporter ou dans le paquet."""
     candidates: List[str] = [os.path.join(exporter_root, "config.ini")]
@@ -52,6 +64,8 @@ def resolve_config_file(exporter_root: str) -> str:
     except Exception:
         pass
     return candidates[0]
+
+
 def list_top_folders(target_dir: str, exporter_root: Optional[str]) -> List[str]:
     """Liste les sous-dossiers exportables selon config.ini et .gitignore."""
     base_path: Path = Path(os.path.realpath(target_dir))
