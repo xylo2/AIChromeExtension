@@ -5,6 +5,10 @@
 import os
 import sys
 
+for _stream in (sys.stdout, sys.stderr):
+    if hasattr(_stream, "reconfigure"):
+        _stream.reconfigure(encoding="utf-8", errors="replace")
+
 WATCH_CLIP_DIR: str = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 TOOLS_ROOT: str = os.path.dirname(WATCH_CLIP_DIR)
 

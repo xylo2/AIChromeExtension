@@ -5,6 +5,10 @@
 import os
 import sys
 
+for _stream in (sys.stdout, sys.stderr):
+    if hasattr(_stream, "reconfigure"):
+        _stream.reconfigure(encoding="utf-8", errors="replace")
+
 try:
     from tests_runner import run_cli
 except ModuleNotFoundError:

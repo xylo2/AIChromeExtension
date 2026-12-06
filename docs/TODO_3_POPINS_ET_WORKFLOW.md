@@ -48,6 +48,18 @@
     inter-tours), afficher clairement à l'utilisateur la raison et le
     compte à rebours restant (sur la bannière flottante ou le bouton
     `🔄 Cycle ON` avec bouton d'envoi immédiat / annulation).
+- [ ] **3.21 Bouton `🔗 Voir CI GitHub` après un `git push` réussi**
+  (`watch_clipboard/clipboard_watcher/git_api.py`,
+  `ChromeAI/git_commit_ui.js`, `ChromeAI/bg_routes.js`) :
+  - *Besoin* : après `✅ Push origin OK`, afficher un bouton dans la
+    barre d'action du bloc `COMMIT_MESSAGE` ouvrant un nouvel onglet
+    sur la page Actions/CI du dépôt distant (`<url_repo>/actions`).
+  - *Pistes* : dans `GitOperations._execute_push`, extraire l'URL du
+    remote (`git remote get-url <remote>`), la normaliser en HTTPS
+    (conversion SSH `git@host:user/repo.git` -> `https://host/user/repo`
+    et retrait `.git`), retourner `ci_url` (`<repo_url>/actions`) dans
+    la réponse JSON de `POST /git-push`, puis créer le bouton dans
+    `GitCommitUiHelper.createPushButton` (`window.open(res.ci_url, "_blank", "noopener")`).
 - [ ] **3.16 [CI] Finir l'agnostisme racine & tests CI Windows GitHub**
   (`export_api.py`, `prompt_templates_api.py`, `background.js`,
   `.github/workflows/ci.yml`) :
