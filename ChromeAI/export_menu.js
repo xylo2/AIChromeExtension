@@ -11,15 +11,12 @@ class ExportMenuManager {
     this.DEEPSEEK_SAFE_CHUNK_TOKENS = 22000;
     this.menuEl = null;
     this.lastPreviewModes = {};
-    const baseModes = [
+    this.MODES = [
       { id: "skeleton", tone: "safe", label: "🦴 Squelette / Signatures 🟢", hint: "Uniquement les imports et signatures (~85% plus léger)" },
       { id: "code", tone: "warn", label: "💻 Code uniquement (sans tests) 🟡", hint: "Uniquement le code applicatif, sans les tests" },
       { id: "tests", tone: "warn", label: "🧪 Tests uniquement 🟡", hint: "Uniquement les suites de tests unitaires" },
       { id: "full", tone: "heavy", label: "📦 Export complet (code + tests) 🔴", hint: "Tous les fichiers sources et les tests" }
     ];
-    this.MODES = budgetManager
-      ? [{ id: "modified", tone: "safe", label: "⚡ Fichiers modifiés Git uniquement 🟢", hint: "Uniquement les fichiers modifiés depuis le dernier commit" }, ...baseModes]
-      : baseModes;
   }
 
   /** Délègue la détection d'hôte DeepSeek à GmcExportPromptHelper. */

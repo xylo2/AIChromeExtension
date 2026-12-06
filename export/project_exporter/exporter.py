@@ -10,17 +10,16 @@ from pathlib import Path
 from typing import List, Optional, Set, Tuple
 from .config import ExporterConfig
 from .gitignore import GitignoreManager
-from .skeleton import collect_sibling_interface_docs, detect_git_modified_files, extract_skeleton
+from .skeleton import collect_sibling_interface_docs, extract_skeleton
 
 
 class ProjectExporter:
-    """Consolide un projet en mode full, code, tests, modified ou skeleton."""
+    """Consolide un projet en mode full, code, tests ou skeleton."""
 
     MODE_LABELS: dict[str, str] = {
         "full": "COMPLET (code + tests)",
         "code": "PARTIEL — CODE UNIQUEMENT (sans tests)",
         "tests": "PARTIEL — TESTS UNIQUEMENT",
-        "modified": "PARTIEL — MODIFIÉS GIT UNIQUEMENT",
         "skeleton": "PARTIEL — SQUELETTE / SIGNATURES",
     }
 
@@ -57,7 +56,6 @@ class ProjectExporter:
         self.path_prefix: str = (path_prefix or "").strip().replace(chr(92), "/").strip("/")
         self.include_subpaths: List[str] = self._normalize_subpaths(include_subpaths)
         self.include_extras: Optional[Set[str]] = self._normalize_extras(include_extras)
-        self._git_modified_rel: Optional[Set[str]] = detect_git_modified_files(self.root_dir) if self.export_mode == "modified" else None
         self.gitignore_mgr: GitignoreManager = GitignoreManager(self.root_dir, self.logger, self.config.respect_gitignore)
     def _format_display_rel(self, rel_posix: str) -> str:
         """Préfixe un chemin relatif avec path_prefix si configuré."""
@@ -113,8 +111,6 @@ class ProjectExporter:
             return True
         if self.include_subpaths and not any(rel_posix == sp or rel_posix.startswith(f"{sp}/") for sp in self.include_subpaths):
             return False
-        if self.export_mode == "modified" and self._git_modified_rel is not None and rel_posix.lower() not in self._git_modified_rel:
-            return False
         is_test: bool = self.is_test_rel_path(rel_posix)
         if (self.export_mode == "code" and is_test) or (self.export_mode == "tests" and not is_test):
             return False
@@ -157,6 +153,7 @@ class ProjectExporter:
             omitted = [f for f in all_files if f not in included_set]
             header_lines.append(f"--- Arborescence omise ({len(omitted)} fichier(s)) : {', '.join(omitted)} ---")
         return "\n".join(header_lines) + "\n\n"
+
     def _append_todo_entry(
         self, file_path: Path, rel_posix: str, seen_rel: Set[str], collected: List[Tuple[str, str, int]]
     ) -> None:

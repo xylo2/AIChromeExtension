@@ -74,7 +74,7 @@ class ExportPromptHelper {
 
   /** Construit le message d'accompagnement envoyé avec le fichier joint. */
   static buildExportPrompt(mode, filename, fileCount, estTokens, subpaths = [], chunkInfo = null) {
-    const cleanMode = ["full", "code", "tests", "modified", "skeleton"].includes(mode) ? mode : "full";
+    const cleanMode = ["full", "code", "tests", "skeleton"].includes(mode) ? mode : "full";
     const tokInfo = estTokens > 0 ? ` (~${estTokens >= 1000 ? `${(estTokens / 1000).toFixed(1)}k` : estTokens} tokens)` : "";
     const countInfo = Number(fileCount) > 0 ? `, ${fileCount} fichier(s)` : "";
     const subInfo = Array.isArray(subpaths) && subpaths.length > 0 ? ` [Dossiers : ${subpaths.join(", ")}]` : "";
@@ -85,7 +85,6 @@ class ExportPromptHelper {
       return `Fichier joint (\x60${filename}\x60 — Lot ${chunkInfo.part}/${chunkInfo.totalParts}${countInfo}${tokInfo})${subInfo} :\n${nextStep}`;
     }
     const labels = {
-      modified: "Export partiel : FICHIERS MODIFIÉS GIT UNIQUEMENT",
       code: "Export partiel : CODE UNIQUEMENT (sans les fichiers de tests)",
       skeleton: "Export partiel : SQUELETTE / SIGNATURES UNIQUEMENT",
       tests: "Export partiel : TESTS UNIQUEMENT",

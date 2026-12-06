@@ -39,7 +39,7 @@ test("ContentEventsController active Auto-fix par défaut, gère Alt+P/S/T, Nouv
     blockManager: { copyAndPurgeAll: () => { purgeAllCalls += 1; }, purgeAll: () => {}, resetAutoSuiteQuota: () => { resetQuotaCalls += 1; } },
     chatInjector: { insertPrompt: (txt, auto) => prompts.push({ txt, auto }) },
     gitManager: { panelEl: null, uiHelper: new sandbox.window.GmcGitCommitUiHelper(null), buildCommitMessageOnlyPrompt: () => "COMMIT" },
-    exportMenu: { menuEl: null, toggle: (cb, folders) => cb("modified", folders.slice(0, 1)) },
+    exportMenu: { menuEl: null, toggle: (cb, folders) => cb("skeleton", folders.slice(0, 1)) },
     testActions: { panel: { toggle: () => {} } }, composerUi: { pickExcuse: () => "Excuse" },
     sendBgMessage: (msg, cb) => {
       if (msg.type === "GET_SYNTAX_ERROR") cb({ ok: true, syntax_error: { file: "app.py", message: "SyntaxError", snippet: "> 1: def x(" } });
@@ -55,7 +55,7 @@ test("ContentEventsController active Auto-fix par défaut, gère Alt+P/S/T, Nouv
   els.autoSyntaxBtn.listeners.click();
   assert.equal(ctrl.auto.autoFixEnabled, false);
   els.exportBtn.listeners.click();
-  assert.deepEqual(exportArgs, { m: "modified", sub: ["ChromeAI"] });
+  assert.deepEqual(exportArgs, { m: "skeleton", sub: ["ChromeAI"] });
   els.nextBtn.listeners.click();
   assert.deepEqual(prompts.at(-1), { txt: "Continue", auto: true });
   docListeners.keydown({ altKey: true, ctrlKey: false, metaKey: false, key: "p", preventDefault() {} });

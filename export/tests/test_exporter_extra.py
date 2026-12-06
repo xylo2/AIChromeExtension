@@ -1,7 +1,6 @@
 import importlib.util
 import logging
 from pathlib import Path
-import subprocess
 import sys
 import tempfile
 import unittest
@@ -102,25 +101,6 @@ class TestExporterExtra(unittest.TestCase):
             self.assertIn("function hello(a) {", txt_skel)
             self.assertIn("--- Arborescence omise (", txt_skel)
             self.assertIn("tests/test_app.py", txt_skel)
-
-    def test_export_mode_modified_git_and_exclusions(self) -> None:
-        with tempfile.TemporaryDirectory() as tmp_dir:
-            root = Path(tmp_dir)
-            subprocess.run(["git", "init", "-b", "main"], cwd=root, check=True, capture_output=True)
-            subprocess.run(["git", "config", "user.email", "t@example.invalid"], cwd=root, check=True)
-            subprocess.run(["git", "config", "user.name", "Tester"], cwd=root, check=True)
-            (root / "committed.py").write_text("A = 1\n", encoding="utf-8")
-            subprocess.run(["git", "add", "committed.py"], cwd=root, check=True)
-            subprocess.run(["git", "commit", "-m", "init"], cwd=root, check=True, capture_output=True)
-            (root / "modified.py").write_text("B = 2\n", encoding="utf-8")
-
-            cfg = ExporterConfig(config_path=root / "missing.ini", logger=self.logger)
-            out_mod = root / "mod.txt"
-            cnt_mod = ProjectExporter(root, cfg, out_mod, root / "export_project.py", self.logger, export_mode="modified").export()
-            txt_mod = out_mod.read_text(encoding="utf-8")
-            self.assertEqual(cnt_mod, 1)
-            self.assertIn("PARTIEL — MODIFIÉS GIT UNIQUEMENT", txt_mod)
-            self.assertIn("--- modified.py ---", txt_mod)
 
     def test_exporter_exclusions_and_gitignore_wildcards(self) -> None:
         with tempfile.TemporaryDirectory() as tmp_dir:

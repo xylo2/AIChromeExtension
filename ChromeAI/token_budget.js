@@ -96,7 +96,6 @@ class TokenBudgetManager {
   /** Conseille le mode d'export optimal selon la saturation du contexte. */
   getRecommendedExportMode() {
     const ratio = this.getUsageRatio();
-    if (ratio >= this.DANGER_RATIO) return "modified";
     if (ratio >= this.WARN_RATIO) return "skeleton";
     return "full";
   }
@@ -109,6 +108,7 @@ class TokenBudgetManager {
     if (est < maxTok * 0.10) return false;
     return (this.getTotalTokens() + est) / maxTok >= this.DANGER_RATIO;
   }
+
   /** Formate un compteur de tokens lisible (ex: 42.5k, 1.0M). */
   formatCompactNumber(n) {
     if (n >= 1000000) return `${(n / 1000000).toFixed(2).replace(/\.00$/, "")}M`;

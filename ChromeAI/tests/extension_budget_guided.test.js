@@ -96,14 +96,15 @@ test("ExportMenuManager, TestActionsController, clic pastille budget et Composer
   budget.recordPayload("z".repeat(1800000));
   assert.equal(budget.getRecommendedExportMode(), "skeleton");
   budget.recordPayload("z".repeat(800000));
-  assert.equal(budget.getRecommendedExportMode(), "modified");
+  assert.equal(budget.getRecommendedExportMode(), "skeleton");
 
   const menu = new sandbox.window.GmcExportMenuManager(budget);
   let chosen = null;
   menu.toggle((mode, subs) => { chosen = { mode, subs: Array.from(subs) }; }, ["src", "tests"], "MonProj");
   assert.equal(appended.length, 1);
+  assert.equal(menu.MODES.some((m) => m.id === "modified"), false);
   appended.at(0).children.at(2).children.at(0).listeners.click();
-  assert.deepEqual(chosen, { mode: "modified", subs: [] });
+  assert.deepEqual(chosen, { mode: "skeleton", subs: [] });
   const testsBtn = makeEl("BUTTON");
   const covBtn = makeEl("BUTTON");
   const fakeChat = {

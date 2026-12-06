@@ -17,7 +17,7 @@ from clipboard_watcher.todo_api import discover_project_todo_files
 class ProjectExportRunner:
     """Résout et exécute l'export du projet cible via project_exporter."""
 
-    VALID_MODES: Tuple[str, ...] = ("full", "code", "tests", "modified", "skeleton")
+    VALID_MODES: Tuple[str, ...] = ("full", "code", "tests", "skeleton")
     PREVIEW_SCRIPT: str = "\n".join([
         "import json, logging, os, sys",
         "from pathlib import Path",
@@ -30,7 +30,7 @@ class ProjectExportRunner:
         "raw_ext = json.loads(ext_json)",
         "cfg = ExporterConfig(exp_root / 'config.ini', logger)",
         "res = {}",
-        "for m in ('modified', 'code', 'skeleton', 'tests', 'full'):",
+        "for m in ('code', 'skeleton', 'tests', 'full'):",
         "    exp = ProjectExporter(target, cfg, target / '_prev.tmp', Path(sys.executable), logger, export_mode=m, include_subpaths=subs, include_extras=raw_ext)",
         "    cnt, toks = 0, 0",
         "    for cr, dirs, files in os.walk(target):",
@@ -65,7 +65,6 @@ class ProjectExportRunner:
         """Initialise l'exécuteur d'export pour le répertoire cible."""
         self.target_dir: str = target_dir
         self._run = run_fn
-
     def resolve_exporter_dir(self) -> Optional[str]:
         """Localise le dossier contenant le package project_exporter dans le workspace."""
         base_real: str = os.path.realpath(self.target_dir)
@@ -82,6 +81,7 @@ class ProjectExportRunner:
             if os.path.isdir(os.path.join(cand, "project_exporter")):
                 return cand
         return None
+
     def list_top_folders(self) -> List[str]:
         """Liste les sous-dossiers exportables en respectant config.ini et .gitignore."""
         base_path: Path = Path(os.path.realpath(self.target_dir))
@@ -110,7 +110,6 @@ class ProjectExportRunner:
         finally:
             if added and exporter_root in sys.path:
                 sys.path.remove(exporter_root)
-
     def list_export_extras(self) -> List[Dict[str, Any]]:
         """Liste les fichiers TODO du projet actif et les contrats d'interface frères."""
         base_real: str = os.path.realpath(self.target_dir)
@@ -137,6 +136,7 @@ class ProjectExportRunner:
             if added and exporter_root and exporter_root in sys.path:
                 sys.path.remove(exporter_root)
         return extras
+
     def _extract_explicit_subpath(self) -> str:
         """Retourne le sous-chemin relatif explicite (ex. 'tools/ChromeAI') s'il existe."""
         raw_val: str = self.target_dir.strip().replace("\\", "/")
