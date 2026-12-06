@@ -6,10 +6,13 @@
 import json
 import os
 import shlex
+import socket
 import struct
 import subprocess
 import sys
+import time
 from typing import Any, Dict, List, Optional
+import urllib.request
 
 _PKG_PARENT: str = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 if _PKG_PARENT not in sys.path:
@@ -69,7 +72,7 @@ class NativeMessagingHost:
     def _build_command(self, target_dir: str = ".", extra_args: str = "") -> List[str]:
         """Construit la ligne de commande complète pour démarrer watch_clipboard.py."""
         clean_target: str = (target_dir or ".").strip().rstrip("\\/") or "."
-        cmd: List[str] = [self._resolve_python_executable(), "-B", self.script_path, clean_target]
+        cmd: List[str] = [self._resolve_python_executable(), "-u", "-B", self.script_path, clean_target]
         clean_extra: str = (extra_args or "").strip()
         if clean_extra:
             cmd.extend(shlex.split(clean_extra, posix=(os.name != "nt")))
@@ -117,6 +120,38 @@ class NativeMessagingHost:
             pass
         return ""
 
+    @staticmethod
+    def _is_port_open(port: int = 18765) -> bool:
+        """Vérifie si un serveur écoute déjà sur 127.0.0.1:port."""
+        host_ip: str = ".".join(("127", "0", "0", "1"))
+        try:
+            with socket.create_connection((host_ip, port), timeout=0.25):
+                return True
+        except OSError:
+            return False
+
+    def _stop_existing_instance(self, port: int = 18765) -> None:
+        """Arrête proprement une éventuelle instance watch_clipboard déjà à l'écoute."""
+        if not self._is_port_open(port):
+            return
+        host_ip: str = ".".join(("127", "0", "0", "1"))
+        opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+        for tok in dict.fromkeys([self._load_session_token(), ""]):
+            headers: Dict[str, str] = {"Content-Type": "application/json"}
+            if tok:
+                headers["X-Watcher-Token"] = tok
+            req = urllib.request.Request(
+                f"http://{host_ip}:{port}/shutdown", data=b"{}", headers=headers, method="POST"
+            )
+            try:
+                with opener.open(req, timeout=0.6):
+                    break
+            except Exception:
+                continue
+        deadline: float = time.monotonic() + 1.5
+        while time.monotonic() < deadline and self._is_port_open(port):
+            time.sleep(0.05)
+
     def read_message(self) -> Optional[Dict[str, Any]]:
         """Lit un message JSON préfixé par sa longueur sur 4 octets depuis stdin."""
         raw_len: bytes = sys.stdin.buffer.read(4)
@@ -137,7 +172,6 @@ class NativeMessagingHost:
         sys.stdout.buffer.write(struct.pack("@I", len(encoded)))
         sys.stdout.buffer.write(encoded)
         sys.stdout.buffer.flush()
-
     def _open_stderr_log(self) -> Any:
         """Ouvre le fichier journal d'erreurs du démon ou retourne DEVNULL en repli."""
         try:
@@ -145,6 +179,7 @@ class NativeMessagingHost:
             return open(self.stderr_log_path, "a", encoding="utf-8")
         except OSError:
             return subprocess.DEVNULL
+
     def _build_spawn_kwargs(self, env: Dict[str, str], err_stream: Any) -> Dict[str, Any]:
         """Prépare les arguments subprocess.Popen adaptés à Windows ou Unix."""
         kwargs: Dict[str, Any] = {
@@ -167,6 +202,7 @@ class NativeMessagingHost:
         """Démarre watch_clipboard.py en processus détaché avec journalisation stderr."""
         if not os.path.isfile(self.script_path):
             return {"ok": False, "error": f"Script introuvable : {self.script_path}"}
+        self._stop_existing_instance()
         target_dir: str = str(message.get("target_dir", ".")).strip() or "."
         extra_args: str = str(message.get("extra_args", "")).strip()
         api_token: str = str(message.get("api_token", "")).strip()

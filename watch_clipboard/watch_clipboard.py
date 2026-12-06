@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright (C) 2026 Utilisateur_A
 """
 Point d'entrée de watch_clipboard (synchronisation presse-papiers -> fichiers).
 
@@ -99,8 +101,8 @@ class ApplicationRunner:
 
     def run(self) -> None:
         """Démarre le serveur HTTP de statut puis la boucle principale de scrutation."""
-        if self.status_server is not None:
-            self.status_server.start()
+        if self.status_server is not None and not self.status_server.start():
+            sys.exit(1)
         try:
             self.watcher.start()
         finally:

@@ -1,33 +1,5 @@
 # Lot 3 — Ergonomie des popins, tests, workflow Git & jauge T6
 
-- [ ] **3.23 [COPIE / ACK] Échecs silencieux d'écriture malgré `[COMPLET]` (avec `Cycle ON` et `Cycle OFF`)**
-  (`ChromeAI/block_ack_helper.js`, `ChromeAI/cycle_automation.js`,
-  `watch_clipboard/clipboard_watcher/watcher.py`,
-  `watch_clipboard/clipboard_watcher/assembler.py`) :
-  - *Symptôme constaté* : même avec `Cycle OFF` (copie manuelle), les
-    cartes affichent `✅ Contenu copié et purgé` et le suivi affiche
-    `[COMPLET] ... (2/2)`, mais le fichier sur disque conserve parfois
-    l'ancien contenu (ex. `test_precommit_export_build_cov.py`).
-  - *Causes racines identifiées & pistes de correction* :
-    1. **Faux positif d'acquittement dans `BlockAckHelper.hasConfirmedHeaders`** :
-       `processed_headers` (`assembler.py`) conserve les 30 derniers
-       en-têtes des tours précédents ; lorsqu'un même fichier (`k/N`)
-       est renvoyé dans un tour suivant, `hasConfirmedHeaders` valide
-       dès le 1er poll (180 ms) sur l'ancien en-tête avant toute écriture !
-       -> *Fix* : exiger `statusObj.processedSeq > baselineSeq` **et**
-       un horodatage/compteur d'occurrences par en-tête (ou purger
-       l'en-tête dans `processed_headers` / vérifier le SHA-256).
-    2. **Blocage `current == last_seen` dans `ClipboardWatcher._handle_clipboard_text`** :
-       après traitement, `watcher.py` restaure `saved_user_clip` et
-       mémorise `last_seen = saved_user_clip` ; si le texte copié
-       correspond à `last_seen` ou si `GetClipboardSequenceNumber` rate
-       un incrément Win32, `watcher.py` ignore silencieusement le bloc.
-    3. **Cap de 10 fichiers dans `recent_events`** : vérifier qu'un
-       fichier sortant du top 10 n'empêche pas le rafraîchissement de
-       `last_event` ni la détection d'erreur.
-    4. **Course `scheduleCleanBlocksCopy` (`650 ms`) en `Cycle ON`** :
-       vérifier l'intégrité disque (`GET /read-file`) avant de purger
-       le DOM.
 - [ ] **3.22 Récupération des débordements hors carte `<pre>` imbriquée (Google AI Mode)**
   (`ChromeAI/spill_detector.js`, `ChromeAI/block_controls_ui.js`) :
   - *Cause* : lorsque Google AI Mode coupe une carte code longue (`.aiModeUiCodeBlock__Container`), le `<pre>` est encapsulé à plus de 3 niveaux de profondeur ou dans un conteneur frère des `<p>` débordés (`proc = self._run(...)`), empêchant `findEdgeSibling` et `scanDirection` de rattacher les lignes suivantes avant un `=== END_FILE ===` tronqué.

@@ -49,7 +49,6 @@ class SyntaxChecker:
                     "snippet": cls._extract_context(source, idx),
                 }
         return None
-
     @staticmethod
     def _find_node() -> Optional[str]:
         """Recherche le binaire Node.js dans l'environnement Python ou le PATH."""
@@ -106,7 +105,6 @@ class SyntaxChecker:
         err_ln: int = int(m_line.group(1)) if m_line else 1
         first_msg: str = next((ln_txt.strip() for ln_txt in raw_err.splitlines() if "SyntaxError" in ln_txt), "") or (raw_err.splitlines()[-1].strip() if raw_err else "Erreur syntaxe JS")
         return {"file": rel_path, "line": err_ln, "message": first_msg, "snippet": cls._extract_context(source, err_ln)}
-
     @classmethod
     def check_file(cls, file_path: str, rel_path: str, encoding: str = "utf-8") -> Optional[Dict[str, object]]:
         """Contrôle la syntaxe d'un fichier (.py, .json, .js) et retourne le diagnostic."""
@@ -135,6 +133,13 @@ class SyntaxChecker:
                 return {"file": rel_path, "line": ln, "message": f"{exc.msg} (ligne {ln}, col {exc.colno})", "snippet": cls._extract_context(source, ln)}
         return cls._check_js_syntax(file_path, rel_path, source)
 
+    @staticmethod
+    def _safe_print(msg: str) -> None:
+        """Affiche msg sur stdout en remplaçant tout caractère non encodable (cp1252)."""
+        enc: str = getattr(sys.stdout, "encoding", None) or "utf-8"
+        safe_msg: str = msg.encode(enc, errors="replace").decode(enc, errors="replace")
+        print(safe_msg)
+
     @classmethod
     def verify_written_file(
         cls, assembler: Any, target_path: str, ok_tag: str = "OK", ok_detail: str = ""
@@ -148,15 +153,15 @@ class SyntaxChecker:
             assembler._purge_file_cache(rel_display)
             assembler.last_syntax_error = err
             assembler._record_event("SYNTAXE", target_path, f"ligne {err['line']}")
-            print(f"[SYNTAXE] {rel_display}:{err['line']} -> {err['message']}")
+            cls._safe_print(f"[SYNTAXE] {rel_display}:{err['line']} -> {err['message']}")
             return
         if assembler.last_syntax_error and assembler.last_syntax_error.get("file") == rel_display:
             assembler.last_syntax_error = None
         over_lines = cls.check_line_limit(target_path, rel_display, assembler.MAX_SOURCE_LINES, encoding)
         if over_lines is not None:
             assembler._record_event("TAILLE", target_path, f"{over_lines} lignes > {assembler.MAX_SOURCE_LINES}")
-            print(f"[TAILLE] {target_path} ({over_lines} lignes > {assembler.MAX_SOURCE_LINES})")
+            cls._safe_print(f"[TAILLE] {target_path} ({over_lines} lignes > {assembler.MAX_SOURCE_LINES})")
             return
         assembler._record_event(ok_tag, target_path, ok_detail)
         suffix: str = f" ({ok_detail})" if ok_detail else ""
-        print(f"[{ok_tag}] {target_path}{suffix}")
+        cls._safe_print(f"[{ok_tag}] {target_path}{suffix}")
