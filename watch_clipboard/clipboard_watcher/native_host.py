@@ -43,12 +43,16 @@ class NativeMessagingHost:
         native_dir: str = os.path.join(os.path.dirname(self.script_path), ".native_host")
         self.token_cache_path: str = os.path.join(native_dir, "session_token.txt")
         self.stderr_log_path: str = os.path.join(native_dir, "watch_clipboard_stderr.log")
+
     def _resolve_work_dir(self) -> str:
-        """Détermine la racine du workspace parent contenant le dossier tools."""
+        """Détermine la racine du workspace (parent du dépôt contenant watch_clipboard)."""
         watch_clip_dir: str = os.path.dirname(self.script_path)
         parent_dir: str = os.path.dirname(watch_clip_dir)
-        return os.path.dirname(parent_dir) if os.path.basename(parent_dir).lower() == "tools" else parent_dir
-
+        if os.path.basename(watch_clip_dir).lower() == "watch_clipboard":
+            grandparent: str = os.path.dirname(parent_dir)
+            if grandparent and grandparent != parent_dir:
+                return grandparent
+        return parent_dir
     @staticmethod
     def _is_bare_windowsapps_alias(exe_path: str) -> bool:
         """Délègue la détection des alias Python WindowsApps."""
@@ -91,6 +95,7 @@ class NativeMessagingHost:
             return {"ok": True, "root_dir": resolved_root, "folders": folders}
         except OSError as exc:
             return {"ok": False, "folders": [], "error": str(exc)}
+
     def _save_session_token(self, token: str) -> None:
         """Persiste le jeton d'authentification HTTP dans .native_host/session_token.txt."""
         try:
@@ -99,7 +104,6 @@ class NativeMessagingHost:
                 f_tok.write(token.strip())
         except OSError:
             pass
-
     def _load_session_token(self) -> str:
         """Charge le jeton API depuis l'environnement ou le fichier de cache local."""
         env_tok: str = os.environ.get("WATCH_CLIPBOARD_TOKEN", "").strip()
@@ -133,6 +137,7 @@ class NativeMessagingHost:
         sys.stdout.buffer.write(struct.pack("@I", len(encoded)))
         sys.stdout.buffer.write(encoded)
         sys.stdout.buffer.flush()
+
     def _open_stderr_log(self) -> Any:
         """Ouvre le fichier journal d'erreurs du démon ou retourne DEVNULL en repli."""
         try:
@@ -140,7 +145,6 @@ class NativeMessagingHost:
             return open(self.stderr_log_path, "a", encoding="utf-8")
         except OSError:
             return subprocess.DEVNULL
-
     def _build_spawn_kwargs(self, env: Dict[str, str], err_stream: Any) -> Dict[str, Any]:
         """Prépare les arguments subprocess.Popen adaptés à Windows ou Unix."""
         kwargs: Dict[str, Any] = {

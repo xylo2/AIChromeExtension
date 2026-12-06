@@ -1,14 +1,101 @@
 # Lot 3 — Ergonomie des popins, tests, workflow Git & jauge T6
 
-- [ ] **3.4 Popin `Sortie tests` avec pictos, onglets & `🎯 Contexte minimal` (`test_panel.js`, `test_actions.js`, `test_process_utils.py`)** : ajouter le bandeau pictos/compteurs (💥/❌/📐/⚠️), les onglets `📋 Résumé` / `📜 Log complet`, les boutons `📄 Voir <fichier>` et l'export ciblé `🎯 Contexte minimal` avec tooltip des fichiers envoyés.
-- [ ] **3.5 Harmonisation sombre `Périmètre d'export` & `Options de tests` (`export_menu.js`, `test_args_menu.js`, `styles.css`)** : appliquer la palette sombre `#0f172a` / `#1e293b`, le badge `⭐ Recommandé`, l'alignement chiffré à droite et les descriptions françaises complètes (avec `--fail-on-warnings` coché par défaut).
-- [ ] **3.6 Détection des lignes compactées/minifiées (`tests_runner` / `check_code_rules.py`)** : émettre un `WARNING` sur toute ligne compactant plusieurs instructions.
-- [ ] **3.7 Alerte `*_INTERFACE.md` & workflow `📘 Diff + Specs + Commit` (`git_panel.js`, `composer_ui.js`, `assembler.py`)** : alerter si des signatures publiques changent sans mise à jour de `*_INTERFACE.md`, ajouter `📘 Diff + Specs + Commit` dans Git et afficher la pilule `📘 Vérifier diff specs & Commit` dès que `SPECIFICATIONS_FONCTIONNELLES.md` est assemblé.
-- [ ] **3.8 Verrous anti-dérive IA & seuil orange à `35 %` (`token_budget.js`, `event_history_panel.js`, `INSTRUCTIONS_IA.md`)** : abaisser le seuil orange à `35 %` et afficher un avertissement dans `Suivi d'assemblage` au-delà de 2 fichiers modifiés dans un tour.
-- [ ] **3.10 Jauge pondérée de fraîcheur `T6 ⚠️` (`token_budget.js`, `composer_ui.js`)** : afficher `📊 ~N / Max · T6 ⚠️` (`+0.5` tour par discussion courte, `+1` tour par tour avec code, alerte dès `6` tours pondérés).
-- [ ] **3.11 Raccourcis `Alt+D`/`Alt+G` & compteur `[ ]` sur `📝 TODO (N)` (`content_events.js`, `http_routes.py`, `floating_bar_ui.js`)** : exposer `todoOpenCount` dans `/status`, afficher `📝 TODO (N)` (ou `📝 TODO ✓`) et câbler `Alt+D` et `Alt+G` hors champ texte.
-- [ ] **3.12 Revue & simplification de « 🎯 Relancer les tests KO » et `--failed-tests` (`test_actions.js`, `test_args_menu.js`, `test_runner_api.py`, `TestsRunner`)** : rediscuter le fonctionnement de `extractFailedTestNames`, l'injection transitoire de `--failed-tests` (tableau JSON) et `test_name_pattern`, l'affichage dans `Options de tests` (cases cochables + champ libre), la désactivation cohérente du seuil `--min-coverage` sur run partiel KO, et l'opportunité d'une relance directe sans popin ou d'un format d'option plus simple.
-- [ ] **3.13 Calibration de la jauge de tokens (`token_budget.js`, `composer_ui.js`)** : corriger la sous-estimation majeure observée sur captures réelles (ex. `tools_code_export.txt` de **~169,2k tok** joint manuellement au 1er tour mais jauge bloquée à **`~3.3k / 1M tok`**, ou session réelle affichant **174,2k tok** contre **~265k–295k tok** réels). Causes identifiées à corriger : (1) pièces jointes manuelles ajoutées par `drop`/`paste` ou puce DOM (`File` dans le tour utilisateur, sans événement `<input type="file"> change` ni lecture de `DataTransfer.files` / `clipboardData.files` / taille annoncée `~169.2k tokens` dans le prompt), (2) diviseur `CHARS_PER_TOKEN = 3.5` (et `/ 4` dans `estimateConversationDomTokens`) trop optimiste sur le code ponctué et le français accentué (plus proche de `2.8`–`3.0`), (3) blocs réémis/non purgés absents de `recordPurgedBlock` et captures d'écran vision non comptabilisées dans `recordManualAttachment`.
-- [ ] **3.14 Détection générique des invites de livraison & lancement auto des tests en mode `Cycle ON` (`ChromeAI/cycle_directives.js`, `ChromeAI/cycle_automation.js`)** : (1) dans `CycleDirectivesHelper.detectDirective`, matcher toute question finale (`?`) mentionnant un fichier source (`.js`, `.py`, `.css`, `.html`, `.json`, `.md`, `.ini`, `.toml`, `.ts`) associée à une locution de poursuite/livraison (*souhaites-tu*, *veux-tu*, *on poursuit avec*, *on enchaîne avec*, *on passe à*, *je livre*, *je génère*, *prochain lot*, *étape suivante*) -> envoi auto de `Continue` accompagné de la consigne stricte de ne parler que du strict minimum (aucune explication superflue) ; et (2) toute invite à valider/lancer les tests (*peux-tu lancer les tests*, *lancer les tests pour valider*, *exécuter les tests*, *vérifier au vert*) -> lancement automatique des **tests complets** dès que tous les blocs du tour ont été copiés et assemblés (`[OK]` / `[COMPLET]`).
-- [ ] **3.15 Diagnostic & optimisation de la latence entre le 1er bloc copié et le lot suivant en mode `Cycle ON` (`ChromeAI/cycle_automation.js`, `ChromeAI/cycle_directives.js`, `ChromeAI/block_ack_helper.js`)** : expliquer précisément pourquoi plusieurs secondes s'écoulent entre la copie manuelle du 1er bloc et la copie automatique de tout le reste quasi d'un coup (attente de fin de streaming DOM `isAssistantStreaming()`, délai d'acquittement `pollWatcherAck`, debounce `650 ms` de `scheduleCleanBlocksCopy` relancé à chaque mutation tant que le bouton *Arrêter* est présent), et réduire cette latence inutile si possible.
-- [ ] **3.16 [CI] Échec des tests Windows sur GitHub Actions (`.github/workflows/ci.yml`, `watch_clipboard/tests/`)** : diagnostiquer et corriger le plantage de la suite de tests sur le runner `windows-latest` de GitHub Actions (différences d'environnement CI Windows : `nodeenv`/Node.js, `tkinter` sans session graphique ou verrous de fichiers temporaires `TemporaryDirectory`).
+- [ ] **3.17 [BUG CRITIQUE] Dernier bloc d'un tour impossible à copier**
+  (`ChromeAI/block_ack_helper.js`, `ChromeAI/block_manager.js`,
+  `ChromeAI/turn_grouper.js`, `ChromeAI/spill_detector.js`) :
+  - *Symptôme* : dans un groupe multi-blocs (`1/N .. N/N`), les `N-1`
+    premiers blocs sont copiés et purgés (`✅`), mais le dernier bloc
+    reste non copié (`⏳ [EN ATTENTE]`). Ni `Cycle ON`, ni
+    `📋 Copier le reste & purger (1 bloc)`, ni l'icône copie de la
+    ligne ne déclenchent l'écriture ni la purge DOM.
+  - *Pistes techniques* :
+    1. `BlockAckHelper.hasConfirmedHeaders` / `pollWatcherAck` :
+       vérifier `seq <= baselineSeq && baselineSeq > 0`, le rejet
+       `NotAllowedError` de `navigator.clipboard.writeText` sans focus
+       et la correspondance entre `item.headerName` et
+       `processed_headers`. Si `PROCESS_CLIPBOARD_DIRECT` réussit côté
+       serveur, autoriser la purge DOM même si le presse-papiers
+       système échoue.
+    2. `CodeBlockManager` / `SpillDetector` : vérifier si le dernier
+       `<pre>` du tour est re-rendu pendant le streaming (référence
+       `item.el` détachée) ou si un marqueur `=== END_FILE ===` /
+       `<FollowUp>` hors bloc fait échouer `process_text`.
+- [ ] **3.18 Réponse autonome de `Cycle ON` aux demandes de renvoi**
+  (`ChromeAI/cycle_directives.js`, `ChromeAI/cycle_automation.js`) :
+  - Détecter les questions fermées demandant s'il faut renvoyer des
+    parties (`veux-tu que je renvoie`, `dois-je renvoyer`, `k/N`) et
+    croiser avec `watcherState.recentEvents` :
+    - Si `[OK]` ou `[COMPLET]` : répondre que le fichier est déjà
+      complet sur disque et passer à la suite.
+    - Si `[ATTENTE]` : réclamer uniquement les parties manquantes.
+    - Si `[SYNTAXE]` ou `[TRUNC]` : exiger la réémission intégrale.
+- [ ] **3.19 Récupération et réparation JS des débordements Markdown**
+  (`ChromeAI/spill_detector.js`, `ChromeAI/block_controls_ui.js`,
+  `ChromeAI/turn_grouper.js`) :
+  - *Cause* : Google AI ferme parfois la carte `<pre>` avant la fin
+    d'un bloc Markdown et rend la suite en HTML (`<ul>`, `<p>`) jusqu'à
+    `=== END_FILE ===`.
+  - *Pistes* : détecter `=== END_FILE ===` même fusionné en fin d'un
+    `<p>`/`<li>`, absorber les nœuds HTML intermédiaires convertis via
+    `extractMarkdownText`, réintégrer dans `<pre>` et rattacher toute
+    liste `<ul>/<ol>` suivant immédiatement un bloc `.md`.
+- [ ] **3.20 Notification explicite des pauses volontaires de `Cycle ON`**
+  (`ChromeAI/cycle_automation.js`, `ChromeAI/suite_banner.js`,
+  `ChromeAI/content_automation.js`) :
+  - *Besoin* : lorsque `Cycle ON` temporise volontairement (délai anti-
+    spam / anti-blocage IA avant l'envoi automatique de `Continue` ou
+    du prompt suivant, attente de fin de streaming ou temporisation
+    inter-tours), afficher clairement à l'utilisateur la raison et le
+    compte à rebours restant (sur la bannière flottante ou le bouton
+    `🔄 Cycle ON` avec bouton d'envoi immédiat / annulation).
+- [ ] **3.16 [CI] Finir l'agnostisme racine & tests CI Windows GitHub**
+  (`export_api.py`, `prompt_templates_api.py`, `background.js`,
+  `.github/workflows/ci.yml`) :
+  - *Fait* : `project_resolver.py` et `native_host.py` détectent déjà
+    la racine autonome quel que soit son nom (`tools`,
+    `AIChromeExtension`, `Pouetpouet`).
+  - *Reste* : supprimer les derniers chemins codés en dur sur `tools`
+    dans `export_api.py`, `prompt_templates_api.py` et `background.js`,
+    et stabiliser `.github/workflows/ci.yml` (`PYTHONPATH` + `--verbose`).
+- [ ] **3.4 Popin `Sortie tests` avec pictos, onglets & contexte minimal**
+  (`test_panel.js`, `test_actions.js`, `test_process_utils.py`) :
+  bandeau pictos/compteurs (💥/❌/📐/⚠️), onglets `📋 Résumé` /
+  `📜 Log complet`, boutons `📄 Voir <fichier>` et export ciblé
+  `🎯 Contexte minimal` avec tooltip des fichiers envoyés.
+- [ ] **3.5 Harmonisation sombre `Périmètre d'export` & `Options de tests`**
+  (`export_menu.js`, `test_args_menu.js`, `styles.css`) : palette sombre
+  `#0f172a` / `#1e293b`, badge `⭐ Recommandé`, alignement chiffré à
+  droite et `--fail-on-warnings` coché par défaut.
+- [ ] **3.6 Détection des lignes compactées/minifiées**
+  (`tests_runner` / `check_code_rules.py`) : émettre un `WARNING` sur
+  toute ligne compactant plusieurs instructions.
+- [ ] **3.7 Alerte `*_INTERFACE.md` & `📘 Diff + Specs + Commit`**
+  (`git_panel.js`, `composer_ui.js`, `assembler.py`) : alerter sur
+  changement de signatures publiques sans maj `*_INTERFACE.md` et
+  ajouter le workflow `📘 Diff + Specs + Commit`.
+- [ ] **3.8 Verrous anti-dérive IA & seuil orange à `35 %`**
+  (`token_budget.js`, `event_history_panel.js`, `INSTRUCTIONS_IA.md`) :
+  abaisser le seuil orange à `35 %` et alerter dans `Suivi d'assemblage`
+  au-delà de 2 fichiers modifiés dans un tour.
+- [ ] **3.10 Jauge pondérée de fraîcheur `T6 ⚠️`**
+  (`token_budget.js`, `composer_ui.js`) : afficher `📊 ~N / Max · T6 ⚠️`
+  (`+0.5` tour court, `+1` tour avec code, alerte dès `6` tours).
+- [ ] **3.11 Raccourcis `Alt+D`/`Alt+G` & compteur `📝 TODO (N)`**
+  (`content_events.js`, `http_routes.py`, `floating_bar_ui.js`) :
+  exposer `todoOpenCount` dans `/status` et câbler `Alt+D` / `Alt+G`.
+- [ ] **3.12 Simplification de « 🎯 Relancer les tests KO »**
+  (`test_actions.js`, `test_args_menu.js`, `test_runner_api.py`,
+  `TestsRunner`) : revoir `extractFailedTestNames`, `--failed-tests` et
+  la désactivation de `--min-coverage` sur run partiel KO.
+- [ ] **3.13 Calibration de la jauge de tokens**
+  (`token_budget.js`, `composer_ui.js`) : compter pièces jointes
+  `drop`/`paste`, images vision (`~1,2k` tok) et calibrer le ratio
+  caractères/token autour de `2.9`.
+- [ ] **3.14 Détection générique des invites & tests auto en `Cycle ON`**
+  (`ChromeAI/cycle_directives.js`, `ChromeAI/cycle_automation.js`) :
+  auto-`Continue` concis sur question finale mentionnant un fichier et
+  lancement auto des tests complets quand tous les blocs sont `[OK]`.
+- [ ] **3.15 Optimisation de la latence entre 1er bloc et lot suivant**
+  (`ChromeAI/cycle_automation.js`, `ChromeAI/cycle_directives.js`,
+  `ChromeAI/block_ack_helper.js`) : réduire l'attente streaming/debounce
+  de `650 ms` entre la 1re copie manuelle et le lot suivant.
