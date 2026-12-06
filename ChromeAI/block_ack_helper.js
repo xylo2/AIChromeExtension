@@ -19,7 +19,10 @@ class BlockAckHelper {
     for (const it of rawList) {
       if (!it.el || it.el.isConnected !== false) { resolved.push(it); continue; }
       const live = (mgr?.trackedBlocks || []).find((b) => b?.el && b.el.isConnected !== false && b.headerName === it.headerName && !mgr.isItemPurged(b));
-      if (live) resolved.push(live);
+      if (live) {
+        if (it._capturedPayload && !live._capturedPayload) live._capturedPayload = it._capturedPayload;
+        resolved.push(live);
+      }
     }
     return resolved;
   }
@@ -160,16 +163,17 @@ class BlockAckHelper {
     return Number(directRes.updated || 0) >= expected.length;
   }
 
-  /** Scrute /status puis bascule vers PROCESS_CLIPBOARD_DIRECT si nécessaire. */
+  /** Scrute /status puis bascule rapidement (<= 300 ms) vers PROCESS_CLIPBOARD_DIRECT. */
   static async pollWatcherAck(expected, baseSeq, baseCounts, combinedPayload, clipboardOk = true) {
     if (!clipboardOk && await BlockAckHelper.tryDirectServerFallback(expected, baseSeq, baseCounts, combinedPayload)) return true;
     let fallbackSent = !clipboardOk;
-    const deadline = Date.now() + 2600;
+    const startedAt = Date.now();
+    const deadline = startedAt + 2400;
     while (Date.now() < deadline) {
-      await new Promise((r) => setTimeout(r, 180));
+      await new Promise((r) => setTimeout(r, 150));
       const snap = await BlockAckHelper.sendRuntime({ type: "REFRESH_STATUS" }, 1500);
       if (BlockAckHelper.hasConfirmedHeaders(snap, expected, baseSeq, baseCounts)) return true;
-      if (!fallbackSent && (Date.now() + 1800) >= deadline) {
+      if (!fallbackSent && (Date.now() - startedAt) >= 150) {
         fallbackSent = true;
         if (await BlockAckHelper.tryDirectServerFallback(expected, baseSeq, baseCounts, combinedPayload)) return true;
       }

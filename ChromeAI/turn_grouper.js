@@ -77,8 +77,9 @@ class TurnBlockGrouperHelper {
     }
   }
 
-  /** Rend les lignes individuelles d'une carte regroupant plusieurs blocs d'un tour. */
+  /** Rend les lignes individuelles stables d'une carte regroupant plusieurs blocs d'un tour. */
   renderGroupMembersList(item, members, mgr, controlsUi) {
+    if (members.some((m) => m.awaitingWatcherAck)) return;
     while (item.groupListEl.firstChild) item.groupListEl.removeChild(item.groupListEl.firstChild);
     for (const m of members) {
       const row = document.createElement("div");
@@ -87,7 +88,7 @@ class TurnBlockGrouperHelper {
       const rowActs = document.createElement("div");
       rowActs.className = "gmc-group-row-actions";
       if (mgr.isItemPurged(m)) {
-        rowLbl.textContent = `✅ ${m.headerName} — Contenu copié et purgé`;
+        rowLbl.textContent = `✅ ${m.headerName} — ${m.purgeMessage || "Contenu copié et purgé"}`;
       } else {
         const mCode = mgr.extractSingleItemCode(m);
         const mLines = mCode ? mCode.split("\n").length : 0;
@@ -101,7 +102,7 @@ class TurnBlockGrouperHelper {
         rowLbl.textContent = mgr.formatLabel(m.headerName, mLines, mSpill, mSvg);
       }
       this.hideNativeFooterCaution(controlsUi.spill, null, m.el);
-      if (!m._groupPurgeBtn) m._groupPurgeBtn = controlsUi.createPurgeBtn(m, (it) => mgr.copyAndPurgeSingle(it));
+      if (!m._groupPurgeBtn) m._groupPurgeBtn = controlsUi.createPurgeBtn(m, (it) => mgr.copyAndPurgeSingle(it), (it) => mgr.captureTargetSnapshot?.(it));
       m._groupPurgeBtn.disabled = Boolean(mgr.isItemPurged(m) || m.awaitingWatcherAck);
       m._groupPurgeBtn.classList?.toggle("gmc-purged-btn", Boolean(mgr.isItemPurged(m)));
       rowActs.append(m.toggleBtn, m._groupPurgeBtn);

@@ -23,15 +23,24 @@ class BlockControlsUiHelper {
     return ["SVG", "HTML", "XML"].includes(String(badge || "").toUpperCase());
   }
 
-  /** Crée un bouton d'action standardisé pour une carte de bloc de code. */
-  createCardActionBtn(className, text, title, onClickFn) {
+  /** Crée un bouton d'action standardisé avec capture optionnelle dès pointerdown/mousedown. */
+  createCardActionBtn(className, text, title, onClickFn, onPrepareFn = null) {
     const btn = document.createElement("button");
     btn.type = "button";
     btn.className = className;
     btn.textContent = text;
     btn.title = title;
+    if (typeof onPrepareFn === "function") {
+      const prep = (e) => {
+        e?.stopPropagation?.();
+        onPrepareFn();
+      };
+      btn.addEventListener("pointerdown", prep);
+      btn.addEventListener("mousedown", prep);
+    }
     btn.addEventListener("click", (e) => {
       e?.stopPropagation?.();
+      if (btn.disabled) return;
       return onClickFn();
     });
     return btn;
@@ -107,6 +116,7 @@ class BlockControlsUiHelper {
     const { el, labelEl, purgeButtons, verifyBtn, batchBtn, headerName, spilledNodes } = item;
     item.purged = true;
     item.purgeMessage = customMessage;
+    item._capturedPayload = "";
     if (purgeDomNode) {
       const codeNode = el.tagName === "CODE" ? el : (el.querySelector("code") || el);
       codeNode.textContent = headerName ? `${headerName} — ${customMessage}` : customMessage;
@@ -141,9 +151,15 @@ class BlockControlsUiHelper {
     btn.style.display = "none"; btn.appendChild?.(this.createIconSvg("download")); return btn;
   }
 
-  /** Crée un bouton d'action "Copier & purger" rattaché à l'élément suivi. */
-  createPurgeBtn(item, onPurgeFn) {
-    const btn = this.createCardActionBtn("gmc-purge-btn", "", "Copier ce bloc dans watch_clipboard et le purger du DOM", () => onPurgeFn(item));
+  /** Crée un bouton d'action "Copier & purger" avec capture immédiate au pointeur. */
+  createPurgeBtn(item, onPurgeFn, onPrepareFn = null) {
+    const btn = this.createCardActionBtn(
+      "gmc-purge-btn",
+      "",
+      "Copier ce bloc dans watch_clipboard et le purger du DOM",
+      () => onPurgeFn(item),
+      onPrepareFn ? () => onPrepareFn(item) : null
+    );
     btn.appendChild?.(this.createIconSvg("copy"));
     if (!Array.isArray(item.purgeButtons)) item.purgeButtons = [];
     item.purgeButtons.push(btn); return btn;
@@ -155,12 +171,12 @@ class BlockControlsUiHelper {
     const mainRow = document.createElement("div"); mainRow.className = "gmc-placeholder-main";
     const labelEl = document.createElement("span"), actionsEl = document.createElement("div"); actionsEl.className = "gmc-placeholder-actions";
     const groupListEl = document.createElement("div"); groupListEl.className = "gmc-group-list"; groupListEl.style.display = "none";
-    const item = { el: pre, headerName, placeholderEl, mainRow, groupListEl, labelEl, toggleBtn: null, verifyBtn: null, batchBtn: null, downloadBtn: null, purgeButtons: [], spilledNodes: [], purged: false, preExisting, cardEl: placeholderEl, _groupPurgeBtn: null };
+    const item = { el: pre, headerName, placeholderEl, mainRow, groupListEl, labelEl, toggleBtn: null, verifyBtn: null, batchBtn: null, downloadBtn: null, purgeButtons: [], spilledNodes: [], purged: false, preExisting, cardEl: placeholderEl, _groupPurgeBtn: null, _capturedPayload: "" };
     item.toggleBtn = this.createCardActionBtn("gmc-toggle-btn", "Afficher", "Afficher ou masquer le code", () => mgr.toggleBlockDisplay(item));
     item.verifyBtn = this.createCardActionBtn("gmc-verify-btn", "", "Vérifier ce bloc avec l'IA", () => mgr.verifyWithAi(item));
     item.verifyBtn.appendChild?.(this.createIconSvg("verify"));
     item.downloadBtn = this.createDownloadBtn(item, (it) => mgr.extractCombinedCode(it));
-    item.placeholderPurgeBtn = this.createPurgeBtn(item, (it) => mgr.copyAndPurgeSingle(it));
+    item.placeholderPurgeBtn = this.createPurgeBtn(item, (it) => mgr.copyAndPurgeSingle(it), (it) => mgr.captureTargetSnapshot?.(it));
     item.batchBtn = this.createCardActionBtn("gmc-batch-purge-btn gmc-header-batch-btn", "📋 Copier & purger", "Copier et purger ce bloc et les suivants", () => mgr.copyAndPurgeFrom(item));
     actionsEl.append(item.toggleBtn, item.downloadBtn, item.verifyBtn, item.placeholderPurgeBtn);
     mainRow.append(labelEl, actionsEl); placeholderEl.append(mainRow, groupListEl); return item;
@@ -196,7 +212,7 @@ class BlockControlsUiHelper {
     const rem = typeof mgr.getUnpurgedBlocksFrom === "function" ? mgr.getUnpurgedBlocksFrom(item) : members.filter((m) => !mgr.isItemPurged(m));
     const wrapper = this.spill.findCodeBlockWrapper(item.el);
     if (wrapper) this.updateHeaderLanguageLabel(wrapper, this.formatCombinedLanguages(members.map((m) => this.detectFileTypeBadge(m.headerName))));
-    if (item.batchBtn?.style) {
+    if (item.batchBtn?.style && !item.awaitingWatcherAck) {
       item.batchBtn.style.display = rem.length === 0 ? "none" : "inline-flex";
       if (rem.length > 0) item.batchBtn.textContent = mgr.isItemPurged(item) ? `📋 Copier le reste & purger (${rem.length} bloc${rem.length > 1 ? "s" : ""})` : (rem.length > 1 ? `📋 Copier à partir d'ici & purger (${rem.length} blocs)` : "📋 Copier & purger");
     }
@@ -205,7 +221,7 @@ class BlockControlsUiHelper {
     if (item.mainRow?.style) item.mainRow.style.display = isMulti ? "none" : "flex";
     if (item.groupListEl?.style) item.groupListEl.style.display = isMulti ? "flex" : "none";
     if (isMulti) { mgr.grouper?.renderGroupMembersList(item, members, mgr, this); return; }
-    if (!mgr.isItemPurged(item)) {
+    if (!mgr.isItemPurged(item) && !item.awaitingWatcherAck) {
       const code = mgr.extractSingleItemCode(item), lineCount = code ? code.split("\n").length : 0, hasSpill = Boolean(item.spilledNodes?.length > 0);
       this.reintegrateSpilledIntoPre(item, code);
       const hasSvg = this.isSvgCapableBadge(this.detectFileTypeBadge(item.headerName)) && Boolean(this.svgPreview?.hasSvg(code));

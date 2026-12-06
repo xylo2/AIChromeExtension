@@ -85,6 +85,14 @@ class CodeBlockManager {
     return window.GmcBlockAckHelper ? window.GmcBlockAckHelper.ensureHeaderLine(headerName, codeText, this.spill, isDelete) : String(codeText || "").trim();
   }
 
+  /** Capture immédiatement le code extrait d'un bloc dès pointerdown/mousedown. */
+  captureTargetSnapshot(item) {
+    if (!item || this.isItemPurged(item) || item.awaitingWatcherAck) return "";
+    const snap = this.extractSingleItemCode(item);
+    if (snap) item._capturedPayload = snap;
+    return snap;
+  }
+
   /** Extrait le code complet (bloc ou segment virtuel + débordement éventuel) avec en-tête garanti. */
   extractSingleItemCode(item) {
     const isDel = Boolean(item?.isDeleteBlock);
@@ -132,17 +140,14 @@ class CodeBlockManager {
     return true;
   }
 
-  /** Indique si le bloc présente un débordement hors balise code. */
   isSpilledItem(item) { return Boolean(item?.hasSpill || item?.spilledNodes?.length > 0 || item?.cardEl?.classList?.contains?.("gmc-spilled")); }
 
-  /** Met à jour les contrôles et libellés de tous les blocs suivis. */
   refreshAllBlockControls() {
     for (const it of this.trackedBlocks) {
       if (it?.el && it.el.isConnected !== false) { this.attachHeaderControls(it.el, it); this.syncItem(it); }
     }
   }
 
-  /** Purge manuellement tous les blocs et replie les tours anciens. */
   purgeAll() {
     let any = false;
     this.trackedBlocks.forEach((b) => { if (this.purgeDomOnly(b, "Purge manuelle")) any = true; });
@@ -150,10 +155,8 @@ class CodeBlockManager {
     if (any || turns > 0) { this.refreshAllBlockControls(); if (typeof this.onPurge === "function") this.onPurge(); }
   }
 
-  /** Délègue le repliage des anciens tours au compactor manuel. */
   compactOldConversationTurns() { return this.compactor ? this.compactor.compactOldTurns() : 0; }
 
-  /** Copie les cibles et attend la confirmation du watcher avant toute purge DOM. */
   async confirmCopyTargets(targets, payload) {
     if (window.GmcBlockAckHelper) return window.GmcBlockAckHelper.copyAndConfirmBeforePurge(targets, payload, this);
     try { await navigator.clipboard.writeText(payload); } catch (_e) {}
@@ -163,51 +166,42 @@ class CodeBlockManager {
   /** Copie dans le presse-papiers, attend confirmation du watcher puis purge. */
   async copyAndPurgeTargets(targets, isAutoCycle = false) {
     const liveTargets = window.GmcBlockAckHelper ? window.GmcBlockAckHelper.resolveLiveTargets(targets, this) : (Array.isArray(targets) ? targets.filter(Boolean) : []);
-    if (liveTargets.length === 0) return 0;
-    const payload = liveTargets.map((it) => this.extractSingleItemCode(it)).filter(Boolean).join("\n\n");
-    if (!payload || !(await this.confirmCopyTargets(liveTargets, payload))) return 0;
+    const readyTargets = liveTargets.filter((it) => !this.isItemPurged(it) && !it.awaitingWatcherAck);
+    if (readyTargets.length === 0) return 0;
+    const payload = readyTargets.map((it) => { const p = it._capturedPayload || this.extractSingleItemCode(it); it._capturedPayload = ""; return p; }).filter(Boolean).join("\n\n");
+    if (!payload || !(await this.confirmCopyTargets(readyTargets, payload))) return 0;
     let purgedCount = 0;
-    for (const item of liveTargets) { if (this.purgeDomOnly(item)) purgedCount += 1; }
+    for (const item of readyTargets) { if (this.purgeDomOnly(item)) purgedCount += 1; }
     if (purgedCount > 0) {
       this.refreshAllBlockControls();
       if (typeof this.onPurge === "function") this.onPurge();
       if (!isAutoCycle && typeof this.onManualCopy === "function") this.onManualCopy();
-      const lastItem = liveTargets.at(-1);
+      const lastItem = readyTargets.at(-1);
       if (lastItem && !this.hasNextUnpurgedBlock(lastItem)) this.maybeAutoSendSuite(lastItem);
     }
     return purgedCount;
   }
-  async copyAndPurgeSingle(item) { return (!item || this.isItemPurged(item)) ? 0 : this.copyAndPurgeTargets([item], false); }
+
+  async copyAndPurgeSingle(item) { return (!item || this.isItemPurged(item) || item.awaitingWatcherAck) ? 0 : this.copyAndPurgeTargets([item], false); }
   async copyAndPurgeAll(isAutoCycle = false) { return this.copyAndPurgeTargets(this.getUnpurgedBlocks(), isAutoCycle); }
   async copyAndPurgeFrom(startItem) { return this.copyAndPurgeTargets(this.getUnpurgedBlocksFrom(startItem), false); }
   async copyOnly(item) { const text = this.extractCombinedCode(item); try { await navigator.clipboard.writeText(text); } catch (_err) {} return text; }
   findTurnContainer(el) { return this.verifier ? this.verifier.findTurnContainer(el) : (el?.parentElement || null); }
   hasSuitePromptAfterBlock(item) { return this.verifier ? this.verifier.hasSuitePromptAfterBlock(item) : false; }
   maybeAutoSendSuite(item) { return this.suiteHelper ? this.suiteHelper.scheduleAutoSuite(item, this) : false; }
-
-  hasNextUnpurgedBlock(currentItem) {
-    const idx = this.trackedBlocks.indexOf(currentItem);
-    return idx >= 0 && this.trackedBlocks.slice(idx + 1).some((b) => b?.el && b.el.isConnected !== false && !this.isItemPurged(b));
-  }
-
-  /** Copie un bloc individuel ou son groupe, attend l'acquittement du watcher puis purge. */
-  async copyAndPurge(item) {
-    const members = Array.isArray(item?.groupItems) && item.groupItems.length > 1 ? item.groupItems : [item];
-    await this.copyAndPurgeTargets(members, false);
-  }
-
+  hasNextUnpurgedBlock(currentItem) { const idx = this.trackedBlocks.indexOf(currentItem); return idx >= 0 && this.trackedBlocks.slice(idx + 1).some((b) => b?.el && b.el.isConnected !== false && !this.isItemPurged(b)); }
+  async copyAndPurge(item) { const members = Array.isArray(item?.groupItems) && item.groupItems.length > 1 ? item.groupItems : [item]; await this.copyAndPurgeTargets(members, false); }
   toggleBlockDisplay(item) { this.grouper?.toggleBlockDisplay(item, this); }
   groupTurnBlocks() { this.pruneDisconnectedBlocks(); this.grouper?.groupTurnBlocks(this.trackedBlocks, (el) => this.findTurnContainer(el)); }
   buildFallbackAttachmentName(headerName) { return this.verifier ? this.verifier.buildFallbackAttachmentName(headerName) : (headerName || "bloc.txt") + ".txt"; }
   async verifyWithAi(item) { if (!this.verifier) return; this.resetAutoSuiteQuota(); await this.verifier.verifyWithAi(item, (it) => this.extractSingleItemCode(it)); }
   syncItem(item) { if (item?.el && this.controlsUi) { item._mgrRef = this; this.controlsUi.syncItemVisuals(item, this); } }
-  createPurgeBtn(item) { return this.controlsUi ? this.controlsUi.createPurgeBtn(item, (it) => this.copyAndPurgeSingle(it)) : document.createElement("button"); }
+  createPurgeBtn(item) { return this.controlsUi ? this.controlsUi.createPurgeBtn(item, (it) => this.copyAndPurgeSingle(it), (it) => this.captureTargetSnapshot(it)) : document.createElement("button"); }
   createDownloadBtn(item) { return this.controlsUi ? this.controlsUi.createDownloadBtn(item, (it) => this.extractCombinedCode(it)) : document.createElement("button"); }
   attachHeaderControls(pre, item) { this.controlsUi?.attachHeaderControls(pre, item); }
   isDeleteHeader(rawCode) { const first = this.spill.findFirstNonEmptyLine(rawCode); return Boolean((this.spill.DELETE_FILE_REGEX || /^(?:(?:#|\/\/)\s*)?=== DELETE_FILE:\s*(.+?)\s*===\s*$/).test(first)); }
   detectHeaderName(rawCode) { const m = this.spill.findFirstNonEmptyLine(rawCode).match(this.spill.FILE_TAG_REGEX); return m ? m.at(1) : (this.svgPreview?.hasSvg(rawCode) ? "image.svg" : null); }
 
-  /** Enregistre un item de suivi (unique ou segment virtuel) dans trackedBlocks. */
   registerTrackedSegment(pre, seg, preExisting, insertAnchor = true) {
     const item = this.controlsUi.buildTrackedBlockItem(pre, seg.headerName, preExisting, this);
     item.isDeleteBlock = Boolean(seg.isDeleteBlock);
