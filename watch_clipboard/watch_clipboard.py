@@ -2,24 +2,15 @@
 # Copyright (C) 2026 Utilisateur_A
 """
 Point d'entrée de watch_clipboard (synchronisation presse-papiers -> fichiers).
-
-RÈGLES DE GÉNÉRATION (ChromeAI & watch_clipboard) :
-1. Balise en 1re ligne à l'intérieur du bloc Markdown :
-   - Fichier complet : === FILE: tools/chemin/relatif/fichier.ext ===
-   - Fichier découpé : === FILE_PART: tools/chemin/relatif/fichier.ext | 1/N ===
-2. Limites anti-troncature : ne jamais dépasser 65 lignes par bloc (viser 45 à 62)
-   ni 2 à 3 blocs FILE_PART par réponse. Calculer N avant d'écrire la partie 1/N.
-   Utiliser « Continue » (jamais « Suite » seul, qui provoque des erreurs serveur IA).
-3. Intégrité : code complet sans ellipses (...), zéro note juste sous un bloc,
-   chemins relatifs uniquement (pas de / initial ni de ..).
-4. Pièges d'affichage web : construire dynamiquement les séquences de 3 backticks
-   (chr(96) * 3 en Python, String.fromCharCode(96).repeat(3) en JS), concaténer les
-   URLs sensibles et éviter les index numériques entre crochets.
 """
 
 import argparse
+import atexit
+import datetime
 import os
+import signal
 import sys
+import traceback
 from typing import List, Optional
 from clipboard_watcher.assembler import FileAssembler
 from clipboard_watcher.config import WatcherConfig
@@ -27,6 +18,35 @@ from clipboard_watcher.status_server import StatusServer
 from clipboard_watcher.watcher import ClipboardWatcher
 
 
+def _log_exit_diagnostic(reason: str) -> None:
+    """Journalise la raison et la pile d'appel d'arrêt dans watch_clipboard_stderr.log."""
+    script_dir: str = os.path.dirname(os.path.abspath(__file__))
+    log_path: str = os.path.join(script_dir, ".native_host", "watch_clipboard_stderr.log")
+    try:
+        os.makedirs(os.path.dirname(log_path), exist_ok=True)
+        ts: str = datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+        stack_txt: str = "".join(traceback.format_stack())
+        with open(log_path, "a", encoding="utf-8") as f_log:
+            f_log.write(f"\n[{ts}] EXIT PID={os.getpid()} : {reason}\n{stack_txt}\n")
+    except OSError:
+        pass
+
+
+def _install_exit_diagnostics() -> None:
+    """Installe les hooks atexit et signaux pour diagnostiquer tout arrêt imprévu."""
+    atexit.register(_log_exit_diagnostic, "atexit déclenché")
+
+    def _on_signal(signum: int, _frame: object) -> None:
+        _log_exit_diagnostic(f"Signal reçu : {signum}")
+        raise KeyboardInterrupt()
+
+    for sig_name in ("SIGINT", "SIGTERM"):
+        sig_val = getattr(signal, sig_name, None)
+        if sig_val is not None:
+            try:
+                signal.signal(sig_val, _on_signal)
+            except (OSError, ValueError):
+                pass
 def _resolve_default_api_token(explicit_token: Optional[str]) -> str:
     """Résout le jeton API depuis l'argument CLI, l'environnement ou le cache local."""
     if explicit_token is not None:
@@ -64,6 +84,7 @@ class ApplicationRunner:
         self.assembler: FileAssembler = FileAssembler(base_dir=self.target_dir, config=self.config)
         self.watcher: ClipboardWatcher = ClipboardWatcher(base_dir=self.target_dir, assembler=self.assembler, config=self.config)
         self.status_server: Optional[StatusServer] = self._build_status_server(api_token, allowed_origin)
+
     @staticmethod
     def _load_config(
         config_file: str,
@@ -80,7 +101,6 @@ class ApplicationRunner:
         if clear_on_startup is not None:
             cfg.clear_on_startup = clear_on_startup
         return cfg
-
     def _build_status_server(
         self, api_token: Optional[str], allowed_origin: Optional[str]
     ) -> Optional[StatusServer]:
@@ -102,6 +122,7 @@ class ApplicationRunner:
     def run(self) -> None:
         """Démarre le serveur HTTP de statut puis la boucle principale de scrutation."""
         if self.status_server is not None and not self.status_server.start():
+            _log_exit_diagnostic("status_server.start() a retourné False")
             sys.exit(1)
         try:
             self.watcher.start()
@@ -126,6 +147,7 @@ def _parse_cli_args(argv: List[str]) -> argparse.Namespace:
 
 def main() -> None:
     """Point d'entrée CLI initialisant et exécutant ApplicationRunner."""
+    _install_exit_diagnostics()
     parsed = _parse_cli_args(sys.argv[1:])
     destination: str = parsed.opt_dir or parsed.positional_dir or "."
     script_dir: str = os.path.dirname(os.path.abspath(__file__))

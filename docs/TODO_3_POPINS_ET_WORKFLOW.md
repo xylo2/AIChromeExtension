@@ -1,5 +1,12 @@
 # Lot 3 — Ergonomie des popins, tests, workflow Git & jauge T6
 
+- [ ] **3.27 [TESTS CIBLÉS] Bouton d'exécution unitaire d'un fichier de tests depuis le suivi du watcher**
+  (`ChromeAI/event_history_panel.js`, `ChromeAI/test_actions.js`,
+  `watch_clipboard/clipboard_watcher/test_runner_api.py`, `TestsRunner`) :
+  - *Besoin* : dans le suivi/statut du watcher (`Suivi d'assemblage`), lorsqu'un fichier assemblé est un fichier de tests (ex. `test_*.py`, `*_test.py`, `*.test.js`, `*.spec.js`), afficher un bouton dédié (ex. `🧪 Tester ce fichier`) permettant d'exécuter **uniquement** ce fichier de tests (sans lancer toute la suite ni le contrôle de couverture globale).
+  - *Attendus* :
+    1. Détecter les chemins de fichiers de tests dans `event_history_panel.js` et afficher un bouton d'action rapide à côté du fichier dans `Suivi d'assemblage`.
+    2. Transmettre ce fichier cible à `POST /run-tests` (`test_actions.js` -> `test_runner_api.py`) pour n'exécuter que les tests de ce module (sans `--min-coverage`).
 - [ ] **3.26 [COPIE BLOC] Fiabiliser le clic unique de copie d'un bloc (zéro « bourrinage »)**
   (`ChromeAI/block_ack_helper.js`, `ChromeAI/block_controls_ui.js`,
   `ChromeAI/block_manager.js`, `ChromeAI/turn_grouper.js`) :

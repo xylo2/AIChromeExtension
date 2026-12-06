@@ -46,7 +46,6 @@ class NativeMessagingHost:
         native_dir: str = os.path.join(os.path.dirname(self.script_path), ".native_host")
         self.token_cache_path: str = os.path.join(native_dir, "session_token.txt")
         self.stderr_log_path: str = os.path.join(native_dir, "watch_clipboard_stderr.log")
-
     def _resolve_work_dir(self) -> str:
         """Détermine la racine du workspace (parent du dépôt contenant watch_clipboard)."""
         watch_clip_dir: str = os.path.dirname(self.script_path)
@@ -56,6 +55,7 @@ class NativeMessagingHost:
             if grandparent and grandparent != parent_dir:
                 return grandparent
         return parent_dir
+
     @staticmethod
     def _is_bare_windowsapps_alias(exe_path: str) -> bool:
         """Délègue la détection des alias Python WindowsApps."""
@@ -80,25 +80,21 @@ class NativeMessagingHost:
 
     def list_workspace_folders(self, root_dir: str = "") -> Dict[str, Any]:
         """Retourne les sous-dossiers non ignorés présents sous root_dir."""
-        clean_root: str = (root_dir or "").strip() or self.work_dir
-        resolved_root: str = os.path.realpath(clean_root)
+        resolved_root: str = os.path.realpath((root_dir or "").strip() or self.work_dir)
         if not os.path.isdir(resolved_root):
             return {"ok": False, "folders": [], "error": f"Dossier introuvable : {resolved_root}"}
         try:
             folders: List[str] = sorted(
                 (
-                    name for name in os.listdir(resolved_root)
-                    if name not in self.IGNORED_FOLDERS
-                    and not name.startswith(".")
-                    and not name.endswith(".egg-info")
-                    and os.path.isdir(os.path.join(resolved_root, name))
+                    n for n in os.listdir(resolved_root)
+                    if n not in self.IGNORED_FOLDERS and not n.startswith(".")
+                    and not n.endswith(".egg-info") and os.path.isdir(os.path.join(resolved_root, n))
                 ),
                 key=str.lower,
             )
             return {"ok": True, "root_dir": resolved_root, "folders": folders}
         except OSError as exc:
             return {"ok": False, "folders": [], "error": str(exc)}
-
     def _save_session_token(self, token: str) -> None:
         """Persiste le jeton d'authentification HTTP dans .native_host/session_token.txt."""
         try:
@@ -107,6 +103,7 @@ class NativeMessagingHost:
                 f_tok.write(token.strip())
         except OSError:
             pass
+
     def _load_session_token(self) -> str:
         """Charge le jeton API depuis l'environnement ou le fichier de cache local."""
         env_tok: str = os.environ.get("WATCH_CLIPBOARD_TOKEN", "").strip()
@@ -137,12 +134,8 @@ class NativeMessagingHost:
         host_ip: str = ".".join(("127", "0", "0", "1"))
         opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
         for tok in dict.fromkeys([self._load_session_token(), ""]):
-            headers: Dict[str, str] = {"Content-Type": "application/json"}
-            if tok:
-                headers["X-Watcher-Token"] = tok
-            req = urllib.request.Request(
-                f"http://{host_ip}:{port}/shutdown", data=b"{}", headers=headers, method="POST"
-            )
+            headers: Dict[str, str] = {"Content-Type": "application/json", **({"X-Watcher-Token": tok} if tok else {})}
+            req = urllib.request.Request(f"http://{host_ip}:{port}/shutdown", data=b"{}", headers=headers, method="POST")
             try:
                 with opener.open(req, timeout=0.6):
                     break
@@ -155,13 +148,11 @@ class NativeMessagingHost:
     def read_message(self) -> Optional[Dict[str, Any]]:
         """Lit un message JSON préfixé par sa longueur sur 4 octets depuis stdin."""
         raw_len: bytes = sys.stdin.buffer.read(4)
-        if not raw_len or len(raw_len) < 4:
-            return None
-        msg_len: int = next(iter(struct.unpack("@I", raw_len)), 0)
+        msg_len: int = next(iter(struct.unpack("@I", raw_len)), 0) if len(raw_len) == 4 else 0
         if msg_len <= 0 or msg_len > 10 * 1024 * 1024:
             return None
         raw_body: bytes = sys.stdin.buffer.read(msg_len)
-        if not raw_body or len(raw_body) < msg_len:
+        if len(raw_body) < msg_len:
             return None
         parsed = json.loads(raw_body.decode("utf-8"))
         return parsed if isinstance(parsed, dict) else None
@@ -169,8 +160,7 @@ class NativeMessagingHost:
     def send_message(self, payload: Dict[str, Any]) -> None:
         """Sérialise et écrit une réponse JSON encadrée par sa taille sur stdout."""
         encoded: bytes = json.dumps(payload, ensure_ascii=False).encode("utf-8")
-        sys.stdout.buffer.write(struct.pack("@I", len(encoded)))
-        sys.stdout.buffer.write(encoded)
+        sys.stdout.buffer.write(struct.pack("@I", len(encoded)) + encoded)
         sys.stdout.buffer.flush()
     def _open_stderr_log(self) -> Any:
         """Ouvre le fichier journal d'erreurs du démon ou retourne DEVNULL en repli."""
@@ -183,12 +173,8 @@ class NativeMessagingHost:
     def _build_spawn_kwargs(self, env: Dict[str, str], err_stream: Any) -> Dict[str, Any]:
         """Prépare les arguments subprocess.Popen adaptés à Windows ou Unix."""
         kwargs: Dict[str, Any] = {
-            "cwd": self.work_dir,
-            "env": env,
-            "stdin": subprocess.DEVNULL,
-            "stdout": subprocess.DEVNULL,
-            "stderr": err_stream,
-            "close_fds": (os.name != "nt"),
+            "cwd": self.work_dir, "env": env, "stdin": subprocess.DEVNULL,
+            "stdout": subprocess.DEVNULL, "stderr": err_stream, "close_fds": (os.name != "nt"),
         }
         if os.name == "nt":
             no_win = getattr(subprocess, "CREATE_NO_WINDOW", 0x08000000)
@@ -199,10 +185,11 @@ class NativeMessagingHost:
         return kwargs
 
     def _start_watcher_process(self, message: Dict[str, Any]) -> Dict[str, Any]:
-        """Démarre watch_clipboard.py en processus détaché avec journalisation stderr."""
+        """Démarre watch_clipboard.py en processus détaché sans fenêtre console."""
         if not os.path.isfile(self.script_path):
             return {"ok": False, "error": f"Script introuvable : {self.script_path}"}
-        self._stop_existing_instance()
+        if os.environ.get("WATCH_CLIPBOARD_SKIP_STOP") != "1":
+            self._stop_existing_instance()
         target_dir: str = str(message.get("target_dir", ".")).strip() or "."
         extra_args: str = str(message.get("extra_args", "")).strip()
         api_token: str = str(message.get("api_token", "")).strip()

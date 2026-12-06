@@ -9,7 +9,7 @@ description = "Outils de développement et extension ChromeAI"
 requires-python = ">=3.10"
 dependencies = [
     "nodeenv>=1.9.1",
-    "project-exporter @ git+https://github.com/xylo2/AIChromeExtension.git",
+    "project-exporter @ git+https://github.com/xylo2/ProjectExporter.git",
     "tests-runner @ git+https://github.com/xylo2/TestsRunner.git",
 ]
 

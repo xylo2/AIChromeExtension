@@ -177,13 +177,12 @@ class LiveTestManager:
                     self._state["lines"].append(line)
         except (ValueError, OSError):
             pass
-
     def _run_in_temp_dir(
         self, test_script: str, target_dir: str,
         clean_failed: List[str], clean_extra: List[str],
     ) -> Tuple[int, str, str]:
         """Exécute le script de tests dans un répertoire temporaire dédié."""
-        env = {**os.environ, "PYTHONUTF8": "1", "PYTHONIOENCODING": "utf-8", "PYTHONUNBUFFERED": "1"}
+        env = {**os.environ, "PYTHONUTF8": "1", "PYTHONIOENCODING": "utf-8", "PYTHONUNBUFFERED": "1", "WATCH_CLIPBOARD_SKIP_STOP": "1"}
         if clean_failed:
             env["WATCH_CLIPBOARD_FAILED_TESTS"] = json.dumps(clean_failed, ensure_ascii=False)
         is_clip: bool = os.path.basename(test_script) in self.CLIP_RUNNERS
