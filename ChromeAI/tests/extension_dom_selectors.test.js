@@ -60,13 +60,8 @@ test("SpillDetector récupère les titres, listes et citations Markdown débord�
       nodeType: 1, tagName: tag, childNodes: [], children: [],
       parentElement: null, nextSibling: null, previousSibling: null,
       classList: { contains: () => false },
-      getAttribute: () => null,
-      closest: () => null,
-      querySelector: () => null,
-      querySelectorAll: () => [],
-      get textContent() {
-        return this.childNodes.length ? this.childNodes.map((c) => c.textContent).join("") : text;
-      }
+      getAttribute: () => null, closest: () => null, querySelector: () => null, querySelectorAll: () => [],
+      get textContent() { return this.childNodes.length ? this.childNodes.map((c) => c.textContent).join("") : text; }
     };
     children.forEach((c) => { c.parentElement = el; el.childNodes.push(c); if (c.nodeType === 1) el.children.push(c); });
     return el;
@@ -78,7 +73,6 @@ test("SpillDetector récupère les titres, listes et citations Markdown débord�
       n.nextSibling = i + 1 < nodes.length ? nodes.at(i + 1) : null;
     });
   };
-
   const sandbox = { window: {}, Node: { ELEMENT_NODE: 1, TEXT_NODE: 3 } };
   vm.createContext(sandbox);
   for (const mod of ["spill_heuristics.js", "spill_detector.js"]) {
@@ -104,4 +98,29 @@ test("SpillDetector récupère les titres, listes et citations Markdown débord�
   assert.ok(res.afterText.includes("- [x] Tâche 2"));
   assert.ok(res.afterText.includes("> Note importante"));
   assert.equal(res.afterText.includes("Explication hors fichier"), false);
+
+  const ol = makeEl("OL", [makeEl("LI", [txt("Premier point")]), makeEl("LI", [txt("Second point === END_FILE ===")])]);
+  const mdPre = makeEl("PRE", [], "=== FILE: docs/GUIDE.md ===\n# Guide\n");
+  const afterMd = makeEl("P", [txt("Veux-tu que je continue ?")]);
+  linkSiblings([mdPre, ol, afterMd]);
+  const mdRes = spill.collect(mdPre);
+  assert.equal(mdRes.nodes.length, 1);
+  assert.ok(mdRes.afterText.includes("1. Premier point"));
+  assert.ok(mdRes.afterText.includes("2. Second point"));
+  assert.equal(mdRes.afterText.includes("END_FILE"), false);
+  assert.equal(mdRes.afterText.includes("Veux-tu"), false);
+
+  const deepOuter = makeEl("DIV");
+  const lvl1 = makeEl("DIV"), lvl2 = makeEl("DIV"), lvl3 = makeEl("DIV"), lvl4 = makeEl("DIV");
+  const deepPre = makeEl("PRE", [], "=== FILE: app.py ===\ndef run():\n");
+  const spilledLine = makeEl("P", [txt("    proc = self._run(cmd)")]);
+  deepOuter.appendChild = (c) => { c.parentElement = deepOuter; deepOuter.children.push(c); };
+  lvl1.appendChild = (c) => { c.parentElement = lvl1; lvl1.children.push(c); };
+  lvl2.appendChild = (c) => { c.parentElement = lvl2; lvl2.children.push(c); };
+  lvl3.appendChild = (c) => { c.parentElement = lvl3; lvl3.children.push(c); };
+  lvl4.appendChild = (c) => { c.parentElement = lvl4; lvl4.children.push(c); };
+  deepOuter.appendChild(lvl1); lvl1.appendChild(lvl2); lvl2.appendChild(lvl3); lvl3.appendChild(lvl4); lvl4.appendChild(deepPre);
+  linkSiblings([deepOuter, spilledLine]);
+  assert.equal(spill.findCodeBlockWrapper(deepPre), deepOuter);
+  assert.equal(spill.collect(deepPre).afterText, "proc = self._run(cmd)");
 });

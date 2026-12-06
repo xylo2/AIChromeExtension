@@ -15,21 +15,12 @@
   - *Attendus* :
     1. Supprimer le repli silencieux `git add -A` sans chemin dans `GitOperations._execute_commit` : exiger une liste explicite de fichiers validés (ou au minimum restreindre au sous-projet actif après confirmation), et retourner une erreur explicite si aucun fichier cible n'est fourni.
     2. Persister la sélection par projet (`savedGitSelectedFilesByProject`) dans `git_panel.js`, l'afficher dans le bouton/confirmation de commit (`📋✅ Commit (N fichier(s))`) et refuser le commit si la sélection est vide ou a divergé.
-- [ ] **3.22 Récupération des débordements hors carte `<pre>` imbriquée (Google AI Mode)**
-  (`ChromeAI/spill_detector.js`, `ChromeAI/block_controls_ui.js`) :
-  - *Cause* : lorsque Google AI Mode coupe une carte code longue (`.aiModeUiCodeBlock__Container`), le `<pre>` est encapsulé à plus de 3 niveaux de profondeur ou dans un conteneur frère des `<p>` débordés (`proc = self._run(...)`), empêchant `findEdgeSibling` et `scanDirection` de rattacher les lignes suivantes avant un `=== END_FILE ===` tronqué.
-  - *Pistes* : élargir la remontée de `findCodeBlockWrapper` (jusqu'à 6 niveaux sans franchir la frontière du tour ni englober de prose sœur) et autoriser la récupération de paragraphes de code contigus même lorsque `=== END_FILE ===` a été omis/tronqué en fin de carte.
 - [ ] **3.18 Réponse autonome de `Cycle ON` aux demandes de renvoi**
   (`ChromeAI/cycle_directives.js`, `ChromeAI/cycle_automation.js`) :
   - Détecter les questions fermées demandant s'il faut renvoyer des parties (`veux-tu que je renvoie`, `dois-je renvoyer`, `k/N`) et croiser avec `watcherState.recentEvents` :
     - Si `[OK]` ou `[COMPLET]` : répondre que le fichier est déjà complet sur disque et passer à la suite.
     - Si `[ATTENTE]` : réclamer uniquement les parties manquantes.
     - Si `[SYNTAXE]` ou `[TRUNC]` : exiger la réémission intégrale.
-- [ ] **3.19 Récupération et réparation JS des débordements Markdown**
-  (`ChromeAI/spill_detector.js`, `ChromeAI/block_controls_ui.js`,
-  `ChromeAI/turn_grouper.js`) :
-  - *Cause* : Google AI ferme parfois prématurément la carte `<pre>` d'un fichier `.md` (même déclaré en bloc `text`) et rend la suite en HTML (`<ol>`, `<ul>`, `<p>`) jusqu'à `=== END_FILE ===`, voire jusqu'en fin de tour lorsque `=== END_FILE ===` a été tronqué/avalé.
-  - *Pistes* : détecter `=== END_FILE ===` même fusionné en fin d'un `<p>`/`<li>`, absorber les nœuds HTML intermédiaires convertis via `extractMarkdownText`, réintégrer dans `<pre>` et rattacher toute liste `<ol>`/`<ul>` ou paragraphe de continuation suivant immédiatement un bloc `.md` (même sans `=== END_FILE ===` explicite lorsque la cible est un `.md`).
 - [ ] **3.20 Notification explicite des pauses volontaires de `Cycle ON`**
   (`ChromeAI/cycle_automation.js`, `ChromeAI/suite_banner.js`,
   `ChromeAI/content_automation.js`) :

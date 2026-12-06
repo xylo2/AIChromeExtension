@@ -6,9 +6,7 @@ Suivi centralisé des spécifications validées (consignées dans [`docs/SPECIFI
 1. **[`docs/TODO_3_POPINS_ET_WORKFLOW.md`](docs/TODO_3_POPINS_ET_WORKFLOW.md)** :
    - **3.27 [TESTS CIBLÉS]** : bouton dans `Suivi d'assemblage` pour exécuter uniquement un fichier de tests reçu/assemblé.
    - **3.25 [GIT WORKFLOW]** : sécuriser le périmètre exact du `git commit` (interdire `git add -A` involontaire lors d'un diff partiel).
-   - **3.22 [SPILL]** : récupération des débordements hors carte `<pre>` imbriquée dans Google AI Mode.
    - **3.18 [CYCLE ON]** : réponse autonome aux questions de renvoi/complément de parties en croisant les statuts `watch_clipboard`.
-   - **3.19 [SPILL MD]** : récupération et réparation JS des débordements Markdown hors carte `<pre>`.
    - **3.20 [CYCLE ON UX]** : notification explicite des temporisations volontaires (raison + compte à rebours).
    - **3.21 [CI GITHUB]** : bouton `🔗 Voir CI GitHub` après un `git push` réussi.
    - **3.16 [CI]** : agnostisme racine complet et stabilisation CI Windows.

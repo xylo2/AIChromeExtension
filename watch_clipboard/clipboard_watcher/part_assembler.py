@@ -7,6 +7,7 @@ from datetime import datetime
 import os
 import re
 from typing import Any, List, Optional, Tuple
+from clipboard_watcher.project_resolver import list_workspace_projects
 from clipboard_watcher.syntax_checker import SyntaxChecker
 
 MALFORMED_HEADER_RE = re.compile(r"^[ \t]*(?:(?:#|//)\s*)?={2,}\s*(?:FILE(?:_PART)?|DELETE_FILE)\b.*$", re.MULTILINE)
@@ -69,14 +70,20 @@ def cleanup_excess_parts(temp_base_path: str, start: int, end: int) -> None:
             os.remove(meta_path)
 
 
+def purge_file_cache(assembler: Any, rel_display: str) -> None:
+    """Supprime tous les fragments et métadonnées d'un fichier dans .watch_clipboard."""
+    try:
+        cleanup_excess_parts(assembler.resolve_temp_path(rel_display), 1, assembler.config.max_parts)
+    except (ValueError, OSError):
+        pass
+
+
 def push_history_event(assembler: Any, event_text: str) -> None:
     """Conserve le dernier statut des 10 derniers fichiers et mémorise son heure HH:MM:SS."""
     clean_ev: str = event_text.strip()
     assembler.last_event = clean_ev
     subject: str = assembler._extract_event_subject(clean_ev)
-    assembler.recent_events = [
-        ev for ev in assembler.recent_events if assembler._extract_event_subject(ev) != subject
-    ][-9:] + [clean_ev]
+    assembler.recent_events = [ev for ev in assembler.recent_events if assembler._extract_event_subject(ev) != subject][-9:] + [clean_ev]
     if hasattr(assembler, "event_timestamps") and isinstance(assembler.event_timestamps, dict):
         assembler.event_timestamps[subject] = datetime.now().strftime("%H:%M:%S")
         active_subs = {assembler._extract_event_subject(ev) for ev in assembler.recent_events}
@@ -84,12 +91,23 @@ def push_history_event(assembler: Any, event_text: str) -> None:
             del assembler.event_timestamps[stale]
 
 
-def reset_assembler_event(assembler: Any, subject: str) -> None:
-    """Purge le cache, l'historique et les erreurs associés à subject."""
+def finalize_batch_events(assembler: Any, updated: int, blocked_event: Optional[str], invalid_headers: List[str], touched: set[str]) -> None:
+    """Met à jour last_path_error et le compteur d'événements après un lot traité."""
+    assembler.last_path_error = {"headers": invalid_headers, "allowed_projects": list_workspace_projects(assembler.base_dir), "message": blocked_event or ""} if invalid_headers else (None if updated > 0 else assembler.last_path_error)
+    if blocked_event is not None:
+        push_history_event(assembler, blocked_event)
+    elif len(touched) > 1 and assembler.last_event:
+        assembler.last_event = f"{assembler.last_event} (+{len(touched) - 1})"
+
+
+def reset_assembler_event(assembler: Any, subject: str, ignore: bool = False) -> None:
+    """Purge le cache, l'historique et les erreurs associés à subject (et l'ignore si demandé)."""
     clean_sub: str = assembler._extract_event_subject(subject)
     if not clean_sub:
         return
-    assembler._purge_file_cache(clean_sub)
+    if ignore:
+        assembler.ignored_headers.add(clean_sub.replace("\\", "/").lower())
+    purge_file_cache(assembler, clean_sub)
     if hasattr(assembler, "protection") and hasattr(assembler.protection, "locks"):
         assembler.protection.locks.clear_staged(clean_sub)
     assembler.recent_events = [ev for ev in assembler.recent_events if assembler._extract_event_subject(ev) != clean_sub]
@@ -109,14 +127,12 @@ def _should_purge_previous_parts(old_sig: Optional[str], new_sig: str) -> bool:
     """Détermine s'il faut purger les fragments existants lors d'un changement de total."""
     if old_sig is None or old_sig == new_sig:
         return False
-    if old_sig.isdigit() and new_sig.isdigit():
-        return int(new_sig) < int(old_sig)
-    return True
+    return int(new_sig) < int(old_sig) if (old_sig.isdigit() and new_sig.isdigit()) else True
+
+
 def _sync_batch_total(temp_base_path: str, total_parts: Optional[int], max_parts: int) -> None:
     """Met à jour .meta en conservant .part1..part_old si new_N > old_N (purge sinon)."""
-    meta_path: str = f"{temp_base_path}.meta"
-    new_sig: str = str(total_parts) if total_parts else ""
-    old_sig: Optional[str] = None
+    meta_path, new_sig, old_sig = f"{temp_base_path}.meta", str(total_parts) if total_parts else "", None
     if os.path.isfile(meta_path):
         try:
             with open(meta_path, "r", encoding="utf-8") as mf:
@@ -135,8 +151,7 @@ def _sync_batch_total(temp_base_path: str, total_parts: Optional[int], max_parts
 def assemble_partial_file(assembler: Any, header: str, clean_code: str) -> None:
     """Enregistre un fragment dans le cache miroir et tente l'assemblage complet."""
     rel_path, part_info = [x.strip() for x in header.split("|", 1)]
-    target_path: str = assembler.resolve_target_path(rel_path)
-    temp_base_path: str = assembler.resolve_temp_path(rel_path)
+    target_path, temp_base_path = assembler.resolve_target_path(rel_path), assembler.resolve_temp_path(rel_path)
     part_num, total_parts = parse_part_info(part_info)
     if part_num < 1 or part_num > assembler.config.max_parts:
         raise ValueError(f"Numéro de partie hors limites ({part_num}) pour '{rel_path}'")
@@ -145,40 +160,16 @@ def assemble_partial_file(assembler: Any, header: str, clean_code: str) -> None:
         os.remove(stray_part)
     os.makedirs(os.path.dirname(temp_base_path) or ".", exist_ok=True)
     _sync_batch_total(temp_base_path, total_parts, assembler.config.max_parts)
-    part_file_path: str = f"{temp_base_path}.part{part_num}"
-    with open(part_file_path, "w", encoding=assembler.config.encoding, newline="\n") as pf:
+    with open(f"{temp_base_path}.part{part_num}", "w", encoding=assembler.config.encoding, newline="\n") as pf:
         pf.write(clean_code + "\n")
     if total_parts:
         cleanup_excess_parts(temp_base_path, total_parts + 1, assembler.config.max_parts)
     try_assemble_parts(assembler, target_path, temp_base_path, part_num, total_parts)
 
 
-def _write_assembled_output(
-    assembler: Any, target_path: str, full_source: str, ok_tag: str, ok_detail: str
-) -> None:
-    """Délègue l'écriture sécurisée (avec support verrouillage 🔒/.staged) à assembler."""
-    if hasattr(assembler, "_write_validated_content"):
-        assembler._write_validated_content(target_path, full_source, ok_tag=ok_tag, ok_detail=ok_detail)
-        return
-    if hasattr(assembler, "_check_truncation_before_write") and assembler._check_truncation_before_write(
-        target_path, full_source
-    ):
-        return
-    if hasattr(assembler, "protection"):
-        assembler.protection.backup_before_overwrite(target_path)
-    os.makedirs(os.path.dirname(target_path) or ".", exist_ok=True)
-    with open(target_path, "w", encoding=assembler.config.encoding, newline="\n") as out:
-        out.write(full_source + "\n")
-    assembler._verify_written_syntax(target_path, ok_tag=ok_tag, ok_detail=ok_detail)
-
-
-def try_assemble_parts(
-    assembler: Any, target_path: str, temp_base_path: str, part_num: int, total_parts: Optional[int],
-) -> None:
+def try_assemble_parts(assembler: Any, target_path: str, temp_base_path: str, part_num: int, total_parts: Optional[int]) -> None:
     """Vérifie la présence de tous les fragments et déclenche l'écriture sécurisée."""
-    max_check: int = total_parts if total_parts else assembler.config.max_parts
-    assembled: List[str] = []
-    missing: List[int] = []
+    max_check, assembled, missing = total_parts if total_parts else assembler.config.max_parts, [], []
     for n in range(1, max_check + 1):
         p_path: str = f"{temp_base_path}.part{n}"
         if os.path.exists(p_path):
@@ -189,10 +180,9 @@ def try_assemble_parts(
         else:
             break
     if total_parts and not missing:
-        detail_ok: str = f"partie {part_num}/{total_parts} reçue -> {total_parts}/{total_parts}"
-        _write_assembled_output(assembler, target_path, "\n".join(assembled).rstrip(), "COMPLET", detail_ok)
+        assembler._write_validated_content(target_path, "\n".join(assembled).rstrip(), "COMPLET", f"partie {part_num}/{total_parts} reçue -> {total_parts}/{total_parts}")
     elif total_parts and missing:
         assembler._record_event("ATTENTE", target_path, f"{part_num}/{total_parts}, manque {missing}")
         SyntaxChecker._safe_print(f"[ATTENTE] {target_path} (partie {part_num}/{total_parts} sauvée, manque : {missing})")
     elif assembled:
-        _write_assembled_output(assembler, target_path, "\n".join(assembled).rstrip(), "OK", f"partie {part_num}")
+        assembler._write_validated_content(target_path, "\n".join(assembled).rstrip(), "OK", f"partie {part_num}")

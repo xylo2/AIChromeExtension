@@ -13,11 +13,13 @@ from clipboard_watcher.part_assembler import (
     assemble_partial_file,
     clean_block_lines,
     cleanup_excess_parts,
+    finalize_batch_events,
     find_broken_headers,
+    purge_file_cache,
     push_history_event,
     reset_assembler_event,
 )
-from clipboard_watcher.project_resolver import list_workspace_projects, validate_workspace_rel_path
+from clipboard_watcher.project_resolver import validate_workspace_rel_path
 from clipboard_watcher.syntax_checker import SyntaxChecker
 
 
@@ -39,9 +41,7 @@ class FileAssembler:
         if temp_sub in (".", ".."):
             temp_sub = ".watch_clipboard"
         self.temp_dir: str = os.path.realpath(os.path.join(self.base_dir, temp_sub))
-        self.protection: FileProtectionManager = FileProtectionManager(
-            self.base_dir, self.temp_dir, self._is_within_dir, encoding=self.config.encoding
-        )
+        self.protection: FileProtectionManager = FileProtectionManager(self.base_dir, self.temp_dir, self._is_within_dir, encoding=self.config.encoding)
         self.active_project: str = ""
         self.last_event: Optional[str] = None
         self.recent_events: List[str] = []
@@ -53,6 +53,7 @@ class FileAssembler:
         self.last_syntax_error: Optional[Dict[str, object]] = None
         self.last_path_error: Optional[Dict[str, object]] = None
         self.last_header_error: Optional[Dict[str, object]] = None
+
     @staticmethod
     def _is_within_dir(candidate: str, roots: List[str]) -> bool:
         """Vérifie qu'un chemin résolu reste strictement sous l'une des racines."""
@@ -103,11 +104,11 @@ class FileAssembler:
         if common != root_dir or candidate == root_dir:
             raise UnsafePathError(f"Tentative de traversée de répertoire bloquée : '{rel_path}'")
         return candidate
-
     def has_file_tags(self, raw: str) -> bool:
         """Indique si le texte brut contient au moins une balise FILE/FILE_PART/DELETE_FILE."""
         clean_raw: str = raw.replace("\u00a0", " ").replace("\r\n", "\n").replace("\r", "\n")
         return bool(re.search(self.FILE_HEADER_PATTERN, clean_raw) or MALFORMED_HEADER_RE.search(clean_raw))
+
     def resolve_target_path(self, rel_path: str) -> str:
         """Résout et valide le chemin de destination final sous base_dir."""
         return self._safe_join(self.base_dir, rel_path)
@@ -118,10 +119,6 @@ class FileAssembler:
         if os.path.dirname(candidate) == self.base_dir:
             raise UnsafePathError(f"Le cache partiel doit résider dans {self.temp_dir}")
         return candidate
-
-    def _clean_block_lines(self, raw_block: str) -> str:
-        """Délègue le nettoyage des marqueurs de fin et clôtures Markdown."""
-        return clean_block_lines(raw_block, self.config.strip_lang_tags)
 
     @staticmethod
     def _extract_event_subject(event_text: str) -> str:
@@ -158,29 +155,24 @@ class FileAssembler:
             SyntaxChecker._safe_print(raw_ev)
 
     def _purge_file_cache(self, rel_display: str) -> None:
-        """Supprime tous les fragments et métadonnées du fichier dans .watch_clipboard."""
-        try:
-            cleanup_excess_parts(self.resolve_temp_path(rel_display), 1, self.config.max_parts)
-        except (UnsafePathError, ValueError, OSError):
-            pass
+        """Purge le cache partiel d'un fichier dans .watch_clipboard."""
+        purge_file_cache(self, rel_display)
 
     def reset_event_entry(self, subject: str) -> None:
         """Réinitialise le statut d'un fichier, purge son cache et efface ses erreurs."""
-        reset_assembler_event(self, subject)
+        reset_assembler_event(self, subject, ignore=False)
 
     def ignore_event_entry(self, subject: str) -> None:
         """Marque une entrée comme ignorée et nettoie son historique et son cache."""
-        clean_sub: str = self._extract_event_subject(subject)
-        if clean_sub:
-            self.ignored_headers.add(clean_sub.replace("\\", "/").lower())
-            reset_assembler_event(self, clean_sub)
+        reset_assembler_event(self, subject, ignore=True)
+
     def _check_truncation_before_write(self, target_path: str, source: str) -> bool:
         """Bloque l'écriture si une troncature IA est détectée et purge le cache."""
         rel_display: str = os.path.relpath(target_path, self.base_dir).replace(chr(92), "/")
         trunc_err = SyntaxChecker.detect_truncation(rel_display, source)
         if trunc_err is None:
             return False
-        self._purge_file_cache(rel_display)
+        purge_file_cache(self, rel_display)
         self.last_syntax_error = trunc_err
         self._record_event("TRUNC", target_path, f"ligne {trunc_err['line']} : {trunc_err['message']}")
         return True
@@ -225,7 +217,7 @@ class FileAssembler:
                 SyntaxChecker._safe_print(f"[IGNORÉ] {header} (dans ignored_headers)")
                 continue
             try:
-                self._dispatch_parsed_block(kind, header, self._clean_block_lines(parts[idx + 2]))
+                self._dispatch_parsed_block(kind, header, clean_block_lines(parts[idx + 2], self.config.strip_lang_tags))
                 self._record_processed_header(header)
                 updated += 1
                 touched_files.add(file_key)
@@ -252,9 +244,5 @@ class FileAssembler:
             return 0
         self.last_header_error = None
         updated, blocked_event, invalid_headers, touched = self._apply_parsed_parts(parts)
-        self.last_path_error = {"headers": invalid_headers, "allowed_projects": list_workspace_projects(self.base_dir), "message": blocked_event or ""} if invalid_headers else (None if updated > 0 else self.last_path_error)
-        if blocked_event is not None:
-            push_history_event(self, blocked_event)
-        elif len(touched) > 1 and self.last_event:
-            self.last_event = f"{self.last_event} (+{len(touched) - 1})"
+        finalize_batch_events(self, updated, blocked_event, invalid_headers, touched)
         return updated

@@ -40,6 +40,38 @@ def _extract_title_and_body(filename: str, raw_content: str) -> Tuple[str, str]:
         if header_title and body:
             return header_title, body
     return default_label, normalized
+def _load_single_prompt_file(
+    cur_dir: str,
+    fname: str,
+    forced_kind: Optional[str],
+    source_scope: str,
+) -> Optional[Dict[str, Any]]:
+    """Lit un fichier .md ou .txt et retourne son descripteur de modèle."""
+    ext: str = os.path.splitext(fname)[1].lower()
+    full_p: str = os.path.realpath(os.path.join(cur_dir, fname))
+    if ext not in ALLOWED_PROMPT_EXTS or not os.path.isfile(full_p):
+        return None
+    try:
+        with open(full_p, "r", encoding="utf-8", errors="replace") as f_in:
+            raw_txt: str = f_in.read()
+    except OSError:
+        return None
+    label, content = _extract_title_and_body(fname, raw_txt)
+    if not content:
+        return None
+    stem: str = os.path.splitext(fname)[0]
+    kind: str = forced_kind or ("auto" if stem.lower().startswith("auto_") else "manual")
+    key: str = stem[5:] if kind == "auto" and stem.lower().startswith("auto_") else stem
+    return {
+        "id": key,
+        "label": label,
+        "kind": kind,
+        "source": source_scope,
+        "filename": fname,
+        "content": content,
+    }
+
+
 def _scan_prompts_folder(
     folder_path: str,
     source_scope: str,
@@ -48,34 +80,17 @@ def _scan_prompts_folder(
     """Parcourt un dossier prompts/ (et sous-dossier auto/) pour charger les fichiers."""
     if not os.path.isdir(folder_path):
         return
-    subdirs: List[Tuple[str, Optional[str]]] = [(folder_path, None), (os.path.join(folder_path, "auto"), "auto")]
+    subdirs: List[Tuple[str, Optional[str]]] = [
+        (folder_path, None),
+        (os.path.join(folder_path, "auto"), "auto"),
+    ]
     for cur_dir, forced_kind in subdirs:
         if not os.path.isdir(cur_dir):
             continue
         for fname in sorted(os.listdir(cur_dir), key=str.lower):
-            ext: str = os.path.splitext(fname)[1].lower()
-            full_p: str = os.path.realpath(os.path.join(cur_dir, fname))
-            if ext not in ALLOWED_PROMPT_EXTS or not os.path.isfile(full_p):
-                continue
-            try:
-                with open(full_p, "r", encoding="utf-8", errors="replace") as f_in:
-                    raw_txt: str = f_in.read()
-            except OSError:
-                continue
-            label, content = _extract_title_and_body(fname, raw_txt)
-            if not content:
-                continue
-            stem: str = os.path.splitext(fname)[0]
-            kind: str = forced_kind or ("auto" if stem.lower().startswith("auto_") else "manual")
-            key: str = stem[5:] if kind == "auto" and stem.lower().startswith("auto_") else stem
-            templates[key] = {
-                "id": key,
-                "label": label,
-                "kind": kind,
-                "source": source_scope,
-                "filename": fname,
-                "content": content,
-            }
+            entry = _load_single_prompt_file(cur_dir, fname, forced_kind, source_scope)
+            if entry is not None:
+                templates[str(entry["id"])] = entry
 
 
 def load_prompt_templates(
