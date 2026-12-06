@@ -91,6 +91,7 @@ class FloatingBarUiHelper {
     if (els.projectSelect.parentElement !== serviceRow) serviceRow.appendChild(els.projectSelect);
     return { floatingBar, serviceRow, projectRow, testsRow, domRow, els };
   }
+
   /** Attache les boutons rapides près du compositeur (Continue, jamais Suite seul -> erreurs serveur IA). */
   static attachQuickButtons(composerUi, els) {
     const mkQuick = (cls, text, title = "", hidden = false) => {
@@ -107,9 +108,9 @@ class FloatingBarUiHelper {
     els.nextChunkBtn = mkQuick("gmc-composer-primary", "", "Envoyer le lot suivant", true);
     els.yesBtn = mkQuick("gmc-composer-yes", "Oui", "Envoyer « Oui »");
     els.nextBtn = mkQuick("gmc-composer-continue", "Continue", "Envoyer « Continue »");
+    els.consignesBtn = mkQuick("gmc-composer-consignes", "⚡ Consignes ▾", "Insérer une consigne dans le champ (sans envoyer)");
     els.excuseBtn = mkQuick("gmc-composer-excuse", "🎲 Excuse", "Insérer une excuse");
   }
-
   /** Met à jour les options du sélecteur déroulant de projets. */
   static renderProjectOptions(selectEl, projects, activeProj) {
     const cleanActive = String(activeProj || "").trim();
@@ -213,7 +214,7 @@ class FloatingBarUiHelper {
 
   /** Indique si une liste de MutationRecords provient hors de l'extension. */
   static isExternalMutation(records) {
-    const ownSel = ".gmc-floating-bar, .gmc-composer-quick-group, .gmc-budget-pill, .gmc-placeholder, .gmc-git-panel, .gmc-svg-preview-tooltip, .gmc-autosuite-banner, .gmc-prompt-queue-pill";
+    const ownSel = ".gmc-floating-bar, .gmc-composer-quick-group, .gmc-budget-pill, .gmc-placeholder, .gmc-git-panel, .gmc-svg-preview-tooltip, .gmc-autosuite-banner, .gmc-prompt-queue-pill, .gmc-consignes-menu";
     return records.some((r) => {
       const t = r.target;
       if (t && t.nodeType === 1 && (String(t.className || "").includes("gmc-") || t.closest?.(ownSel))) return false;
@@ -228,7 +229,7 @@ class FloatingBarUiHelper {
     for (const item of blockManager?.trackedBlocks || []) {
       if (item?.isSecondaryInGroup && item.origParent && item.el?.parentNode && item.el.parentNode !== item.origParent) item.origParent.insertBefore(item.el, item.origNextSibling || null);
     }
-    const panelSel = [".gmc-floating-bar", ".gmc-composer-quick-group", ".gmc-budget-pill", ".gmc-placeholder", ".gmc-purge-btn", ".gmc-verify-btn", ".gmc-batch-purge-btn", ".gmc-git-panel", ".gmc-start-error-panel", ".gmc-commit-action-bar", ".gmc-svg-preview-tooltip", ".gmc-autosuite-banner", ".gmc-prompt-queue-pill"].join(", ");
+    const panelSel = [".gmc-floating-bar", ".gmc-composer-quick-group", ".gmc-budget-pill", ".gmc-placeholder", ".gmc-purge-btn", ".gmc-verify-btn", ".gmc-batch-purge-btn", ".gmc-git-panel", ".gmc-start-error-panel", ".gmc-commit-action-bar", ".gmc-svg-preview-tooltip", ".gmc-autosuite-banner", ".gmc-prompt-queue-pill", ".gmc-consignes-menu"].join(", ");
     document.querySelectorAll(panelSel).forEach((node) => node.remove());
     const hiddenCls = ["gmc-collapsed-code", "gmc-spilled-hidden", "gmc-collapsed-turn", "gmc-grouped-secondary-block", "gmc-hidden-native-copy", "gmc-hidden-native-footer", "gmc-code-header-compact", "gmc-purged-code", "gmc-composer-tinted", "gmc-composer-budget-green", "gmc-composer-budget-orange", "gmc-composer-budget-red"];
     document.querySelectorAll("." + hiddenCls.join(", .")).forEach((el) => el.classList?.remove(...hiddenCls));

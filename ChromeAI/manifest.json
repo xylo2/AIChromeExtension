@@ -1,77 +1,39 @@
 {
   "manifest_version": 3,
   "name": "Google AI Code Collapser & Watch Clipboard",
-  "version": "2.9.0",
+  "version": "2.10.0",
   "description": "Allège les blocs de code Google AI, affiche l'aperçu SVG au survol et pilote watch_clipboard.",
   "icons": {
     "16": "icons/icon16.png",
     "48": "icons/icon48.png",
     "128": "icons/icon128.png"
   },
-  "permissions": [
-    "alarms",
-    "storage",
-    "nativeMessaging",
-    "tabs",
-    "scripting"
-  ],
-  "host_permissions": [
-    "<all_urls>"
-  ],
-  "background": {
-    "service_worker": "background.js"
-  },
+  "permissions": ["alarms", "storage", "nativeMessaging", "tabs", "scripting"],
+  "host_permissions": ["<all_urls>"],
+  "background": { "service_worker": "background.js" },
   "action": {
     "default_popup": "popup.html",
     "default_title": "Watch Clipboard & Code Collapser",
-    "default_icon": {
-      "16": "icons/icon16.png",
-      "48": "icons/icon48.png",
-      "128": "icons/icon128.png"
-    }
+    "default_icon": { "16": "icons/icon16.png", "48": "icons/icon48.png", "128": "icons/icon128.png" }
   },
   "content_scripts": [
     {
       "matches": ["<all_urls>"],
       "all_frames": false,
       "js": [
-        "spill_heuristics.js",
-        "spill_detector.js",
-        "prompt_queue_ui.js",
-        "file_attacher.js",
-        "chat_injector.js",
-        "token_budget_storage.js",
-        "token_budget.js",
-        "panel_drag_helper.js",
-        "composer_ui.js",
-        "composer_buttons.js",
-        "export_prompt_helper.js",
-        "export_menu.js",
-        "export_chunk_sender.js",
-        "git_commit_ui.js",
-        "git_panel.js",
-        "event_history_panel.js",
-        "todo_panel.js",
-        "test_panel.js",
-        "test_args_menu.js",
-        "test_actions.js",
-        "build_package_runner.js",
-        "svg_sanitizer.js",
-        "svg_preview.js",
-        "suite_banner.js",
-        "suite_prompt_detector.js",
-        "block_verifier.js",
-        "block_controls_ui.js",
-        "turn_compactor.js",
-        "turn_grouper.js",
-        "block_ack_helper.js",
-        "block_manager.js",
-        "floating_bar_ui.js",
-        "cycle_directives.js",
-        "cycle_automation.js",
-        "content_automation.js",
-        "content_events.js",
-        "content.js"
+        "spill_heuristics.js", "spill_detector.js", "prompt_queue_ui.js",
+        "file_attacher.js", "chat_injector.js", "token_budget_storage.js",
+        "token_budget.js", "panel_drag_helper.js", "prompt_templates.js",
+        "composer_ui.js", "composer_buttons.js", "export_prompt_helper.js",
+        "export_menu.js", "export_chunk_sender.js", "git_commit_ui.js",
+        "git_panel.js", "event_history_panel.js", "todo_panel.js",
+        "test_panel.js", "test_args_menu.js", "test_actions.js",
+        "build_package_runner.js", "svg_sanitizer.js", "svg_preview.js",
+        "suite_banner.js", "suite_prompt_detector.js", "block_verifier.js",
+        "block_controls_ui.js", "turn_compactor.js", "turn_grouper.js",
+        "block_ack_helper.js", "block_manager.js", "floating_bar_ui.js",
+        "cycle_directives.js", "cycle_automation.js", "content_automation.js",
+        "content_events.js", "content.js"
       ],
       "css": ["styles.css"],
       "run_at": "document_idle"

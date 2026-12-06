@@ -48,7 +48,6 @@ class ContentAutomationHelper {
     chrome.storage?.local?.set?.({ gmcAutoFix: true });
     this.syncToggleButtons();
   }
-
   /** Charge les préférences d'automatisation depuis chrome.storage.local. */
   loadPrefs() {
     this.autoFixEnabled = true;
@@ -60,6 +59,7 @@ class ContentAutomationHelper {
       this.syncToggleButtons();
     });
   }
+
   /** Arrête immédiatement le cycle automatique complet et met à jour l'interface. */
   stopAutoCycle() {
     this.cycle?.stop();
@@ -136,19 +136,23 @@ class ContentAutomationHelper {
 
   /** Récupère l'erreur de syntaxe ou troncature et demande la réémission intégrale. */
   sendSyntaxErrorToAi(fallbackText = "", onSent = null) {
-    const { blockManager, sendBgMessage, chatInjector, tokenBudget, updateIndicators } = this.ctx;
+    const { blockManager, sendBgMessage, chatInjector, tokenBudget, promptTemplates, updateIndicators } = this.ctx;
     blockManager.resetAutoSuiteQuota();
     sendBgMessage({ type: "GET_SYNTAX_ERROR" }, (res) => {
       const err = res?.syntax_error;
       const ticks = String.fromCharCode(96).repeat(3);
       const isTrunc = err?.kind === "truncation" || /^\[TRUNC\]/i.test(String(fallbackText || ""));
+      const tplId = isTrunc ? "fix_truncation" : "fix_syntax";
+      const fromTpl = (res?.ok && err?.file && promptTemplates?.render)
+        ? promptTemplates.render(tplId, { file: err.file, message: err.message || "", snippet: err.snippet || "" })
+        : "";
       const guidance = isTrunc
         ? "Troncature interdite : le fichier n'a pas été écrit sur disque et le cache partiel a été purgé. Redonne le code INTÉGRAL de toutes les parties (1/N à N/N, <= 65 lignes par bloc Markdown), sans commentaire d'ellipse (`...`)."
         : "Il faut mieux découper les blocs (<= 65 lignes par bloc Markdown) pour éviter les blocs rouges de débordement et les erreurs de syntaxe. Le cache partiel a été purgé : redonne le contenu intégral du fichier cassé (toutes les parties de 1/N à N/N).";
       const headerLabel = isTrunc ? "Troncature IA bloquée avant écriture dans" : "Erreur de syntaxe détectée dans";
-      const prompt = (res?.ok && err?.file)
+      const prompt = fromTpl || ((res?.ok && err?.file)
         ? `${headerLabel} \x60${err.file}\x60 (${err.message}) :\n${ticks}text\n${err.snippet || ""}\n${ticks}\n${guidance}`
-        : (fallbackText ? `${fallbackText}\n${guidance}` : "");
+        : (fallbackText ? `${fallbackText}\n${guidance}` : ""));
       if (!prompt) return;
       tokenBudget?.recordPayload(prompt);
       const sent = chatInjector.insertPrompt(prompt, { minDelayMs: 650, maxWaitMs: 5500 });

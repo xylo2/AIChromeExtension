@@ -31,7 +31,7 @@ if (!window.__gmcInitialized && __gmcSupportedHost) {
   const staleSel = [
     ".gmc-composer-quick-group", ".gmc-budget-pill", ".gmc-quick-yes-btn", ".gmc-quick-next-btn",
     ".gmc-quick-excuse-btn", ".gmc-quick-commit-btn", ".gmc-quick-guided-btn",
-    ".gmc-global-copypurge-btn"
+    ".gmc-global-copypurge-btn", ".gmc-consignes-menu"
   ].join(", ");
   document.querySelectorAll(staleSel).forEach((el) => el.remove());
 
@@ -71,7 +71,8 @@ if (!window.__gmcInitialized && __gmcSupportedHost) {
     if (labelText !== null) btn.textContent = labelText;
   };
 
-  const gitManager = new window.GmcGitPanelManager(spillDetector, chatInjector, (isVerify) => { canRequestCommitMsg = Boolean(isVerify); updateIndicators(); });
+  const promptTemplates = window.GmcPromptTemplatesManager ? new window.GmcPromptTemplatesManager(sendBgMessage) : null;
+  const gitManager = new window.GmcGitPanelManager(spillDetector, chatInjector, (isVerify) => { canRequestCommitMsg = Boolean(isVerify); updateIndicators(); }, promptTemplates);
   const svgPreview = new window.GmcSvgPreviewManager(spillDetector);
   const uiHelper = window.GmcFloatingBarUiHelper || null;
 
@@ -85,7 +86,8 @@ if (!window.__gmcInitialized && __gmcSupportedHost) {
       ["gitBtn", "gmc-git-btn"], ["commitMsgBtn", "gmc-commit-msg-btn"], ["testsBtn", "gmc-tests-btn"],
       ["rerunFailedBtn", "gmc-rerun-failed-btn"], ["testLogBtn", "gmc-test-log-btn"], ["coverageBtn", "gmc-coverage-btn"],
       ["eventPill", "gmc-global-event-pill"], ["purgeBtn", "gmc-purge-all-btn"], ["guidedBtn", "gmc-guided-btn"],
-      ["nextChunkBtn", "gmc-next-chunk-btn"], ["yesBtn", "gmc-yes-btn"], ["nextBtn", "gmc-next-btn"], ["excuseBtn", "gmc-excuse-btn"]
+      ["nextChunkBtn", "gmc-next-chunk-btn"], ["yesBtn", "gmc-yes-btn"], ["nextBtn", "gmc-next-btn"],
+      ["consignesBtn", "gmc-composer-consignes"], ["excuseBtn", "gmc-excuse-btn"]
     ];
     for (const [k, cls] of map) els[k] = Object.assign(document.createElement("button"), { className: cls, style: { display: "none" } });
     return { floatingBar: fb, projectRow: document.createElement("div"), testsRow: document.createElement("div"), domRow: document.createElement("div"), els };
@@ -126,7 +128,7 @@ if (!window.__gmcInitialized && __gmcSupportedHost) {
     if (running) { isStartingWatcher = false; testActions.invalidateOnNewFiles(); }
     if (uiHelper) uiHelper.syncBarVisibility({ floatingBar, projectRow, testsRow, domRow, els, watcherState, isStartingWatcher, tokenBudget, setBtnState, blockManager, canRequestCommitMsg, todoPanel, testActions, eventsCtrl, eventHistoryPanel });
     else { floatingBar.classList.toggle("gmc-offline-bar", !running); els.statusPill.textContent = running ? "🟢 Watcher actif" : "🔴 Watcher OFF"; els.todoBtn.style.display = running && watcherState.hasTodo ? "inline-flex" : "none"; }
-    if (running) syncWorkspaceProjects(false); else workspaceProjectsCache = [];
+    if (running) syncWorkspaceProjects(false); else { workspaceProjectsCache = []; promptTemplates?.closeMenu?.(); }
     const nextChunk = running ? chunkSender?.peekNextChunk() : null;
     els.nextChunkBtn.style.display = nextChunk ? "inline-flex" : "none";
     if (nextChunk) { els.nextChunkBtn.textContent = "📤 Lot " + nextChunk.part + "/" + nextChunk.totalParts; els.nextChunkBtn.title = "Envoyer le lot suivant (" + nextChunk.filename + ")"; }
@@ -144,9 +146,9 @@ if (!window.__gmcInitialized && __gmcSupportedHost) {
     updateIndicators();
   };
   eventsCtrl = new window.GmcContentEventsController({
-    els, blockManager, chatInjector, gitManager, exportMenu, todoPanel, testActions, composerUi, eventHistoryPanel, tokenBudget,
+    els, blockManager, chatInjector, gitManager, exportMenu, todoPanel, testActions, composerUi, eventHistoryPanel, tokenBudget, promptTemplates,
     sendBgMessage, setBtnState, triggerProjectExport: (m, sub, ext) => chunkSender?.triggerProjectExport(m, sub, ext), updateIndicators,
-    getWatcherState: () => watcherState, setWatcherState: (s) => { const wasOff = !watcherState?.running; watcherState = s; if (wasOff && s?.running) { syncWorkspaceProjects(true); scanAll(true); setTimeout(() => scanAll(true), 800); } },
+    getWatcherState: () => watcherState, setWatcherState: (s) => { const wasOff = !watcherState?.running; watcherState = s; if (wasOff && s?.running) { syncWorkspaceProjects(true); promptTemplates?.syncFromServer?.(s.activeProject); scanAll(true); setTimeout(() => scanAll(true), 800); } },
     isStarting: () => isStartingWatcher, setStarting: (v) => { isStartingWatcher = v; },
     canRequestCommitMsg: () => canRequestCommitMsg, clearCommitMsgFlag: () => { canRequestCommitMsg = false; updateIndicators(); }, getGuidedActionId: () => guidedActionId
   });

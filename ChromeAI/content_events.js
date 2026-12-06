@@ -79,13 +79,15 @@ class ContentEventsController {
 
   /** Bascule le projet actif et réinitialise l'état des tests et du commit. */
   switchActiveProject(nextProject) {
-    const { testActions, gitManager, exportMenu, todoPanel, sendBgMessage, clearCommitMsgFlag, updateIndicators } = this.ctx;
+    const { testActions, gitManager, exportMenu, todoPanel, promptTemplates, sendBgMessage, clearCommitMsgFlag, updateIndicators } = this.ctx;
+    const cleanProj = String(nextProject || "").trim();
     if (testActions) {
       Object.assign(testActions, { lastFailedTests: [], lastTestsPassed: false, lastPassedEventSnapshot: null, lastUncoveredReport: "", lastCoveragePercent: null, lastFailureReport: "" });
       testActions.panel?.close?.(); testActions.argsMenu?.close?.(); testActions.resetTestsButton?.();
     }
-    gitManager?.close?.(); exportMenu?.close?.(); todoPanel?.close?.(); clearCommitMsgFlag?.();
-    sendBgMessage({ type: "SET_ACTIVE_PROJECT", project: String(nextProject || "").trim() }, (st) => {
+    gitManager?.close?.(); exportMenu?.close?.(); todoPanel?.close?.(); promptTemplates?.closeMenu?.(); clearCommitMsgFlag?.();
+    promptTemplates?.syncFromServer?.(cleanProj);
+    sendBgMessage({ type: "SET_ACTIVE_PROJECT", project: cleanProj }, (st) => {
       if (st) this.handleStateUpdate(st); else updateIndicators?.();
     });
   }
@@ -135,7 +137,6 @@ class ContentEventsController {
     const proj = this.getSelectedProject();
     sendBgMessage({ type: "EXPORT_FOLDERS" }, (res) => exportMenu.toggle((m, sub, ext) => triggerProjectExport(m, sub, ext), res?.folders || [], proj, res?.extras || []));
   }
-
   /** Affiche une alerte avec la commande d'enregistrement Native Messaging en cas d'échec. */
   static showStartErrorDialog(reply) {
     if (typeof document === "undefined" || !document.body?.appendChild) return;
@@ -160,6 +161,7 @@ class ContentEventsController {
     actions.appendChild(closeBtn); panel.append(header, body, actions); document.body.appendChild(panel);
     window.GmcPanelDragHelper?.attach?.(panel, header, "start_error_panel");
   }
+
   /** Démarre le watcher local sur clic de la pastille OFF et affiche l'aide en cas d'échec. */
   startWatcherFromPill() {
     const { els, sendBgMessage } = this.ctx;
@@ -212,7 +214,7 @@ class ContentEventsController {
 
   /** Attache tous les écouteurs de clics de la barre flottante. */
   bindAll() {
-    const { els, blockManager, chatInjector, gitManager, testActions, eventHistoryPanel, tokenBudget } = this.ctx;
+    const { els, blockManager, chatInjector, gitManager, testActions, eventHistoryPanel, tokenBudget, promptTemplates } = this.ctx;
     this.auto?.loadPrefs(); this.bindAutoToggles(); this.bindKeyboardShortcuts();
     els.projectSelect?.addEventListener("change", () => this.switchActiveProject(els.projectSelect.value));
     els.budgetPill?.addEventListener("click", () => this.verifyTokenEstimateWithAi());
@@ -226,6 +228,8 @@ class ContentEventsController {
     els.eventPill?.addEventListener("click", (e) => { e?.preventDefault?.(); e?.stopPropagation?.(); eventHistoryPanel?.toggle(() => this.ctx.getWatcherState()); });
     els.yesBtn?.addEventListener("click", () => { blockManager.resetAutoSuiteQuota(); chatInjector.insertPrompt("Oui", true); });
     els.nextBtn?.addEventListener("click", () => { blockManager.resetAutoSuiteQuota(); chatInjector.insertPrompt("Continue", true); });
+    els.consignesBtn?.addEventListener("click", (e) => { e?.preventDefault?.(); e?.stopPropagation?.(); promptTemplates?.toggleMenu?.(els.consignesBtn, chatInjector); });
+    document.addEventListener?.("click", (e) => { if (promptTemplates?.menuEl && !promptTemplates.menuEl.contains(e.target) && e.target !== els.consignesBtn) promptTemplates.closeMenu(); });
     els.excuseBtn?.addEventListener("click", () => chatInjector.insertPrompt(this.ctx.composerUi.pickExcuse(), false));
     els.gitBtn?.addEventListener("click", (e) => this.openGitStatusPanel(e));
     els.todoBtn?.addEventListener("click", (e) => { e?.preventDefault?.(); e?.stopPropagation?.(); this.toggleTodoPanel(); });

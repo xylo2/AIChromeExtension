@@ -106,6 +106,7 @@ class BgMessageRouter {
       STOP_WATCHER: () => this.svc.stopWatcher(),
       LIST_WORKSPACE_PROJECTS: () => this.getJson("/workspace-projects", 6000, "Projets indisponibles."),
       LIST_WORKSPACE_FOLDERS: () => (this.svc.nativeHelper ? this.svc.nativeHelper.listWorkspaceFolders(message.rootDir) : Promise.resolve({ ok: false, folders: [] })),
+      GET_PROMPT_TEMPLATES: () => this.getWithProject("/prompt-templates", msgProj),
       GET_TODO_FILE: () => this.getWithProject("/todo-file" + todoFile, msgProj),
       SAVE_TODO_FILE: () => this.postWithProject("/todo-file", { content: String(message.content || ""), ...(message.file ? { file: String(message.file).trim() } : {}) }, 10000, "Erreur sauvegarde TODO.", msgProj),
       GET_SYNTAX_ERROR: () => this.getJson("/last-syntax-error", 5000, "Erreur syntaxe indisponible."),

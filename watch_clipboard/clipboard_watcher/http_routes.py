@@ -11,21 +11,29 @@ from urllib.parse import parse_qs, urlparse
 from clipboard_watcher.build_api import PackageBuildRunner
 from clipboard_watcher.http_routes_post import handle_post_request  # noqa: F401
 from clipboard_watcher.project_resolver import list_workspace_projects
+from clipboard_watcher.prompt_templates_api import load_prompt_templates
 from clipboard_watcher.script_args_inspector import inspect_python_script_args
-from clipboard_watcher.todo_api import discover_project_todo_files, find_project_todo_path, read_project_todo
+from clipboard_watcher.todo_api import (
+    discover_project_todo_files,
+    find_project_todo_path,
+    read_project_todo,
+)
 
 
 def _handle_test_runner_args(handler: Any, params: dict) -> None:
     """Retourne les options CLI découvertes dans le script de tests du projet."""
     custom_runner: str = next(iter(params.get("test_runner", [])), "").strip()
     project: str = next(iter(params.get("project", [])), "").strip()
-    test_script: Optional[str] = handler._resolve_test_runner_path(custom_runner, project=project)
+    test_script: Optional[str] = handler._resolve_test_runner_path(
+        custom_runner, project=project
+    )
     if not test_script or not os.path.isfile(test_script):
         handler._send_json(200, {"ok": True, "script": custom_runner, "args": []})
         return
-    handler._send_json(200, {"ok": True, "script": os.path.basename(test_script), "args": inspect_python_script_args(test_script)})
-
-
+    args_list = inspect_python_script_args(test_script)
+    handler._send_json(
+        200, {"ok": True, "script": os.path.basename(test_script), "args": args_list}
+    )
 def _handle_status_get(handler: Any, params: dict) -> None:
     """Retourne l'état courant du service et des outils du projet sélectionné."""
     custom_runner: str = next(iter(params.get("test_runner", [])), "")
@@ -35,19 +43,32 @@ def _handle_status_get(handler: Any, params: dict) -> None:
         asm.set_active_project(project)
     base_real: str = os.path.realpath(handler.target_dir)
     proj_dir: str = handler._resolve_project_dir(project)
-    test_script: Optional[str] = handler._resolve_test_runner_path(custom_runner, project=project)
+    test_script: Optional[str] = handler._resolve_test_runner_path(
+        custom_runner, project=project
+    )
     has_tests: bool = bool(test_script and os.path.isfile(test_script))
+    rel_proj: str = (
+        os.path.relpath(proj_dir, base_real).replace("\\", "/")
+        if proj_dir != base_real
+        else ""
+    )
+    build_ok: bool = (
+        PackageBuildRunner(proj_dir, handler._is_within_allowed_roots).resolve_build_script()
+        is not None
+    )
+    todo_ok: bool = (
+        find_project_todo_path(proj_dir, handler._is_within_allowed_roots) is not None
+    )
     handler._send_json(200, {
         "status": "running", "service": "watch_clipboard", "pid": os.getpid(),
-        "target_dir": base_real,
-        "active_project": os.path.relpath(proj_dir, base_real).replace("\\", "/") if proj_dir != base_real else "",
+        "target_dir": base_real, "active_project": rel_proj,
         "active_project_dir": proj_dir,
         "command": " ".join(shlex.quote(a) for a in [sys.executable, *sys.argv]),
         "has_run_tests_clip": has_tests,
         "has_exporter": handler._resolve_exporter_package_dir(project=project) is not None,
-        "has_build_package": PackageBuildRunner(proj_dir, handler._is_within_allowed_roots).resolve_build_script() is not None,
+        "has_build_package": build_ok,
         "has_git": handler._find_git_root(project=project) is not None,
-        "has_todo": find_project_todo_path(proj_dir, handler._is_within_allowed_roots) is not None,
+        "has_todo": todo_ok,
         "configured_test_runner": custom_runner or handler.default_test_runner,
         "test_runner_path": test_script if has_tests else None,
         "last_event": getattr(asm, "last_event", None),
@@ -61,12 +82,12 @@ def _handle_status_get(handler: Any, params: dict) -> None:
         "has_path_error": bool(getattr(asm, "last_path_error", None)),
         "has_header_error": bool(getattr(asm, "last_header_error", None)),
     })
+
+
 def _parse_offset_param(params: dict) -> int:
     """Extrait l'indice offset entier positif depuis les paramètres d'URL."""
     raw_off: str = next(iter(params.get("offset", ["0"])), "0").strip()
     return max(0, int(raw_off)) if raw_off.isdigit() else 0
-
-
 def _dispatch_export_or_git_get(handler: Any, path: str, params: dict, project: str) -> bool:
     """Exécute les routes GET d'export, Git et flux de sortie."""
     if path == "/export-folders":
@@ -120,8 +141,13 @@ def _dispatch_get_endpoint(handler: Any, path: str, params: dict, project: str) 
     if path == "/workspace-projects":
         handler._send_json(200, {"ok": True, "root_dir": os.path.realpath(handler.target_dir), "projects": list_workspace_projects(handler.target_dir)})
         return True
-    if path == "/todo-file":
+    if path == "/prompt-templates":
         proj_dir: str = handler._resolve_project_dir(project)
+        items = load_prompt_templates(handler.target_dir, proj_dir, handler._is_within_allowed_roots)
+        handler._send_json(200, {"ok": True, "templates": items})
+        return True
+    if path == "/todo-file":
+        proj_dir = handler._resolve_project_dir(project)
         req_file: str = next(iter(params.get("file", [])), "").strip()
         files_list = discover_project_todo_files(proj_dir, handler._is_within_allowed_roots)
         ok_td, td_name, td_content = read_project_todo(proj_dir, handler._is_within_allowed_roots, rel_file=req_file)

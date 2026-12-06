@@ -9,7 +9,7 @@ const vm = require("node:vm");
 const EXTENSION_DIR = path.resolve(__dirname, "..");
 const JS_MODULES = [
   "spill_heuristics.js", "spill_detector.js", "prompt_queue_ui.js", "file_attacher.js", "chat_injector.js",
-  "token_budget_storage.js", "token_budget.js", "panel_drag_helper.js",
+  "token_budget_storage.js", "token_budget.js", "panel_drag_helper.js", "prompt_templates.js",
   "composer_ui.js", "composer_buttons.js", "export_prompt_helper.js", "export_menu.js",
   "export_chunk_sender.js", "git_commit_ui.js", "git_panel.js", "event_history_panel.js",
   "todo_panel.js", "test_panel.js", "test_args_menu.js", "test_actions.js",

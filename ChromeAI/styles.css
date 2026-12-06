@@ -79,6 +79,20 @@
 .gmc-composer-budget-green { box-shadow: inset 0 0 0 1px rgba(34, 197, 94, 0.45); }
 .gmc-composer-budget-orange { box-shadow: inset 0 0 0 1.5px rgba(245, 158, 11, 0.65); }
 .gmc-composer-budget-red { box-shadow: inset 0 0 0 2px rgba(239, 68, 68, 0.78); }
+
+.gmc-consignes-menu {
+  position: fixed; z-index: 2147483647; display: flex; flex-direction: column; gap: 3px;
+  min-width: 240px; max-width: 340px; padding: 6px; border-radius: 10px;
+  background: #0f172a; color: #f8fafc; border: 1px solid #475569; box-shadow: 0 12px 32px rgba(0, 0, 0, 0.65);
+}
+.gmc-consignes-item {
+  display: flex; align-items: center; width: 100%; text-align: left; padding: 6px 10px;
+  border-radius: 6px; border: 1px solid transparent; background: #1e293b; color: #f1f5f9;
+  font-size: 12px; font-weight: 500; cursor: pointer;
+}
+.gmc-consignes-item:hover { background: #334155; border-color: #38bdf8; color: #ffffff; }
+.gmc-consignes-empty { padding: 6px 10px; color: #94a3b8; font-size: 11px; }
+
 .gmc-prompt-queue-pill {
   position: fixed; z-index: 2147483647; display: flex; align-items: center; gap: 6px;
   padding: 5px 10px; border-radius: 999px; background: #0f172a; color: #f8fafc;
@@ -86,7 +100,6 @@
 }
 .gmc-queue-btn { border: 1px solid #475569; border-radius: 999px; background: #1e293b; color: #f8fafc; padding: 2px 8px; font-size: 11px; cursor: pointer; }
 .gmc-queue-btn:hover { background: #334155; border-color: #38bdf8; }
-
 .gmc-autosuite-banner {
   position: fixed; z-index: 2147483647; display: flex; align-items: center; gap: 8px;
   padding: 6px 12px; border-radius: 999px; background: #0f172a; color: #fde68a;
@@ -142,7 +155,6 @@ pre.gmc-collapsed-code, code.gmc-collapsed-code, .gmc-spilled-hidden, .gmc-colla
   overflow: hidden;
   pointer-events: auto;
 }
-
 .gmc-git-panel[style*="left:"] { transform: none; }
 .gmc-test-output-panel, .gmc-todo-panel { width: min(720px, calc(100vw - 32px)); }
 .gmc-panel-pass { border-color: #22c55e; }

@@ -3,9 +3,11 @@
 
 /** Panneau de sélection Git status, génération du diff, commit et push origin HEAD. */
 class GitPanelManager {
-  /** Initialise le détecteur de balises, l'injecteur de chat et l'assistant UI commit. */
-  constructor(spillDetector, chatInjector, onVerifySubmitted = null) {
-    this.spill = spillDetector; this.chat = chatInjector; this.onVerifySubmitted = onVerifySubmitted;
+  /** Initialise le détecteur de balises, l'injecteur de chat et les modèles de prompts. */
+  constructor(spillDetector, chatInjector, onVerifySubmitted = null, promptTemplates = null) {
+    this.spill = spillDetector; this.chat = chatInjector;
+    this.onVerifySubmitted = onVerifySubmitted;
+    this.promptTemplates = promptTemplates;
     this.uiHelper = window.GmcGitCommitUiHelper ? new window.GmcGitCommitUiHelper(chatInjector) : null;
     this.panelEl = null; this.lastValidatedFiles = [];
     this.micGuardUntil = 0;
@@ -39,25 +41,31 @@ class GitPanelManager {
   /** Construit le prompt demandant à l'IA d'analyser le diff joint puis de proposer un commit. */
   buildVerifyPrompt(selectedFiles, diffFilename) {
     const count = Array.isArray(selectedFiles) ? selectedFiles.length : 0;
+    const custom = this.promptTemplates?.render?.("git_verify", { filename: diffFilename, count });
+    if (custom) return custom;
     return "Analyse le diff complet joint dans \x60" + diffFilename + "\x60 (" + count + " fichier(s) sélectionné(s)).\n1. **Vérification stricte du diff** : recoupe le `GIT STATUS` avec nos échanges précédents pour vérifier qu'aucun fichier attendu n'est manquant, qu'aucun fichier obsolète/fusionné n'a été oublié en suppression (`D`), et contrôle l'absence de suppression accidentelle, de troncature, de secret ou de régression multi-OS (casse Linux/Windows, séparateurs, `/tmp`).\n2. **Action selon le résultat** :\n   - **S'il y a un problème** : signale l'anomalie et fournis directement la **correction**, sans générer de message de commit.\n   - **S'il n'y a pas un problème** : précise en une phrase que **tout va bien** et propose uniquement le message de commit (balise \x60=== COMMIT_MESSAGE ===\x60, titre et corps en français).";
   }
 
   /** Construit le prompt transmettant uniquement le diff complet sans demande de commit. */
   buildDiffOnlyPrompt(selectedFiles, diffFilename) {
     const count = Array.isArray(selectedFiles) ? selectedFiles.length : 0;
+    const custom = this.promptTemplates?.render?.("git_diff_only", { filename: diffFilename, count });
+    if (custom) return custom;
     return "Voici le diff complet des modifications en cours joint dans \x60" + diffFilename + "\x60 (" + count + " fichier(s) sélectionné(s)) pour contexte d'avancement (ne génère pas de message de commit).";
   }
 
   /** Construit le prompt demandant uniquement le bloc COMMIT_MESSAGE après validation. */
   buildCommitMessageOnlyPrompt() {
+    const custom = this.promptTemplates?.render?.("git_commit_only", {});
+    if (custom) return custom;
     return "Génère maintenant uniquement le **message de commit** correspondant aux modifications vérifiées ci-dessus (balise \x60=== COMMIT_MESSAGE ===\x60, titre et corps en français).";
   }
-
   /** Retourne le prompt de diff seul ou d'analyse avec génération de message de commit. */
   buildCommitPrompt(selectedFiles, diffFilename, mode = "commit") {
     if (mode === "diff") return this.buildDiffOnlyPrompt(selectedFiles, diffFilename);
     return this.buildVerifyPrompt(selectedFiles, diffFilename);
   }
+
   /** Extrait le texte brut du message de commit en retirant les balises d'encadrement. */
   extractCommitMessage(pre) {
     const lines = this.spill.extractRawCode(pre).split("\n");
