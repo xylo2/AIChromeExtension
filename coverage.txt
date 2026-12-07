@@ -28,7 +28,7 @@ watch_clipboard/clipboard_watcher/status_server.py    145      4   97.2%  155, 1
 watch_clipboard/clipboard_watcher/status_server_http.py     61     12   80.3%  45-46, 72-81
 watch_clipboard/clipboard_watcher/syntax_checker.py    123     12   90.2%  60, 67, 69, 84, 91-92, 119-120, 131, 163-165
 watch_clipboard/clipboard_watcher/todo_api.py     93      7   92.5%  49-50, 80, 83, 108-110
-watch_clipboard/clipboard_watcher/watcher.py     186     25   86.6%  62, 73-74, 80-81, 100, 112-113, 126-132, 137, 141, 155-158, 185-187, 220
+watch_clipboard/clipboard_watcher/watcher.py     186     24   87.1%  73-74, 80-81, 100, 112-113, 126-132, 137, 141, 155-158, 185-187, 220
 watch_clipboard/clipboard_watcher/win32_process_helper.py     93      9   90.3%  41, 47, 50, 80, 85, 109, 119, 129-130
 -------------------------------------------------------------------------------------
-TOTAL                                           2804    274   90.2%
+TOTAL                                           2804    273   90.3%

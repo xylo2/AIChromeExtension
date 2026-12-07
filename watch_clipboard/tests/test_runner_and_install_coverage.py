@@ -9,7 +9,7 @@ import struct
 import sys
 import tempfile
 import unittest
-from unittest.mock import MagicMock, patch
+from unittest.mock import patch
 
 from clipboard_watcher.assembler import FileAssembler
 from clipboard_watcher.config import WatcherConfig
@@ -63,8 +63,7 @@ class TestRunnerAndInstallCoverage(unittest.TestCase):
 
             py_dir = root / "pybin"
             py_dir.mkdir()
-            pyw_exe = py_dir / "pythonw.exe"
-            py_console = py_dir / "python.exe"
+            pyw_exe, py_console = py_dir / "pythonw.exe", py_dir / "python.exe"
             pyw_exe.write_text("w", encoding="utf-8")
             py_console.write_text("c", encoding="utf-8")
             with patch("os.name", "nt"), patch.object(sys, "_base_executable", str(pyw_exe), create=True):
@@ -74,42 +73,58 @@ class TestRunnerAndInstallCoverage(unittest.TestCase):
                 res_posix = custom_host._start_watcher_process(
                     {"target_dir": ".", "extra_args": "--verbose", "allowed_origin": "chrome-extension://xyz"}
                 )
+                self.assertTrue(res_posix["ok"])
                 self.assertEqual(res_posix["pid"], 77)
 
-            empty_stdin = type("S", (), {"buffer": io.BytesIO(b"")})()
-            with patch("sys.stdin", empty_stdin):
+            with patch("sys.stdin", type("S", (), {"buffer": io.BytesIO(b"")})()):
                 self.assertIsNone(auto_host.read_message())
 
-            packed_bad = struct.pack("@I", 4) + b"{bad"
             sent_err: list[dict] = []
-            with patch("sys.stdin", type("S", (), {"buffer": io.BytesIO(packed_bad)})()), patch.object(
-                auto_host, "send_message", side_effect=sent_err.append
-            ):
+            auto_host.send_message = sent_err.append  # type: ignore[method-assign]
+            with patch("sys.stdin", type("S", (), {"buffer": io.BytesIO(struct.pack("@I", 4) + b"{bad")})()):
                 auto_host.run_once()
-            self.assertFalse(next(iter(sent_err))["ok"])
+            self.assertFalse(sent_err[0]["ok"])
 
             inst = NativeHostInstaller(extension_id="abcdefghijklmnopabcdefghijklmnop")
             inst.project_dir, inst.native_dir, inst.host_script = root, root / ".native_host", root / "host.py"
             inst.host_script.write_text("# stub\n", encoding="utf-8")
-            with patch.object(inst, "_resolve_console_python", return_value="/usr/bin/python3"), patch("os.name", "posix"):
+            inst._resolve_console_python = lambda: "/usr/bin/python3"  # type: ignore[method-assign]
+            with patch("os.name", "posix"):
                 sh_wrapper = inst._create_wrapper()
             manifest = inst._write_manifest(sh_wrapper)
             with patch("pathlib.Path.home", return_value=root / "mac_home"):
                 (root / "mac_home" / "Library" / "Application Support" / "Google" / "Chrome").mkdir(parents=True)
                 inst._install_unix(manifest, "Darwin")
+            self.assertTrue(manifest.is_file())
 
             cfg = WatcherConfig(config_path="missing.ini")
-            asm = FileAssembler(base_dir=tmp_dir, config=cfg)
-            watcher = ClipboardWatcher(base_dir=tmp_dir, assembler=asm, config=cfg)
+            watcher = ClipboardWatcher(base_dir=tmp_dir, assembler=FileAssembler(base_dir=tmp_dir, config=cfg), config=cfg)
             import tkinter as tk
-            mock_root = MagicMock()
-            mock_root.clipboard_get.side_effect = tk.TclError("locked")
-            watcher._root = mock_root
+
+            class _FailingTk:
+                def withdraw(self) -> None:
+                    pass
+
+                def destroy(self) -> None:
+                    pass
+
+                def clipboard_get(self) -> str:
+                    raise tk.TclError("locked")
+
+                def clipboard_clear(self) -> None:
+                    pass
+
+                def update(self) -> None:
+                    pass
+
+            watcher._root = _FailingTk()  # type: ignore[assignment]
             self.assertIsNone(watcher._get_clipboard_text(retries=2))
             with patch("os.name", "posix"):
                 watcher._clear_clipboard_once()
-            with patch("tkinter.Tk", return_value=mock_root), patch.object(watcher, "_should_exit_with_browser", return_value=True):
+            watcher._should_exit_with_browser = lambda: True  # type: ignore[method-assign]
+            with patch("tkinter.Tk", return_value=_FailingTk()):
                 watcher.start()
+            self.assertIsNotNone(watcher._root)
 
             handler = object.__new__(_StatusRequestHandler)
             handler.target_dir = str(root / "proj")

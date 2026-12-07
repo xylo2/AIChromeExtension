@@ -23,7 +23,7 @@ class TestNodeDiscovery(unittest.TestCase):
             fake_node = scripts / "node.exe"
             fake_node.write_bytes(b"MZ")
             fake_py = root / "isolated_py" / "python.exe"
-            with patch.object(sys, "executable", str(fake_py)), patch("shutil.which", return_value=None):
+            with patch.object(sys, "executable", str(fake_py)):
                 found = find_node_binary(root)
             self.assertEqual(found, str(fake_node))
 

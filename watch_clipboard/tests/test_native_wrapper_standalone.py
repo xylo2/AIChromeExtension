@@ -1,4 +1,6 @@
-# Commandes pip à exécuter : Aucune dépendance externe requise (lancer avec : python -m unittest discover tests)
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright (C) 2026 Utilisateur_A
+"""Tests unitaires du wrapper Native Messaging et de son lancement autonome."""
 
 import json
 import os
@@ -17,6 +19,7 @@ class TestNativeWrapperStandalone(unittest.TestCase):
     """Vérifie le PYTHONPATH du wrapper et l'exécution stdio autonome de native_host.py."""
 
     def test_wrapper_exports_pythonpath_on_windows_and_posix(self) -> None:
+        """Vérifie la génération des scripts lanceurs Windows (.bat) et POSIX (.sh)."""
         with tempfile.TemporaryDirectory() as tmp_dir:
             root = Path(tmp_dir)
             inst = NativeHostInstaller(extension_id="abcdefghijklmnopabcdefghijklmnop")
@@ -26,17 +29,20 @@ class TestNativeWrapperStandalone(unittest.TestCase):
             inst.host_script.parent.mkdir(parents=True)
             inst.host_script.write_text("# stub\n", encoding="utf-8")
 
-            with patch("os.name", "nt"), patch.object(inst, "_resolve_console_python", return_value=r"C:\Py\python.exe"):
+            inst._resolve_console_python = lambda: r"C:\Py\python.exe"  # type: ignore[method-assign]
+            with patch("os.name", "nt"):
                 bat = inst._create_wrapper()
                 bat_txt = bat.read_text(encoding="utf-8")
                 self.assertIn(f'set "PYTHONPATH={root.resolve()}"', bat_txt)
 
-            with patch("os.name", "posix"), patch.object(inst, "_resolve_console_python", return_value="/usr/bin/python3"):
+            inst._resolve_console_python = lambda: "/usr/bin/python3"  # type: ignore[method-assign]
+            with patch("os.name", "posix"):
                 sh = inst._create_wrapper()
                 sh_txt = sh.read_text(encoding="utf-8")
                 self.assertIn(f'export PYTHONPATH="{root.resolve()}"', sh_txt)
 
     def test_native_host_ping_without_external_pythonpath(self) -> None:
+        """Vérifie l'exécution autonome de native_host.py sans PYTHONPATH externe."""
         watch_dir = Path(__file__).resolve().parent.parent
         host_py = watch_dir / "clipboard_watcher" / "native_host.py"
         clean_env = {k: v for k, v in os.environ.items() if k != "PYTHONPATH"}
@@ -57,7 +63,3 @@ class TestNativeWrapperStandalone(unittest.TestCase):
         out_len = struct.unpack("@I", proc.stdout[:4])[0]
         reply = json.loads(proc.stdout[4 : 4 + out_len].decode("utf-8"))
         self.assertEqual(reply, {"ok": True, "service": "watch_clipboard_host"})
-
-
-if __name__ == "__main__":
-    unittest.main()

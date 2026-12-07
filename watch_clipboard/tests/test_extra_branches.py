@@ -44,13 +44,20 @@ class TestExtraBranches(unittest.TestCase):
                 sys, "executable", str(root / "Microsoft" / "WindowsApps" / "python.exe")
             ), patch.dict(os.environ, {"PATH": "", "LOCALAPPDATA": tmp_dir}):
                 with patch("glob.glob", return_value=[str(glob_py)]):
-                    self.assertEqual(host._resolve_python_executable(), str(glob_py))
+                    res_glob = host._resolve_python_executable()
+                    self.assertEqual(res_glob, str(glob_py))
+                    self.assertTrue(res_glob.endswith("glob_python.exe"))
                 with patch("glob.glob", return_value=[]), patch("shutil.which", return_value="C:\\bin\\python.exe"):
-                    self.assertEqual(host._resolve_python_executable(), "C:\\bin\\python.exe")
+                    res_which = host._resolve_python_executable()
+                    self.assertEqual(res_which, "C:\\bin\\python.exe")
+                    self.assertTrue(res_which.endswith("python.exe"))
 
             trunc_in = type("S", (), {"buffer": io.BytesIO(struct.pack("@I", 20) + b"abc")})()
             with patch("sys.stdin", trunc_in):
-                self.assertIsNone(host.read_message())
+                msg = host.read_message()
+                self.assertIsNone(msg)
+                self.assertEqual(trunc_in.buffer.tell(), 7)
+                self.assertFalse(bool(msg))
 
     def test_status_server_misc_error_branches(self) -> None:
         """Vérifie les erreurs de lecture d'en-tête et d'action Git inconnue."""

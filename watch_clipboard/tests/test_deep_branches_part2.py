@@ -1,4 +1,6 @@
-# Commandes pip à exécuter : Aucune dépendance externe requise (lancer avec : python -m unittest discover tests)
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright (C) 2026 Utilisateur_A
+"""Tests complémentaires pour status_server, native_host et install_native_host."""
 
 import io
 import os
@@ -18,6 +20,7 @@ class TestDeepBranchesPart2(unittest.TestCase):
     """Couvre les branches restantes de resolve_test_runner_path, send_json, native_host et installer."""
 
     def test_status_server_runner_resolution_and_socket_errors(self) -> None:
+        """Vérifie la résolution du lanceur parent et le filtrage des coupures socket."""
         with tempfile.TemporaryDirectory() as tmp_dir:
             root = Path(tmp_dir)
             child = root / "child"
@@ -48,19 +51,22 @@ class TestDeepBranchesPart2(unittest.TestCase):
             handler.do_OPTIONS()
 
             q_srv = object.__new__(_QuietThreadingHTTPServer)
-            with patch("http.server.ThreadingHTTPServer.handle_error") as m_super_err:
+            super_calls: list[str] = []
+            with patch("http.server.ThreadingHTTPServer.handle_error", side_effect=lambda *_a: super_calls.append("err")):
                 try:
                     raise BrokenPipeError("client disconnect")
                 except BrokenPipeError:
                     q_srv.handle_error(None, ("127.0.0.1", 9999))
-                m_super_err.assert_not_called()
+                self.assertEqual(super_calls, [])
 
                 try:
                     raise ValueError("other error")
                 except ValueError:
                     q_srv.handle_error(None, ("127.0.0.1", 9999))
-                m_super_err.assert_called_once()
+                self.assertEqual(super_calls, ["err"])
+
     def test_native_host_and_installer_lookup_paths(self) -> None:
+        """Vérifie la recherche Python WindowsApps et les erreurs read_message."""
         with tempfile.TemporaryDirectory() as tmp_dir:
             root = Path(tmp_dir)
             script_p = root / "watch_clipboard.py"
@@ -78,16 +84,14 @@ class TestDeepBranchesPart2(unittest.TestCase):
                 self.assertEqual(host._resolve_python_executable(), str(py_in_path))
                 self.assertEqual(NativeHostInstaller.find_real_windows_python("unused"), str(py_in_path))
 
-            with patch.object(host, "read_message", side_effect=RuntimeError("stdin broken")), patch.object(
-                host, "send_message"
-            ) as m_send:
-                host.run_once()
-                self.assertFalse(m_send.call_args[0][0]["ok"])
+            sent: list[dict] = []
+            orig_read = host.read_message
+            host.read_message = lambda: (_ for _ in ()).throw(RuntimeError("stdin broken"))  # type: ignore[method-assign]
+            host.send_message = sent.append  # type: ignore[method-assign]
+            host.run_once()
+            self.assertFalse(sent[0]["ok"])
+            host.read_message = orig_read  # type: ignore[method-assign]
 
             bad_json = struct.pack("@I", 4) + b"[12]"
             with patch("sys.stdin", type("S", (), {"buffer": io.BytesIO(bad_json)})()):
                 self.assertIsNone(host.read_message())
-
-
-if __name__ == "__main__":
-    unittest.main()

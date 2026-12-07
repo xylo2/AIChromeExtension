@@ -26,20 +26,22 @@ class TestCoverageBoost(unittest.TestCase):
     def test_application_runner_and_main(self) -> None:
         """Vérifie le démarrage et l'arrêt d'ApplicationRunner et main."""
         with tempfile.TemporaryDirectory() as tmp_dir:
-            with patch.object(ClipboardWatcher, "start") as mock_start, patch.object(
-                StatusServer, "start", return_value=True
-            ) as mock_srv_start, patch.object(StatusServer, "stop") as mock_srv_stop:
+            calls: list[str] = []
+            with patch.object(ClipboardWatcher, "start", side_effect=lambda: calls.append("watch")), patch.object(
+                StatusServer, "start", side_effect=lambda: calls.append("srv_start") or True
+            ), patch.object(StatusServer, "stop", side_effect=lambda: calls.append("srv_stop")):
                 app = wc_main.ApplicationRunner(target_dir=tmp_dir, config_file="missing.ini")
                 app.run()
-                mock_srv_start.assert_called_once()
-                mock_start.assert_called_once()
-                mock_srv_stop.assert_called_once()
+            self.assertEqual(calls[0], "srv_start")
+            self.assertEqual(calls[1], "watch")
+            self.assertEqual(calls[2], "srv_stop")
 
             with patch.object(sys, "argv", ["watch_clipboard.py", tmp_dir]), patch.object(
-                wc_main.ApplicationRunner, "run"
-            ) as mock_run:
+                wc_main.ApplicationRunner, "run", side_effect=lambda: calls.append("main_run")
+            ):
                 wc_main.main()
-                mock_run.assert_called_once()
+            self.assertEqual(calls[-1], "main_run")
+            self.assertEqual(len(calls), 4)
 
     def test_native_host_installer_wrapper_manifest_and_cli(self) -> None:
         """Vérifie la génération du wrapper et du manifeste Native Messaging."""
@@ -65,6 +67,7 @@ class TestCoverageBoost(unittest.TestCase):
             with patch.object(sys, "argv", ["install_native_host.py"]), self.assertRaises(SystemExit):
                 import install_native_host
                 install_native_host.main()
+
     def test_native_messaging_host_actions(self) -> None:
         """Vérifie ping, unknown et start dans NativeMessagingHost."""
         with tempfile.TemporaryDirectory() as tmp_dir:
@@ -72,26 +75,22 @@ class TestCoverageBoost(unittest.TestCase):
             with open(script_p, "w", encoding="utf-8") as f_s:
                 f_s.write("# stub\n")
             host = NativeMessagingHost(script_path=script_p)
-            sent = []
-            with patch.object(host, "read_message", return_value={"action": "ping"}), patch.object(
-                host, "send_message", side_effect=sent.append
-            ):
-                host.run_once()
-            self.assertEqual(next(iter(sent))["service"], "watch_clipboard_host")
+            sent: list[dict] = []
+            host.send_message = sent.append  # type: ignore[method-assign]
 
-            sent.clear()
-            with patch.object(host, "read_message", return_value={"action": "unknown"}), patch.object(
-                host, "send_message", side_effect=sent.append
-            ):
-                host.run_once()
-            self.assertFalse(next(iter(sent))["ok"])
+            host.read_message = lambda: {"action": "ping"}  # type: ignore[method-assign]
+            host.run_once()
+            self.assertEqual(sent[-1]["service"], "watch_clipboard_host")
 
-            sent.clear()
-            with patch.object(host, "read_message", return_value={"action": "start", "target_dir": tmp_dir, "api_token": "tok"}), patch.object(
-                host, "send_message", side_effect=sent.append
-            ), patch("subprocess.Popen", return_value=type("P", (), {"pid": 4321})()):
+            host.read_message = lambda: {"action": "unknown"}  # type: ignore[method-assign]
+            host.run_once()
+            self.assertFalse(sent[-1]["ok"])
+
+            host.read_message = lambda: {"action": "start", "target_dir": tmp_dir, "api_token": "tok"}  # type: ignore[method-assign]
+            with patch("subprocess.Popen", return_value=type("P", (), {"pid": 4321})()):
                 host.run_once()
-            self.assertEqual(next(iter(sent))["pid"], 4321)
+            self.assertEqual(sent[-1]["pid"], 4321)
+            self.assertEqual(len(sent), 3)
 
     def test_watcher_loop_and_status_server_404(self) -> None:
         """Vérifie la boucle ClipboardWatcher et la réponse 404 de StatusServer."""
