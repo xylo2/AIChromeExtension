@@ -11,7 +11,7 @@ watch_clipboard/clipboard_watcher/export_scripts.py      2      0  100.0%
 watch_clipboard/clipboard_watcher/file_lock_manager.py     72      7   90.3%  35, 41, 51-52, 78, 89, 96
 watch_clipboard/clipboard_watcher/file_protection.py    127     12   90.6%  35, 41, 83-85, 95, 105, 122, 138, 154, 157, 165
 watch_clipboard/clipboard_watcher/file_reader_api.py     59      4   93.2%  30-32, 47
-watch_clipboard/clipboard_watcher/file_request_resolver.py     99     14   85.9%  43, 54, 72, 82, 87, 102-110
+watch_clipboard/clipboard_watcher/file_request_resolver.py    107     16   85.0%  36, 46, 59, 66, 84, 95, 100, 115-123
 watch_clipboard/clipboard_watcher/git_api.py     131      5   96.2%  53-54, 126, 152, 163
 watch_clipboard/clipboard_watcher/git_precommit.py     94      3   96.8%  40, 158, 166
 watch_clipboard/clipboard_watcher/host_registry.py     30      0  100.0%
@@ -31,4 +31,4 @@ watch_clipboard/clipboard_watcher/todo_api.py     93      7   92.5%  49-50, 80, 
 watch_clipboard/clipboard_watcher/watcher.py     186     25   86.6%  62, 73-74, 80-81, 100, 112-113, 126-132, 137, 141, 155-158, 185-187, 220
 watch_clipboard/clipboard_watcher/win32_process_helper.py     93      9   90.3%  41, 47, 50, 80, 85, 109, 119, 129-130
 -------------------------------------------------------------------------------------
-TOTAL                                           2796    272   90.3%
+TOTAL                                           2804    274   90.2%

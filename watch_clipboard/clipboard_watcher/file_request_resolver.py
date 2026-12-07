@@ -8,9 +8,10 @@ import re
 from typing import Any, Callable, Dict, List, Set, Tuple
 
 IGNORED_DIRS: Set[str] = {
-    ".git", ".venv", "venv", "node_modules", "__pycache__",
-    ".watch_clipboard", ".native_host", "htmlcov", ".pytest_cache",
-    "dist", "build", ".egg-info",
+    ".git", ".venv", "venv", "env", "node_modules", "__pycache__",
+    ".watch_clipboard", ".watch_clipboard_runtime", ".native_host",
+    "htmlcov", ".pytest_cache", ".mypy_cache", ".ruff_cache",
+    "dist", "build", ".egg-info", "site-packages",
 }
 TEST_FILE_RE = re.compile(r"(?:^test_.*\.py$|_test\.py$|\.(?:test|spec)\.js$)", re.IGNORECASE)
 
@@ -29,10 +30,12 @@ class RequestedFilesResolver:
         self.project_real: str = os.path.realpath(project_dir)
         self._is_within_roots = is_within_roots_fn
 
-    def _collect_all_files(self) -> List[Tuple[str, str]]:
-        """Liste les paires (chemin_relatif_slash, chemin_reel) sous le workspace."""
+    def _walk_root(self, scan_root: str) -> List[Tuple[str, str]]:
+        """Parcourt un répertoire cible en ignorant les caches et environnements virtuels."""
+        if not os.path.isdir(scan_root):
+            return []
         collected: List[Tuple[str, str]] = []
-        for cur_root, dirs, files in os.walk(self.workspace_real):
+        for cur_root, dirs, files in os.walk(scan_root):
             dirs[:] = [
                 d for d in sorted(dirs)
                 if d not in IGNORED_DIRS and not d.endswith(".egg-info")
@@ -45,6 +48,15 @@ class RequestedFilesResolver:
                 collected.append((rel_path, abs_path))
         return collected
 
+    def _collect_all_files(self) -> List[Tuple[str, str]]:
+        """Indexe prioritairement le projet actif pour éviter de parcourir tout le workspace."""
+        if self.project_real != self.workspace_real and self._is_within_roots(
+            self.project_real, [self.workspace_real]
+        ):
+            proj_files = self._walk_root(self.project_real)
+            if proj_files:
+                return proj_files
+        return self._walk_root(self.workspace_real)
     def _match_single_candidate(
         self, raw_cand: str, indexed: List[Tuple[str, str]], proj_prefix: str
     ) -> List[Tuple[str, str]]:
@@ -70,6 +82,7 @@ class RequestedFilesResolver:
             base_low: str = clean.lower()
             return [item for item in indexed if os.path.basename(item[0]).lower() == base_low]
         return []
+
     def _find_related_tests(
         self, resolved_files: List[Tuple[str, str]], indexed: List[Tuple[str, str]]
     ) -> List[Tuple[str, str]]:

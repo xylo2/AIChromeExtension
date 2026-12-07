@@ -75,8 +75,9 @@ class FileRequestDetectorManager {
       (res) => {
         attachBtn.disabled = false;
         if (!res?.ok || !res.content) {
-          attachBtn.textContent = "❌ Introuvable";
-          setTimeout(() => { attachBtn.textContent = origLabel; }, 2000);
+          const reason = String(res?.error || "").trim();
+          attachBtn.textContent = reason ? `❌ ${reason}` : "❌ Introuvable";
+          setTimeout(() => { attachBtn.textContent = origLabel; }, 2500);
           return;
         }
         const fname = res.filename || "requested_files.txt";
@@ -101,7 +102,20 @@ class FileRequestDetectorManager {
     return { lbl, cb };
   }
 
-  /** Construit et insère la barre compacte dans le dernier tour de l'assistant. */
+  /** Crée le bouton principal de dépôt des fichiers résolus. */
+  createAttachButton(foundPaths, getIncludeTestsFn) {
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "gmc-file-req-btn";
+    btn.addEventListener("click", (ev) => {
+      ev.preventDefault();
+      ev.stopPropagation();
+      this.attachResolvedBundle(foundPaths, getIncludeTestsFn(), btn);
+    });
+    return btn;
+  }
+
+  /** Construit et insère la barre compacte juste après le conteneur de tour IA. */
   renderActionBar(turnEl, foundPaths, relatedTests) {
     this.clearBar();
     if (!turnEl || foundPaths.length === 0) return;
@@ -112,10 +126,8 @@ class FileRequestDetectorManager {
     info.textContent = `📄 ${foundPaths.length} fichier(s) cité(s)`;
     info.title = foundPaths.join("\n");
     bar.appendChild(info);
-    const attachBtn = document.createElement("button");
-    attachBtn.type = "button";
-    attachBtn.className = "gmc-file-req-btn";
     let testCb = null;
+    const attachBtn = this.createAttachButton(foundPaths, () => Boolean(testCb?.checked));
     const syncLabel = () => {
       const total = foundPaths.length + (testCb?.checked ? relatedTests.length : 0);
       attachBtn.textContent = `📎 Joindre ${total} fichier(s)`;
@@ -126,13 +138,12 @@ class FileRequestDetectorManager {
       bar.appendChild(built.lbl);
     }
     syncLabel();
-    attachBtn.addEventListener("click", (ev) => {
-      ev.preventDefault();
-      ev.stopPropagation();
-      this.attachResolvedBundle(foundPaths, Boolean(testCb?.checked), attachBtn);
-    });
     bar.appendChild(attachBtn);
-    turnEl.appendChild(bar);
+    if (turnEl.parentNode && typeof turnEl.parentNode.insertBefore === "function") {
+      turnEl.parentNode.insertBefore(bar, turnEl.nextSibling || null);
+    } else {
+      turnEl.appendChild(bar);
+    }
     this.barEl = bar;
   }
 
