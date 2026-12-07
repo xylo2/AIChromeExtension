@@ -118,7 +118,8 @@ class BgMessageRouter {
       PROCESS_CLIPBOARD_DIRECT: () => this.postJson("/process-clipboard", { text: String(message.text || "") }, 6000, "Assemblage direct KO."),
       RESET_FILE_EVENT: () => this.postJson("/reset-file-event", { subject: String(message.subject || "") }, 5000, "Réinitialisation KO."),
       IGNORE_FILE_EVENT: () => this.postJson("/ignore-file-event", { subject: String(message.subject || "") }, 5000, "Ignorer KO."),
-      READ_SAVED_FILE: () => this.getJson("/read-file?header=" + enc(message.header || ""), 5000, "Lecture KO.")
+      READ_SAVED_FILE: () => this.getJson("/read-file?header=" + enc(message.header || ""), 5000, "Lecture KO."),
+      RESOLVE_REQUESTED_FILES: () => this.postWithProject("/resolve-requested-files", { paths: Array.isArray(message.paths) ? message.paths : [], include_tests: Boolean(message.includeTests) }, 10000, "Résolution fichiers KO.", msgProj)
     };
   }
 

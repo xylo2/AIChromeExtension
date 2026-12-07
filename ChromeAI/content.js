@@ -31,7 +31,7 @@ if (!window.__gmcInitialized && __gmcSupportedHost) {
   const staleSel = [
     ".gmc-composer-quick-group", ".gmc-budget-pill", ".gmc-quick-yes-btn", ".gmc-quick-next-btn",
     ".gmc-quick-excuse-btn", ".gmc-quick-commit-btn", ".gmc-quick-guided-btn",
-    ".gmc-global-copypurge-btn", ".gmc-consignes-menu"
+    ".gmc-global-copypurge-btn", ".gmc-consignes-menu", ".gmc-file-req-bar"
   ].join(", ");
   document.querySelectorAll(staleSel).forEach((el) => el.remove());
 
@@ -74,6 +74,7 @@ if (!window.__gmcInitialized && __gmcSupportedHost) {
   const promptTemplates = window.GmcPromptTemplatesManager ? new window.GmcPromptTemplatesManager(sendBgMessage) : null;
   const gitManager = new window.GmcGitPanelManager(spillDetector, chatInjector, (isVerify) => { canRequestCommitMsg = Boolean(isVerify); updateIndicators(); }, promptTemplates);
   const svgPreview = new window.GmcSvgPreviewManager(spillDetector);
+  const fileRequestDetector = window.GmcFileRequestDetectorManager ? new window.GmcFileRequestDetectorManager(chatInjector, sendBgMessage, tokenBudget, () => watcherState.activeProject) : null;
   const uiHelper = window.GmcFloatingBarUiHelper || null;
 
   const createFallbackBar = () => {
@@ -128,7 +129,7 @@ if (!window.__gmcInitialized && __gmcSupportedHost) {
     if (running) { isStartingWatcher = false; testActions.invalidateOnNewFiles(); }
     if (uiHelper) uiHelper.syncBarVisibility({ floatingBar, projectRow, testsRow, domRow, els, watcherState, isStartingWatcher, tokenBudget, setBtnState, blockManager, canRequestCommitMsg, todoPanel, testActions, eventsCtrl, eventHistoryPanel });
     else { floatingBar.classList.toggle("gmc-offline-bar", !running); els.statusPill.textContent = running ? "🟢 Watcher actif" : "🔴 Watcher OFF"; els.todoBtn.style.display = running && watcherState.hasTodo ? "inline-flex" : "none"; }
-    if (running) syncWorkspaceProjects(false); else { workspaceProjectsCache = []; promptTemplates?.closeMenu?.(); }
+    if (running) syncWorkspaceProjects(false); else { workspaceProjectsCache = []; promptTemplates?.closeMenu?.(); fileRequestDetector?.clearBar?.(); }
     const nextChunk = running ? chunkSender?.peekNextChunk() : null;
     els.nextChunkBtn.style.display = nextChunk ? "inline-flex" : "none";
     if (nextChunk) { els.nextChunkBtn.textContent = "📤 Lot " + nextChunk.part + "/" + nextChunk.totalParts; els.nextChunkBtn.title = "Envoyer le lot suivant (" + nextChunk.filename + ")"; }
@@ -142,6 +143,7 @@ if (!window.__gmcInitialized && __gmcSupportedHost) {
   const scanAll = (preExisting = false) => {
     if (!__gmcRuntimeAlive() || !watcherState?.running) { updateIndicators(); return; }
     composerUi.mount(els.budgetPill, tokenBudget ? tokenBudget.formatBadgeState().level : "pass"); gitManager.scanCommitBlocks(); blockManager.scan(preExisting); svgPreview.scanStandaloneBlocks();
+    fileRequestDetector?.scanLastTurn(true);
     if (!preExisting) eventsCtrl?.processScannedBlocks?.();
     updateIndicators();
   };
@@ -154,7 +156,7 @@ if (!window.__gmcInitialized && __gmcSupportedHost) {
   });
   eventsCtrl.bindAll();
   let ownStatusTimer = null;
-  const stopOrphanedInstance = () => { clearInterval(ownStatusTimer); chunkSender?.dispose(); clearTimeout(scanTimer); try { ownObserver.disconnect(); } catch (_e) {} if (uiHelper) uiHelper.cleanupExtensionDom(blockManager); else window.__gmcInitialized = false; };
+  const stopOrphanedInstance = () => { clearInterval(ownStatusTimer); chunkSender?.dispose(); clearTimeout(scanTimer); fileRequestDetector?.clearBar?.(); try { ownObserver.disconnect(); } catch (_e) {} if (uiHelper) uiHelper.cleanupExtensionDom(blockManager); else window.__gmcInitialized = false; };
   floatingBar.setAttribute("data-gmc-live", "true");
   const refreshState = () => {
     if (!__gmcRuntimeAlive()) { floatingBar.removeAttribute("data-gmc-live"); stopOrphanedInstance(); return; }

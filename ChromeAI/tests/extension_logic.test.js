@@ -16,7 +16,7 @@ const JS_MODULES = [
   "build_package_runner.js", "svg_sanitizer.js", "svg_preview.js", "suite_banner.js",
   "suite_prompt_detector.js", "block_verifier.js", "block_controls_ui.js",
   "turn_compactor.js", "turn_grouper.js", "block_ack_helper.js", "block_manager.js",
-  "floating_bar_ui.js", "cycle_directives.js", "cycle_automation.js",
+  "file_request_detector.js", "floating_bar_ui.js", "cycle_directives.js", "cycle_automation.js",
   "content_automation.js", "content_events.js", "content.js"
 ];
 

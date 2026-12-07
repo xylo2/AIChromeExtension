@@ -10,6 +10,7 @@ from typing import Any, List, Optional
 from urllib.parse import urlparse
 from clipboard_watcher.build_api import PackageBuildRunner
 from clipboard_watcher.export_api import ProjectExportRunner
+from clipboard_watcher.file_request_resolver import RequestedFilesResolver
 from clipboard_watcher.http_routes_tests import handle_run_tests_route
 from clipboard_watcher.todo_api import write_project_todo
 
@@ -42,6 +43,8 @@ def _handle_post_build_or_export(handler: Any, path: str) -> bool:
         handler._send_json(200 if ok else 500, {"ok": ok, "filename": filename, "content": payload_or_err, "file_count": count, "estimated_tokens": est_tokens, "mode": export_mode} if ok else {"ok": False, "error": payload_or_err})
         return True
     return False
+
+
 def _handle_post_git(handler: Any, path: str) -> bool:
     """Traite les routes POST liées aux opérations Git (diff, commit, push)."""
     if path == "/git-diff":
@@ -65,8 +68,6 @@ def _handle_post_git(handler: Any, path: str) -> bool:
         handler._send_json(200 if ok_p else 400, {"ok": ok_p, "output": out_p} if ok_p else {"ok": False, "error": out_p})
         return True
     return False
-
-
 def _handle_restore_or_lock(handler: Any, path: str) -> bool:
     """Gère la restauration .prev et le verrouillage manuel 🔒/🔓."""
     if path not in ("/restore-file-prev", "/toggle-file-lock"):
@@ -90,8 +91,21 @@ def _handle_restore_or_lock(handler: Any, path: str) -> bool:
 
 
 def _handle_post_file_event(handler: Any, path: str) -> bool:
-    """Traite la sauvegarde TODO, la restauration/verrou, l'assemblage direct et reset/ignore."""
+    """Traite la sauvegarde TODO, la restauration/verrou, la résolution IA et reset/ignore."""
     if _handle_restore_or_lock(handler, path):
+        return True
+    if path == "/resolve-requested-files":
+        body_rq = handler._read_json_body()
+        raw_paths = body_rq.get("paths")
+        candidates: List[str] = [str(p) for p in raw_paths] if isinstance(raw_paths, list) else []
+        proj_rq: str = str(body_rq.get("project", "")).strip()
+        include_tests: bool = bool(body_rq.get("include_tests", False))
+        proj_dir: str = handler._resolve_project_dir(proj_rq)
+        resolver = RequestedFilesResolver(handler.target_dir, proj_dir, handler._is_within_allowed_roots)
+        result = resolver.resolve_and_bundle(candidates, include_tests=include_tests)
+        result["filename"] = "requested_files.txt"
+        result["estimated_tokens"] = ProjectExportRunner.estimate_tokens(result.get("content", ""))
+        handler._send_json(200, result)
         return True
     if path == "/process-clipboard":
         raw_text: str = str(handler._read_json_body().get("text", ""))
