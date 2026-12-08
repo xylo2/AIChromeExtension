@@ -8,7 +8,7 @@ import re
 from typing import Any, Callable, Dict, List, Set, Tuple
 
 IGNORED_DIRS: Set[str] = {
-    ".git", ".venv", "venv", "env", "node_modules", "__pycache__",
+    ".git", ".venv", "venv", "env", "__pycache__", "node_modules",
     ".watch_clipboard", ".watch_clipboard_runtime", ".native_host",
     "htmlcov", ".pytest_cache", ".mypy_cache", ".ruff_cache",
     "dist", "build", ".egg-info", "site-packages",
@@ -58,8 +58,9 @@ class RequestedFilesResolver:
         return self._walk_root(self.workspace_real)
 
     def _resolve_workspace_direct(self, clean: str) -> List[Tuple[str, str]]:
-        """Résout un chemin directement sous la racine du workspace (multi-projets)."""
-        parts: List[str] = [p for p in clean.split("/") if p]
+        """Résout un chemin directement sous la racine du workspace (y compris ../Projet/...)."""
+        rel_from_ws: str = clean[3:] if clean.startswith("../") else clean
+        parts: List[str] = [p for p in rel_from_ws.split("/") if p]
         if len(parts) < 2 or ".." in parts:
             return []
         cand_abs: str = os.path.realpath(os.path.join(self.workspace_real, *parts))
@@ -72,8 +73,15 @@ class RequestedFilesResolver:
         self, raw_cand: str, indexed: List[Tuple[str, str]], proj_prefix: str
     ) -> List[Tuple[str, str]]:
         """Résout un candidat brut par correspondance directe, multi-projet ou suffixe."""
-        clean: str = raw_cand.strip().replace("\\", "/").lstrip("./")
-        if not clean or ".." in clean.split("/"):
+        clean: str = raw_cand.strip().replace("\\", "/")
+        if clean.startswith("./"):
+            clean = clean[2:]
+        if not clean:
+            return []
+        cross_direct: List[Tuple[str, str]] = self._resolve_workspace_direct(clean)
+        if cross_direct:
+            return cross_direct
+        if ".." in clean.split("/"):
             return []
         direct_targets: Set[str] = {clean.lower()}
         if proj_prefix:
@@ -83,9 +91,6 @@ class RequestedFilesResolver:
         ]
         if direct:
             return direct
-        cross_direct: List[Tuple[str, str]] = self._resolve_workspace_direct(clean)
-        if cross_direct:
-            return cross_direct
         suffix: str = f"/{clean.lower()}"
         by_suffix: List[Tuple[str, str]] = [
             item for item in indexed if item[0].lower().endswith(suffix)
@@ -113,7 +118,7 @@ class RequestedFilesResolver:
             return []
         search_pool: List[Tuple[str, str]] = list(indexed)
         seen_pool: Set[str] = {r for r, _ in search_pool}
-        for rel_p, abs_p in resolved_files:
+        for rel_p, _abs_p in resolved_files:
             parts = rel_p.split("/")
             if len(parts) >= 2:
                 extra_root = os.path.realpath(os.path.join(self.workspace_real, parts[0]))
@@ -145,7 +150,6 @@ class RequestedFilesResolver:
             if re.search(rf"\b{re.escape(stem)}\b", head):
                 return True
         return False
-
     def _build_bundle_content(self, final_files: List[Tuple[str, str]]) -> str:
         """Concatène les fichiers résolus au format d'export consolidé."""
         sections: List[str] = []

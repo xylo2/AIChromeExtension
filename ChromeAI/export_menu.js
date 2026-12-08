@@ -9,6 +9,7 @@ class ExportMenuManager {
   constructor(budgetManager = null) {
     this.budget = budgetManager;
     this.DEEPSEEK_SAFE_CHUNK_TOKENS = 22000;
+    this.GOOGLE_AI_SAFE_CHUNK_TOKENS = 85000;
     this.menuEl = null;
     this.lastPreviewModes = {};
     this.MODES = [
@@ -24,6 +25,11 @@ class ExportMenuManager {
     return Boolean(window.GmcExportPromptHelper?.isDeepSeekHost());
   }
 
+  /** Retourne le plafond de tokens par lot selon l'hôte actif (22k DeepSeek / 85k Google AI). */
+  getSafeChunkTokenLimit() {
+    return this.isDeepSeekHost() ? this.DEEPSEEK_SAFE_CHUNK_TOKENS : this.GOOGLE_AI_SAFE_CHUNK_TOKENS;
+  }
+
   /** Délègue l'estimation en tokens à GmcExportPromptHelper. */
   estimateTextTokens(text) {
     return window.GmcExportPromptHelper
@@ -32,13 +38,13 @@ class ExportMenuManager {
   }
 
   /** Délègue le découpage en lots à GmcExportPromptHelper. */
-  splitExportIntoChunks(content, filename, maxTokens = this.DEEPSEEK_SAFE_CHUNK_TOKENS) {
+  splitExportIntoChunks(content, filename, maxTokens = null) {
+    const limit = Number(maxTokens) > 0 ? Number(maxTokens) : this.getSafeChunkTokenLimit();
     if (window.GmcExportPromptHelper) {
-      return window.GmcExportPromptHelper.splitExportIntoChunks(content, filename, maxTokens);
+      return window.GmcExportPromptHelper.splitExportIntoChunks(content, filename, limit);
     }
     return [{ filename: filename || "project_export.txt", content: String(content || ""), tokens: this.estimateTextTokens(content), fileCount: 0, part: 1, totalParts: 1 }];
   }
-
   /** Délègue le formatage du badge de volume à GmcExportPromptHelper. */
   formatTokenBadge(info) {
     return window.GmcExportPromptHelper ? window.GmcExportPromptHelper.formatTokenBadge(info) : "";
@@ -51,6 +57,7 @@ class ExportMenuManager {
     }
     return `Fichier joint (\x60${filename}\x60) :`;
   }
+
   /** Ferme et détruit le panneau du menu d'export s'il est ouvert. */
   close() {
     if (this.menuEl) {
@@ -90,7 +97,6 @@ class ExportMenuManager {
       });
     } catch (_err) {}
   }
-
   /** Construit la grille des cases à cocher des sous-dossiers et TODO. */
   buildFolderSelector(folders, folderCheckboxes, extraCheckboxes, todoEntry, onChangeFn) {
     const folderBox = document.createElement("div");
@@ -118,6 +124,7 @@ class ExportMenuManager {
     folderBox.appendChild(grid);
     return folderBox;
   }
+
   /** Extrait le nom court du projet pour une entrée d'interface. */
   extractInterfaceProjectName(entry) {
     if (entry?.project) return String(entry.project).trim();
@@ -139,13 +146,7 @@ class ExportMenuManager {
     grid.className = "gmc-export-folders-grid";
     for (const entry of interfaceEntries) {
       const projName = this.extractInterfaceProjectName(entry);
-      const { lbl, cb } = window.GmcExportPromptHelper.createFilterChip(
-        projName,
-        entry.default_checked,
-        onChangeFn,
-        "gmc-export-extra-chip",
-        String(entry.id || projName)
-      );
+      const { lbl, cb } = window.GmcExportPromptHelper.createFilterChip(projName, entry.default_checked, onChangeFn, "gmc-export-extra-chip", String(entry.id || projName));
       cb.dataset.extraId = entry.id;
       extraCheckboxes.push(cb);
       grid.appendChild(lbl);
@@ -187,9 +188,7 @@ class ExportMenuManager {
     panel.className = "gmc-git-panel gmc-export-menu-panel";
     const header = document.createElement("div");
     header.className = "gmc-git-panel-header";
-    const projBadge = window.GmcPanelDragHelper?.formatProjectBadge
-      ? window.GmcPanelDragHelper.formatProjectBadge(projectName)
-      : ` [${String(projectName || "").trim() || "."}]`;
+    const projBadge = window.GmcPanelDragHelper?.formatProjectBadge ? window.GmcPanelDragHelper.formatProjectBadge(projectName) : ` [${String(projectName || "").trim() || "."}]`;
     header.textContent = `📦 Périmètre d'export${projBadge} (⭐ = recommandé)`;
     const folderCheckboxes = [], extraCheckboxes = [], modeBtnsById = {};
     const onFilter = () => this.refreshDynamicEstimates(modeBtnsById, folderCheckboxes, extraCheckboxes);

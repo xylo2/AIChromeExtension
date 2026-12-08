@@ -45,24 +45,10 @@ class ExportChunkSenderManager {
     this.tokenBudget?.recordPayload(item.content + "\n" + prompt, Number(item.tokens || 0));
     this.chat.dropFile(item.filename, item.content, false);
     this.chat.insertPrompt(prompt, {
-      minDelayMs: 1600, maxWaitMs: 7000, waitForFile: item.filename, expectedPrompt: prompt
+      minDelayMs: 1600, maxWaitMs: 12000, waitForFile: item.filename, expectedPrompt: prompt
     });
     this.onUpdate();
     return true;
-  }
-
-  /** Détecte la confirmation « Lot k/N reçu » de l'IA et planifie l'envoi suivant. */
-  checkAutoNextChunk() {
-    if (!this.isRuntimeAlive() || this.pendingChunks.length === 0 || this.autoChunkTimer) return;
-    const nextItem = this.pendingChunks.at(0);
-    const expectedAckPart = nextItem.part - 1;
-    if (expectedAckPart < 1 || this.lastAckedPart >= expectedAckPart) return;
-    const ackRe = new RegExp("Lot\\s+" + expectedAckPart + "\\s*/\\s*" + nextItem.totalParts + "\\s+re[çc]u", "i");
-    const turns = Array.from(document.querySelectorAll(".ds-markdown, .ds-message, model-response, message-content")).slice(-3);
-    const hasAck = turns.some((node) => { const txt = String(node.textContent || ""); return ackRe.test(txt) && !txt.includes("Réponds simplement"); });
-    if (!hasAck) return;
-    this.lastAckedPart = expectedAckPart;
-    this.autoChunkTimer = setTimeout(() => { this.autoChunkTimer = null; this.sendNextChunk(); }, 900);
   }
   /** Détecte la confirmation « Lot k/N reçu » de l'IA et planifie l'envoi suivant. */
   checkAutoNextChunk() {
@@ -115,7 +101,6 @@ class ExportChunkSenderManager {
     actions.append(copyBtn, askBtn, closeBtn); panel.append(header, body, actions); document.body.appendChild(panel);
     window.GmcPanelDragHelper?.attach?.(panel, header, "export_error_panel");
   }
-
   /** Traite la réponse de EXPORT_PROJECT et planifie l'envoi des lots. */
   handleExportResponse(res, mode, subpaths) {
     if (!this.isRuntimeAlive()) return;
@@ -128,7 +113,7 @@ class ExportChunkSenderManager {
       return;
     }
     const fname = res.filename || "project_export.txt";
-    const chunks = (this.exportMenu && this.exportMenu.isDeepSeekHost())
+    const chunks = this.exportMenu
       ? this.exportMenu.splitExportIntoChunks(res.content, fname)
       : [{ filename: fname, content: res.content, tokens: Number(res.estimated_tokens || 0), fileCount: res.file_count, part: 1, totalParts: 1 }];
     this.lastAckedPart = 0;

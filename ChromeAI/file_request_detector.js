@@ -17,7 +17,7 @@ class FileRequestDetectorManager {
     this.barEl = null;
     this.LEAF_TURN_SEL = '[data-aim-turn], .pWvJNd, model-response, .ds-markdown, .ds-message';
     this.OUTER_TURN_SEL = '.mZJni, [data-scope-id="turn"], [data-turn-id], message-content';
-    this.EXT_RE = /^(?:[A-Za-z0-9_.-]+[\\/])*[A-Za-z0-9_.-]+\.(?:py|js|ts|jsx|tsx|css|html|json|md|ini|toml|ya?ml|sh|txt)$/i;
+    this.EXT_RE = /^(?:\.\.[\\/])?(?:[A-Za-z0-9_.-]+[\\/])*[A-Za-z0-9_.-]+\.(?:py|js|ts|jsx|tsx|css|html|json|md|ini|toml|ya?ml|sh|txt)$/i;
     this.PROVIDED_TAG_RE = /===\s*FILE(?:_PART)?:\s*([^|=\n]+?)(?:\s*\|\s*\d+\/\d+)?\s*===/g;
   }
 
@@ -32,19 +32,23 @@ class FileRequestDetectorManager {
     return true;
   }
 
-  /** Retourne le dernier conteneur de réponse de l'assistant contenant du texte. */
+  /** Retourne le dernier conteneur de réponse de l'assistant contenant du texte ou des candidats. */
   findLastAssistantTurn() {
     if (typeof document === "undefined" || typeof document.querySelectorAll !== "function") return null;
     const isOwn = (el) => Boolean(el.closest?.(".gmc-floating-bar, .gmc-git-panel, .gmc-file-req-bar"));
-    const pickVisible = (sel) => {
+    const pickBest = (sel) => {
       const all = Array.from(document.querySelectorAll(sel)).filter((el) => !isOwn(el));
       const leaves = all.filter((el) => !all.some((other) => other !== el && el.contains?.(other)));
-      for (let i = leaves.length - 1; i >= 0; i -= 1) {
-        if (this.isTurnVisible(leaves.at(i)) && String(leaves.at(i).textContent || "").trim().length > 10) return leaves.at(i);
+      const ordered = [...leaves].reverse();
+      for (const el of ordered) {
+        if (this.isTurnVisible(el) && this.extractCandidatePaths(el).length > 0) return el;
+      }
+      for (const el of ordered) {
+        if (this.isTurnVisible(el) && String(el.textContent || "").trim().length > 10) return el;
       }
       return leaves.at(-1) || null;
     };
-    const found = pickVisible(this.LEAF_TURN_SEL) || pickVisible(this.OUTER_TURN_SEL);
+    const found = pickBest(this.LEAF_TURN_SEL) || pickBest(this.OUTER_TURN_SEL);
     if (found) return found;
     const blocks = Array.from(document.querySelectorAll("main, [role='main']")).filter((el) => !isOwn(el));
     return blocks.length > 0 ? blocks.at(-1) : null;

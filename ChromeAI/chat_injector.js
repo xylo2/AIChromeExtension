@@ -171,6 +171,7 @@ class ChatInjector {
     targetInput.dispatchEvent(new KeyboardEvent("keyup", enterInit));
     return true;
   }
+
   /** Ré-injecte le texte attendu si une transition SPA du compositeur a vidé le champ. */
   restoreClearedPromptIfNeeded(targetInput, expectedPrompt) {
     if (!targetInput || !expectedPrompt || this.getInputText(targetInput) !== "") return;
@@ -195,7 +196,9 @@ class ChatInjector {
         clickedOnce = true; this.pendingAttachmentName = ""; this.armMicShield(2000); readyBtn.click(); return;
       }
       if (elapsed < maxWaitMs) { setTimeout(trySubmit, 220); return; }
-      this.pendingAttachmentName = ""; this.submitChatBox(targetInput);
+      this.pendingAttachmentName = "";
+      if (expectedFile && !fileOk) return;
+      this.submitChatBox(targetInput);
     };
     setTimeout(trySubmit, Math.min(minDelayMs, 250));
   }
