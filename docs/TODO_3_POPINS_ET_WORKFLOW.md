@@ -1,5 +1,21 @@
 # Lot 3 — Ergonomie des popins, tests, workflow Git & jauge T6
 
+- [ ] **3.29 [JOURNAL IA] Bouton post-commit `📊 Mettre à jour journal IA` (`JOURNAL_REORIENTATIONS_IA.md`)**
+  (`ChromeAI/git_commit_ui.js`, `ChromeAI/git_panel.js`,
+  `ChromeAI/tests/extension_logic.test.js`) :
+  - *Besoin* : après un `git commit` réussi (dans la barre d'action du bloc `COMMIT_MESSAGE`, à côté de `🚀 git push` et `🆕 Nouveau chat & Exporter`), afficher un bouton dédié `📊 Mettre à jour journal IA` permettant d'envoyer à la demande une instruction à l'IA pour mettre à jour `JOURNAL_REORIENTATIONS_IA.md` à la racine du projet actif.
+  - *Attendus* :
+    1. Formater l'horodatage local exact (`AAAA-MM-JJ HH:MM` via `new Date()`) ainsi que l'hôte détecté (`window.location.hostname`) directement côté extension dans le prompt injecté (`chatInjector.insertPrompt(..., true)`), sans alourdir `INSTRUCTIONS_IA.md`.
+    2. Demander à l'IA de s'identifier explicitement (nom, modèle/version, plateforme), de recenser les réorientations de la session courante (format/taille, architecture/code, tests KO vrai bug vs test à revoir, contexte/oubli, faux positif UX, projet frère manqué) et d'incrémenter le tableau de synthèse de `JOURNAL_REORIENTATIONS_IA.md`.
+- [ ] **3.30 [FICHIERS CITÉS UX] Liste visible des fichiers détectés & nettoyage instantané à l'envoi**
+  (`ChromeAI/file_request_detector.js`, `ChromeAI/content.js`,
+  `ChromeAI/tests/extension_file_request.test.js`) :
+  - *Problème constaté* :
+    1. La barre d'action affiche uniquement un compteur (`📄 3 fichier(s) cité(s)`) sans montrer directement les noms des fichiers identifiés (ex. `INSTRUCTIONS_IA.md` inclus à tort aux côtés des fichiers demandés).
+    2. Après soumission d'un message ou d'une pièce jointe, la barre d'action et l'état visuel de la fenêtre mettent du temps à redevenir propres (persistance jusqu'au prochain cycle de scan complet).
+  - *Attendus* :
+    1. Afficher explicitement la liste des noms de fichiers identifiés directement dans la barre (ex. `📄 3 fichier(s) : a.js, b.js, c.md`, tronquée proprement avec infobulle complète au survol) et filtrer les fichiers de consignes génériques (`INSTRUCTIONS_IA.md`) sauf demande explicite.
+    2. Purger immédiatement la barre d'action (`.gmc-file-req-bar`) dès la soumission d'un message (`submit` / `Enter` / clic envoi) ou dès que l'utilisateur commence un nouveau tour, sans attendre le timer de scan.
 - [ ] **3.28 [PIÈCES JOINTES] Corriger le dépôt silencieux de `📎 Joindre N fichier(s)` sur Google AI Mode (`udm=50`)**
   (`ChromeAI/file_attacher.js`, `ChromeAI/file_request_detector.js`,
   `ChromeAI/chat_injector.js`) :

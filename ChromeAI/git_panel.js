@@ -53,13 +53,13 @@ class GitPanelManager {
     if (custom) return custom;
     return "Voici le diff complet des modifications en cours joint dans \x60" + diffFilename + "\x60 (" + count + " fichier(s) sélectionné(s)) pour contexte d'avancement (ne génère pas de message de commit).";
   }
-
   /** Construit le prompt demandant uniquement le bloc COMMIT_MESSAGE après validation. */
   buildCommitMessageOnlyPrompt() {
     const custom = this.promptTemplates?.render?.("git_commit_only", {});
     if (custom) return custom;
     return "Génère maintenant uniquement le **message de commit** correspondant aux modifications vérifiées ci-dessus (balise \x60=== COMMIT_MESSAGE ===\x60, titre et corps en français).";
   }
+
   /** Retourne le prompt de diff seul ou d'analyse avec génération de message de commit. */
   buildCommitPrompt(selectedFiles, diffFilename, mode = "commit") {
     if (mode === "diff") return this.buildDiffOnlyPrompt(selectedFiles, diffFilename);
@@ -123,7 +123,6 @@ class GitPanelManager {
     window.GmcPanelDragHelper?.attach?.(panel, header, "git_panel");
     this.panelEl = panel;
   }
-
   /** Génère le diff des fichiers cochés, le joint au chat et ferme la popin. */
   submitSelection(checkboxes, triggerBtn, actionBtns, mode) {
     const selected = checkboxes.filter((c) => c.checked).map((c) => c.dataset.path); if (selected.length === 0) return;
@@ -138,6 +137,23 @@ class GitPanelManager {
       this.close();
       if (typeof this.onVerifySubmitted === "function") this.onVerifySubmitted(mode === "verify");
     });
+  }
+
+  /** Injecte les boutons post-commit (Push, Nouveau chat, Journal IA) dans la barre d'action. */
+  attachPostCommitButtons(bar) {
+    if (!bar.querySelector(".gmc-git-push-btn")) {
+      bar.appendChild(this.uiHelper.createPushButton(bar, this));
+    }
+    if (!bar.querySelector(".gmc-git-fresh-export-btn")) {
+      const fb = this.uiHelper.createFreshExportButton();
+      fb.classList.add("gmc-git-fresh-export-btn");
+      bar.appendChild(fb);
+    }
+    if (!bar.querySelector(".gmc-git-journal-btn") && this.uiHelper.createJournalButton) {
+      const jb = this.uiHelper.createJournalButton();
+      jb.classList.add("gmc-git-journal-btn");
+      bar.appendChild(jb);
+    }
   }
 
   /** Détecte les blocs COMMIT_MESSAGE dans la page et leur attache les boutons Commit/Push. */
@@ -162,8 +178,7 @@ class GitPanelManager {
             this.lastValidatedFiles = []; if (chrome.storage?.local?.remove) chrome.storage.local.remove("savedGitSelectedFiles").catch?.(() => {});
             this.uiHelper.preserveScroll(bar, () => {
               commitBtn.textContent = "✅ Commit effectué & copié"; commitBtn.classList.add("state-pass"); bar.querySelector(".gmc-git-error-box")?.remove();
-              if (!bar.querySelector(".gmc-git-push-btn")) bar.appendChild(this.uiHelper.createPushButton(bar, this));
-              if (!bar.querySelector(".gmc-git-fresh-export-btn")) { const fb = this.uiHelper.createFreshExportButton(); fb.classList.add("gmc-git-fresh-export-btn"); bar.appendChild(fb); }
+              this.attachPostCommitButtons(bar);
             }, scrollSnap);
           } else {
             this.uiHelper.preserveScroll(bar, () => { commitBtn.disabled = false; commitBtn.textContent = "❌ Échec git commit"; commitBtn.classList.add("state-fail"); }, scrollSnap);

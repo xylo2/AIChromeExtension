@@ -4,6 +4,8 @@ Suivi centralisé des spécifications validées (consignées dans [`docs/SPECIFI
 
 ## Ordre d'exécution des chantiers
 1. **[`docs/TODO_3_POPINS_ET_WORKFLOW.md`](docs/TODO_3_POPINS_ET_WORKFLOW.md)** :
+   - **3.29 [JOURNAL IA]** : bouton post-commit (`📊 Mettre à jour journal IA`) dans `git_commit_ui.js` pour mettre à jour `JOURNAL_REORIENTATIONS_IA.md` avec l'horodatage exact.
+   - **3.30 [FICHIERS CITÉS UX]** : afficher la liste explicite des fichiers identifiés dans la barre de détection et nettoyer instantanément la fenêtre à l'envoi.
    - **3.28 [PIÈCES JOINTES]** : corriger le dépôt muet de `📎 Joindre N fichier(s)` sur Google AI Mode (aucune vignette attachée malgré `✅ fichier(s) déposé(s)`).
    - **3.27 [TESTS CIBLÉS]** : bouton dans `Suivi d'assemblage` pour exécuter uniquement un fichier de tests reçu/assemblé.
    - **3.25 [GIT WORKFLOW]** : sécuriser le périmètre exact du `git commit` (interdire `git add -A` involontaire lors d'un diff partiel).

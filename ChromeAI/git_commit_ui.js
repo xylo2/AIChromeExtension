@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 Utilisateur_A
+
 /**
  * Rendu des erreurs Git, maintien de position de scroll et boutons commit / push / nouveau chat.
  */
@@ -42,7 +45,6 @@ class GitCommitUiHelper {
     this.restoreScrollState(snap);
     return res;
   }
-
   /** Affiche un encadré d'erreur Git détaillé avec boutons de copie et d'envoi à l'IA. */
   renderErrorBox(bar, titleText, fullErrorText, existingSnapshot = null) {
     this.preserveScroll(bar, () => {
@@ -60,13 +62,15 @@ class GitCommitUiHelper {
       });
       const askAiBtn = document.createElement("button"); askAiBtn.type = "button"; askAiBtn.className = "gmc-git-error-btn"; askAiBtn.textContent = "→ Envoyer à l'IA";
       askAiBtn.addEventListener("click", () => {
-        if (this.chat) this.chat.insertPrompt("Voici l'erreur Git rencontrée (" + titleText + ") :\n" + "\x60\x60\x60text\n" + fullErrorText + "\n\x60\x60\x60\nComment la résoudre ?\n", true);
+        const ticks = String.fromCharCode(96).repeat(3);
+        if (this.chat) this.chat.insertPrompt("Voici l'erreur Git rencontrée (" + titleText + ") :\n" + ticks + "text\n" + fullErrorText + "\n" + ticks + "\nComment la résoudre ?\n", true);
       });
       btnGroup.append(copyBtn, askAiBtn); topRow.append(titleSpan, btnGroup);
       const preDetail = document.createElement("pre"); preDetail.className = "gmc-git-error-detail"; preDetail.textContent = String(fullErrorText || "Erreur inconnue.");
       box.append(topRow, preDetail);
     }, existingSnapshot);
   }
+
   /** Envoie un message au service worker avec gestion du délai d'expiration et de l'invalidation. */
   sendRuntimeSafe(payload, onDone, timeoutMs = 20000) {
     if (!chrome.runtime?.id) { onDone({ ok: false, error: "Extension rechargée : actualisez la page (F5) puis réessaie." }); return; }
@@ -88,9 +92,7 @@ class GitCommitUiHelper {
   buildFreshChatUrl(currentHref) {
     const url = new URL(currentHref);
     if (url.hostname.includes("deepseek.")) {
-      url.pathname = "/";
-      url.search = "";
-      url.hash = "";
+      url.pathname = "/"; url.search = ""; url.hash = "";
       return url.toString();
     }
     if (url.pathname.startsWith("/search")) {
@@ -100,10 +102,46 @@ class GitCommitUiHelper {
       url.hash = "";
       return url.toString();
     }
-    url.pathname = "/";
-    url.search = "";
-    url.hash = "";
+    url.pathname = "/"; url.search = ""; url.hash = "";
     return url.toString();
+  }
+  /** Formate la date et l'heure locale au format AAAA-MM-JJ HH:MM. */
+  formatSessionTimestamp(dateObj = new Date()) {
+    const pad = (n) => String(n).padStart(2, "0");
+    return `${dateObj.getFullYear()}-${pad(dateObj.getMonth() + 1)}-${pad(dateObj.getDate())} ${pad(dateObj.getHours())}:${pad(dateObj.getMinutes())}`;
+  }
+
+  /** Construit le prompt demandant à l'IA de mettre à jour le journal des réorientations. */
+  buildAiJournalPrompt() {
+    const stamp = this.formatSessionTimestamp(new Date());
+    const host = typeof window !== "undefined" ? String(window.location?.hostname || "web") : "web";
+    const bt = String.fromCharCode(96);
+    return [
+      `Mets à jour le fichier ${bt}JOURNAL_REORIENTATIONS_IA.md${bt} à la racine du projet actif pour la session **${stamp}** (interface : ${host}).`,
+      "1. Identifie-toi explicitement (nom de l'assistant, modèle/version exacte si connue, plateforme).",
+      "2. Recense toutes les réorientations et corrections demandées durant cette session selon les 7 catégories (Format / Taille, Architecture / Code, Tests KO vrai bug, Tests KO test à revoir, Contexte / Oubli, Faux positif UX, Projet frère manqué).",
+      "3. Ajoute la section horodatée correspondante et mets à jour les compteurs du tableau de synthèse."
+    ].join("\n");
+  }
+
+  /** Crée le bouton demandant à l'IA de consigner la session dans JOURNAL_REORIENTATIONS_IA.md. */
+  createJournalButton() {
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "gmc-git-btn-verify";
+    btn.textContent = "📊 Mettre à jour journal IA";
+    btn.title = "Demande à l'IA de consigner les réorientations de cette session avec l'horodatage exact";
+    btn.addEventListener("click", (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      btn.blur?.();
+      if (this.chat?.insertPrompt) {
+        this.chat.insertPrompt(this.buildAiJournalPrompt(), true);
+        btn.disabled = true;
+        btn.textContent = "✅ Demande envoyée";
+      }
+    });
+    return btn;
   }
 
   /** Crée le bouton ouvrant un nouveau chat vierge avec déclenchement automatique d'export. */

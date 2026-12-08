@@ -42,6 +42,7 @@ test("chaque module respecte les règles d'affichage web (zéro backtick littér
 });
 test("SpillDetector, CodeBlockManager, GitPanelManager (sans scroll au commit, 3 boutons) et WatcherPopupController fonctionnent", async () => {
   let blurred = false, scrollRestores = 0, statusCalls = 0;
+  const sentJournalPrompts = [];
   const scrollerParent = {
     tagName: "DIV", scrollTop: 420, scrollLeft: 0, scrollHeight: 1500, clientHeight: 600, parentElement: null, children: [],
     insertBefore(n) { n.parentElement = this; n.parentNode = this; this.children.push(n); }
@@ -49,19 +50,20 @@ test("SpillDetector, CodeBlockManager, GitPanelManager (sans scroll au commit, 3
   const makeNode = (tag) => ({
     tagName: tag, className: "", textContent: "", type: "", checked: false, dataset: {}, attrs: {}, children: [], listeners: {},
     parentNode: scrollerParent, parentElement: scrollerParent, nextSibling: null,
-    classList: { add() {}, remove() {} },
+    classList: { add(c) { this._owner.className = `${this._owner.className} ${c}`.trim(); }, remove() {}, _owner: null },
     getAttribute(k) { return this.attrs[k] || null; }, setAttribute(k, v) { this.attrs[k] = v; },
-    querySelector() { return null; }, blur() { blurred = true; },
+    querySelector(sel) { return this.children.find((c) => sel && c.className && c.className.includes(sel.replace(/^\./, ""))) || null; }, blur() { blurred = true; },
     append(...items) { this.children.push(...items); }, appendChild(n) { this.parentElement = this; n.parentNode = this; this.children.push(n); },
     insertBefore(n) { this.parentElement = this; n.parentNode = this; this.children.push(n); },
     addEventListener(ev, fn) { this.listeners[ev] = fn; }, remove() {}
   });
-  const preCommit = makeNode("PRE");
+  const createWiredNode = (tag) => { const n = makeNode(tag); n.classList._owner = n; return n; };
+  const preCommit = createWiredNode("PRE");
   preCommit.textContent = "=== COMMIT_MESSAGE ===\nfeat: test\n";
   const sandbox = {
     window: { scrollX: 0, scrollY: 310, scrollTo(_x, y) { this.scrollY = y; scrollRestores += 1; } },
     Node: { ELEMENT_NODE: 1, TEXT_NODE: 3 },
-    document: { getElementById: () => null, addEventListener() {}, createElement: makeNode, body: makeNode("BODY"), querySelectorAll: (sel) => (sel === "pre" ? [preCommit] : [{ textContent: "x".repeat(400) }]) },
+    document: { getElementById: () => null, addEventListener() {}, createElement: createWiredNode, body: createWiredNode("BODY"), querySelectorAll: (sel) => (sel === "pre" ? [preCommit] : [{ textContent: "x".repeat(400) }]) },
     chrome: { runtime: { id: "test-ext-id", lastError: null, sendMessage(msg, cb) { if (msg?.type === "REFRESH_STATUS" || msg?.type === "PROCESS_CLIPBOARD_DIRECT") { statusCalls += 1; cb({ ok: true, processedSeq: statusCalls, processedHeaders: statusCalls > 1 ? ["a.py"] : [] }); return; } scrollerParent.scrollTop = 999; sandbox.window.scrollY = 888; cb({ ok: true }); } }, storage: { local: { get: (_k, cb) => cb({}) } } },
     setTimeout: (fn, ms) => { if (ms === 220 && statusCalls > 0) fn(); return 1; }, clearTimeout() {}, requestAnimationFrame: (fn) => fn()
   };
@@ -93,14 +95,22 @@ test("SpillDetector, CodeBlockManager, GitPanelManager (sans scroll au commit, 3
     isStarting: () => false, setStarting() {}, clearCommitMsgFlag() {}
   });
   eventsCtrl.bindAll();
-  const gitMgr = new sandbox.window.GmcGitPanelManager(spill, null);
+  const fakeChatForGit = { insertPrompt(txt, auto) { sentJournalPrompts.push({ txt, auto }); return true; } };
+  const gitMgr = new sandbox.window.GmcGitPanelManager(spill, fakeChatForGit);
   gitMgr.scanCommitBlocks();
-  const commitBtn = scrollerParent.children.at(0).children.at(0);
+  const barEl = scrollerParent.children.at(0);
+  const commitBtn = barEl.children.at(0);
   await commitBtn.listeners.click({ preventDefault() {}, stopPropagation() {}, stopImmediatePropagation() {} });
   assert.equal(blurred, true);
   assert.equal(scrollerParent.scrollTop, 420);
   assert.equal(sandbox.window.scrollY, 310);
   assert.ok(scrollRestores >= 1);
+  const journalBtn = barEl.children.find((b) => String(b.className || "").includes("gmc-git-journal-btn"));
+  assert.ok(journalBtn);
+  journalBtn.listeners.click({ preventDefault() {}, stopPropagation() {} });
+  assert.equal(sentJournalPrompts.length, 1);
+  assert.match(sentJournalPrompts.at(0).txt, /\d{4}-\d{2}-\d{2} \d{2}:\d{2}/);
+  assert.ok(sentJournalPrompts.at(0).txt.includes("JOURNAL_REORIENTATIONS_IA.md"));
   gitMgr.open([{ status: "M", path: "app.py" }]);
   assert.deepEqual(Array.from(gitMgr.panelEl.children.at(2).children).map((b) => b.textContent), ["Fermer", "📤 Diff seul et fermer", "💬 Diff + Commit et fermer"]);
   gitMgr.close();
