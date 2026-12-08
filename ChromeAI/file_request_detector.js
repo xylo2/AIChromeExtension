@@ -40,6 +40,7 @@ class FileRequestDetectorManager {
     }
     return Array.from(seen);
   }
+
   /** Retourne le dernier conteneur de réponse de l'assistant contenant du texte. */
   findLastAssistantTurn() {
     if (typeof document === "undefined" || typeof document.querySelectorAll !== "function") return null;
@@ -63,16 +64,26 @@ class FileRequestDetectorManager {
       this.barEl = null;
     }
   }
+  /** Copie le contenu dans le presse-papiers si le compositeur rejette la pièce jointe. */
+  async copyFallbackToClipboard(content) {
+    if (window.GmcBlockAckHelper?.writeClipboardSafe) {
+      return window.GmcBlockAckHelper.writeClipboardSafe(content);
+    }
+    if (typeof navigator !== "undefined" && navigator.clipboard?.writeText) {
+      try { await navigator.clipboard.writeText(content); return true; } catch (_e) {}
+    }
+    return false;
+  }
 
   /** Dépose les fichiers résolus (et tests optionnels) dans le compositeur sans envoi. */
   attachResolvedBundle(paths, includeTests, attachBtn) {
-    if (!this.sendBgMessage || !this.chat?.dropFile) return;
+    if (!this.sendBgMessage || (!this.chat?.dropFile && !this.chat?.attacher?.dropFileVerified)) return;
     const origLabel = attachBtn.textContent;
     attachBtn.disabled = true;
     attachBtn.textContent = "⏳ Préparation...";
     this.sendBgMessage(
       { type: "RESOLVE_REQUESTED_FILES", paths, includeTests: Boolean(includeTests), project: this.getActiveProject() },
-      (res) => {
+      async (res) => {
         attachBtn.disabled = false;
         if (!res?.ok || !res.content) {
           const reason = String(res?.error || "").trim();
@@ -81,13 +92,22 @@ class FileRequestDetectorManager {
           return;
         }
         const fname = res.filename || "requested_files.txt";
-        this.chat.dropFile(fname, res.content, false);
+        const attached = this.chat?.attacher?.dropFileVerified
+          ? await this.chat.attacher.dropFileVerified(fname, res.content)
+          : Boolean(this.chat.dropFile(fname, res.content, false));
+        if (!attached) {
+          const copied = await this.copyFallbackToClipboard(res.content);
+          attachBtn.textContent = copied ? "⚠️ Copié (Ctrl+V pour coller)" : "❌ Échec dépôt pièce jointe";
+          setTimeout(() => { attachBtn.textContent = origLabel; }, 3500);
+          return;
+        }
         if (this.budget?.recordManualAttachment) this.budget.recordManualAttachment(fname, res.content.length);
         attachBtn.textContent = `✅ ${res.file_count} fichier(s) déposé(s)`;
         setTimeout(() => { attachBtn.textContent = origLabel; }, 2200);
       }
     );
   }
+
   /** Crée le libellé à case à cocher pour inclure les fichiers de tests liés. */
   buildTestsCheckboxLabel(relatedTests, onToggleFn) {
     const lbl = document.createElement("label");

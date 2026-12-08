@@ -81,6 +81,7 @@ class ChatInjector {
     }
     return fallbackEl;
   }
+
   /** Indique si un bouton natif doit être ignoré lors de la recherche du bouton d'envoi. */
   isBlockedNativeControl(btn) {
     return this.isVoiceOrMicButton(btn) || this.isAttachOrPlusButton(btn) || this.isEditPromptButton(btn);
@@ -113,7 +114,6 @@ class ChatInjector {
     for (let idx = allButtons.length - 1; idx >= 0; idx--) { if (matchesBtn(allButtons.at(idx))) return allButtons.at(idx); }
     return null;
   }
-
   /** Délègue la détection du conteneur du compositeur. */
   findComposerContainer(inputEl) { return this.attacher ? this.attacher.findComposerContainer(inputEl) : document.body; }
   /** Délègue le comptage des puces de pièces jointes. */
@@ -124,14 +124,39 @@ class ChatInjector {
   selectCompatibleFileInput(fileInputs) { return this.attacher ? this.attacher.selectCompatibleFileInput(fileInputs) : null; }
   /** Délègue l'ajout d'un fichier texte virtuel dans le compositeur. */
   dropFile(filename, textContent, autoSubmit = true) { this.armMicShield(3500); return this.attacher ? this.attacher.dropFile(filename, textContent, autoSubmit) : false; }
+
+  /** Attend de manière asynchrone la confirmation visuelle d'une pièce jointe. */
+  async waitForAttachmentReady(inputEl, filename, maxWaitMs = 550) {
+    const deadline = Date.now() + maxWaitMs;
+    while (!this.isAttachmentReady(inputEl, filename) && Date.now() < deadline) {
+      await new Promise((resolve) => setTimeout(resolve, 90));
+    }
+    const ready = this.isAttachmentReady(inputEl, filename);
+    if (!ready) this.pendingAttachmentName = "";
+    return ready;
+  }
+
   /** Extrait le texte brut actuellement saisi dans le champ de chat (espaces préservés). */
   getRawInputText(inputEl) { return !inputEl ? "" : (inputEl.tagName === "TEXTAREA" ? String(inputEl.value || "") : String(inputEl.textContent || "")); }
   /** Extrait le texte nettoyé actuellement saisi dans le champ de chat. */
   getInputText(inputEl) { return this.getRawInputText(inputEl).trim(); }
   /** Donne le focus à l'élément sans provoquer de défilement automatique de la page. */
   focusWithoutScroll(el) { if (el && typeof el.focus === "function") { try { el.focus({ preventScroll: true }); } catch (_e) { el.focus(); } } }
-  /** Remplace le contenu du champ de saisie via ChatFileAttacher. */
-  setRawInputText(inputEl, text) { this.attacher?.setRawInputText(inputEl, text); }
+
+  /** Remplace le contenu du champ de saisie et notifie les écouteurs réactifs. */
+  setRawInputText(inputEl, text) {
+    if (!inputEl) return;
+    const val = String(text || "");
+    if (inputEl.tagName === "TEXTAREA") {
+      inputEl.value = val;
+      inputEl.selectionStart = inputEl.selectionEnd = val.length;
+      inputEl.dispatchEvent(new Event("input", { bubbles: true }));
+      return;
+    }
+    inputEl.textContent = val;
+    const ev = typeof InputEvent === "function" ? new InputEvent("input", { bubbles: true, inputType: "insertText", data: val }) : new Event("input", { bubbles: true });
+    inputEl.dispatchEvent(ev);
+  }
 
   /** Soumet le message via le bouton d'envoi ou l'événement clavier Entrée. */
   submitChatBox(inputEl) {

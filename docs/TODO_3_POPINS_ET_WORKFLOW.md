@@ -1,5 +1,15 @@
 # Lot 3 — Ergonomie des popins, tests, workflow Git & jauge T6
 
+- [ ] **3.28 [PIÈCES JOINTES] Corriger le dépôt silencieux de `📎 Joindre N fichier(s)` sur Google AI Mode (`udm=50`)**
+  (`ChromeAI/file_attacher.js`, `ChromeAI/file_request_detector.js`,
+  `ChromeAI/chat_injector.js`) :
+  - *Symptôme constaté* : au clic sur `📎 Joindre 8 fichier(s)` (`FileRequestDetectorManager.attachResolvedBundle`), le bouton affiche `✅ 8 fichier(s) déposé(s)`, mais **aucune pièce jointe n'apparaît dans le compositeur** de la conversation Google AI Mode (`/search?udm=50`). *(Note : les erreurs console `Executing inline event handler violates CSP 'script-src nonce-...'` et `Autofocus processing was blocked` proviennent des scripts natifs de la page Google Search, pas de l'extension.)*
+  - *Cause probable* :
+    1. Dans `ChatFileAttacher.attachFileDirect` (`file_attacher.js`), sur Google AI Mode (`udm=50`), l'`<input type="file">` compatible n'est pas encore monté dans le DOM tant que le bouton `+` natif n'a pas été déclenché (ou n'est détecté qu'après ouverture du menu), et les événements synthétiques `DragEvent("drop")` / `ClipboardEvent("paste")` sur le compositeur ne sont pas interceptés par le composant Google AI.
+    2. `dropFile(fname, res.content, false)` retourne `true` sans vérifier post-injection via `countAttachmentChips` / `isAttachmentReady` qu'une vignette de fichier est réellement apparue dans le DOM, induisant un faux positif `✅ fichier(s) déposé(s)` dans `file_request_detector.js`.
+  - *Attendus* :
+    1. Dans `file_attacher.js`, inspecter la structure DOM réelle du compositeur Google AI Mode (`udm=50`) pour localiser ou déclencher proprement l'`<input type="file">` (en levant temporairement `plusMenuGuardUntil` lors d'un clic programmatique contrôlé sur le bouton `+` natif si aucun `<input type="file">` compatible n'existe encore) et injecter le `File` via `DataTransfer` + `change` / `input`.
+    2. Vérifier effectivement la présence de la pièce jointe dans le compositeur (`isAttachmentReady` / `countAttachmentChips` avec court polling async ~300–600 ms) avant de confirmer le succès, et afficher un état d'échec explicite (`⚠️ Échec pièce jointe` + copie presse-papiers de secours) si le compositeur rejette le dépôt.
 - [ ] **3.27 [TESTS CIBLÉS] Bouton d'exécution unitaire d'un fichier de tests depuis le suivi du watcher**
   (`ChromeAI/event_history_panel.js`, `ChromeAI/test_actions.js`,
   `watch_clipboard/clipboard_watcher/test_runner_api.py`, `TestsRunner`) :

@@ -14,12 +14,16 @@ class ChatFileAttacher {
     this.micGuardUntil = 0;
     this.plusMenuGuardUntil = 0;
     this.editPromptGuardUntil = 0;
+    this.allowProgrammaticPlusClick = false;
   }
 
-  /** Indique si un contrôle correspond au bouton micro / dictée vocale natif à bloquer. */
-  isVoiceOrMicButton(el) {
+  /** Extrait le bouton natif et ses attributs textuels hors UI de l'extension. */
+  readNativeControlMeta(el) {
     const btn = el?.closest ? (el.closest("button, [role='button']") || el) : el;
-    if (!btn || btn.closest?.(".gmc-floating-bar, .gmc-git-panel, .gmc-composer-quick-group, .gmc-placeholder")) return false;
+    const ownSel = ".gmc-floating-bar, .gmc-git-panel, .gmc-composer-quick-group, .gmc-placeholder";
+    if (!btn || btn.closest?.(ownSel)) {
+      return null;
+    }
     const meta = [
       btn.getAttribute?.("aria-label") || "",
       btn.getAttribute?.("title") || "",
@@ -27,39 +31,34 @@ class ChatFileAttacher {
       btn.getAttribute?.("data-ved") || "",
       btn.textContent || ""
     ].join(" ").toLowerCase();
-    return /\b(?:micro|microphone|dict[eé]e|voice|vocal|speech|audio)\b/.test(meta);
+    return { btn, meta };
+  }
+
+  /** Indique si un contrôle correspond au bouton micro / dictée vocale natif à bloquer. */
+  isVoiceOrMicButton(el) {
+    const info = this.readNativeControlMeta(el);
+    return Boolean(info && /\b(?:micro|microphone|dict[eé]e|voice|vocal|speech|audio)\b/.test(info.meta));
   }
 
   /** Indique si un contrôle correspond au bouton + / menu d'ajout natif du compositeur. */
   isAttachOrPlusButton(el) {
-    const btn = el?.closest ? (el.closest("button, [role='button']") || el) : el;
-    if (!btn || btn.closest?.(".gmc-floating-bar, .gmc-git-panel, .gmc-composer-quick-group, .gmc-placeholder")) return false;
-    if (btn.getAttribute?.("aria-haspopup") === "menu" || btn.getAttribute?.("aria-haspopup") === "true") return true;
-    const txt = String(btn.textContent || "").trim();
-    if (txt === "+") return true;
-    const meta = [
-      btn.getAttribute?.("aria-label") || "",
-      btn.getAttribute?.("title") || "",
-      btn.getAttribute?.("data-testid") || "",
-      txt
-    ].join(" ").toLowerCase();
-    return /\b(?:ajouter|importer|plus|upload|attach|attachment|pi[eè]ce\s+jointe|fichier)\b/.test(meta);
-  }
-  /** Indique si un contrôle correspond à un bouton natif d'édition d'un ancien prompt. */
-  isEditPromptButton(el) {
-    const btn = el?.closest ? (el.closest("button, [role='button']") || el) : el;
-    if (!btn || btn.closest?.(".gmc-floating-bar, .gmc-git-panel, .gmc-composer-quick-group, .gmc-placeholder")) return false;
-    const inHistoryTurn = Boolean(btn.closest?.('user-query, model-response, [data-scope-id="turn"], [data-aim-turn], [data-turn-id], .mZJni, .ds-message'));
-    if (!inHistoryTurn) return false;
-    const meta = [
-      btn.getAttribute?.("aria-label") || "",
-      btn.getAttribute?.("title") || "",
-      btn.getAttribute?.("data-testid") || "",
-      btn.textContent || ""
-    ].join(" ").toLowerCase();
-    return /\b(?:modifier|edit|[eé]diter)\b/.test(meta);
+    const info = this.readNativeControlMeta(el);
+    if (!info) {
+      return false;
+    }
+    const popupAttr = info.btn.getAttribute?.("aria-haspopup");
+    if (popupAttr === "menu" || popupAttr === "true" || String(info.btn.textContent || "").trim() === "+") {
+      return true;
+    }
+    return /\b(?:ajouter|importer|plus|upload|attach|attachment|pi[eè]ce\s+jointe|fichier)\b/.test(info.meta);
   }
 
+  /** Indique si un contrôle correspond à un bouton natif d'édition d'un ancien prompt. */
+  isEditPromptButton(el) {
+    const info = this.readNativeControlMeta(el);
+    const turnSel = 'user-query, model-response, [data-scope-id="turn"], [data-aim-turn], [data-turn-id], .mZJni, .ds-message';
+    return Boolean(info && info.btn.closest?.(turnSel) && /\b(?:modifier|edit|[eé]diter)\b/.test(info.meta));
+  }
   /** Active les boucliers anti-micro, anti-menu + et anti-édition de prompt. */
   armShield(durationMs = 2500) {
     const until = Date.now() + durationMs;
@@ -70,18 +69,25 @@ class ChatFileAttacher {
 
   /** Installe une capture globale bloquant tout clic/focus parasite vers micro, + ou édition. */
   installGlobalShield() {
-    if (typeof document === "undefined" || document.__gmcGlobalMicShieldInstalled || typeof document.addEventListener !== "function") return;
+    if (typeof document === "undefined" || document.__gmcGlobalMicShieldInstalled || typeof document.addEventListener !== "function") {
+      return;
+    }
     document.__gmcGlobalMicShieldInstalled = true;
     const ownSel = ".gmc-floating-bar, .gmc-git-panel, .gmc-composer-quick-group, .gmc-placeholder, .gmc-code-header-btn, .gmc-batch-purge-btn, .gmc-commit-action-bar, .gmc-prompt-queue-pill";
     const armOnOwnUi = (ev) => {
-      if (ev?.target?.closest?.(ownSel)) this.armShield(2500);
+      if (ev?.target?.closest?.(ownSel)) {
+        this.armShield(2500);
+      }
     };
     const blockNativeControls = (ev) => {
       const now = Date.now();
-      const guardActive = now <= this.micGuardUntil || now <= this.plusMenuGuardUntil || now <= this.editPromptGuardUntil;
-      if (!guardActive) return;
-      const isBlocked = this.isVoiceOrMicButton(ev?.target) || this.isAttachOrPlusButton(ev?.target) || this.isEditPromptButton(ev?.target);
-      if (!isBlocked) return;
+      const plusBlocked = now <= this.plusMenuGuardUntil && !this.allowProgrammaticPlusClick && this.isAttachOrPlusButton(ev?.target);
+      const isBlocked = (now <= this.micGuardUntil && this.isVoiceOrMicButton(ev?.target))
+        || plusBlocked
+        || (now <= this.editPromptGuardUntil && this.isEditPromptButton(ev?.target));
+      if (!isBlocked) {
+        return;
+      }
       ev.preventDefault?.();
       ev.stopPropagation?.();
       ev.stopImmediatePropagation?.();
@@ -92,23 +98,6 @@ class ChatFileAttacher {
       document.addEventListener(evtName, blockNativeControls, true);
     }
   }
-  /** Remplace le contenu du champ de saisie et notifie les écouteurs réactifs. */
-  setRawInputText(inputEl, text) {
-    if (!inputEl) return;
-    const val = String(text || "");
-    if (inputEl.tagName === "TEXTAREA") {
-      inputEl.value = val;
-      inputEl.selectionStart = inputEl.selectionEnd = val.length;
-      inputEl.dispatchEvent(new Event("input", { bubbles: true }));
-      return;
-    }
-    inputEl.textContent = val;
-    if (typeof InputEvent === "function") {
-      inputEl.dispatchEvent(new InputEvent("input", { bubbles: true, inputType: "insertText", data: val }));
-    } else {
-      inputEl.dispatchEvent(new Event("input", { bubbles: true }));
-    }
-  }
 
   /** Remonte le DOM autour du champ de saisie pour localiser la zone du compositeur. */
   findComposerContainer(inputEl) {
@@ -116,8 +105,9 @@ class ChatFileAttacher {
     for (let depth = 0; depth < 7 && container?.parentElement; depth++) {
       const parent = container.parentElement;
       const tag = String(parent.tagName || "").toUpperCase();
-      if (["BODY", "HTML", "MAIN", "ARTICLE"].includes(tag)) break;
-      if (parent.querySelector?.("[data-aim-turn], [data-turn-id], .ds-message, .ds-markdown")) break;
+      if (["BODY", "HTML", "MAIN", "ARTICLE"].includes(tag) || parent.querySelector?.("[data-aim-turn], [data-turn-id], .ds-message, .ds-markdown")) {
+        break;
+      }
       container = parent;
     }
     return container || document.body;
@@ -125,32 +115,33 @@ class ChatFileAttacher {
 
   /** Compte le nombre de puces de fichiers actuellement affichées dans le compositeur. */
   countAttachmentChips(container) {
-    if (!container) return 0;
-    const sel = [
-      "[data-file-name]", '[data-testid*="file"]', '[data-testid*="attachment"]',
-      ".ds-file-card", '[class*="file-card"]', '[class*="attachment-card"]',
-      'button[aria-label*="supprimer" i]', 'button[aria-label*="retirer" i]',
-      'button[aria-label*="remove" i]', 'button[aria-label*="delete" i]'
-    ].join(", ");
+    if (!container) {
+      return 0;
+    }
+    const sel = "[data-file-name], [data-testid*='file'], [data-testid*='attachment'], .ds-file-card, [class*='file-card'], [class*='attachment-card'], button[aria-label*='supprimer' i], button[aria-label*='retirer' i], button[aria-label*='remove' i], button[aria-label*='delete' i]";
     return this.injector.queryDeepAll(sel, container).filter(
       (n) => !String(n.className || "").includes("gmc-") && n.tagName !== "INPUT"
     ).length;
   }
   /** Vérifie que le chargement de la pièce jointe est terminé et visible dans l'interface. */
   isAttachmentReady(inputEl, filename) {
-    if (!filename) return true;
+    if (!filename) {
+      return true;
+    }
     const container = this.findComposerContainer(inputEl);
-    if (container.querySelector('[role="progressbar"], [aria-busy="true"], .loading, .spinner, .ds-loading')) return false;
+    if (container.querySelector('[role="progressbar"], [aria-busy="true"], .loading, .spinner, .ds-loading')) {
+      return false;
+    }
     const stem = filename.replace(/\.[^.]+$/, "").toLowerCase();
     const lowerName = filename.toLowerCase();
-    const nodes = this.injector.queryDeepAll("*", container);
-    const hasMetaMatch = nodes.some((n) => {
-      if (String(n.className || "").includes("gmc-")) return false;
+    const hasMetaMatch = this.injector.queryDeepAll("*", container).some((n) => {
+      if (String(n.className || "").includes("gmc-")) {
+        return false;
+      }
       const blob = `${n.getAttribute?.("data-file-name") || ""} ${n.getAttribute?.("aria-label") || ""} ${n.getAttribute?.("title") || ""} ${n.textContent || ""}`.toLowerCase();
       return blob.includes(lowerName) || (stem.length >= 4 && blob.includes(stem));
     });
-    if (hasMetaMatch) return true;
-    return this.countAttachmentChips(container) > this.baselineAttachmentCount;
+    return hasMetaMatch || this.countAttachmentChips(container) > this.baselineAttachmentCount;
   }
 
   /** Sélectionne un champ input[type="file"] acceptant les fichiers texte. */
@@ -159,63 +150,101 @@ class ChatFileAttacher {
       const inp = fileInputs.at(idx);
       const accept = String(inp?.getAttribute?.("accept") || "").toLowerCase();
       const isImageOnly = accept.includes("image/") && !accept.includes("text/") && !accept.includes(".txt") && !accept.includes("*/*");
-      if (!isImageOnly) return inp;
+      if (!isImageOnly) {
+        return inp;
+      }
     }
     return null;
   }
 
+  /** Déclenche temporairement le bouton + natif pour monter un input[type="file"] paresseux. */
+  revealLazyFileInput(composerEl) {
+    const plusBtn = this.injector.queryDeepAll("button, [role='button']", composerEl || document.body)
+      .find((b) => !this.injector.isInsideHistoryTurn(b) && this.isAttachOrPlusButton(b));
+    if (!plusBtn || typeof plusBtn.click !== "function") {
+      return null;
+    }
+    this.allowProgrammaticPlusClick = true;
+    try {
+      plusBtn.click();
+    } catch (_err) {
+    } finally {
+      this.allowProgrammaticPlusClick = false;
+    }
+    return this.selectCompatibleFileInput(this.injector.queryDeepAll('input[type="file"]'));
+  }
+
+  /** Tente un dépôt glisser-déposer ou collage presse-papiers sur le compositeur. */
+  dispatchFallbackDropOrPaste(inputEl, composerEl, dt) {
+    for (const target of [inputEl, inputEl?.parentElement, composerEl, document.body].filter(Boolean)) {
+      for (const evtName of ["dragenter", "dragover", "drop"]) {
+        const evt = new DragEvent(evtName, { bubbles: true, cancelable: true, dataTransfer: dt });
+        if (evtName === "drop" && !target.dispatchEvent(evt)) {
+          return;
+        }
+      }
+    }
+    if (typeof ClipboardEvent === "function") {
+      for (const pasteTarget of [inputEl, composerEl].filter(Boolean)) {
+        try {
+          pasteTarget.dispatchEvent(new ClipboardEvent("paste", { bubbles: true, cancelable: true, clipboardData: dt }));
+        } catch (_err) {}
+      }
+    }
+  }
   /** Effectue le dépôt physique d'un fichier texte dans le compositeur. */
   attachFileDirect(filename, textContent) {
-    const file = new File([textContent], filename, { type: "text/plain;charset=utf-8" });
     const dt = new DataTransfer();
-    dt.items.add(file);
+    dt.items.add(new File([textContent], filename, { type: "text/plain;charset=utf-8" }));
     const inputEl = this.injector.findChatInputElement();
     const composerEl = this.findComposerContainer(inputEl);
     this.pendingAttachmentName = filename || "";
     this.baselineAttachmentCount = this.countAttachmentChips(composerEl);
-    const compatibleInput = this.selectCompatibleFileInput(this.injector.queryDeepAll('input[type="file"]'));
+    const compatibleInput = this.selectCompatibleFileInput(this.injector.queryDeepAll('input[type="file"]'))
+      || this.revealLazyFileInput(composerEl);
     let inputAttached = false;
     if (compatibleInput) {
-      try { compatibleInput.files = dt.files; compatibleInput.dispatchEvent(new Event("change", { bubbles: true })); inputAttached = true; } catch (_err) {}
+      try {
+        compatibleInput.files = dt.files;
+        compatibleInput.dispatchEvent(new Event("input", { bubbles: true }));
+        compatibleInput.dispatchEvent(new Event("change", { bubbles: true }));
+        inputAttached = true;
+      } catch (_err) {}
     }
     if (!inputAttached) {
-      let dropHandled = false;
-      for (const target of [inputEl, inputEl?.parentElement, composerEl, document.body].filter(Boolean)) {
-        for (const evtName of ["dragenter", "dragover", "drop"]) {
-          const evt = new DragEvent(evtName, { bubbles: true, cancelable: true, dataTransfer: dt });
-          if (evtName === "drop" && !target.dispatchEvent(evt)) dropHandled = true;
-        }
-        if (dropHandled) break;
-      }
-      if (!dropHandled && inputEl && typeof ClipboardEvent === "function") {
-        try { inputEl.dispatchEvent(new ClipboardEvent("paste", { bubbles: true, cancelable: true, clipboardData: dt })); } catch (_err) {}
-      }
+      this.dispatchFallbackDropOrPaste(inputEl, composerEl, dt);
     }
-    return true;
+    return this.isAttachmentReady(inputEl, filename);
   }
 
   /** Attache un fichier texte ou le met en attente si l'utilisateur est en cours de saisie. */
   dropFile(filename, textContent, autoSubmit = true) {
     const inputEl = this.injector.findChatInputElement();
     if (this.injector.promptQueue?.isUserBusyTyping(inputEl)) {
-      if (autoSubmit) {
-        this.injector.promptQueue.enqueue({
-          promptText: `Fichier joint (\x60${filename}\x60) :`,
-          autoSubmit: { minDelayMs: 1000, maxWaitMs: 5000, waitForFile: filename },
-          attachment: { filename, textContent }
-        });
-      } else {
-        this.stagedAttachment = { filename, textContent };
-      }
-      return true;
+      return this.injector.promptQueue.stageOrEnqueueAttachment(this, filename, textContent, autoSubmit);
     }
     this.stagedAttachment = null;
     this.attachFileDirect(filename, textContent);
     if (autoSubmit) {
-      if (!this.injector.getInputText(inputEl)) this.injector.insertPromptImmediate(`Fichier joint (\x60${filename}\x60) :`, false);
+      if (!this.injector.getInputText(inputEl)) {
+        this.injector.insertPromptImmediate(`Fichier joint (\x60${filename}\x60) :`, false);
+      }
       this.injector.waitAndSubmit(inputEl, 1000, 5000, filename);
     }
     return true;
+  }
+
+  /** Dépose un fichier sans envoi automatique et confirme la présence de sa vignette. */
+  async dropFileVerified(filename, textContent) {
+    const inputEl = this.injector.findChatInputElement();
+    this.dropFile(filename, textContent, false);
+    if (this.stagedAttachment) {
+      return true;
+    }
+    if (typeof this.injector.waitForAttachmentReady === "function") {
+      return this.injector.waitForAttachmentReady(inputEl, filename, 550);
+    }
+    return this.isAttachmentReady(inputEl, filename);
   }
 }
 window.GmcChatFileAttacher = ChatFileAttacher;

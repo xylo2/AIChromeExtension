@@ -4,6 +4,7 @@ Suivi centralisé des spécifications validées (consignées dans [`docs/SPECIFI
 
 ## Ordre d'exécution des chantiers
 1. **[`docs/TODO_3_POPINS_ET_WORKFLOW.md`](docs/TODO_3_POPINS_ET_WORKFLOW.md)** :
+   - **3.28 [PIÈCES JOINTES]** : corriger le dépôt muet de `📎 Joindre N fichier(s)` sur Google AI Mode (aucune vignette attachée malgré `✅ fichier(s) déposé(s)`).
    - **3.27 [TESTS CIBLÉS]** : bouton dans `Suivi d'assemblage` pour exécuter uniquement un fichier de tests reçu/assemblé.
    - **3.25 [GIT WORKFLOW]** : sécuriser le périmètre exact du `git commit` (interdire `git add -A` involontaire lors d'un diff partiel).
    - **3.18 [CYCLE ON]** : réponse autonome aux questions de renvoi/complément de parties en croisant les statuts `watch_clipboard`.

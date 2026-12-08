@@ -9,7 +9,7 @@ const vm = require("node:vm");
 
 const EXTENSION_DIR = path.resolve(__dirname, "..");
 
-test("FileRequestDetectorManager détecte les chemins cités et dépose le bundle avec tests optionnels", () => {
+test("FileRequestDetectorManager détecte les chemins cités et dépose le bundle", () => {
   const dropped = [];
   const sentMsgs = [];
   const makeNode = (tag, text = "") => ({
@@ -38,7 +38,7 @@ test("FileRequestDetectorManager détecte les chemins cités et dépose le bundl
   const code2 = makeNode("CODE", "file_reader_api.py");
   const fakeCodeInPre = makeNode("CODE", "ignored_inside_pre.py");
   fakeCodeInPre.closest = () => ({ tagName: "PRE" });
-  const turnEl = makeNode("DIV", "Peux-tu me fournir ChromeAI/bg_routes.js et file_reader_api.py ?");
+  const turnEl = makeNode("DIV", "Peux-tu fournir ChromeAI/bg_routes.js et file_reader_api.py ?");
   turnEl.codeNodes = [code1, code2, fakeCodeInPre];
 
   const doc = makeNode("DOCUMENT");
@@ -54,7 +54,8 @@ test("FileRequestDetectorManager détecte les chemins cités et dépose le bundl
   };
   vm.createContext(sandbox);
   for (const mod of ["file_request_detector.js", "bg_routes.js"]) {
-    vm.runInContext(fs.readFileSync(path.join(EXTENSION_DIR, mod), "utf8"), sandbox, { filename: mod });
+    const src = fs.readFileSync(path.join(EXTENSION_DIR, mod), "utf8");
+    vm.runInContext(src, sandbox, { filename: mod });
   }
   const fakeChat = {
     dropFile(name, content, autoSubmit) {
@@ -97,4 +98,79 @@ test("FileRequestDetectorManager détecte les chemins cités et dépose le bundl
   assert.equal(dropped.at(0).name, "requested_files.txt");
   assert.equal(dropped.at(0).autoSubmit, false);
   assert.equal(sentMsgs.at(-1).includeTests, true);
+});
+test("ChatFileAttacher vérifie la vignette et bascule sur le presse-papiers si rejeté", async () => {
+  const copiedTexts = [];
+  const statusLabels = [];
+  let lazyInput = null;
+  let plusClicked = 0;
+
+  const plusBtn = {
+    tagName: "BUTTON",
+    textContent: "+",
+    closest() { return null; },
+    getAttribute(k) { return k === "aria-label" ? "Ajouter un fichier" : null; },
+    click() {
+      plusClicked += 1;
+      lazyInput = {
+        files: null,
+        events: [],
+        getAttribute() { return ""; },
+        dispatchEvent(ev) { this.events.push(ev.type); }
+      };
+    }
+  };
+
+  const composerEl = {
+    querySelector() { return null; },
+    querySelectorAll() { return []; }
+  };
+  const inputEl = { tagName: "DIV", parentElement: composerEl, isConnected: true };
+
+  const sandbox = {
+    window: {},
+    navigator: { clipboard: { writeText: async (t) => { copiedTexts.push(t); } } },
+    File: class FakeFile { constructor(parts, name) { this.parts = parts; this.name = name; } },
+    DataTransfer: class FakeDT { constructor() { this.files = []; this.items = { add: (f) => this.files.push(f) }; } },
+    DragEvent: class FakeDrag { constructor(t) { this.type = t; } },
+    Event: class FakeEv { constructor(t) { this.type = t; } },
+    setTimeout(fn, ms) { if (ms < 1000) fn(); return 1; },
+    clearTimeout() {}
+  };
+  vm.createContext(sandbox);
+  for (const mod of ["file_attacher.js", "file_request_detector.js"]) {
+    const src = fs.readFileSync(path.join(EXTENSION_DIR, mod), "utf8");
+    vm.runInContext(src, sandbox, { filename: mod });
+  }
+
+  const fakeInjector = {
+    findChatInputElement: () => inputEl,
+    isInsideHistoryTurn: () => false,
+    queryDeepAll(sel) {
+      if (sel === 'input[type="file"]') return lazyInput ? [lazyInput] : [];
+      if (sel.includes("button")) return [plusBtn];
+      return [];
+    }
+  };
+  const attacher = new sandbox.window.GmcChatFileAttacher(fakeInjector);
+  const ok = await attacher.dropFileVerified("requested_files.txt", "contenu test");
+  assert.equal(plusClicked, 1);
+  assert.equal(ok, false);
+
+  const btn = {
+    _txt: "📎 Joindre 1 fichier(s)",
+    disabled: false,
+    get textContent() { return this._txt; },
+    set textContent(v) { this._txt = v; statusLabels.push(v); }
+  };
+  const det = new sandbox.window.GmcFileRequestDetectorManager(
+    { attacher },
+    (_msg, cb) => cb({ ok: true, filename: "requested_files.txt", file_count: 1, content: "contenu test" }),
+    null,
+    () => "tools"
+  );
+  det.attachResolvedBundle(["a.py"], false, btn);
+  await new Promise((r) => setImmediate(r));
+  assert.equal(copiedTexts.at(0), "contenu test");
+  assert.ok(statusLabels.includes("⚠️ Copié (Ctrl+V pour coller)"));
 });
