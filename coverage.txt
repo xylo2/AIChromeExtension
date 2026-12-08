@@ -5,7 +5,7 @@ watch_clipboard/clipboard_watcher/assembler.py    181     10   94.5%  42, 66-67,
 watch_clipboard/clipboard_watcher/browser_monitor.py     35      5   85.7%  36, 44, 48, 50-51
 watch_clipboard/clipboard_watcher/build_api.py     83      6   92.8%  59, 85-88, 94
 watch_clipboard/clipboard_watcher/config.py       37      0  100.0%
-watch_clipboard/clipboard_watcher/export_api.py    112      4   96.4%  85, 141-142, 150
+watch_clipboard/clipboard_watcher/export_api.py    112      4   96.4%  85, 140-141, 149
 watch_clipboard/clipboard_watcher/export_discovery.py    103     22   78.6%  35, 41-50, 63-65, 81-82, 97-99, 130-132
 watch_clipboard/clipboard_watcher/export_scripts.py      2      0  100.0%
 watch_clipboard/clipboard_watcher/file_lock_manager.py     72      7   90.3%  35, 41, 51-52, 78, 89, 96
@@ -22,7 +22,7 @@ watch_clipboard/clipboard_watcher/native_host.py    179     38   78.8%  19, 62, 
 watch_clipboard/clipboard_watcher/parser.py       60      0  100.0%
 watch_clipboard/clipboard_watcher/part_assembler.py    148     21   85.8%  25-27, 29, 44, 47-48, 51, 77-78, 100, 107, 117, 119-120, 122, 140-141, 148, 160, 180
 watch_clipboard/clipboard_watcher/project_resolver.py     51      6   88.2%  21, 23, 30-31, 63-64
-watch_clipboard/clipboard_watcher/prompt_templates_api.py     63      5   92.1%  27, 57-58, 61, 82
+watch_clipboard/clipboard_watcher/prompt_templates_api.py     77      8   89.6%  16, 19-20, 44, 74-75, 78, 99
 watch_clipboard/clipboard_watcher/script_args_inspector.py    126     16   87.3%  24, 31, 34, 67, 70, 119, 129-131, 139, 145, 158, 163-164, 174-175
 watch_clipboard/clipboard_watcher/status_server.py    145      4   97.2%  155, 161, 217-218
 watch_clipboard/clipboard_watcher/status_server_http.py     61     12   80.3%  45-46, 72-81
@@ -31,4 +31,4 @@ watch_clipboard/clipboard_watcher/todo_api.py     93      7   92.5%  49-50, 80, 
 watch_clipboard/clipboard_watcher/watcher.py     186     24   87.1%  73-74, 80-81, 100, 112-113, 126-132, 137, 141, 155-158, 185-187, 220
 watch_clipboard/clipboard_watcher/win32_process_helper.py     93      9   90.3%  41, 47, 50, 80, 85, 109, 119, 129-130
 -------------------------------------------------------------------------------------
-TOTAL                                           2804    273   90.3%
+TOTAL                                           2818    276   90.2%

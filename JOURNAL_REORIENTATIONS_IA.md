@@ -10,6 +10,7 @@ Document de suivi qualité recensant chaque intervention corrective de l'utilisa
 | :--- | :--- | :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
 | **2026-12-08 11:46** | Google AI Mode (Gemini) | Pièces jointes Google AI (`3.28`) | 4 | 1 | 1 | 1 | 0 | 0 | 0 | 0 | **7** |
 | **2026-12-08 11:59** | Google AI Mode (Gemini) | Journal IA & Commit unifié (`3.29`) | 2 | 0 | 0 | 1 | 0 | 0 | 0 | 1 | **4** |
+| **2026-12-08 12:01** | Google AI Mode (Gemini) | Purge `3.28`/`3.29` & clôture journal | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | **0** |
 | **Cumul** | — | — | **6** | **1** | **1** | **2** | **0** | **0** | **0** | **1** | **11** |
 
 ## Taxonomie des catégories suivies
@@ -23,6 +24,11 @@ Document de suivi qualité recensant chaque intervention corrective de l'utilisa
 7. **Projet frère manqué** : code écrit dans le dépôt courant alors qu'il relevait d'un projet frère (`TestsRunner`, `ProjectExporter`, `DesktopAppKit`, etc.) ou oubli de mise à jour `*_INTERFACE.md`.
 8. **Micro-décision non validée** : choix UX ou fonctionnel tranché unilatéralement par l'IA sans soumettre d'options nommées (A/B/C) à l'utilisateur (`INSTRUCTIONS_IA.md` § 0).
 ## Détail chronologique par session
+
+### Session 2026-12-08 12:01 — Purge des tâches `3.28`/`3.29` & clôture du journal
+
+* **Assistant IA** : Google AI Mode (LLM développé par Google — version exacte non exposée dans le contexte système)
+* **Total de la session : 0 occurrence** (purge propre de `TODO.md` et `docs/TODO_3_POPINS_ET_WORKFLOW.md` + clôture de `JOURNAL_REORIENTATIONS_IA.md`).
 
 ### Session 2026-12-08 11:59 — Journal des réorientations & bouton Commit unifié (`3.29`)
 

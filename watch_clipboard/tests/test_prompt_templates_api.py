@@ -27,7 +27,7 @@ class TestPromptTemplatesApi(unittest.TestCase):
     def test_load_and_override_project_prompts(self) -> None:
         """Charge ChromeAI/prompts et applique les surcharges du projet actif."""
         with tempfile.TemporaryDirectory() as tmp:
-            ext_prompts = os.path.join(tmp, "ChromeAI", "prompts")
+            ext_prompts = os.path.join(tmp, "MonOutilRenomme", "ChromeAI", "prompts")
             proj_dir = os.path.join(tmp, "MonProjet")
             proj_prompts = os.path.join(proj_dir, "prompts")
             os.makedirs(ext_prompts)

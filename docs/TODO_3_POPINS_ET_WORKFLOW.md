@@ -1,12 +1,5 @@
 # Lot 3 — Ergonomie des popins, tests, workflow Git & jauge T6
 
-- [ ] **3.29 [JOURNAL IA] Bouton post-commit `📊 Mettre à jour journal IA` (`JOURNAL_REORIENTATIONS_IA.md`)**
-  (`ChromeAI/git_commit_ui.js`, `ChromeAI/git_panel.js`,
-  `ChromeAI/tests/extension_logic.test.js`) :
-  - *Besoin* : après un `git commit` réussi (dans la barre d'action du bloc `COMMIT_MESSAGE`, à côté de `🚀 git push` et `🆕 Nouveau chat & Exporter`), afficher un bouton dédié `📊 Mettre à jour journal IA` permettant d'envoyer à la demande une instruction à l'IA pour mettre à jour `JOURNAL_REORIENTATIONS_IA.md` à la racine du projet actif.
-  - *Attendus* :
-    1. Formater l'horodatage local exact (`AAAA-MM-JJ HH:MM` via `new Date()`) ainsi que l'hôte détecté (`window.location.hostname`) directement côté extension dans le prompt injecté (`chatInjector.insertPrompt(..., true)`), sans alourdir `INSTRUCTIONS_IA.md`.
-    2. Demander à l'IA de s'identifier explicitement (nom, modèle/version, plateforme), de recenser les réorientations de la session courante (format/taille, architecture/code, tests KO vrai bug vs test à revoir, contexte/oubli, faux positif UX, projet frère manqué) et d'incrémenter le tableau de synthèse de `JOURNAL_REORIENTATIONS_IA.md`.
 - [ ] **3.30 [FICHIERS CITÉS UX] Liste visible des fichiers détectés & nettoyage instantané à l'envoi**
   (`ChromeAI/file_request_detector.js`, `ChromeAI/content.js`,
   `ChromeAI/tests/extension_file_request.test.js`) :
@@ -16,16 +9,6 @@
   - *Attendus* :
     1. Afficher explicitement la liste des noms de fichiers identifiés directement dans la barre (ex. `📄 3 fichier(s) : a.js, b.js, c.md`, tronquée proprement avec infobulle complète au survol) et filtrer les fichiers de consignes génériques (`INSTRUCTIONS_IA.md`) sauf demande explicite.
     2. Purger immédiatement la barre d'action (`.gmc-file-req-bar`) dès la soumission d'un message (`submit` / `Enter` / clic envoi) ou dès que l'utilisateur commence un nouveau tour, sans attendre le timer de scan.
-- [ ] **3.28 [PIÈCES JOINTES] Corriger le dépôt silencieux de `📎 Joindre N fichier(s)` sur Google AI Mode (`udm=50`)**
-  (`ChromeAI/file_attacher.js`, `ChromeAI/file_request_detector.js`,
-  `ChromeAI/chat_injector.js`) :
-  - *Symptôme constaté* : au clic sur `📎 Joindre 8 fichier(s)` (`FileRequestDetectorManager.attachResolvedBundle`), le bouton affiche `✅ 8 fichier(s) déposé(s)`, mais **aucune pièce jointe n'apparaît dans le compositeur** de la conversation Google AI Mode (`/search?udm=50`). *(Note : les erreurs console `Executing inline event handler violates CSP 'script-src nonce-...'` et `Autofocus processing was blocked` proviennent des scripts natifs de la page Google Search, pas de l'extension.)*
-  - *Cause probable* :
-    1. Dans `ChatFileAttacher.attachFileDirect` (`file_attacher.js`), sur Google AI Mode (`udm=50`), l'`<input type="file">` compatible n'est pas encore monté dans le DOM tant que le bouton `+` natif n'a pas été déclenché (ou n'est détecté qu'après ouverture du menu), et les événements synthétiques `DragEvent("drop")` / `ClipboardEvent("paste")` sur le compositeur ne sont pas interceptés par le composant Google AI.
-    2. `dropFile(fname, res.content, false)` retourne `true` sans vérifier post-injection via `countAttachmentChips` / `isAttachmentReady` qu'une vignette de fichier est réellement apparue dans le DOM, induisant un faux positif `✅ fichier(s) déposé(s)` dans `file_request_detector.js`.
-  - *Attendus* :
-    1. Dans `file_attacher.js`, inspecter la structure DOM réelle du compositeur Google AI Mode (`udm=50`) pour localiser ou déclencher proprement l'`<input type="file">` (en levant temporairement `plusMenuGuardUntil` lors d'un clic programmatique contrôlé sur le bouton `+` natif si aucun `<input type="file">` compatible n'existe encore) et injecter le `File` via `DataTransfer` + `change` / `input`.
-    2. Vérifier effectivement la présence de la pièce jointe dans le compositeur (`isAttachmentReady` / `countAttachmentChips` avec court polling async ~300–600 ms) avant de confirmer le succès, et afficher un état d'échec explicite (`⚠️ Échec pièce jointe` + copie presse-papiers de secours) si le compositeur rejette le dépôt.
 - [ ] **3.27 [TESTS CIBLÉS] Bouton d'exécution unitaire d'un fichier de tests depuis le suivi du watcher**
   (`ChromeAI/event_history_panel.js`, `ChromeAI/test_actions.js`,
   `watch_clipboard/clipboard_watcher/test_runner_api.py`, `TestsRunner`) :
@@ -56,11 +39,6 @@
   `ChromeAI/git_commit_ui.js`, `ChromeAI/bg_routes.js`) :
   - *Besoin* : après `✅ Push origin OK`, afficher un bouton dans la barre d'action du bloc `COMMIT_MESSAGE` ouvrant un nouvel onglet sur la page Actions/CI du dépôt distant (`<url_repo>/actions`).
   - *Pistes* : dans `GitOperations._execute_push`, extraire l'URL du remote (`git remote get-url <remote>`), la normaliser en HTTPS (conversion SSH `git@host:user/repo.git` -> `https://host/user/repo` et retrait `.git`), retourner `ci_url` (`<repo_url>/actions`) dans la réponse JSON de `POST /git-push`, puis créer le bouton dans `GitCommitUiHelper.createPushButton` (`window.open(res.ci_url, "_blank", "noopener")`).
-- [ ] **3.16 [CI] Finir l'agnostisme racine & tests CI Windows GitHub**
-  (`export_api.py`, `prompt_templates_api.py`, `background.js`,
-  `.github/workflows/ci.yml`) :
-  - *Fait* : `project_resolver.py` et `native_host.py` détectent déjà la racine autonome quel que soit son nom (`tools`, `AIChromeExtension`, `Pouetpouet`).
-  - *Reste* : supprimer les derniers chemins codés en dur sur `tools` dans `export_api.py`, `prompt_templates_api.py` et `background.js`, et stabiliser `.github/workflows/ci.yml` (`PYTHONPATH` + `--verbose`).
 - [ ] **3.4 Popin `Sortie tests` avec pictos, onglets & contexte minimal**
   (`test_panel.js`, `test_actions.js`, `test_process_utils.py`) :
   bandeau pictos/compteurs (💥/❌/📐/⚠️), onglets `📋 Résumé` / `📜 Log complet`, boutons `📄 Voir <fichier>` et export ciblé `🎯 Contexte minimal` avec tooltip des fichiers envoyés.

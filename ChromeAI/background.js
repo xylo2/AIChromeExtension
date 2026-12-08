@@ -30,11 +30,18 @@ class WatcherBackgroundService {
   }
 
   /** Déduit la racine du workspace parent à partir du chemin cible actif du watcher. */
-  extractWorkspaceRoot(fullPath) {
+  extractWorkspaceRoot(fullPath, runnerPath = "") {
     if (!fullPath || typeof fullPath !== "string") return null;
     const normalized = fullPath.replace(/[\\/]+$/, "");
-    const toolsIdx = normalized.search(/[\\/]tools(?:[\\/]|$)/i);
-    if (toolsIdx > 0) return normalized.slice(0, toolsIdx);
+    const parts = normalized.split(/[\\/]/).filter(Boolean);
+    if (parts.length <= 1) return normalized || null;
+    const runnerClean = String(runnerPath || "").replace(/\\/g, "/");
+    const subMatch = runnerClean.match(/^([^/]+)\/run_tests_clip\.py$/i);
+    const tailName = parts.at(-1) || "";
+    if (subMatch && tailName.toLowerCase() === subMatch.at(1).toLowerCase()) {
+      const idx = normalized.lastIndexOf(tailName);
+      if (idx > 0) return normalized.slice(0, idx).replace(/[\\/]+$/, "") || null;
+    }
     return normalized || null;
   }
 
@@ -49,7 +56,6 @@ class WatcherBackgroundService {
     const stored = await chrome.storage.local.get("activeWorkspaceProject");
     return (stored.activeWorkspaceProject || "").trim();
   }
-
   /** Ajoute le paramètre ?project=... à une URL HTTP locale si un projet est actif. */
   appendProjectQuery(endpoint, project) {
     const clean = (project || "").trim();
@@ -108,14 +114,12 @@ class WatcherBackgroundService {
       processedSeq: Number(data.processed_seq || 0)
     });
     if (data.configured_test_runner) state.configuredTestRunner = data.configured_test_runner;
-    const root = this.extractWorkspaceRoot(state.targetDir);
+    const root = this.extractWorkspaceRoot(state.targetDir, state.testRunnerPath || state.configuredTestRunner);
     if (root) await chrome.storage.local.set({ savedRootDir: root });
   }
   /** Interroge /status sur le serveur local, persiste l'état et notifie les onglets. */
   async checkStatus(forceBroadcast = false) {
-    if (this.isChecking) {
-      return (await chrome.storage.local.get("watchClipboardState")).watchClipboardState || { running: false };
-    }
+    if (this.isChecking) return (await chrome.storage.local.get("watchClipboardState")).watchClipboardState || { running: false };
     this.isChecking = true;
     const prefs = await chrome.storage.local.get(["savedTestRunner", "watcherApiToken", "activeWorkspaceProject"]);
     const customRunner = (prefs.savedTestRunner || "").trim();
@@ -126,13 +130,10 @@ class WatcherBackgroundService {
       hasGit: false, hasTodo: false, hasSyntaxError: false, hasPathError: false, hasHeaderError: false,
       testRunnerPath: null, lastEvent: null, recentEvents: [], eventTimestamps: {}, prevFiles: [], lockedFiles: [], stagedFiles: [],
       processedHeaders: [], processedHeaderCounts: {}, processedSeq: 0,
-      configuredTestRunner: customRunner || this.DEFAULT_TEST_RUNNER,
-      checkedAt: new Date().toLocaleTimeString()
+      configuredTestRunner: customRunner || this.DEFAULT_TEST_RUNNER, checkedAt: new Date().toLocaleTimeString()
     };
     try {
-      const params = [];
-      if (customRunner) params.push("test_runner=" + encodeURIComponent(customRunner));
-      if (activeProject) params.push("project=" + encodeURIComponent(activeProject));
+      const params = [customRunner && "test_runner=" + encodeURIComponent(customRunner), activeProject && "project=" + encodeURIComponent(activeProject)].filter(Boolean);
       const q = params.length > 0 ? "?" + params.join("&") : "";
       const res = await this.fetchWithTokenFallback(this.BASE_URL + "/status" + q, { signal: AbortSignal.timeout(4500), cache: "no-store" }, prefs.watcherApiToken || "");
       if (res.ok) {
@@ -140,7 +141,7 @@ class WatcherBackgroundService {
         if (data?.status === "running") await this.applyRemoteStatusData(state, data, activeProject);
       }
     } catch (_err) { state.running = false; } finally { this.isChecking = false; }
-    const sig = [state.running, state.targetDir, state.activeProject, state.pid, state.hasRunTestsClip, state.hasExporter, state.hasBuildPackage, state.hasGit, state.hasTodo, state.hasSyntaxError, state.hasPathError, state.hasHeaderError, state.lastEvent, state.recentEvents.join(";"), JSON.stringify(state.eventTimestamps), state.prevFiles.join(";"), state.lockedFiles.join(";"), state.stagedFiles.join(";"), state.processedSeq].join("|");
+    const sig = JSON.stringify([state.running, state.targetDir, state.activeProject, state.pid, state.hasRunTestsClip, state.hasExporter, state.hasBuildPackage, state.hasGit, state.hasTodo, state.hasSyntaxError, state.hasPathError, state.hasHeaderError, state.lastEvent, state.recentEvents, state.eventTimestamps, state.prevFiles, state.lockedFiles, state.stagedFiles, state.processedSeq]);
     await chrome.storage.local.set({ watchClipboardState: state });
     this.updateBadge(state.running);
     if (forceBroadcast || this.lastKnownSignature !== sig) { this.lastKnownSignature = sig; await this.broadcastStateToTabs(state); }
@@ -190,32 +191,30 @@ class WatcherBackgroundService {
     return this.waitForExpectedState(false, 2000);
   }
 
+  /** Construit la charge utile JSON des requêtes d'exécution de tests. */
+  async _buildTestRequestBody(failedTests = [], extraArgs = []) {
+    const stored = await chrome.storage.local.get(["savedTestRunner", "activeWorkspaceProject"]);
+    const body = { test_runner: (stored.savedTestRunner || "").trim(), project: (stored.activeWorkspaceProject || "").trim() };
+    if (Array.isArray(failedTests) && failedTests.length > 0) body.failed_tests = failedTests;
+    if (Array.isArray(extraArgs) && extraArgs.length > 0) body.extra_args = extraArgs;
+    return body;
+  }
+
   /** Récupère les arguments CLI du script de tests actif. */
   async getTestRunnerArgs() {
-    const stored = await chrome.storage.local.get(["savedTestRunner", "activeWorkspaceProject"]);
-    const params = [];
-    if ((stored.savedTestRunner || "").trim()) params.push("test_runner=" + encodeURIComponent(stored.savedTestRunner.trim()));
-    if ((stored.activeWorkspaceProject || "").trim()) params.push("project=" + encodeURIComponent(stored.activeWorkspaceProject.trim()));
-    const q = params.length ? "?" + params.join("&") : "";
-    return this.router ? this.router.getJson("/test-runner-args" + q, 6000) : { ok: false };
+    const body = await this._buildTestRequestBody();
+    const params = [body.test_runner && "test_runner=" + encodeURIComponent(body.test_runner), body.project && "project=" + encodeURIComponent(body.project)].filter(Boolean);
+    return this.router ? this.router.getJson("/test-runner-args" + (params.length ? "?" + params.join("&") : ""), 6000) : { ok: false };
   }
 
   /** Démarre les tests unitaires en streaming sur le projet actif. */
   async startProjectTests(failedTests, extraArgs) {
-    const stored = await chrome.storage.local.get(["savedTestRunner", "activeWorkspaceProject"]);
-    const body = { test_runner: (stored.savedTestRunner || "").trim(), project: (stored.activeWorkspaceProject || "").trim() };
-    if (Array.isArray(failedTests) && failedTests.length > 0) body.failed_tests = failedTests;
-    if (Array.isArray(extraArgs) && extraArgs.length > 0) body.extra_args = extraArgs;
-    return this.router ? this.router.postJson("/run-tests-start", body, 10000) : { ok: false };
+    return this.router ? this.router.postJson("/run-tests-start", await this._buildTestRequestBody(failedTests, extraArgs), 10000) : { ok: false };
   }
 
   /** Exécute les tests de manière synchrone et insère le rapport dans l'onglet actif. */
   async runTests(injectIntoActiveTab = true, failedTests = [], extraArgs = []) {
-    const stored = await chrome.storage.local.get(["savedTestRunner", "activeWorkspaceProject"]);
-    const body = { test_runner: (stored.savedTestRunner || "").trim(), project: (stored.activeWorkspaceProject || "").trim() };
-    if (Array.isArray(failedTests) && failedTests.length > 0) body.failed_tests = failedTests;
-    if (Array.isArray(extraArgs) && extraArgs.length > 0) body.extra_args = extraArgs;
-    const result = this.router ? await this.router.postJson("/run-tests", body, 185000) : { ok: false };
+    const result = this.router ? await this.router.postJson("/run-tests", await this._buildTestRequestBody(failedTests, extraArgs), 185000) : { ok: false };
     if (result?.ok && result.output && injectIntoActiveTab) {
       const activeTab = (await chrome.tabs.query({ active: true, currentWindow: true }))?.at(0);
       if (activeTab?.id) {
@@ -233,14 +232,16 @@ class WatcherBackgroundService {
 
   /** Démarre les boucles de scrutin et écouteurs d'événements du Service Worker. */
   start() {
+    const refresh = () => this.checkStatus(true);
+    const boot = (reinject = false) => { this.resetColdStartState().then(refresh); chrome.alarms.create(this.ALARM_NAME, { periodInMinutes: 0.5 }); if (reinject) this.nativeHelper?.reinjectContentScripts(); };
     setInterval(() => this.checkStatus(), this.FAST_POLL_INTERVAL_MS);
-    this.resetColdStartState().then(() => this.checkStatus(true));
-    chrome.runtime.onInstalled.addListener(() => { this.resetColdStartState().then(() => this.checkStatus(true)); chrome.alarms.create(this.ALARM_NAME, { periodInMinutes: 0.5 }); this.nativeHelper?.reinjectContentScripts(); });
-    chrome.runtime.onStartup.addListener(() => { this.resetColdStartState().then(() => this.checkStatus(true)); chrome.alarms.create(this.ALARM_NAME, { periodInMinutes: 0.5 }); });
-    chrome.alarms.onAlarm.addListener((alarm) => { if (alarm.name === this.ALARM_NAME) this.checkStatus(true); });
-    chrome.tabs.onActivated.addListener(() => this.checkStatus(true));
-    chrome.tabs.onUpdated?.addListener((_tabId, info) => { if (info.status === "complete") this.checkStatus(true); });
-    chrome.windows.onFocusChanged.addListener((windowId) => { if (windowId !== chrome.windows.WINDOW_ID_NONE) this.checkStatus(true); });
+    this.resetColdStartState().then(refresh);
+    chrome.runtime.onInstalled.addListener(() => boot(true));
+    chrome.runtime.onStartup.addListener(() => boot(false));
+    chrome.alarms.onAlarm.addListener((alarm) => { if (alarm.name === this.ALARM_NAME) refresh(); });
+    chrome.tabs.onActivated.addListener(refresh);
+    chrome.tabs.onUpdated?.addListener((_tabId, info) => { if (info.status === "complete") refresh(); });
+    chrome.windows.onFocusChanged.addListener((wid) => { if (wid !== chrome.windows.WINDOW_ID_NONE) refresh(); });
     chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => this.handleMessage(msg, sendResponse));
   }
 }

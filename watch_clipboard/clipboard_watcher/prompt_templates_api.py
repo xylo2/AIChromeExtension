@@ -9,19 +9,36 @@ from typing import Any, Callable, Dict, List, Optional, Tuple
 ALLOWED_PROMPT_EXTS: Tuple[str, ...] = (".md", ".txt")
 
 
+def _iter_child_prompt_dirs(parent_dir: str) -> List[str]:
+    """Liste les chemins <parent>/<sous_dossier>/ChromeAI/prompts existants."""
+    found: List[str] = []
+    if not parent_dir or not os.path.isdir(parent_dir):
+        return found
+    try:
+        entries = sorted(os.listdir(parent_dir), key=str.lower)
+    except OSError:
+        return found
+    for name in entries:
+        cand: str = os.path.join(parent_dir, name, "ChromeAI", "prompts")
+        if os.path.isdir(cand):
+            found.append(cand)
+    return found
+
+
 def resolve_extension_prompts_dir(target_dir: str) -> Optional[str]:
     """Localise le dossier ChromeAI/prompts dans le workspace ou près du watcher."""
     base_real: str = os.path.realpath(target_dir)
     parent_real: str = os.path.dirname(base_real)
     watcher_dir: str = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-    tools_dir: str = os.path.dirname(watcher_dir)
-    for cand in (
+    repo_dir: str = os.path.dirname(watcher_dir)
+    candidates: List[str] = [
         os.path.join(base_real, "ChromeAI", "prompts"),
-        os.path.join(base_real, "tools", "ChromeAI", "prompts"),
+        *_iter_child_prompt_dirs(base_real),
         os.path.join(parent_real, "ChromeAI", "prompts"),
-        os.path.join(parent_real, "tools", "ChromeAI", "prompts"),
-        os.path.join(tools_dir, "ChromeAI", "prompts"),
-    ):
+        os.path.join(repo_dir, "ChromeAI", "prompts"),
+        *_iter_child_prompt_dirs(parent_real),
+    ]
+    for cand in candidates:
         if os.path.isdir(cand):
             return os.path.realpath(cand)
     return None

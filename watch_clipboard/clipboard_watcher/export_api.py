@@ -46,7 +46,7 @@ class ProjectExportRunner:
         return list_export_extras(self.target_dir, self.resolve_exporter_dir())
 
     def _extract_explicit_subpath(self) -> str:
-        """Retourne le sous-chemin relatif explicite (ex. 'tools/ChromeAI')."""
+        """Retourne le sous-chemin relatif explicite (ex. 'MonOutil/ChromeAI')."""
         raw_val: str = self.target_dir.strip().replace("\\", "/")
         if not raw_val or raw_val == "." or raw_val.startswith("/") or os.path.isabs(raw_val):
             return ""
@@ -118,7 +118,6 @@ class ProjectExportRunner:
             return (True, parsed, "") if isinstance(parsed, dict) else (False, {}, "Réponse preview invalide.")
         except Exception as exc:
             return False, {}, str(exc)
-
     def run_export(self, mode: str = "full", subpaths: Optional[List[str]] = None, extras: Optional[List[str]] = None) -> Tuple[bool, str, str, int]:
         """Génère l'archive texte consolidée dans un répertoire temporaire."""
         exporter_root: Optional[str] = self.resolve_exporter_dir()

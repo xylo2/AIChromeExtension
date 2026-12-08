@@ -8,12 +8,10 @@ Document unique de référence regroupant l'architecture actuelle, les comportem
 **AIChromeExtension** est une chaîne d'outillage locale destinée à fluidifier et sécuriser le développement logiciel assisté par des assistants IA web (**Google AI Mode** et **DeepSeek**) sans transfert de données vers un serveur tiers autre que la conversation IA ouverte par l'utilisateur.
 
 ### 1.2 Découpage modulaire (actuel et cible)
-* **Structure actuelle (`tools`)** : dépôt unifié regroupant `ChromeAI/` (extension Chromium Manifest V3), `watch_clipboard/` (démon Python + serveur HTTP local `localhost:18765` + hôte Native Messaging `com.watch_clipboard.host`) et `export/` (package Python `project_exporter`).
-* **Architecture cible validée (Lot 4 — `docs/TODO_4_DECOUPAGE_DEPOTS.md`)** : séparation en 3 dépôts Git autonomes (en plus de `TestsRunner` sur le dépôt GitHub `xylo2/TestsRunner`) :
-  1. **`ChromeAI`** (`xylo2/AIChromeExtension` ou dépôt dédié) : extension navigateur Manifest V3.
-  2. **`WatchClipboard`** (`xylo2/WatchClipboard`) : service local de surveillance presse-papiers, assemblage, validation et API HTTP/Native Messaging.
-  3. **`ProjectExporter`** (`xylo2/ProjectExporter`) : moteur Python autonome de consolidation d'arborescence.
-  * Chaque dépôt doit embarquer son `README.md`, son contrat exhaustif `docs/<NOM>_INTERFACE.md` (schémas JSON HTTP, CLI, invariants et URLs explicites des dépôts frères) et passer l'audit qualité (≤ 250 lignes/fichier, ≤ 35 lignes/fonction, 0 warning, ≥ 85 % de couverture).
+* **Structure actuelle (`tools`)** : dépôt unifié regroupant `ChromeAI/` (extension Chromium Manifest V3) et `watch_clipboard/` (démon Python + serveur HTTP local `localhost:18765` + hôte Native Messaging `com.watch_clipboard.host`), s'appuyant sur deux bibliothèques externes autonomes :
+  1. **`TestsRunner`** (`xylo2/TestsRunner`) : exécution des tests, audit qualité et calcul de couverture.
+  2. **`ProjectExporter`** (`xylo2/ProjectExporter`) : moteur Python autonome de consolidation d'arborescence.
+* *(Les chantiers 4.1b et 4.2 d'extraction séparée de `ChromeAI` et `WatchClipboard` ont été abandonnés au profit du maintien du dépôt unifié.)*
 
 ## 2. Sécurité, isolation et protection utilisateur
 - **Authentification locale** : chaque session génère un jeton aléatoire de 48 caractères hexadécimaux stocké dans `chrome.storage.local` et `.native_host/session_token.txt` (`X-Watcher-Token`, comparaison via `hmac.compare_digest`), avec resynchronisation automatique auprès de l'hôte natif (`get_token`) sur code `401`.
