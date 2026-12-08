@@ -1,10 +1,13 @@
-name: CI
+name: Tests Ubuntu & Windows
 
 on:
   push:
-    branches: [master, main]
+    branches: ["main", "master"]
   pull_request:
-    branches: [master, main]
+    branches: ["main", "master"]
+
+permissions:
+  contents: read
 
 env:
   PYTHONUTF8: "1"
@@ -16,33 +19,35 @@ jobs:
       fail-fast: false
       matrix:
         os: [ubuntu-latest, windows-latest]
-        python-version: ["3.11", "3.13"]
+        python-version: ["3.12", "3.13"]
     runs-on: ${{ matrix.os }}
 
     steps:
-      - name: Récupération du dépôt
-        uses: actions/checkout@v4
+      - name: RÃ©cupÃ©rer le code
+        uses: actions/checkout@v7
 
-      - name: Configuration de Python ${{ matrix.python-version }}
-        uses: actions/setup-python@v5
+      - name: Configurer Python ${{ matrix.python-version }}
+        uses: actions/setup-python@v7
         with:
           python-version: ${{ matrix.python-version }}
 
-      - name: Configuration de Node.js
+      - name: Configurer Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: "20"
+          node-version: "22"
 
-      - name: Installation des dépendances et de TestsRunner
-        run: python -m pip install --upgrade pip && python -m pip install .
+      - name: Installer les dÃ©pendances et TestsRunner
+        run: |
+          python -m pip install --upgrade pip
+          pip install .
 
-      - name: Exécution des suites Python et Node.js via TestsRunner
+      - name: Lancer les tests et vÃ©rifier la couverture
         run: python run_tests_clip.py --no-clipboard --coverage-file ci_coverage.txt
 
       - name: Exporter le taux de couverture
         if: runner.os == 'Linux' && matrix.python-version == '3.13' && github.ref == 'refs/heads/main'
         run: |
-          python -c "import pathlib, re; txt=pathlib.Path('ci_coverage.txt').read_text(encoding='utf-8'); m=re.search(r'TOTAL\s+\d+\s+\d+\s+([\d.]+%)', txt); open('coverage.txt', 'w', encoding='utf-8').write(m.group(1) if m else 'N/A')"
+          python -c "import re; txt=open('ci_coverage.txt', encoding='utf-8').read(); m=re.findall(r'TOTAL\s+.*?(\d+(?:\.\d+)?%)', txt); open('coverage.txt', 'w', encoding='utf-8').write(m[-1] if m else '0.0%')"
 
       - name: Publier l'artefact de couverture
         if: runner.os == 'Linux' && matrix.python-version == '3.13' && github.ref == 'refs/heads/main'
