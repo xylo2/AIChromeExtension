@@ -1,5 +1,26 @@
 # Lot 3 — Ergonomie des popins, tests, workflow Git & jauge T6
 
+- [ ] **3.38 [HTTP DIRECT] Transfert HTTP direct pur (sans écriture presse-papiers)**
+  (`ChromeAI/block_ack_helper.js`, `ChromeAI/tests/block_ack_helper.test.js`) :
+  - *Problème* : l'écriture presse-papiers avant repli `POST /process-clipboard`
+    induit une latence et peut entrer en collision avec les copier-coller manuels.
+  - *Attendus* :
+    1. Envoyer directement la charge utile via `POST /process-clipboard` (sans
+       basculer sur `navigator.clipboard.writeText`), en conservant l'acquittement
+       monotone `processed_header_counts` et les blocs non purgés si échec.
+    2. Mettre à jour les tests unitaires dans `block_ack_helper.test.js`.
+- [ ] **3.39 [PROJET PAR ONGLET] Isolation par onglet & `/status` agnostique du projet**
+  (`ChromeAI/content.js`, `ChromeAI/background.js`, `ChromeAI/bg_routes.js`,
+  `watch_clipboard/clipboard_watcher/http_routes.py`) :
+  - *Problème* : le projet actif stocké globalement dans `chrome.storage.local`
+    empêche d'ouvrir deux onglets sur deux projets différents, alors que le projet
+    n'est utile que sur les actions ciblées (Export, Git, Tests, TODO, Build).
+  - *Attendus* :
+    1. Conserver le projet sélectionné par onglet (`sessionStorage` pour survivre
+       aux rechargements/redirections SPA sans impacter les autres onglets).
+    2. Ne transmettre `project` que sur les actions ciblées (Export, Git, Tests,
+       TODO, Build) et rendre `/status` ainsi que l'assemblage strictement
+       agnostiques du projet sélectionné.
 - [ ] **3.34 [BOUTON COMMIT INVALIDATION] Masquer `💬 Générer commit` si tests relancés**
   (`ChromeAI/content.js`, `ChromeAI/test_actions.js`, `ChromeAI/composer_ui.js`,
   `ChromeAI/tests/extension_git_docs_workflow.test.js`) :

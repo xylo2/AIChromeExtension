@@ -44,8 +44,11 @@ Mode** et **DeepSeek**) sans transfert vers un serveur tiers.
 ### 3.1 Protocole de balisage, assemblage et protection des fichiers
 - **Balises reconnues** : `=== FILE: ... ===`, `=== FILE_PART: ... | k/N ===`
   (`1 <= k <= 50`), `=== DELETE_FILE: ... ===`, `=== END_FILE ===`, `=== COMMIT_MESSAGE ===`.
-- **Acquittement monotone (`processed_header_counts`)** : compteur monotone par
-  en-tête dans `FileAssembler` exigé par `BlockAckHelper` avant toute purge DOM.
+- **Acquittement monotone & transfert HTTP direct (`processed_header_counts`, `3.38`)** :
+  compteur monotone par en-tête dans `FileAssembler` exigé par `BlockAckHelper` avant
+  toute purge DOM. Cible `3.38` : transmission directe des blocs assemblés via
+  `POST /process-clipboard` (sans écriture presse-papiers en secours ; conservation
+  des blocs non purgés et alerte explicite en cas d'échec réseau).
 - **Rehaussement dynamique de `N` (`part_assembler.py`)** : conservation des
   fragments `.part1..part_old` existants lorsque `new_N > old_N`.
 - **Blocage des troncatures (`[TRUNC]`)** : détection avant écriture des ellipses
@@ -58,7 +61,7 @@ Mode** et **DeepSeek**) sans transfert vers un serveur tiers.
 ### 3.2 Validation syntaxique, taille et API HTTP (`localhost:18765`)
 - **Syntaxe & taille** : contrôle `.py`, `.json`, `.js` avec purge du cache sur
   erreur ; alerte `[TAILLE]` au-delà de **250 lignes** (code) et **350 lignes** (`.css`).
-- **Routes HTTP & cycle de vie (`3.35`, `3.36`, `3.37`)** : authentifiées par `X-Watcher-Token`
+- **Routes HTTP & cycle de vie (`3.35`, `3.36`, `3.37`, `3.39`)** : authentifiées par `X-Watcher-Token`
   (`/status`, `/workspace-projects`, `/read-file`, `/resolve-requested-files`,
   `/diff-file-prev`, `/restore-file-prev`, `/toggle-file-lock`, `/process-clipboard`,
   `/todo-file`, `/prompt-templates`, `/export-*`, `/git-*`, `/test-runner-args`,
@@ -66,10 +69,13 @@ Mode** et **DeepSeek**) sans transfert vers un serveur tiers.
   et le port Native Messaging persistant (`watch_lifecycle`) arrêtent automatiquement
   le watcher dès la fermeture du navigateur ou de l'extension. `RequestedFilesResolver`
   résout également les chemins multi-projets préfixés (`<Projet>/...` et `../<Projet>/...`)
-  sous la racine workspace.
+  sous la racine workspace. Cible `3.39` : `GET /status` et `POST /process-clipboard` sont
+  strictement agnostiques du projet ; le projet sélectionné dans l'onglet (`sessionStorage`
+  pour survivre aux rechargements sans écraser les autres onglets) n'est transmis que sur
+  les actions ciblées (Export, Git, Tests, TODO, Build).
 
 ## 4. Spécifications de `ChromeAI` et `ProjectExporter`
-- **Popup, barre flottante & résilience `/status`** : sélecteur de projet, jauge de
+- **Popup, barre flottante & résilience `/status`** : sélecteur de projet par onglet, jauge de
   contexte monotone (`1M` Google AI / `128k` DeepSeek), raccourcis (`Alt+P/S/T`),
   `⚡ Fix ON/OFF`, `🔄 Cycle ON/OFF`, suivi des 10 derniers fichiers et rattachement
   automatique de la barre flottante après re-rendu SPA (`ensureBarAttached`). Le
@@ -79,9 +85,9 @@ Mode** et **DeepSeek**) sans transfert vers un serveur tiers.
   avec latence réduite (`180 ms` après fin de streaming), envoie `Continue` dès
   qu'un fichier est en `[ATTENTE]` (même sans prose finale) ou sur question finale
   mentionnant un fichier, répond de manière autonome aux questions sur les fragments
-  manquants, lance automatiquement les tests dès que tous les fichiers code/tests
-  sont `[OK]`/`[COMPLET]` et relance l'IA avec diagnostic jusqu'à **4 plantages
-  consécutifs** (`« aucune réponse disponible »`) avant arrêt sur `Cycle OFF`.
+  manquants, lance automatiquement les tests dès que tout est `[OK]`/`[COMPLET]`
+  et relance l'IA avec diagnostic jusqu'à **4 plantages consécutifs** (`« aucune
+  réponse disponible »`) avant arrêt sur `Cycle OFF`.
 - **Détection des fichiers cités (`3.30`, `3.36`, `3.37`) & débordements (`SpillDetector`)** :
   réinjection dynamique de `file_request_detector.js`, sélection du dernier tour
   assistant contenant des candidats de fichiers sur Google AI Mode, ancrage compact

@@ -3,7 +3,19 @@
 [![CI][ci-badge]][ci-url]
 [![License: GPL v3][lic-badge]](LICENSE)
 
-Extension Chromium (Manifest V3) et service local Python permettant de collaborer efficacement avec les assistants IA web (Google AI Mode, DeepSeek) pour générer, assembler, vérifier, tester et versionner du code localement sans transfert réseau externe.
+**AIChromeExtension**, c'est le projet né d'une frustration 😱🗣️ très simple : vouloir coder avec des assistants 💻 IA gratuits, sans envoyer son code sur un serveur tiers, et surtout sans passer sa vie 👶🧒🧑🧓 à faire du copier-coller manuel 🔨 ou à réparer des fichiers coupés en plein milieu 💔.
+
+En deux semaines (fin novembre à début décembre 2026), l'idée s'est transformée en un véritable **« IDE pont 🌊🌉 » local** entre le navigateur ⛵ et le disque dur, composé de deux moitiés inséparables :
+* **Côté navigateur ⛵ (`ChromeAI`, extension Manifest V3)** : elle dompte l'interface web 🪄🦁. Elle replie 📄✈️ et regroupe les blocs de code par tour, surveille la jauge de contexte en temps réel 🌫️🌧️⛈️☀️, protège votre brouillon contre les envois intempestifs grâce à une file d'attente 🛒🏪, et vous offre un cockpit complet ✈️ juste au-dessus du champ de saisie (lancement des tests en direct 3️⃣ 2️⃣ 1️⃣ 🚀, panneau Git, éditeur `TODO` à onglets, export par lots 🎰).
+* **Côté machine (`watch_clipboard`, service Python 🐍 local)** : c'est le garde-fou 💂‍♂️🤪🌀 transactionnel. Il intercepte les trames de fichiers 🥅🎣, assemble les découpages multi-parties, bloque les troncatures ou erreurs de syntaxe **avant** d'abîmer vos fichiers, et sauvegarde systématiquement l'ancienne version avec diff coloré 🌈 et restauration en un clic 🚫🍔↩️.
+
+### L'histoire racontée par ses commits : le « dogfooding » 🐶🥣 intégral
+Ce qui rend ce dépôt unique, c'est qu'il s'est construit **en s'utilisant lui-même**. Au fil de plus de 120 commits, on voit l'outil mûrir 🍏🍎 à chaque friction rencontrée en conditions réelles :
+1. **D'abord, faire marcher le tuyau 🪠🚶‍♂️** : relier Chrome et Python 🐍 proprement sous Windows 🪟 comme sous Linux 🐧 via Native Messaging et un micro-serveur HTTP local authentifié, sans processus fantôme 👻 à la fermeture du navigateur ⛵.
+2. **Ensuite, ne plus jamais faire confiance ⚠️⚠️⚠️ aveuglément à l'IA 🕶️💻** : parce qu'un LLM finit toujours par oublier une accolade 🤗, tronquer une fonction ou faire déborder du code hors des balises (à ne pas confondre avec des valises 🧳), l'outil a appris à découper les blocs fusionnés, récupérer les débordements 🌊💦, valider la syntaxe à la volée 🦅🪽 et relancer automatiquement une correction ciblée 🎯.
+3. **Enfin, passer à l'échelle 🪜 multi-projets** : plutôt que de rester un script isolé 🧘‍♂️⛰️, le système s'est ouvert à tout un espace de travail (`AudioTranscriber`, `ContactsNormalizer`, `DesktopAppKit`, `DocumentExtractor`, `TextAnonymizer`), tout en externalisant ses propres briques 🧱 réutilisables (`ProjectExporter`, `TestsRunner`, et même une extension dédiée aux pauses santé 🚫💊, `CareBreakAI`).
+
+Aujourd'hui, **AIChromeExtension** est bien plus qu'un utilitaire de copier-coller : c'est une boucle ♾️ de développement assistée par IA **rapide ⚡, réversible et sous contrôle humain 👨👩**, où l'assistant 💻 génère, vérifie et documente pendant que vous gardez la main sur chaque fichier et chaque commit.
 
 ## Fonctionnalités principales
 
@@ -18,7 +30,6 @@ Extension Chromium (Manifest V3) et service local Python permettant de collabore
   - Micro-serveur HTTP local (`127.0.0.1:18765`) authentifié par jeton de session (`X-Watcher-Token`) et hôte Native Messaging (`com.watch_clipboard.host`).
 - **Outil d'export `export` (`ProjectExporter`)** :
   - Consolidation d'un projet selon 5 périmètres (`modified`, `skeleton`, `code`, `tests`, `full`) avec filtrage par sous-dossiers, inclusion optionnelle des fichiers `TODO` et des contrats d'interface des projets frères (`*_interface.md`).
-
 ## Documentation
 
 - [`docs/SPECIFICATIONS_FONCTIONNELLES.md`](docs/SPECIFICATIONS_FONCTIONNELLES.md) : spécifications fonctionnelles détaillées de l'ensemble du système (`ChromeAI`, `watch_clipboard`, `export`).
@@ -56,6 +67,10 @@ Extension Chromium (Manifest V3) et service local Python permettant de collabore
 ## Licence
 
 Ce projet est distribué sous licence **GNU General Public License v3.0 (GPL-3.0-or-later)** — voir le fichier [`LICENSE`](LICENSE).
+
+## L'histoire en images
+
+😱🗣️ 💻 👶🧒🧑🧓 🔨 💔 🌊🌉 ⛵ ⛵ 🪄🦁 📄✈️ 🌫️🌧️⛈️☀️ 🛒🏪 ✈️ 3️⃣ 2️⃣ 1️⃣ 🚀 🎰 🐍 💂‍♂️🤪🌀 🥅🎣 🌈 🚫🍔↩️ 🐶🥣 🍏🍎 🪠🚶‍♂️ 🐍 🪟 🐧 👻 ⛵ ⚠️⚠️⚠️ 🕶️💻 🤗 🧳 🌊💦 🦅🪽 🎯 🪜 🧘‍♂️⛰️ 🧱 🚫💊 ♾️ ⚡ 👨👩 💻
 
 [ci-badge]: https://github.com/xylo2/AIChromeExtension/actions/workflows/ci.yml/badge.svg
 [ci-url]: https://github.com/xylo2/AIChromeExtension/actions/workflows/ci.yml

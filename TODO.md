@@ -4,6 +4,8 @@ Suivi centralisé des spécifications validées (consignées dans [`docs/SPECIFI
 
 ## Ordre d'exécution des chantiers
 1. **[`docs/TODO_3_POPINS_ET_WORKFLOW.md`](docs/TODO_3_POPINS_ET_WORKFLOW.md)** :
+   - **3.38 [HTTP DIRECT]** : transmettre les blocs assemblés via `POST /process-clipboard` uniquement (sans basculer sur le presse-papiers).
+   - **3.39 [PROJET PAR ONGLET]** : isoler le projet sélectionné par onglet (`sessionStorage`) et ne le transmettre que sur les actions ciblées (Export, Git, Tests, TODO, Build).
    - **3.34 [BOUTON COMMIT INVALIDATION]** : masquer/retirer le bouton guidé `💬 Générer commit` dès lors que les tests ont dû être réexécutés après l'envoi du diff.
    - **3.33 [COMPOSER CHEVAUCHEMENT]** : éviter le chevauchement de la pastille budget et des boutons rapides (`Excuse`, `Consignes`) sur le micro et `Canvas ×` après re-rendu du compositeur.
    - **3.27 [TESTS CIBLÉS]** : bouton dans `Suivi d'assemblage` pour exécuter uniquement un fichier de tests reçu/assemblé.

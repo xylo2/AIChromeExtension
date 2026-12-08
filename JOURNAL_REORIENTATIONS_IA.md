@@ -20,7 +20,9 @@ Document de suivi qualité recensant de façon synthétique les interventions co
 | **2026-12-08 15:58** | Google AI Mode (Gemini) | `tools` | 0 | 0 | 1 | 0 | 3 | 1 | 0 | 0 | **5** |
 | **2026-12-08 16:21** | Google AI Mode (Gemini) | `tools` | 3 | 0 | 0 | 2 | 0 | 0 | 0 | 0 | **5** |
 | **2026-12-08 20:39** | Google AI Mode (Gemini) | `tools` | 4 | 0 | 2 | 2 | 1 | 0 | 0 | 0 | **9** |
-| **Cumul** | — | — | **42** | **4** | **6** | **18** | **7** | **2** | **0** | **1** | **80** |
+| **2026-12-08 20:54** | Google AI Mode (Gemini) | `tools` | 1 | 3 | 0 | 0 | 0 | 0 | 0 | 1 | **5** |
+| **Cumul** | — | — | **43** | **7** | **6** | **18** | **7** | **2** | **0** | **2** | **85** |
+
 ## Taxonomie des catégories suivies
 
 1. **Format / Taille** : fichier > 250 lignes (`.css` > 350), fonction > 35 lignes, bloc > 65 lignes, erreur de transport (`FILE_PART`), réponse vide/coupée, compression sur une ligne, omission d'en-tête GPL v3 ou de docstring FR.
@@ -31,6 +33,13 @@ Document de suivi qualité recensant de façon synthétique les interventions co
 6. **Faux positif UX** : confirmation visuelle sans vérification effective ou friction d'usage.
 7. **Projet frère manqué** : code écrit dans le dépôt courant alors qu'il relevait d'un projet frère ou oubli de contrat `*_INTERFACE.md`.
 8. **Micro-décision non validée** : choix UX ou fonctionnel tranché sans soumettre d'options nommées (A/B/C) à l'utilisateur.
+
+## Session 2026-12-08 20:54 — Revue d'architecture et micro-décisions 3.38 à 3.40 (`tools`)
+- **IA** : Google AI Mode (Gemini)
+- **Réorientations & écarts constatés** :
+  - **Architecture / Code (`3`)** : trois propositions initiales erronées recadrées par l'utilisateur : repli inutile vers le presse-papiers si le serveur HTTP est injoignable, centralisation d'un projet global unique incompatibles avec le multi-onglets (alors que l'assemblage repose déjà sur les chemins préfixés), et alerte pré-export sans objet sur `.watch_clipboard/` ou des blocages avant écriture disque.
+  - **Format / Taille (`1`)** : plantage/coupure d'une réponse lors de la synthèse de l'historique des commits.
+  - **Micro-décision non validée (`1`)** : écriture anticipée dans les fichiers `TODO` avant validation explicite des options par l'utilisateur.
 
 ## Session 2026-12-08 20:39 — Cycle ON autonome, latence réduite et reprise après plantage IA (`tools`)
 - **IA** : Google AI Mode (Gemini)
