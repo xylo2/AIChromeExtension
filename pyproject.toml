@@ -8,7 +8,7 @@ version = "0.1.0"
 description = "Outils de développement et extension ChromeAI"
 requires-python = ">=3.10"
 dependencies = [
-    "nodeenv>=1.9.1",
+    "nodeenv>=1.12.0",
     "project-exporter @ git+https://github.com/xylo2/ProjectExporter.git",
     "tests-runner @ git+https://github.com/xylo2/TestsRunner.git",
 ]
