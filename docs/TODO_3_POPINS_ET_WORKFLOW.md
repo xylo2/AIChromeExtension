@@ -67,9 +67,3 @@
 - [ ] **3.13 Calibration de la jauge de tokens**
   (`token_budget.js`, `composer_ui.js`) : compter pièces jointes `drop`/`paste`,
   images vision (`~1,2k` tok) et calibrer le ratio autour de `2.9`.
-- [ ] **3.14 Détection générique des invites & tests auto en `Cycle ON`**
-  (`ChromeAI/cycle_directives.js`, `ChromeAI/cycle_automation.js`) : auto-`Continue`
-  concis sur question finale mentionnant un fichier et tests auto quand tout est `[OK]`.
-- [ ] **3.15 Optimisation de la latence entre 1er bloc et lot suivant**
-  (`ChromeAI/cycle_automation.js`, `ChromeAI/cycle_directives.js`,
-  `ChromeAI/block_ack_helper.js`) : réduire l'attente streaming/debounce de `650 ms`.

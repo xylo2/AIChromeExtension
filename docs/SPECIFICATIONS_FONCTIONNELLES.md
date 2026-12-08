@@ -16,12 +16,10 @@ Mode** et **DeepSeek**) sans transfert vers un serveur tiers.
   `localhost:18765` + hôte Native Messaging `com.watch_clipboard.host`), s'appuyant sur :
   1. **`TestsRunner`** (`xylo2/TestsRunner`) : exécution des tests, audit et couverture.
   2. **`ProjectExporter`** (`xylo2/ProjectExporter`) : consolidation d'arborescence.
-* *(Les chantiers 4.1b et 4.2 d'extraction séparée ont été abandonnés.)*
 
 ## 2. Sécurité, isolation et protection utilisateur
 - **Authentification locale** : jeton aléatoire de 48 caractères hexadécimaux stocké
-  dans `chrome.storage.local` et `.native_host/session_token.txt` (`X-Watcher-Token`),
-  avec resynchronisation automatique auprès de l'hôte natif (`get_token`) sur `401`.
+  dans `chrome.storage.local` et `.native_host/session_token.txt` (`X-Watcher-Token`).
 - **Garde-fou anti-traversée de chemin (`_safe_join` / `_is_within_allowed_roots`)** :
   validation systématique via `os.path.realpath` et `os.path.commonpath`.
 - **Validation des projets du workspace** : tout chemin extrait du presse-papiers
@@ -77,6 +75,13 @@ Mode** et **DeepSeek**) sans transfert vers un serveur tiers.
   automatique de la barre flottante après re-rendu SPA (`ensureBarAttached`). Le
   service worker applique un délai `/status` de `6500 ms` et tolère **3 échecs
   consécutifs** avant bascule à `Watcher OFF` (sauf `/shutdown` ou démarrage à froid).
+- **Cycle automatique (`🔄 Cycle ON/OFF`, `3.14`, `3.15`, `3.18`)** : copie et purge
+  avec latence réduite (`180 ms` après fin de streaming), envoie `Continue` dès
+  qu'un fichier est en `[ATTENTE]` (même sans prose finale) ou sur question finale
+  mentionnant un fichier, répond de manière autonome aux questions sur les fragments
+  manquants, lance automatiquement les tests dès que tous les fichiers code/tests
+  sont `[OK]`/`[COMPLET]` et relance l'IA avec diagnostic jusqu'à **4 plantages
+  consécutifs** (`« aucune réponse disponible »`) avant arrêt sur `Cycle OFF`.
 - **Détection des fichiers cités (`3.30`, `3.36`, `3.37`) & débordements (`SpillDetector`)** :
   réinjection dynamique de `file_request_detector.js`, sélection du dernier tour
   assistant contenant des candidats de fichiers sur Google AI Mode, ancrage compact
@@ -89,5 +94,3 @@ Mode** et **DeepSeek**) sans transfert vers un serveur tiers.
   découpage automatique des exports volumineux en lots enchaînés (≤ `180k` tokens sur
   Google AI Mode, ≤ `22k` tokens sur DeepSeek, avec fusion d'un dernier reliquat < 15 %)
   et blocage d'envoi si pièce jointe absente.
-- **Évolutions cibles planifiées** : consignées dans `docs/TODO_3_POPINS_ET_WORKFLOW.md`
-  (tâches `3.34` à `3.4`) et `docs/TODO_2_QUALITE_ET_TESTS.md` (`2.2`).

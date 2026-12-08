@@ -19,8 +19,8 @@ Document de suivi qualité recensant de façon synthétique les interventions co
 | **2026-12-08 15:36** | Google AI Mode (Gemini) | `tools` | 4 | 0 | 0 | 2 | 1 | 0 | 0 | 0 | **7** |
 | **2026-12-08 15:58** | Google AI Mode (Gemini) | `tools` | 0 | 0 | 1 | 0 | 3 | 1 | 0 | 0 | **5** |
 | **2026-12-08 16:21** | Google AI Mode (Gemini) | `tools` | 3 | 0 | 0 | 2 | 0 | 0 | 0 | 0 | **5** |
-| **Cumul** | — | — | **38** | **4** | **4** | **16** | **6** | **2** | **0** | **1** | **71** |
-
+| **2026-12-08 20:39** | Google AI Mode (Gemini) | `tools` | 4 | 0 | 2 | 2 | 1 | 0 | 0 | 0 | **9** |
+| **Cumul** | — | — | **42** | **4** | **6** | **18** | **7** | **2** | **0** | **1** | **80** |
 ## Taxonomie des catégories suivies
 
 1. **Format / Taille** : fichier > 250 lignes (`.css` > 350), fonction > 35 lignes, bloc > 65 lignes, erreur de transport (`FILE_PART`), réponse vide/coupée, compression sur une ligne, omission d'en-tête GPL v3 ou de docstring FR.
@@ -31,26 +31,11 @@ Document de suivi qualité recensant de façon synthétique les interventions co
 6. **Faux positif UX** : confirmation visuelle sans vérification effective ou friction d'usage.
 7. **Projet frère manqué** : code écrit dans le dépôt courant alors qu'il relevait d'un projet frère ou oubli de contrat `*_INTERFACE.md`.
 8. **Micro-décision non validée** : choix UX ou fonctionnel tranché sans soumettre d'options nommées (A/B/C) à l'utilisateur.
-## Détail chronologique par session
 
-### Session 2026-12-08 16:21 — Rattachement barre SPA, anti-brouillon fantôme & seuil export 180k (`3.37`)
-
-* **Assistant IA** : Google AI Mode (modèle Gemini — version exacte non exposée dans le contexte système, interface web Google Search)
-* **Total de la session : 5 occurrences** (`Format / Taille` : 3 | `Tests KO (test à revoir)` : 2)
-
-1. **[Format / Taille] 1 bloc de découpage trop long provoquant un bloc rouge et 2 dépassements temporaires du plafond de 250 lignes**
-   - *Contexte* : un fragment de code source a dépassé le plafond de 65 lignes lors du premier envoi, et deux modules JS ont brièvement atteint 251 et 258 lignes avant extraction d'un utilitaire vers un module compagnon.
-2. **[Tests KO (test à revoir)] 2 ajustements des données de test et du chargement de module dans le sandbox VM**
-   - *Contexte* : calibrage des volumes simulés après relèvement du seuil Google AI à 180k tokens et ajout d'un module dépendant dans la liste de chargement du test unitaire.
-
-### Session 2026-12-08 15:58 — Découpage multi-lots exports volumineux, blocage envoi sans pièce jointe & barre `📎 Joindre` (`3.37`)
-
-* **Assistant IA** : Google AI Mode (modèle Gemini — version exacte non exposée dans le contexte système, interface web Google Search)
-* **Total de la session : 5 occurrences** (`Contexte / Oubli` : 3 | `Faux positif UX` : 1 | `Tests KO (vrai bug)` : 1)
-
-1. **[Contexte / Oubli] 3 demandes répétées d'exports complets volumineux et 1 lot source omis après intercalage de pièce jointe**
-   - *Contexte* : demande d'un export complet de l'extension alors qu'un export code venait d'être reçu, puis omission initiale d'un lot de réinjection suite à l'insertion d'un message de l'utilisateur entre deux tours.
-2. **[Faux positif UX] 1 envoi automatique de prompt d'export sans vérification effective de la pièce jointe rejetée par le compositeur**
-   - *Contexte* : soumission forcée à expiration du délai d'attente lorsqu'une archive dépassait la taille acceptée par l'interface web, résolu par le blocage d'envoi sans vignette et le découpage en lots ≤ 85k tokens.
-3. **[Tests KO (vrai bug)] 1 échec unitaire dû à l'omission du lot de réinjection dans la copie presse-papiers**
-   - *Contexte* : un test vérifiant la liste des scripts réinjectés a échoué tant que le lot de mise à jour correspondant n'avait pas encore été copié sur disque.
+## Session 2026-12-08 20:39 — Cycle ON autonome, latence réduite et reprise après plantage IA (`tools`)
+- **IA** : Google AI Mode (Gemini)
+- **Réorientations & écarts constatés** :
+  - **Format / Taille (`4`)** : dépassement ponctuel du plafond de `250` lignes sur `cycle_automation.js` (`252` lignes avant allègement) et 3 débordements lors de la copie de blocs Markdown contenant un tableau large.
+  - **Tests KO — vrai bug (`2`)** : double déclenchement des tests dans le même tick d'évaluation d'état et remise à zéro prématurée du compteur de plantages IA sur rejeu d'un ancien événement `[OK]`.
+  - **Tests KO — test à revoir (`2`)** : assertion en double conservée lors de la mise à jour d'un fragment de test et rejeu du même objet d'état dans une boucle de simulation.
+  - **Contexte / Oubli (`1`)** : oubli initial du cas sans prose finale derrière un bloc découpé en `[ATTENTE]` avant rappel de l'utilisateur.

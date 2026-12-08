@@ -9,7 +9,7 @@ const vm = require("node:vm");
 const EXTENSION_DIR = path.resolve(__dirname, "..");
 
 test("Cycle automatique complet (1re copie manuelle, streaming, budget 75%, 12 tours, Tests OK, 4 KO) et Auto-fix", async () => {
-  const prompts = []; const timers = []; const bgMsgs = [];
+  const prompts = []; const timers = []; const timerDelays = []; const bgMsgs = [];
   let testsClicked = 0; let copyAllCalls = 0; let unpurgedList = []; let proseText = "";
   let streamingActive = false; let budgetRatio = 0.2;
   const makeBtn = () => ({ textContent: "", disabled: false, style: {}, listeners: {}, children: [], get firstChild() { return this.children.at(0) || null; }, removeChild(c) { this.children = this.children.filter((x) => x !== c); }, append(...items) { this.children.push(...items); }, appendChild(c) { this.children.push(c); }, setAttribute() {}, classList: { set: new Set(), toggle(c, f) { f ? this.set.add(c) : this.set.delete(c); }, remove() {}, add() {} }, addEventListener(ev, fn) { this.listeners[ev] = fn; }, click() { testsClicked += 1; }, remove() {} });
@@ -26,7 +26,7 @@ test("Cycle automatique complet (1re copie manuelle, streaming, budget 75%, 12 t
       }
     },
     chrome: { storage: { local: { get: (_k, cb) => cb({ gmcAutoCycle: true, gmcAutoFix: true }), set() {} } } },
-    setTimeout(fn) { timers.push(fn); return timers.length; }, clearTimeout() {}
+    setTimeout(fn, ms) { timers.push(fn); timerDelays.push(ms); return timers.length; }, clearTimeout() {}
   };
   vm.createContext(sandbox);
   for (const mod of ["spill_heuristics.js", "spill_detector.js", "prompt_templates.js", "git_panel.js", "event_history_panel.js", "test_panel.js", "test_actions.js", "suite_banner.js", "block_verifier.js", "block_controls_ui.js", "block_manager.js", "cycle_directives.js", "cycle_automation.js", "content_automation.js", "build_package_runner.js", "content_events.js"]) {
@@ -65,25 +65,57 @@ test("Cycle automatique complet (1re copie manuelle, streaming, budget 75%, 12 t
   streamingActive = false;
   timers.at(-1)();
   assert.equal(copyAllCalls, 1);
+  assert.equal(ctrl.auto.cycle.CLEAN_COPY_DEBOUNCE_MS, 180);
   unpurgedList = [];
   const okState = { running: true, hasGit: true, hasRunTestsClip: true, hasSyntaxError: false, lastEvent: "[OK] clean.py", recentEvents: ["[OK] clean.py"] };
   proseText = "Réponds Continue pour recevoir la partie suivante.";
   ctrl.handleStateUpdate(okState);
   assert.deepEqual(prompts.at(-1), { txt: "Continue", auto: true });
 
+  proseText = "Veux-tu que je passe à tools/ChromeAI/helper.js ?";
+  ctrl.handleStateUpdate({ ...okState, lastEvent: "[OK] step2.py", recentEvents: ["[OK] step2.py"] });
+  assert.deepEqual(prompts.at(-1), { txt: "Continue", auto: true });
+
+  proseText = "";
+  ctrl.handleStateUpdate({ ...okState, lastEvent: "[ATTENTE] silent_part.py (1/3, manque [2, 3])", recentEvents: ["[ATTENTE] silent_part.py (1/3, manque [2, 3])"] });
+  assert.deepEqual(prompts.at(-1), { txt: "Continue", auto: true });
+
+  proseText = "Quel fragment ou partie manque-t-il pour terminer ?";
+  ctrl.handleStateUpdate({ ...okState, lastEvent: "[ATTENTE] part.py (1/2, manque [2])", recentEvents: ["[ATTENTE] part.py (1/2, manque [2])"] });
+  assert.ok(prompts.at(-1).txt.includes("part.py"));
+
+  proseText = "As-tu bien reçu toutes les parties ou dois-je renvoyer un bloc ?";
+  ctrl.handleStateUpdate({ ...okState, lastEvent: "[COMPLET] part.py (2/2)", recentEvents: ["[COMPLET] part.py (2/2)"] });
+  assert.ok(prompts.at(-1).txt.includes("rien ne manque"));
+
   proseText = "Tu peux maintenant lancer les tests.";
   ctrl.handleStateUpdate({ ...okState, lastEvent: "[ATTENTE] part.py (1/2, manque [2])", recentEvents: ["[ATTENTE] part.py (1/2, manque [2])"] });
   assert.equal(testsClicked, 0);
-  assert.ok(prompts.at(-1).txt.includes("part.py"));
+  assert.deepEqual(prompts.at(-1), { txt: "Continue", auto: true });
 
   proseText = "Tous les fichiers sont prêts, tu peux maintenant lancer les tests.";
   ctrl.handleStateUpdate(okState);
   assert.equal(testsClicked, 1);
-  proseText = "";
 
+  proseText = "";
+  ctrl.handleStateUpdate({ ...okState, lastEvent: "[OK] auto_impl.py", recentEvents: ["[OK] auto_impl.py"] });
+  assert.equal(testsClicked, 2);
   ctrl.auto.cycle.onAutoTestRunResult(true);
   assert.equal(ctrl.auto.autoCycleEnabled, false);
   assert.equal(els.autoTestBtn.textContent, "🔄 Cycle OFF");
+
+  els.autoTestBtn.listeners.click();
+  ctrl.auto.notifyManualBlockCopy();
+  proseText = "Il semble qu'aucune réponse ne soit disponible pour cette recherche. Essayez de demander autre chose.";
+  for (let crashIdx = 1; crashIdx <= 4; crashIdx += 1) {
+    ctrl.handleStateUpdate({ ...okState });
+    assert.equal(ctrl.auto.autoCycleEnabled, true);
+    assert.ok(prompts.at(-1).txt.includes(`${crashIdx}/4`));
+  }
+  ctrl.handleStateUpdate({ ...okState });
+  assert.equal(ctrl.auto.autoCycleEnabled, false);
+  assert.ok(prompts.at(-1).txt.includes("planté 5 fois de suite"));
+  proseText = "";
 
   els.autoTestBtn.listeners.click();
   ctrl.auto.notifyManualBlockCopy();
@@ -94,11 +126,12 @@ test("Cycle automatique complet (1re copie manuelle, streaming, budget 75%, 12 t
   assert.equal(ctrl.auto.cycle.onAutoTestRunResult(false), true);
   assert.equal(ctrl.auto.autoCycleEnabled, false);
   assert.ok(prompts.at(-1).txt.includes("4e échec consécutif"));
+
   els.autoTestBtn.listeners.click();
   ctrl.auto.notifyManualBlockCopy();
   budgetRatio = 0.76;
   proseText = "Dis-moi Continue pour la suite.";
-  ctrl.handleStateUpdate(okState);
+  ctrl.handleStateUpdate({ ...okState });
   assert.equal(ctrl.auto.autoCycleEnabled, false);
   assert.ok(prompts.at(-1).txt.includes("75 %"));
   budgetRatio = 0.2;
@@ -107,7 +140,7 @@ test("Cycle automatique complet (1re copie manuelle, streaming, budget 75%, 12 t
   ctrl.auto.notifyManualBlockCopy();
   ctrl.auto.cycle.autoTurnsCount = 12;
   proseText = "Réponds Continue pour avancer.";
-  ctrl.handleStateUpdate(okState);
+  ctrl.handleStateUpdate({ ...okState });
   assert.equal(ctrl.auto.autoCycleEnabled, false);
   assert.ok(prompts.at(-1).txt.includes("12 tours automatiques"));
   proseText = "";
