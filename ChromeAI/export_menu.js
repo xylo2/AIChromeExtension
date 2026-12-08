@@ -9,7 +9,7 @@ class ExportMenuManager {
   constructor(budgetManager = null) {
     this.budget = budgetManager;
     this.DEEPSEEK_SAFE_CHUNK_TOKENS = 22000;
-    this.GOOGLE_AI_SAFE_CHUNK_TOKENS = 85000;
+    this.GOOGLE_AI_SAFE_CHUNK_TOKENS = 180000;
     this.menuEl = null;
     this.lastPreviewModes = {};
     this.MODES = [
@@ -25,7 +25,7 @@ class ExportMenuManager {
     return Boolean(window.GmcExportPromptHelper?.isDeepSeekHost());
   }
 
-  /** Retourne le plafond de tokens par lot selon l'hôte actif (22k DeepSeek / 85k Google AI). */
+  /** Retourne le plafond de tokens par lot selon l'hôte actif (22k DeepSeek / 180k Google AI). */
   getSafeChunkTokenLimit() {
     return this.isDeepSeekHost() ? this.DEEPSEEK_SAFE_CHUNK_TOKENS : this.GOOGLE_AI_SAFE_CHUNK_TOKENS;
   }
@@ -97,6 +97,7 @@ class ExportMenuManager {
       });
     } catch (_err) {}
   }
+
   /** Construit la grille des cases à cocher des sous-dossiers et TODO. */
   buildFolderSelector(folders, folderCheckboxes, extraCheckboxes, todoEntry, onChangeFn) {
     const folderBox = document.createElement("div");

@@ -80,12 +80,14 @@ test("FileRequestDetectorManager détecte les listes à puces Google AI Mode et 
   assert.ok(mgr.barEl);
   assert.match(mgr.barEl.children.at(0).textContent, /TODO\.md, widgets\.py/);
 });
-test("Découpage multi-lots Google AI > 85k tokens, blocage envoi sans pièce jointe et réinjection (3.37)", async () => {
+test("Découpage multi-lots Google AI, rattachement barre SPA et anti-brouillon fantôme (3.37)", async () => {
   const timers = [];
   const injectedScripts = [];
   const dropped = [];
   const insertedPrompts = [];
   let submitClicks = 0;
+  let historyTurns = [];
+  const bodyChildren = [];
 
   const googleHost = ["www", "google", "com"].join(".");
   const sandbox = {
@@ -98,8 +100,17 @@ test("Découpage multi-lots Google AI > 85k tokens, blocage envoi sans pièce jo
     document: {
       addEventListener() {},
       querySelector: () => null,
-      querySelectorAll: () => [],
-      body: { appendChild() {} }
+      querySelectorAll(sel) {
+        if (sel.includes("[data-aim-turn]") || sel.includes(".ds-markdown")) return historyTurns;
+        return [];
+      },
+      body: {
+        appendChild(el) {
+          el.parentElement = this;
+          el.isConnected = true;
+          if (!bodyChildren.includes(el)) bodyChildren.push(el);
+        }
+      }
     },
     chrome: {
       tabs: { query: async () => [{ id: 7 }] },
@@ -116,9 +127,14 @@ test("Découpage multi-lots Google AI > 85k tokens, blocage envoi sans pièce jo
     clearInterval() {}
   };
   vm.createContext(sandbox);
-  for (const mod of ["bg_native_helper.js", "export_prompt_helper.js", "export_menu.js", "export_chunk_sender.js", "file_attacher.js", "chat_injector.js"]) {
+  for (const mod of ["bg_native_helper.js", "floating_bar_ui.js", "export_prompt_helper.js", "export_menu.js", "export_chunk_sender.js", "prompt_queue_ui.js", "file_attacher.js", "chat_injector.js"]) {
     vm.runInContext(fs.readFileSync(path.join(EXTENSION_DIR, mod), "utf8"), sandbox);
   }
+
+  const detachedBar = { isConnected: false, parentElement: null };
+  sandbox.window.GmcFloatingBarUiHelper.ensureBarAttached(detachedBar);
+  assert.equal(detachedBar.isConnected, true);
+  assert.equal(bodyChildren.includes(detachedBar), true);
 
   const bgHelper = new sandbox.globalThis.GmcBgNativeHelper("com.watch_clipboard.host", "C:\\git");
   await bgHelper.reinjectContentScripts();
@@ -126,8 +142,11 @@ test("Découpage multi-lots Google AI > 85k tokens, blocage envoi sans pièce jo
 
   const expMenu = new sandbox.window.GmcExportMenuManager();
   assert.equal(expMenu.isDeepSeekHost(), false);
-  assert.equal(expMenu.getSafeChunkTokenLimit(), 85000);
-  const bigGoogleExport = Array.from({ length: 3 }, (_, idx) => `=== FILE: mod_${idx}.py ===\n${"x".repeat(160000)}\n`).join("");
+  assert.equal(expMenu.getSafeChunkTokenLimit(), 180000);
+  const skeleton90k = `=== FILE: mod_a.py ===\n${"x".repeat(360000)}\n=== FILE: mod_b.py ===\n${"y".repeat(4000)}\n`;
+  assert.equal(expMenu.splitExportIntoChunks(skeleton90k, "tools_skeleton_export.txt").length, 1);
+
+  const bigGoogleExport = Array.from({ length: 3 }, (_, idx) => `=== FILE: mod_${idx}.py ===\n${"x".repeat(400000)}\n`).join("");
   const sender = new sandbox.window.GmcExportChunkSenderManager({
     chatInjector: {
       dropFile(name, content) { dropped.push({ name, content }); },
@@ -143,16 +162,28 @@ test("Découpage multi-lots Google AI > 85k tokens, blocage envoi sans pièce jo
     isRuntimeAlive: () => true,
     onUpdate() {}
   });
-  sender.handleExportResponse({ ok: true, filename: "tools_export.txt", content: bigGoogleExport, file_count: 3, estimated_tokens: 120000 }, "full", []);
+  sender.handleExportResponse({ ok: true, filename: "tools_export.txt", content: bigGoogleExport, file_count: 3, estimated_tokens: 300000 }, "full", []);
   assert.equal(dropped.length, 1);
-  assert.equal(sender.pendingChunks.length, 1);
-  assert.match(insertedPrompts.at(0).txt, /Lot 1\/2 reçu/);
+  assert.equal(sender.pendingChunks.length, 2);
+  assert.match(insertedPrompts.at(0).txt, /Lot 1\/3 reçu/);
+
+  historyTurns = [{ textContent: "Lot 1/3 reçu" }];
+  sender.checkAutoNextChunk();
+  assert.equal(sender.lastAckedPart, 1);
+  if (timers.length > 0) timers.at(-1).fn();
+  assert.equal(dropped.length, 2);
 
   const injector = new sandbox.window.GmcChatInjector();
-  const inputEl = { tagName: "DIV", isConnected: true, textContent: "Fichier joint", getBoundingClientRect: () => ({ width: 400, height: 40, top: 600 }), focus() {}, dispatchEvent() {} };
+  const inputEl = { tagName: "DIV", isConnected: true, textContent: "", getBoundingClientRect: () => ({ width: 400, height: 40, top: 600 }), focus() {}, dispatchEvent() {} };
   injector.findChatInputElement = () => inputEl;
   injector.findSubmitButton = () => ({ click() { submitClicks += 1; } });
   injector.isAttachmentReady = () => false;
+  historyTurns = [{ textContent: "Fichier joint (`tools_export_part1_of_3.txt` — Lot 1/3)" }];
+  assert.equal(injector.restoreClearedPromptIfNeeded(inputEl, "Fichier joint (`tools_export_part1_of_3.txt` — Lot 1/3)"), true);
+  assert.equal(inputEl.textContent, "");
+
+  historyTurns = [];
+  inputEl.textContent = "Fichier joint";
   timers.length = 0;
   injector.waitAndSubmit(inputEl, 100, 300, "missing_export.txt", "Fichier joint");
   for (let step = 0; step < 3 && timers.length > 0; step += 1) {

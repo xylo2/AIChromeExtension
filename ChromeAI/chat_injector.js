@@ -171,12 +171,13 @@ class ChatInjector {
     targetInput.dispatchEvent(new KeyboardEvent("keyup", enterInit));
     return true;
   }
-
-  /** Ré-injecte le texte attendu si une transition SPA du compositeur a vidé le champ. */
+  /** Ré-injecte le texte attendu si une transition SPA a vidé le champ avant envoi. */
   restoreClearedPromptIfNeeded(targetInput, expectedPrompt) {
-    if (!targetInput || !expectedPrompt || this.getInputText(targetInput) !== "") return;
+    if (!targetInput || !expectedPrompt || this.getInputText(targetInput) !== "") return false;
+    if (window.GmcPromptQueueHelper?.isPromptAlreadyInHistory?.(expectedPrompt, this.HISTORY_TURN_SELECTOR)) return true;
     this.focusWithoutScroll(targetInput);
     this.setRawInputText(targetInput, expectedPrompt);
+    return false;
   }
 
   /** Attend l'activation du bouton d'envoi et le chargement de la pièce jointe avant soumission. */
@@ -189,7 +190,7 @@ class ChatInjector {
       const targetInput = (inputEl && inputEl.isConnected) ? inputEl : this.findChatInputElement();
       const elapsed = Date.now() - startedAt;
       if (clickedOnce) { this.pendingAttachmentName = ""; return; }
-      this.restoreClearedPromptIfNeeded(targetInput, promptBackup);
+      if (this.restoreClearedPromptIfNeeded(targetInput, promptBackup)) { clickedOnce = true; this.pendingAttachmentName = ""; return; }
       const readyBtn = this.findSubmitButton(targetInput);
       const fileOk = !expectedFile || this.isAttachmentReady(targetInput, expectedFile);
       if (readyBtn && !this.isBlockedNativeControl(readyBtn) && elapsed >= minDelayMs && fileOk) {

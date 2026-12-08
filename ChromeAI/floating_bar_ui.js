@@ -119,23 +119,23 @@ class FloatingBarUiHelper {
     if (selectEl.dataset.sig === sig) { selectEl.value = cleanActive; return; }
     selectEl.dataset.sig = sig;
     while (selectEl.firstChild) selectEl.removeChild(selectEl.firstChild);
-    const rootOpt = document.createElement("option");
-    rootOpt.value = "";
-    rootOpt.textContent = "📁 . (Racine)";
-    selectEl.appendChild(rootOpt);
+    selectEl.appendChild(Object.assign(document.createElement("option"), { value: "", textContent: "📁 . (Racine)" }));
     const allNames = cleanActive && !list.includes(cleanActive) ? [cleanActive, ...list] : list;
-    for (const pName of allNames) {
-      const opt = document.createElement("option");
-      opt.value = pName;
-      opt.textContent = "📂 " + pName;
-      selectEl.appendChild(opt);
-    }
+    for (const pName of allNames) selectEl.appendChild(Object.assign(document.createElement("option"), { value: pName, textContent: "📂 " + pName }));
     selectEl.value = cleanActive;
+  }
+
+  /** Rattache la barre flottante au body si un re-rendu SPA l'a détachée. */
+  static ensureBarAttached(floatingBar) {
+    if (floatingBar && typeof document !== "undefined" && document.body?.appendChild && (floatingBar.isConnected === false || !floatingBar.parentElement)) {
+      document.body.appendChild(floatingBar);
+    }
   }
 
   /** Synchronise la visibilité des boutons, badges et rangées de la barre flottante. */
   static syncBarVisibility(ctx) {
     const { floatingBar, projectRow, testsRow, domRow, els, watcherState, isStartingWatcher, tokenBudget, blockManager, canRequestCommitMsg, todoPanel, testActions, eventsCtrl, eventHistoryPanel } = ctx;
+    FloatingBarUiHelper.ensureBarAttached(floatingBar);
     const running = Boolean(watcherState?.running);
     floatingBar.classList.toggle("gmc-offline-bar", !running);
     els.statusPill.className = "gmc-global-status-pill " + (running ? "online" : "offline");
@@ -187,6 +187,7 @@ class FloatingBarUiHelper {
     toggleRow(testsRow, [els.testsBtn, els.rerunFailedBtn, els.testLogBtn, els.coverageBtn]);
     toggleRow(domRow, [els.eventPill, els.purgeBtn]);
   }
+
   /** Attache les écouteurs Chrome/DOM de cycle de vie et la boucle de scrutin. */
   static bindPageLifecycle(opts) {
     const { isAlive, eventsCtrl, chatInjector, getWatcherState, refreshState, scanAll, floatingBar, stopOrphanedInstance, tokenBudget, updateIndicators, composerUi, chunkSender } = opts;
@@ -201,6 +202,7 @@ class FloatingBarUiHelper {
     let lastKey = tokenBudget ? tokenBudget.getConversationKey() : "";
     const timer = setInterval(() => {
       if (!isAlive()) { floatingBar.removeAttribute("data-gmc-live"); stopOrphanedInstance(); return; }
+      FloatingBarUiHelper.ensureBarAttached(floatingBar);
       const curKey = tokenBudget ? tokenBudget.getConversationKey() : "";
       if (curKey !== lastKey) { lastKey = curKey; tokenBudget?.syncFromStorage(() => updateIndicators()); scanAll(true); chunkSender?.checkPendingFreshExport(); }
       if (getWatcherState()?.running) { composerUi.mount(opts.els?.budgetPill || null, tokenBudget ? tokenBudget.formatBadgeState().level : "pass"); chunkSender?.checkAutoNextChunk(); }
@@ -227,13 +229,14 @@ class FloatingBarUiHelper {
     for (const item of blockManager?.trackedBlocks || []) {
       if (item?.isSecondaryInGroup && item.origParent && item.el?.parentNode && item.el.parentNode !== item.origParent) item.origParent.insertBefore(item.el, item.origNextSibling || null);
     }
-    const panelSel = [".gmc-floating-bar", ".gmc-composer-quick-group", ".gmc-budget-pill", ".gmc-placeholder", ".gmc-purge-btn", ".gmc-verify-btn", ".gmc-batch-purge-btn", ".gmc-git-panel", ".gmc-start-error-panel", ".gmc-commit-action-bar", ".gmc-svg-preview-tooltip", ".gmc-autosuite-banner", ".gmc-prompt-queue-pill", ".gmc-consignes-menu", ".gmc-file-req-bar"].join(", ");
-    document.querySelectorAll(panelSel).forEach((node) => node.remove());
-    const hiddenCls = ["gmc-collapsed-code", "gmc-spilled-hidden", "gmc-collapsed-turn", "gmc-grouped-secondary-block", "gmc-hidden-native-copy", "gmc-hidden-native-footer", "gmc-code-header-compact", "gmc-purged-code", "gmc-composer-tinted", "gmc-composer-budget-green", "gmc-composer-budget-orange", "gmc-composer-budget-red"];
-    document.querySelectorAll("." + hiddenCls.join(", .")).forEach((el) => el.classList?.remove(...hiddenCls));
-    document.querySelectorAll("[data-gmc-orig-lang]").forEach((el) => { if (el.dataset?.gmcOrigLang) el.textContent = el.dataset.gmcOrigLang; delete el.dataset.gmcOrigLang; });
-    const attrs = ["data-gmc-processed", "data-gmc-commit-processed", "data-gmc-svg-bound", "data-gmc-hidden-card", "data-gmc-turn-state", "data-gmc-purged", "data-gmc-has-purge", "data-gmc-copy-watched"];
-    document.querySelectorAll(attrs.map((a) => "[" + a + "]").join(", ")).forEach((el) => { attrs.forEach((a) => el.removeAttribute(a)); });
-  }
+const panelSel = [".gmc-floating-bar", ".gmc-composer-quick-group", ".gmc-budget-pill", ".gmc-placeholder", ".gmc-purge-btn", ".gmc-verify-btn", ".gmc-batch-purge-btn", ".gmc-git-panel", ".gmc-start-error-panel", ".gmc-commit-action-bar", ".gmc-svg-preview-tooltip", ".gmc-autosuite-banner", ".gmc-prompt-queue-pill", ".gmc-consignes-menu", ".gmc-file-req-bar"].join(", ");
+document.querySelectorAll(panelSel).forEach((node) => node.remove());
+const hiddenCls = ["gmc-collapsed-code", "gmc-spilled-hidden", "gmc-collapsed-turn", "gmc-grouped-secondary-block", "gmc-hidden-native-copy", "gmc-hidden-native-footer", "gmc-code-header-compact", "gmc-purged-code", "gmc-composer-tinted", "gmc-composer-budget-green", "gmc-composer-budget-orange", "gmc-composer-budget-red"];
+document.querySelectorAll("." + hiddenCls.join(", .")).forEach((el) => el.classList?.remove(...hiddenCls));
+document.querySelectorAll("[data-gmc-orig-lang]").forEach((el) => { if (el.dataset?.gmcOrigLang) el.textContent = el.dataset.gmcOrigLang; delete el.dataset.gmcOrigLang; });
+const attrs = ["data-gmc-processed", "data-gmc-commit-processed", "data-gmc-svg-bound", "data-gmc-hidden-card", "data-gmc-turn-state", "data-gmc-purged", "data-gmc-has-purge", "data-gmc-copy-watched"];
+document.querySelectorAll(attrs.map
+((a) => "[" + a + "]").join(", ")).forEach((el) => { attrs.forEach((a) => el.removeAttribute(a)); });
+}
 }
 window.GmcFloatingBarUiHelper = FloatingBarUiHelper;

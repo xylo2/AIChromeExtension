@@ -17,6 +17,15 @@ class PromptQueueHelper {
     this.bindTypingTracker();
   }
 
+  /** Vérifie si un prompt attendu figure déjà dans les derniers tours de l'historique. */
+  static isPromptAlreadyInHistory(expectedPrompt, turnSelector) {
+    const clean = String(expectedPrompt || "").trim();
+    if (!clean || typeof document === "undefined" || typeof document.querySelectorAll !== "function") return false;
+    const probe = clean.slice(0, 90);
+    const turns = Array.from(document.querySelectorAll(turnSelector)).slice(-4);
+    return turns.some((t) => String(t.textContent || "").includes(probe));
+  }
+
   /** Construit un DataTransfer contenant un fichier texte UTF-8. */
   static buildFileDataTransfer(filename, textContent) {
     const dt = new DataTransfer();

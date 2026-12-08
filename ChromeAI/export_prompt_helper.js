@@ -18,7 +18,7 @@ class ExportPromptHelper {
     return s ? Math.max(1, Math.ceil(s.length / 4)) : 0;
   }
 
-  /** Regroupe des sections de fichiers en lots <= maxTokens. */
+  /** Regroupe des sections de fichiers en lots <= maxTokens en évitant un reliquat minuscule. */
   static groupSectionsByTokenLimit(sections, maxTokens) {
     const groups = [];
     let currSecs = [];
@@ -26,17 +26,25 @@ class ExportPromptHelper {
     for (const sec of sections) {
       const secToks = ExportPromptHelper.estimateTextTokens(sec);
       if (currSecs.length > 0 && currToks + secToks > maxTokens) {
-        groups.push(currSecs);
+        groups.push({ secs: currSecs, toks: currToks });
         currSecs = [];
         currToks = 0;
       }
       currSecs.push(sec);
       currToks += secToks;
     }
-    if (currSecs.length > 0) groups.push(currSecs);
-    return groups;
+    if (currSecs.length > 0) groups.push({ secs: currSecs, toks: currToks });
+    if (groups.length >= 2) {
+      const tail = groups.at(-1);
+      if (tail && tail.toks <= Math.round(maxTokens * 0.15)) {
+        const prev = groups.at(-2);
+        prev.secs.push(...tail.secs);
+        prev.toks += tail.toks;
+        groups.pop();
+      }
+    }
+    return groups.map((g) => g.secs);
   }
-
   /** Découpe un export consolidé aux frontières de fichiers. */
   static splitExportIntoChunks(content, filename, maxTokens = 22000) {
     const raw = String(content || "");
@@ -57,14 +65,19 @@ class ExportPromptHelper {
     if (currBlock.length > 0) sections.push(currBlock.join("\n"));
     const groups = ExportPromptHelper.groupSectionsByTokenLimit(sections, maxTokens);
     const totalParts = groups.length;
+    if (totalParts <= 1) {
+      const merged = groups.at(0)?.join("") || raw;
+      return [{ filename: fname, content: merged, tokens: ExportPromptHelper.estimateTextTokens(merged), fileCount: sections.length, part: 1, totalParts: 1 }];
+    }
     const stem = fname.replace(/\.txt$/i, "");
     return groups.map((secs, idx) => {
       const partNum = idx + 1;
-      const partName = totalParts > 1 ? `${stem}_part${partNum}_of_${totalParts}.txt` : fname;
+      const partName = `${stem}_part${partNum}_of_${totalParts}.txt`;
       const fullText = `=== LOT ${partNum}/${totalParts} (${secs.length} bloc(s)) ===\n\n` + secs.join("");
       return { filename: partName, content: fullText, tokens: ExportPromptHelper.estimateTextTokens(fullText), fileCount: secs.length, part: partNum, totalParts };
     });
   }
+
   /** Formate le badge de volume estimé en tokens et fichiers. */
   static formatTokenBadge(info) {
     if (!info || typeof info.tokens !== "number") return "";

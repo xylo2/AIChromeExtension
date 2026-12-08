@@ -33,11 +33,14 @@ Mode** et **DeepSeek**) sans transfert vers un serveur tiers.
 - **Assainissement SVG (`SvgSanitizerHelper`)** : suppression des balises actives
   (`<script>`, `<foreignObject>`, `<use>`, `<set>`) et attributs `on*`, en conservant
   les animations `@keyframes` et SMIL.
-- **Bouclier d'interface hôte & dépôt de pièces jointes (`ChatFileAttacher`)** : blocage
-  des clics/focus parasites sur **Microphone**, **Ajouter (+)** et **Modifier**,
+- **Bouclier d'interface hôte & dépôt de pièces jointes (`ChatFileAttacher` / `ChatInjector`)** :
+  blocage des clics/focus parasites sur **Microphone**, **Ajouter (+)** et **Modifier**,
   fermeture immédiate du menu `+` (`dismissPlusMenu`) après révélation d'un
-  `<input type="file">` paresseux et restauration automatique du prompt si une
-  transition SPA vide le champ au démarrage d'un chat (`restoreClearedPromptIfNeeded`).
+  `<input type="file">` paresseux, restauration du prompt si une transition SPA vide
+  le champ (`restoreClearedPromptIfNeeded`) sans réinjecter un prompt déjà présent
+  dans l'historique (`isPromptAlreadyInHistory`), et blocage strict de la soumission
+  automatique (`waitAndSubmit`) tant que la pièce jointe `waitForFile` n'est pas
+  confirmée dans le compositeur.
 ## 3. Spécifications du service local `watch_clipboard`
 
 ### 3.1 Protocole de balisage, assemblage et protection des fichiers
@@ -57,31 +60,34 @@ Mode** et **DeepSeek**) sans transfert vers un serveur tiers.
 ### 3.2 Validation syntaxique, taille et API HTTP (`localhost:18765`)
 - **Syntaxe & taille** : contrôle `.py`, `.json`, `.js` avec purge du cache sur
   erreur ; alerte `[TAILLE]` au-delà de **250 lignes** (code) et **350 lignes** (`.css`).
-- **Routes HTTP & cycle de vie (`3.35`, `3.36`)** : authentifiées par `X-Watcher-Token`
+- **Routes HTTP & cycle de vie (`3.35`, `3.36`, `3.37`)** : authentifiées par `X-Watcher-Token`
   (`/status`, `/workspace-projects`, `/read-file`, `/resolve-requested-files`,
   `/diff-file-prev`, `/restore-file-prev`, `/toggle-file-lock`, `/process-clipboard`,
   `/todo-file`, `/prompt-templates`, `/export-*`, `/git-*`, `/test-runner-args`,
   `/run-tests*`, `/build-package*`, `/shutdown`). L'option `auto_exit_on_browser_close = true`
   et le port Native Messaging persistant (`watch_lifecycle`) arrêtent automatiquement
   le watcher dès la fermeture du navigateur ou de l'extension. `RequestedFilesResolver`
-  résout également les chemins multi-projets préfixés (`<Projet>/...`) sous la racine workspace.
+  résout également les chemins multi-projets préfixés (`<Projet>/...` et `../<Projet>/...`)
+  sous la racine workspace.
 
 ## 4. Spécifications de `ChromeAI` et `ProjectExporter`
 - **Popup, barre flottante & résilience `/status`** : sélecteur de projet, jauge de
   contexte monotone (`1M` Google AI / `128k` DeepSeek), raccourcis (`Alt+P/S/T`),
-  `⚡ Fix ON/OFF`, `🔄 Cycle ON/OFF` et suivi des 10 derniers fichiers. Le service
-  worker applique un délai `/status` de `6500 ms` et tolère **3 échecs consécutifs**
-  avant bascule à `Watcher OFF` (sauf `/shutdown` ou démarrage à froid).
-- **Détection des fichiers cités (`3.30`, `3.36`) & débordements (`SpillDetector`)** :
-  détection sur le dernier tour feuille Google AI Mode, ancrage compact en pied de bulle
-  (`align-self: flex-start; height: auto`), affichage intégral des noms courts, filtrage
-  de `INSTRUCTIONS_IA.md` et des fichiers déjà livrés en blocs `FILE`/`FILE_PART`,
-  suppression immédiate avec mémorisation de signature à l'envoi ; récupération Markdown
-  hors `<pre>`, options CLI avec `--no-clipboard`, consignes `ChromeAI/prompts/0*.md`
-  et streaming.
-- **Workflow Git (`3.31`) & export (`ProjectExporter`)** : nettoyage silencieux des URLs
-  et fins de ligne dans `/git-diff`, mise à jour documentaire avant `COMMIT_MESSAGE`,
-  cache mémoire (`10 s`) sur `preview_all_modes` (`ProjectExportRunner`) et lots ≤ `22k`
-  tokens sur DeepSeek.
+  `⚡ Fix ON/OFF`, `🔄 Cycle ON/OFF`, suivi des 10 derniers fichiers et rattachement
+  automatique de la barre flottante après re-rendu SPA (`ensureBarAttached`). Le
+  service worker applique un délai `/status` de `6500 ms` et tolère **3 échecs
+  consécutifs** avant bascule à `Watcher OFF` (sauf `/shutdown` ou démarrage à froid).
+- **Détection des fichiers cités (`3.30`, `3.36`, `3.37`) & débordements (`SpillDetector`)** :
+  réinjection dynamique de `file_request_detector.js`, sélection du dernier tour
+  assistant contenant des candidats de fichiers sur Google AI Mode, ancrage compact
+  en pied de bulle (`align-self: flex-start; height: auto`), affichage intégral des
+  noms courts, filtrage de `INSTRUCTIONS_IA.md` et des fichiers déjà livrés en blocs
+  `FILE`/`FILE_PART`, suppression immédiate avec mémorisation de signature à l'envoi.
+- **Workflow Git (`3.31`) & export (`ProjectExporter`, `3.37`)** : nettoyage silencieux
+  des URLs et fins de ligne dans `/git-diff`, mise à jour documentaire avant
+  `COMMIT_MESSAGE`, cache mémoire (`10 s`) sur `preview_all_modes` (`ProjectExportRunner`),
+  découpage automatique des exports volumineux en lots enchaînés (≤ `180k` tokens sur
+  Google AI Mode, ≤ `22k` tokens sur DeepSeek, avec fusion d'un dernier reliquat < 15 %)
+  et blocage d'envoi si pièce jointe absente.
 - **Évolutions cibles planifiées** : consignées dans `docs/TODO_3_POPINS_ET_WORKFLOW.md`
   (tâches `3.34` à `3.4`) et `docs/TODO_2_QUALITE_ET_TESTS.md` (`2.2`).
