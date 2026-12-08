@@ -32,6 +32,8 @@ test("En-têtes projet sur les popins, fermeture auto Export/Git (Diff seul vs C
 
   const sandbox = {
     window: {},
+    require,
+    __dirname: EXTENSION_DIR,
     Node: { ELEMENT_NODE: 1, TEXT_NODE: 3 },
     document: { createElement: makeNode, createTextNode: (t) => ({ textContent: t }), body: { appendChild(n) { bodyChildren.push(n); } } },
     chrome: {
@@ -47,7 +49,7 @@ test("En-têtes projet sur les popins, fermeture auto Export/Git (Diff seul vs C
     setTimeout: () => 1, clearTimeout() {}
   };
   vm.createContext(sandbox);
-  for (const mod of ["spill_heuristics.js", "spill_detector.js", "panel_drag_helper.js", "export_menu.js", "git_panel.js", "todo_panel.js", "event_history_panel.js", "test_args_menu.js", "suite_banner.js", "suite_prompt_detector.js", "block_verifier.js"]) {
+  for (const mod of ["spill_heuristics.js", "spill_detector.js", "panel_drag_helper.js", "prompt_templates.js", "export_menu.js", "git_panel.js", "todo_panel.js", "event_history_panel.js", "test_args_menu.js", "suite_banner.js", "suite_prompt_detector.js", "block_verifier.js"]) {
     vm.runInContext(fs.readFileSync(path.join(EXTENSION_DIR, mod), "utf-8"), sandbox);
   }
   const fakeChat = { dropFile() {}, insertPrompt(txt) { sentPrompts.push(txt); return true; } };
@@ -65,15 +67,14 @@ test("En-têtes projet sur les popins, fermeture auto Export/Git (Diff seul vs C
   const diffOnlyBtn = gitMgr.panelEl.children.at(2).children.at(1);
   const commitBtn = gitMgr.panelEl.children.at(2).children.at(2);
   assert.equal(diffOnlyBtn.textContent, "📤 Diff seul et fermer");
-  assert.equal(commitBtn.textContent, "💬 Diff + Commit et fermer");
+  assert.equal(commitBtn.textContent, "📝 Diff -> Docs & Commit");
   diffOnlyBtn.listeners.click({ preventDefault() {}, stopPropagation() {} });
   assert.equal(gitMgr.panelEl, null);
   assert.ok(sentPrompts.at(-1).includes("ne génère pas de message de commit"));
-
   gitMgr.open([{ status: "M", path: "app.py" }], "ContactsNormalizer");
   gitMgr.panelEl.children.at(2).children.at(2).listeners.click({ preventDefault() {}, stopPropagation() {} });
   assert.equal(gitMgr.panelEl, null);
-  assert.ok(sentPrompts.at(-1).includes("=== COMMIT_MESSAGE ==="));
+  assert.ok(sentPrompts.at(-1).includes("toute la documentation impactée"));
 
   const todoMgr = new sandbox.window.GmcTodoPanelManager(fakeChat);
   todoMgr.open("TODO.md", "- [ ] A", "DocumentExtractor");

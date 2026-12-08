@@ -16,7 +16,7 @@ test("Cycle automatique complet (1re copie manuelle, streaming, budget 75%, 12 t
   const makeProseTurn = () => ({ closest: () => null, children: [], querySelectorAll: () => (proseText ? [{ textContent: proseText, closest: () => null, children: [] }] : []), get textContent() { return proseText; } });
   const stopStreamBtn = { offsetParent: {}, disabled: false, closest: () => null };
   const sandbox = {
-    window: {}, Node: { ELEMENT_NODE: 1, TEXT_NODE: 3 },
+    window: {}, require, __dirname: EXTENSION_DIR, Node: { ELEMENT_NODE: 1, TEXT_NODE: 3 },
     navigator: { clipboard: { writeText: async () => {} } },
     document: {
       addEventListener() {}, createElement: makeBtn, body: { appendChild() {} },
@@ -29,7 +29,7 @@ test("Cycle automatique complet (1re copie manuelle, streaming, budget 75%, 12 t
     setTimeout(fn) { timers.push(fn); return timers.length; }, clearTimeout() {}
   };
   vm.createContext(sandbox);
-  for (const mod of ["spill_heuristics.js", "spill_detector.js", "git_panel.js", "event_history_panel.js", "test_panel.js", "test_actions.js", "suite_banner.js", "block_verifier.js", "block_controls_ui.js", "block_manager.js", "cycle_directives.js", "cycle_automation.js", "content_automation.js", "build_package_runner.js", "content_events.js"]) {
+  for (const mod of ["spill_heuristics.js", "spill_detector.js", "prompt_templates.js", "git_panel.js", "event_history_panel.js", "test_panel.js", "test_actions.js", "suite_banner.js", "block_verifier.js", "block_controls_ui.js", "block_manager.js", "cycle_directives.js", "cycle_automation.js", "content_automation.js", "build_package_runner.js", "content_events.js"]) {
     vm.runInContext(fs.readFileSync(path.join(EXTENSION_DIR, mod), "utf-8"), sandbox);
   }
   const els = { statusPill: makeBtn(), autoSyntaxBtn: makeBtn(), autoTestBtn: makeBtn(), purgeBtn: makeBtn(), eventPill: makeBtn(), commitMsgBtn: makeBtn(), gitBtn: makeBtn(), exportBtn: makeBtn(), testsBtn: makeBtn(), testLogBtn: makeBtn(), yesBtn: makeBtn(), nextBtn: makeBtn(), excuseBtn: makeBtn() };

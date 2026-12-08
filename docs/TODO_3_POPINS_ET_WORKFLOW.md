@@ -1,5 +1,19 @@
 # Lot 3 — Ergonomie des popins, tests, workflow Git & jauge T6
 
+- [ ] **3.33 [COMPOSER CHEVAUCHEMENT] Éviter le chevauchement de la pastille budget et des boutons rapides après re-rendu du compositeur**
+  (`ChromeAI/composer_ui.js`, `ChromeAI/styles.css`,
+  `ChromeAI/tests/extension_composer_attacher.test.js`) :
+  - *Problème constaté* : après l'envoi d'un message ou l'apparition d'une puce native (`Canvas ×`) dans la barre inférieure du compositeur, le conteneur du compositeur se rétrécit ou se re-rend, faisant chevaucher `📊 ~120.4k / 1M tok` sur le bouton `🎲 Excuse` et l'icône micro/envoi.
+  - *Attendus* :
+    1. Détecter le manque de largeur disponible dans la ligne inférieure du compositeur (`flex-wrap: wrap` / `gap` propre ou bascule automatique en rangée dédiée `.gmc-composer-below` sous le compositeur dès que la largeur est contrainte ou qu'une puce native `Canvas ×` est présente).
+    2. Empêcher tout `position: absolute` ou débordement négatif (`margin-left`) sur `.gmc-budget-pill` et `.gmc-composer-quick-group`, et couvrir ce cas de re-rendu par un test unitaire.
+- [ ] **3.32 [MENU + GIT DIFF] Empêcher l'ouverture inopinée du menu natif `+` lors du clic sur `📝 Diff -> Docs & Commit`**
+  (`ChromeAI/git_panel.js`, `ChromeAI/file_attacher.js`,
+  `ChromeAI/tests/extension_composer_attacher.test.js`) :
+  - *Problème constaté* : après clic sur `📝 Diff -> Docs & Commit`, la popin `Modifications Git` se ferme avant le rappel asynchrone `GIT_DIFF_SELECTED` ; lorsque `this.chat.dropFile(diffName, diffContent, false)` est appelé ensuite, le menu natif `+` (`Ajouter des images / Ajouter des fichiers`) s'ouvre et reste affiché par-dessus le compositeur.
+  - *Attendus* :
+    1. Attacher le diff sans ouvrir le menu déroulant natif `+` (utiliser `dropFileVerified` / dépôt direct sur `<input type="file">` ou `DragEvent` sans cliquer sur le bouton `+`, ou refermer immédiatement le menu `+` via `Escape` / bouclier `plusMenuGuardUntil`).
+    2. Couvrir ce scénario par un test unitaire dans `extension_composer_attacher.test.js`.
 - [ ] **3.30 [FICHIERS CITÉS UX] Liste visible des fichiers détectés & nettoyage instantané à l'envoi**
   (`ChromeAI/file_request_detector.js`, `ChromeAI/content.js`,
   `ChromeAI/tests/extension_file_request.test.js`) :
@@ -16,20 +30,6 @@
   - *Attendus* :
     1. Détecter les chemins de fichiers de tests dans `event_history_panel.js` et afficher un bouton d'action rapide à côté du fichier dans `Suivi d'assemblage`.
     2. Transmettre ce fichier cible à `POST /run-tests` (`test_actions.js` -> `test_runner_api.py`) pour n'exécuter que les tests de ce module (sans `--min-coverage`).
-- [ ] **3.25 [GIT WORKFLOW] Sécuriser le périmètre exact du `git commit` (interdire `git add -A` involontaire)**
-  (`ChromeAI/git_panel.js`, `ChromeAI/bg_routes.js`,
-  `watch_clipboard/clipboard_watcher/git_api.py`,
-  `watch_clipboard/clipboard_watcher/http_routes_post.py`) :
-  - *Problème* : lors d'un diff partiel (fichiers cochés dans `Modifications Git`), si `savedGitSelectedFiles` est vide/désynchronisé ou si `project` n'est pas propagé, `GitOperations._execute_commit` bascule silencieusement sur `git add -A` sur tout le dépôt au lieu de commiter uniquement les fichiers validés.
-  - *Attendus* :
-    1. Supprimer le repli silencieux `git add -A` sans chemin dans `GitOperations._execute_commit` : exiger une liste explicite de fichiers validés (ou au minimum restreindre au sous-projet actif après confirmation), et retourner une erreur explicite si aucun fichier cible n'est fourni.
-    2. Persister la sélection par projet (`savedGitSelectedFilesByProject`) dans `git_panel.js`, l'afficher dans le bouton/confirmation de commit (`📋✅ Commit (N fichier(s))`) et refuser le commit si la sélection est vide ou a divergé.
-- [ ] **3.18 Réponse autonome de `Cycle ON` aux demandes de renvoi**
-  (`ChromeAI/cycle_directives.js`, `ChromeAI/cycle_automation.js`) :
-  - Détecter les questions fermées demandant s'il faut renvoyer des parties (`veux-tu que je renvoie`, `dois-je renvoyer`, `k/N`) et croiser avec `watcherState.recentEvents` :
-    - Si `[OK]` ou `[COMPLET]` : répondre que le fichier est déjà complet sur disque et passer à la suite.
-    - Si `[ATTENTE]` : réclamer uniquement les parties manquantes.
-    - Si `[SYNTAXE]` ou `[TRUNC]` : exiger la réémission intégrale.
 - [ ] **3.20 Notification explicite des pauses volontaires de `Cycle ON`**
   (`ChromeAI/cycle_automation.js`, `ChromeAI/suite_banner.js`,
   `ChromeAI/content_automation.js`) :

@@ -41,6 +41,7 @@ class ContentEventsController {
       this.auto?.sendSyntaxErrorToAi();
     } else if (actionId === "commit_msg") {
       const msgPrompt = gitManager.buildCommitMessageOnlyPrompt();
+      if (!msgPrompt) return;
       blockManager.resetAutoSuiteQuota();
       tokenBudget?.recordPayload(msgPrompt);
       chatInjector.insertPrompt(msgPrompt, true);
@@ -147,8 +148,7 @@ class ContentEventsController {
     const mk = (tag, cls, txt = "") => { const e = document.createElement(tag); e.className = cls; if (txt) e.textContent = txt; return e; };
     const panel = mk("div", "gmc-git-panel gmc-start-error-panel");
     const header = mk("div", "gmc-git-panel-header", reply?.missingHost ? "⚠️ Autorisation Native Messaging requise" : "❌ Échec démarrage Watch Clipboard");
-    const body = mk("div", "gmc-git-panel-list");
-    body.appendChild(mk("div", "gmc-git-item-row", detail));
+    const body = mk("div", "gmc-git-panel-list"); body.appendChild(mk("div", "gmc-git-item-row", detail));
     const actions = mk("div", "gmc-git-panel-actions");
     if (installCmd) {
       body.append(mk("div", "gmc-git-item-row", "Exécute cette commande dans PowerShell pour enregistrer l'ID de l'extension :"), mk("pre", "gmc-test-output-pre", installCmd));
@@ -166,26 +166,22 @@ class ContentEventsController {
   startWatcherFromPill() {
     const { els, sendBgMessage } = this.ctx;
     if (this.ctx.getWatcherState()?.running || this.ctx.isStarting()) return;
-    this.auto?.enableAutoFixOnStart();
-    this.ctx.setStarting(true);
-    els.statusPill.textContent = "⏳ Démarrage...";
+    this.auto?.enableAutoFixOnStart(); this.ctx.setStarting(true); els.statusPill.textContent = "⏳ Démarrage...";
     chrome.storage?.local?.get?.(["savedExtraArgs"], (res) => {
       sendBgMessage({ type: "START_WATCHER", targetDir: ".", extraArgs: (res?.savedExtraArgs || "").trim() }, (reply) => {
         this.ctx.setStarting(false);
-        if (reply?.state) this.handleStateUpdate(reply.state);
-        else this.ctx.updateIndicators();
+        if (reply?.state) this.handleStateUpdate(reply.state); else this.ctx.updateIndicators();
         if (!reply?.ok || (reply?.state && !reply.state.running)) ContentEventsController.showStartErrorDialog(reply || {});
       });
     });
   }
 
-  /** Attache les bascules Auto-fix et Cycle ON/OFF. */
+  /** Attache les bascules Auto-fix et Cycle ON/OFF et les raccourcis clavier. */
   bindAutoToggles() {
-    const { els, updateIndicators } = this.ctx;
+    const { els, updateIndicators, blockManager, chatInjector } = this.ctx;
     els.autoSyntaxBtn?.addEventListener("click", () => {
       if (!this.auto) return;
-      this.auto.autoFixEnabled = !this.auto.autoFixEnabled;
-      this.auto.resetSyntaxAttempts("");
+      this.auto.autoFixEnabled = !this.auto.autoFixEnabled; this.auto.resetSyntaxAttempts("");
       chrome.storage?.local?.set?.({ gmcAutoFix: this.auto.autoFixEnabled });
       if (this.auto.autoFixEnabled && this.ctx.getWatcherState()?.hasSyntaxError) this.handleStateUpdate(this.ctx.getWatcherState());
       updateIndicators?.();
@@ -195,14 +191,8 @@ class ContentEventsController {
       this.auto.autoCycleEnabled = !this.auto.autoCycleEnabled;
       if (this.auto.cycle) { this.auto.cycle.lastRedBlockSig = ""; this.auto.cycle.lastPromptSig = ""; }
       chrome.storage?.local?.set?.({ gmcAutoCycle: this.auto.autoCycleEnabled });
-      this.syncToggleButtons();
-      if (this.auto.autoCycleEnabled) this.processScannedBlocks();
+      this.syncToggleButtons(); if (this.auto.autoCycleEnabled) this.processScannedBlocks();
     });
-  }
-
-  /** Attache les raccourcis clavier globaux Alt+P / Alt+S / Alt+T. */
-  bindKeyboardShortcuts() {
-    const { els, blockManager, chatInjector } = this.ctx;
     document.addEventListener("keydown", (e) => {
       if (!e.altKey || e.ctrlKey || e.metaKey) return;
       const k = e.key.toLowerCase();
@@ -215,7 +205,7 @@ class ContentEventsController {
   /** Attache tous les écouteurs de clics de la barre flottante. */
   bindAll() {
     const { els, blockManager, chatInjector, gitManager, testActions, eventHistoryPanel, tokenBudget, promptTemplates } = this.ctx;
-    this.auto?.loadPrefs(); this.bindAutoToggles(); this.bindKeyboardShortcuts();
+    this.auto?.loadPrefs(); this.bindAutoToggles();
     els.projectSelect?.addEventListener("change", () => this.switchActiveProject(els.projectSelect.value));
     els.budgetPill?.addEventListener("click", () => this.verifyTokenEstimateWithAi());
     els.newChatBtn?.addEventListener("click", () => this.openFreshChat());
@@ -223,6 +213,7 @@ class ContentEventsController {
     els.statusPill?.addEventListener("click", () => this.startWatcherFromPill());
     els.commitMsgBtn?.addEventListener("click", () => {
       const p = gitManager.buildCommitMessageOnlyPrompt();
+      if (!p) return;
       blockManager.resetAutoSuiteQuota(); tokenBudget?.recordPayload(p); chatInjector.insertPrompt(p, true); this.ctx.clearCommitMsgFlag();
     });
     els.eventPill?.addEventListener("click", (e) => { e?.preventDefault?.(); e?.stopPropagation?.(); eventHistoryPanel?.toggle(() => this.ctx.getWatcherState()); });

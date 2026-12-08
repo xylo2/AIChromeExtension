@@ -143,6 +143,30 @@ class GitOperations:
             git_root, self._run, self._is_within_allowed_roots, target_files
         )
 
+    def repair_files_and_read_bundle(
+        self, files: List[str]
+    ) -> Tuple[bool, str, List[str], str]:
+        """Répare les URLs et normalise les fichiers ciblés puis retourne leur contenu."""
+        git_root: Optional[str] = self._resolve_root()
+        base_root: str = git_root or os.path.realpath(self.target_dir)
+        safe_files: List[str] = filter_valid_git_paths(
+            base_root, files, self._is_within_allowed_roots
+        )
+        if not safe_files:
+            return False, "", [], "Aucun fichier valide à réparer."
+        self._run_precommit_cleanup(base_root, safe_files)
+        sections: List[str] = []
+        read_paths: List[str] = []
+        for rel in safe_files:
+            full_p: str = os.path.realpath(os.path.join(base_root, rel))
+            if not os.path.isfile(full_p):
+                continue
+            with open(full_p, "r", encoding="utf-8", errors="replace") as f_in:
+                sections.append(f"--- {rel} ---\n{f_in.read()}")
+            read_paths.append(rel)
+        if not sections:
+            return False, "", [], "Aucun fichier existant trouvé sur disque."
+        return True, "\n\n".join(sections), read_paths, ""
     def _execute_commit(
         self, git_root: str, env: Dict[str, str], message: str, files: Optional[List[str]]
     ) -> Tuple[bool, str]:
@@ -175,6 +199,7 @@ class GitOperations:
         )
         out: str = (proc.stdout or proc.stderr or "").strip()
         return (True, out) if proc.returncode == 0 else (False, out or "Échec de git commit.")
+
     def _execute_push(
         self, git_root: str, env: Dict[str, str], remote: str, branch: str
     ) -> Tuple[bool, str]:

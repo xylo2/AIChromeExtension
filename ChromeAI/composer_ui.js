@@ -29,23 +29,16 @@ class ComposerQuickButtonsManager {
     this.tokenPillEl.className = "gmc-budget-pill";
     this.tokenPillEl.textContent = "📊 0 / 1M tok";
     this.tokenPillEl.addEventListener?.("click", () => {
-      if (this.budget) {
-        this.budget.reset();
-        this.syncTokenPillDisplay();
-      }
+      if (this.budget) { this.budget.reset(); this.syncTokenPillDisplay(); }
     });
   }
 
   /** Tire aléatoirement une excuse humoristique de développeur. */
-  pickExcuse() {
-    return this.EXCUSES.at(Math.floor(Math.random() * this.EXCUSES.length));
-  }
+  pickExcuse() { return this.EXCUSES.at(Math.floor(Math.random() * this.EXCUSES.length)); }
 
   /** Met à jour le texte, la couleur et l'infobulle de tokenPillEl. */
   syncTokenPillDisplay(explicitLevel = null) {
-    const info = this.budget
-      ? this.budget.formatBadgeState()
-      : { level: "pass", label: "📊 0 / 1M tok", title: "" };
+    const info = this.budget ? this.budget.formatBadgeState() : { level: "pass", label: "📊 0 / 1M tok", title: "" };
     const lvl = explicitLevel || info.level || "pass";
     this.tokenPillEl.textContent = info.label;
     if (info.title) this.tokenPillEl.title = info.title;
@@ -61,7 +54,8 @@ class ComposerQuickButtonsManager {
       return { id: "fix_syntax", label: "🚨 Corriger syntaxe", title: "Envoyer l'erreur de syntaxe à l'IA" };
     }
     if (/^\[(?:ATTENTE|BLOQU[EÉ])\]/i.test(rawEv)) return null;
-    if (canCommitMsg) {
+    const hasCommitBlock = typeof document !== "undefined" && Boolean(document.querySelector?.(".gmc-commit-action-bar"));
+    if (canCommitMsg && !hasCommitBlock) {
       return { id: "commit_msg", label: "💬 Générer commit", title: "Demander le message de commit à l'IA" };
     }
     return null;
@@ -163,12 +157,8 @@ class ComposerQuickButtonsManager {
     const rightTarget = rightBtn || (allBtns.length >= 2 ? allBtns.at(-1) : null);
     if (!rightTarget?.parentElement) return;
     let anchor = rightTarget;
-    while (anchor.parentElement && anchor.parentElement !== composerBox && anchor.parentElement.children.length <= 1) {
-      anchor = anchor.parentElement;
-    }
-    if (anchor.parentElement && (pillEl.parentElement !== anchor.parentElement || pillEl.nextSibling !== anchor)) {
-      anchor.parentElement.insertBefore(pillEl, anchor);
-    }
+    while (anchor.parentElement && anchor.parentElement !== composerBox && anchor.parentElement.children.length <= 1) anchor = anchor.parentElement;
+    if (anchor.parentElement && (pillEl.parentElement !== anchor.parentElement || pillEl.nextSibling !== anchor)) anchor.parentElement.insertBefore(pillEl, anchor);
   }
 
   /** Insère le groupe de boutons rapides à côté du bouton +. */
@@ -176,38 +166,27 @@ class ComposerQuickButtonsManager {
     let anchor = plusBtn;
     while (anchor.parentElement && anchor.parentElement !== box && !anchor.parentElement.contains(inputEl)) {
       const parent = anchor.parentElement;
-      const isShell = anchor.tagName === "BUTTON" || anchor.getAttribute?.("role") === "button" || parent.children.length <= 2;
-      if (!isShell) break;
+      if (!(anchor.tagName === "BUTTON" || anchor.getAttribute?.("role") === "button" || parent.children.length <= 2)) break;
       anchor = parent;
     }
     const row = anchor.parentElement;
     if (anchor.nextElementSibling?.contains?.(inputEl) && box.parentElement) {
-      if (this.groupEl.parentElement !== box.parentElement || box.nextSibling !== this.groupEl) {
-        this.groupEl.classList.add("gmc-composer-below");
-        box.parentElement.insertBefore(this.groupEl, box.nextSibling);
-      }
+      if (this.groupEl.parentElement !== box.parentElement || box.nextSibling !== this.groupEl) { this.groupEl.classList.add("gmc-composer-below"); box.parentElement.insertBefore(this.groupEl, box.nextSibling); }
       return;
     }
-    if (row && (this.groupEl.parentElement !== row || anchor.nextSibling !== this.groupEl)) {
-      this.groupEl.classList.remove("gmc-composer-below");
-      row.insertBefore(this.groupEl, anchor.nextSibling);
-    }
+    if (row && (this.groupEl.parentElement !== row || anchor.nextSibling !== this.groupEl)) { this.groupEl.classList.remove("gmc-composer-below"); row.insertBefore(this.groupEl, anchor.nextSibling); }
   }
 
   /** Localise le conteneur global du compositeur englobant +, saisie et micro/envoi. */
   findFullComposerBox(inputEl) {
-    let box = inputEl.parentElement;
-    let firstWithPlus = null;
+    let box = inputEl.parentElement, firstWithPlus = null;
     for (let depth = 0; depth < 9 && box; depth++) {
-      const tag = String(box.tagName || "").toUpperCase();
-      if (["BODY", "HTML", "MAIN", "ARTICLE"].includes(tag)) break;
+      if (["BODY", "HTML", "MAIN", "ARTICLE"].includes(String(box.tagName || "").toUpperCase())) break;
       if (box.querySelector?.("[data-scope-id='turn'], [data-aim-turn], [data-turn-id], .ds-message, .ds-markdown")) break;
       const plusBtn = this.findComposerAttachButton(box, inputEl);
       if (plusBtn && box.contains(plusBtn) && box.contains(inputEl)) {
         if (!firstWithPlus) firstWithPlus = { box, plusBtn };
-        const rightBtn = this.findComposerMicButton(box);
-        const nativeBtns = this.getNativeComposerButtons(box);
-        if (rightBtn || nativeBtns.length >= 2) return { box, plusBtn };
+        if (this.findComposerMicButton(box) || this.getNativeComposerButtons(box).length >= 2) return { box, plusBtn };
       }
       box = box.parentElement;
     }
@@ -216,29 +195,17 @@ class ComposerQuickButtonsManager {
 
   /** Monte les boutons rapides près du +, teinte le compositeur et place la pastille près du micro. */
   mount(externalPill = null, explicitLevel = null) {
-    document.querySelectorAll(".gmc-composer-quick-group").forEach((el) => {
-      if (el !== this.groupEl) el.remove?.();
-    });
+    document.querySelectorAll(".gmc-composer-quick-group").forEach((el) => { if (el !== this.groupEl) el.remove?.(); });
     const pillEl = externalPill || this.tokenPillEl;
-    if (!this.hasStartedConversation()) {
-      this.groupEl.remove?.();
-      pillEl?.remove?.();
-      return;
-    }
+    if (!this.hasStartedConversation()) { this.groupEl.remove?.(); pillEl?.remove?.(); return; }
     this.groupEl.style.display = "inline-flex";
     const inputEl = this.chat.findChatInputElement();
-    if (!this.isBottomComposer(inputEl)) {
-      this.attachToFloatingBar();
-      return;
-    }
+    if (!this.isBottomComposer(inputEl)) { this.attachToFloatingBar(); return; }
     const found = this.findFullComposerBox(inputEl);
     if (found?.plusBtn?.parentElement && found.box.contains(found.plusBtn)) {
       this.trackManualAttachments();
       const lvl = this.syncTokenPillDisplay(explicitLevel);
-      if (externalPill && externalPill !== this.tokenPillEl) {
-        externalPill.textContent = this.tokenPillEl.textContent;
-        externalPill.title = this.tokenPillEl.title;
-      }
+      if (externalPill && externalPill !== this.tokenPillEl) { externalPill.textContent = this.tokenPillEl.textContent; externalPill.title = this.tokenPillEl.title; }
       this.applyComposerTint(found.box, lvl);
       this.mountBudgetPillNearMic(found.box, pillEl);
       this.insertQuickGroupNearPlus(found.box, found.plusBtn, inputEl);

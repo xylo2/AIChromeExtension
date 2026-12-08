@@ -7,8 +7,10 @@ const fs = require("node:fs");
 const path = require("node:path");
 const vm = require("node:vm");
 
+const EXTENSION_DIR = path.resolve(__dirname, "..");
+
 function loadPromptTemplatesClass() {
-  const code = fs.readFileSync(path.join(__dirname, "..", "prompt_templates.js"), "utf8");
+  const code = fs.readFileSync(path.join(EXTENSION_DIR, "prompt_templates.js"), "utf8");
   const created = [];
   const makeNode = (tag) => {
     const el = {
@@ -28,6 +30,8 @@ function loadPromptTemplatesClass() {
   };
   const sandbox = {
     window: { innerWidth: 1280, innerHeight: 800 },
+    require,
+    __dirname: EXTENSION_DIR,
     document: {
       createElement: makeNode,
       body: { appendChild: (el) => el }

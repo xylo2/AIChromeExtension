@@ -115,6 +115,10 @@ class _StatusRequestHandler(StatusHttpMixin, BaseHTTPRequestHandler):
     def _git_diff_selected(self, files: List[str], project: str = "") -> Tuple[bool, str, str]:
         """Construit le diff compact des fichiers sélectionnés du projet actif."""
         return self._git_ops(project).diff_selected(files)
+
+    def _git_repair_and_read(self, files: List[str], project: str = "") -> Tuple[bool, str, List[str], str]:
+        """Répare les URLs sur les fichiers ciblés et retourne leur contenu relu."""
+        return self._git_ops(project).repair_files_and_read_bundle(files)
     @staticmethod
     def _format_git_push_error(raw_output: str) -> str:
         """Formate le message d'erreur retourné lors d'un échec de git push."""

@@ -122,7 +122,6 @@ class BgMessageRouter {
       RESOLVE_REQUESTED_FILES: () => this.postWithProject("/resolve-requested-files", { paths: Array.isArray(message.paths) ? message.paths : [], include_tests: Boolean(message.includeTests) }, 10000, "Résolution fichiers KO.", msgProj)
     };
   }
-
   /** Construit les routes liées à l'export, Git, aux tests et au build de package. */
   buildWorkflowRoutes(message, msgProj) {
     const { prevQuery, exportBody } = this.buildExportArgs(message);
@@ -137,6 +136,7 @@ class BgMessageRouter {
       EXPORT_PROJECT: () => this.postWithProject("/export-project", exportBody, 65000, "Erreur export.", msgProj),
       GIT_STATUS: () => this.getWithProject("/git-status", msgProj),
       GIT_DIFF_SELECTED: () => this.postWithProject("/git-diff", { files: Array.isArray(message.files) ? message.files : [] }, 25000, "Erreur diff.", msgProj),
+      GIT_REPAIR_AND_READ: () => this.postWithProject("/git-repair-and-read", { files: Array.isArray(message.files) ? message.files : [] }, 20000, "Erreur réparation URLs.", msgProj),
       GIT_COMMIT: () => this.postWithProject("/git-commit", { action: "commit", message: message.message || "", files: Array.isArray(message.files) ? message.files : [] }, 30000, "Erreur commit.", msgProj),
       POLL_TEST_STREAM: () => this.getJson("/test-stream?offset=" + Number(message.offset || 0), 5000, "Flux KO."),
       STOP_PROJECT_TESTS: () => this.postJson("/run-tests-stop", {}, 8000, "Arrêt tests KO."),

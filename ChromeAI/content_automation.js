@@ -8,6 +8,9 @@ class ContentAutomationHelper {
   /** Initialise les compteurs d'auto-fix et l'assistant de cycle automatique. */
   constructor(ctx) {
     this.ctx = ctx;
+    if (this.ctx && !this.ctx.promptTemplates && window.GmcPromptTemplatesManager) {
+      this.ctx.promptTemplates = new window.GmcPromptTemplatesManager(this.ctx.sendBgMessage || null);
+    }
     this.autoFixEnabled = true;
     this.cycle = window.GmcCycleAutomationHelper ? new window.GmcCycleAutomationHelper(this) : null;
     this.lastAutoSyntaxSig = "";
@@ -98,7 +101,6 @@ class ContentAutomationHelper {
     const tries = this.autoSyntaxAttemptsByFile.get(fk) || 0;
     return tries < this.MAX_AUTO_SYNTAX_PER_FILE || Boolean(this.autoFixNoticeLabel);
   }
-
   /** Synchronise le libellé, aria-pressed et les classes CSS des boutons Auto. */
   syncToggleButtons() {
     const { els } = this.ctx;
@@ -118,6 +120,7 @@ class ContentAutomationHelper {
       els.autoTestBtn.classList.toggle("state-running", this.autoCycleEnabled && !armed);
     }
   }
+
   /** Extrait le nom de fichier depuis un événement [SYNTAXE] ou [TRUNC]. */
   extractSyntaxEventFile(evSig) {
     const m = String(evSig || "").match(/^\[(?:SYNTAXE|TRUNC)\]\s+([^\s(]+)/);
@@ -134,33 +137,26 @@ class ContentAutomationHelper {
     this.syncToggleButtons();
   }
 
-  /** Récupère l'erreur de syntaxe ou troncature et demande la réémission intégrale. */
+  /** Récupère l'erreur de syntaxe ou troncature depuis le template .md (alerte si absent). */
   sendSyntaxErrorToAi(fallbackText = "", onSent = null) {
     const { blockManager, sendBgMessage, chatInjector, tokenBudget, promptTemplates, updateIndicators } = this.ctx;
     blockManager.resetAutoSuiteQuota();
     sendBgMessage({ type: "GET_SYNTAX_ERROR" }, (res) => {
       const err = res?.syntax_error;
-      const ticks = String.fromCharCode(96).repeat(3);
       const isTrunc = err?.kind === "truncation" || /^\[TRUNC\]/i.test(String(fallbackText || ""));
       const tplId = isTrunc ? "fix_truncation" : "fix_syntax";
-      const fromTpl = (res?.ok && err?.file && promptTemplates?.render)
-        ? promptTemplates.render(tplId, { file: err.file, message: err.message || "", snippet: err.snippet || "" })
-        : "";
-      const guidance = isTrunc
-        ? "Troncature interdite : le fichier n'a pas été écrit sur disque et le cache partiel a été purgé. Redonne le code INTÉGRAL de toutes les parties (1/N à N/N, <= 65 lignes par bloc Markdown), sans commentaire d'ellipse (`...`)."
-        : "Il faut mieux découper les blocs (<= 65 lignes par bloc Markdown) pour éviter les blocs rouges de débordement et les erreurs de syntaxe. Le cache partiel a été purgé : redonne le contenu intégral du fichier cassé (toutes les parties de 1/N à N/N).";
-      const headerLabel = isTrunc ? "Troncature IA bloquée avant écriture dans" : "Erreur de syntaxe détectée dans";
-      const prompt = fromTpl || ((res?.ok && err?.file)
-        ? `${headerLabel} \x60${err.file}\x60 (${err.message}) :\n${ticks}text\n${err.snippet || ""}\n${ticks}\n${guidance}`
-        : (fallbackText ? `${fallbackText}\n${guidance}` : ""));
-      if (!prompt) return;
+      const fileVal = (res?.ok && err?.file) ? err.file : this.extractSyntaxEventFile(fallbackText);
+      const vars = { file: fileVal, message: err?.message || "", snippet: err?.snippet || "" };
+      const prompt = typeof promptTemplates?.renderOrAlert === "function"
+        ? promptTemplates.renderOrAlert(tplId, vars)
+        : (promptTemplates?.render?.(tplId, vars) || "");
+      if (!prompt) { updateIndicators?.(); return; }
       tokenBudget?.recordPayload(prompt);
       const sent = chatInjector.insertPrompt(prompt, { minDelayMs: 650, maxWaitMs: 5500 });
-      if (sent && typeof onSent === "function") onSent(err?.file || "");
+      if (sent && typeof onSent === "function") onSent(fileVal || "");
       updateIndicators?.();
     });
   }
-
   /** Signale à l'IA que les emplacements de fichiers fournis sont hors workspace. */
   sendPathErrorToAi(fallbackText = "") {
     const { blockManager, sendBgMessage, chatInjector, tokenBudget, updateIndicators } = this.ctx;

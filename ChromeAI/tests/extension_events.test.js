@@ -21,12 +21,15 @@ test("ContentEventsController active Auto-fix par défaut, gère Alt+P/S/T, Nouv
   const startHref = `${baseOrigin}/search?udm=50&mstk=abc`;
   const sandbox = {
     URL,
+    require,
+    __dirname: EXTENSION_DIR,
     window: { location: { href: startHref }, confirm: () => { confirmCalls += 1; return confirmReply; } },
     document: { addEventListener(ev, fn) { docListeners[ev] = fn; } },
     chrome: { storage: { local: { get: (_k, cb) => cb({}), set() {}, remove: (k) => { removedKey = k; } } } },
     setTimeout: () => {}
   };
   vm.createContext(sandbox);
+  vm.runInContext(fs.readFileSync(path.join(EXTENSION_DIR, "prompt_templates.js"), "utf-8"), sandbox);
   vm.runInContext(fs.readFileSync(path.join(EXTENSION_DIR, "git_commit_ui.js"), "utf-8"), sandbox);
   vm.runInContext(fs.readFileSync(path.join(EXTENSION_DIR, "content_automation.js"), "utf-8"), sandbox);
   vm.runInContext(fs.readFileSync(path.join(EXTENSION_DIR, "content_events.js"), "utf-8"), sandbox);

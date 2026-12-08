@@ -53,9 +53,7 @@ class EventHistoryPanelManager {
     return (Array.isArray(events) ? events : []).map((e) => String(e || "").trim()).filter((e) => this.isNonFunctionalStatus(e));
   }
   /** Ferme la popin de diff .prev si elle est ouverte. */
-  closeDiffModal() {
-    if (this.diffPanelEl) { this.diffPanelEl.remove(); this.diffPanelEl = null; }
-  }
+  closeDiffModal() { if (this.diffPanelEl) { this.diffPanelEl.remove(); this.diffPanelEl = null; } }
 
   /** Ferme et détruit la fenêtre d'historique sur clic du bouton Fermer. */
   close() {
@@ -132,9 +130,7 @@ class EventHistoryPanelManager {
   /** Construit un bouton d'action compact pour une ligne de suivi. */
   makeRowActionBtn(label, title, onClickFn) {
     const btn = document.createElement("button");
-    btn.type = "button";
-    btn.className = "gmc-event-action-btn";
-    btn.textContent = label;
+    btn.type = "button"; btn.className = "gmc-event-action-btn"; btn.textContent = label;
     if (title) btn.title = title;
     btn.addEventListener("click", (e) => { e.stopPropagation(); onClickFn(); });
     return btn;
@@ -149,17 +145,14 @@ class EventHistoryPanelManager {
     row.className = "gmc-git-item-row gmc-event-row";
     row.style.borderLeft = isBad ? "3px solid #ef4444" : (isLocked ? "3px solid #f59e0b" : "3px solid #22c55e");
     row.style.color = isBad ? "#fca5a5" : "#e2e8f0";
-    const lbl = document.createElement("span");
-    lbl.className = "gmc-git-item-path";
+    const lbl = document.createElement("span"); lbl.className = "gmc-git-item-path";
     const tags = [isLocked ? "[🔒]" : "", isStaged ? "[⏸️ .staged]" : "", hasPrev ? "[🔍 .prev]" : ""].filter(Boolean).join(" ");
     lbl.textContent = (isBad ? "⚠️ " : (isLocked ? "🔒 " : "✅ ")) + tsPrefix + ev + (tags ? " " + tags : "");
     if (hasPrev) {
-      lbl.style.cursor = "pointer";
-      lbl.title = "Cliquer pour afficher le diff avant/après (.prev)";
+      lbl.style.cursor = "pointer"; lbl.title = "Cliquer pour afficher le diff avant/après (.prev)";
       lbl.addEventListener("click", (e) => { e.stopPropagation(); this.openPrevDiffModal(subj); });
     }
-    const btnBox = document.createElement("div");
-    btnBox.className = "gmc-event-row-actions";
+    const btnBox = document.createElement("div"); btnBox.className = "gmc-event-row-actions";
     if (hasPrev) btnBox.appendChild(this.makeRowActionBtn("↩️ Restaurer", "Restaurer la sauvegarde .prev précédente", () => this.triggerEntryAction("RESTORE_FILE_PREV", subj)));
     btnBox.append(
       this.makeRowActionBtn("🔄 Réinitialiser", "Réinitialiser l'état et purger les parties en cache", () => this.triggerEntryAction("RESET_FILE_EVENT", subj)),
@@ -208,9 +201,8 @@ class EventHistoryPanelManager {
       this.budget?.recordPayload?.(prompt);
       this.chat?.insertPrompt?.(prompt, { minDelayMs: 650, maxWaitMs: 5500 });
     };
-    if (watcherState?.hasSyntaxError && typeof this.sendBgMessage === "function") {
-      this.sendBgMessage({ type: "GET_SYNTAX_ERROR" }, (res) => dispatchPrompt(res?.ok ? res.syntax_error : null));
-    } else dispatchPrompt(null);
+    if (watcherState?.hasSyntaxError && typeof this.sendBgMessage === "function") this.sendBgMessage({ type: "GET_SYNTAX_ERROR" }, (res) => dispatchPrompt(res?.ok ? res.syntax_error : null));
+    else dispatchPrompt(null);
   }
 
   /** Ouvre ou ferme la fenêtre déplaçable des derniers statuts par fichier. */

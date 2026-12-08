@@ -43,14 +43,14 @@ def _handle_post_build_or_export(handler: Any, path: str) -> bool:
         handler._send_json(200 if ok else 500, {"ok": ok, "filename": filename, "content": payload_or_err, "file_count": count, "estimated_tokens": est_tokens, "mode": export_mode} if ok else {"ok": False, "error": payload_or_err})
         return True
     return False
-
-
 def _handle_post_git(handler: Any, path: str) -> bool:
-    """Traite les routes POST liées aux opérations Git (diff, commit, push)."""
+    """Traite les routes POST liées aux opérations Git (diff avec fix URLs, commit, push)."""
     if path == "/git-diff":
         body_g = handler._read_json_body()
         proj_g: str = str(body_g.get("project", "")).strip()
         selected_files: List[str] = [str(x) for x in body_g.get("files")] if isinstance(body_g.get("files"), list) else []
+        if selected_files and hasattr(handler, "_git_repair_and_read"):
+            handler._git_repair_and_read(selected_files, project=proj_g)
         ok_d, diff_txt, err_d = handler._git_diff_selected(selected_files, project=proj_g)
         handler._send_json(200 if ok_d else 400, {"ok": True, "filename": "git_changes.diff.txt", "content": diff_txt, "diff": diff_txt, "file_count": len(selected_files), "estimated_tokens": ProjectExportRunner.estimate_tokens(diff_txt)} if ok_d else {"ok": False, "error": err_d})
         return True
@@ -68,6 +68,8 @@ def _handle_post_git(handler: Any, path: str) -> bool:
         handler._send_json(200 if ok_p else 400, {"ok": ok_p, "output": out_p} if ok_p else {"ok": False, "error": out_p})
         return True
     return False
+
+
 def _handle_restore_or_lock(handler: Any, path: str) -> bool:
     """Gère la restauration .prev et le verrouillage manuel 🔒/🔓."""
     if path not in ("/restore-file-prev", "/toggle-file-lock"):
