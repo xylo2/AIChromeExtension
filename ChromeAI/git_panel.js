@@ -139,7 +139,7 @@ class GitPanelManager {
     });
   }
 
-  /** Injecte les boutons post-commit (Push, Nouveau chat, Journal IA) dans la barre d'action. */
+  /** Injecte les boutons post-commit (Push, Nouveau chat) et déclenche la maj du journal IA. */
   attachPostCommitButtons(bar) {
     if (!bar.querySelector(".gmc-git-push-btn")) {
       bar.appendChild(this.uiHelper.createPushButton(bar, this));
@@ -149,11 +149,7 @@ class GitPanelManager {
       fb.classList.add("gmc-git-fresh-export-btn");
       bar.appendChild(fb);
     }
-    if (!bar.querySelector(".gmc-git-journal-btn") && this.uiHelper.createJournalButton) {
-      const jb = this.uiHelper.createJournalButton();
-      jb.classList.add("gmc-git-journal-btn");
-      bar.appendChild(jb);
-    }
+    this.uiHelper.triggerAiJournalUpdate?.();
   }
 
   /** Détecte les blocs COMMIT_MESSAGE dans la page et leur attache les boutons Commit/Push. */
@@ -163,7 +159,9 @@ class GitPanelManager {
       if (!this.spill.COMMIT_TAG_REGEX.test(this.spill.findFirstNonEmptyLine(this.spill.extractRawCode(pre)))) continue;
       pre.setAttribute("data-gmc-commit-processed", "true");
       const bar = document.createElement("div"); bar.className = "gmc-commit-action-bar";
-      const commitBtn = document.createElement("button"); commitBtn.type = "button"; commitBtn.className = "gmc-git-commit-btn"; commitBtn.textContent = "📋✅ Copier & git commit";
+      const commitBtn = document.createElement("button"); commitBtn.type = "button"; commitBtn.className = "gmc-git-commit-btn";
+      commitBtn.textContent = "📋✅ Commit & Journal IA";
+      commitBtn.title = "Copie le message, exécute git commit puis demande à l'IA de mettre à jour JOURNAL_REORIENTATIONS_IA.md";
       commitBtn.addEventListener("click", async (e) => {
         e.preventDefault(); e.stopPropagation(); e.stopImmediatePropagation?.();
         commitBtn.blur?.();
@@ -177,7 +175,7 @@ class GitPanelManager {
           if (res?.ok) {
             this.lastValidatedFiles = []; if (chrome.storage?.local?.remove) chrome.storage.local.remove("savedGitSelectedFiles").catch?.(() => {});
             this.uiHelper.preserveScroll(bar, () => {
-              commitBtn.textContent = "✅ Commit effectué & copié"; commitBtn.classList.add("state-pass"); bar.querySelector(".gmc-git-error-box")?.remove();
+              commitBtn.textContent = "✅ Commit & Journal demandés"; commitBtn.classList.add("state-pass"); bar.querySelector(".gmc-git-error-box")?.remove();
               this.attachPostCommitButtons(bar);
             }, scrollSnap);
           } else {

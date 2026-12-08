@@ -100,14 +100,12 @@ test("SpillDetector, CodeBlockManager, GitPanelManager (sans scroll au commit, 3
   gitMgr.scanCommitBlocks();
   const barEl = scrollerParent.children.at(0);
   const commitBtn = barEl.children.at(0);
+  assert.equal(commitBtn.textContent, "📋✅ Commit & Journal IA");
   await commitBtn.listeners.click({ preventDefault() {}, stopPropagation() {}, stopImmediatePropagation() {} });
   assert.equal(blurred, true);
   assert.equal(scrollerParent.scrollTop, 420);
   assert.equal(sandbox.window.scrollY, 310);
   assert.ok(scrollRestores >= 1);
-  const journalBtn = barEl.children.find((b) => String(b.className || "").includes("gmc-git-journal-btn"));
-  assert.ok(journalBtn);
-  journalBtn.listeners.click({ preventDefault() {}, stopPropagation() {} });
   assert.equal(sentJournalPrompts.length, 1);
   assert.match(sentJournalPrompts.at(0).txt, /\d{4}-\d{2}-\d{2} \d{2}:\d{2}/);
   assert.ok(sentJournalPrompts.at(0).txt.includes("JOURNAL_REORIENTATIONS_IA.md"));

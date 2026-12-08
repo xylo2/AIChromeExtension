@@ -119,29 +119,17 @@ class GitCommitUiHelper {
     return [
       `Mets à jour le fichier ${bt}JOURNAL_REORIENTATIONS_IA.md${bt} à la racine du projet actif pour la session **${stamp}** (interface : ${host}).`,
       "1. Identifie-toi explicitement (nom de l'assistant, modèle/version exacte si connue, plateforme).",
-      "2. Recense toutes les réorientations et corrections demandées durant cette session selon les 7 catégories (Format / Taille, Architecture / Code, Tests KO vrai bug, Tests KO test à revoir, Contexte / Oubli, Faux positif UX, Projet frère manqué).",
+      "2. Recense toutes les réorientations et corrections demandées durant cette session selon les 8 catégories (Format / Taille, Architecture / Code, Tests KO vrai bug, Tests KO test à revoir, Contexte / Oubli, Faux positif UX, Projet frère manqué, Micro-décision non validée).",
       "3. Ajoute la section horodatée correspondante et mets à jour les compteurs du tableau de synthèse."
     ].join("\n");
   }
 
-  /** Crée le bouton demandant à l'IA de consigner la session dans JOURNAL_REORIENTATIONS_IA.md. */
-  createJournalButton() {
-    const btn = document.createElement("button");
-    btn.type = "button";
-    btn.className = "gmc-git-btn-verify";
-    btn.textContent = "📊 Mettre à jour journal IA";
-    btn.title = "Demande à l'IA de consigner les réorientations de cette session avec l'horodatage exact";
-    btn.addEventListener("click", (e) => {
-      e.preventDefault();
-      e.stopPropagation();
-      btn.blur?.();
-      if (this.chat?.insertPrompt) {
-        this.chat.insertPrompt(this.buildAiJournalPrompt(), true);
-        btn.disabled = true;
-        btn.textContent = "✅ Demande envoyée";
-      }
-    });
-    return btn;
+  /** Envoie automatiquement à l'IA la demande de mise à jour du journal après un commit. */
+  triggerAiJournalUpdate() {
+    if (!this.chat?.insertPrompt) {
+      return false;
+    }
+    return Boolean(this.chat.insertPrompt(this.buildAiJournalPrompt(), true));
   }
 
   /** Crée le bouton ouvrant un nouveau chat vierge avec déclenchement automatique d'export. */
