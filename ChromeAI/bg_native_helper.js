@@ -43,7 +43,7 @@ class BgNativeHelper {
           if (this.shouldKeepLifecyclePort) this.ensureLifecyclePort();
         }, 1200);
       });
-      port.postMessage?.({ action: "watch_lifecycle", port: 18765, grace_sec: 2.0 });
+      port.postMessage?.({ action: "watch_lifecycle", port: 18765, grace_sec: 5.0 });
     } catch (_err) {
       this.lifecyclePort = null;
     }

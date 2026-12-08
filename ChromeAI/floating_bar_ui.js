@@ -109,7 +109,6 @@ class FloatingBarUiHelper {
     els.consignesBtn = mkQuick("gmc-composer-consignes", "⚡ Consignes ▾", "Insérer une consigne dans le champ (sans envoyer)");
     els.excuseBtn = mkQuick("gmc-composer-excuse", "🎲 Excuse", "Insérer une excuse");
   }
-
   /** Met à jour les options du sélecteur déroulant de projets. */
   static renderProjectOptions(selectEl, projects, activeProj) {
     const cleanActive = String(activeProj || "").trim();
@@ -124,14 +123,12 @@ class FloatingBarUiHelper {
     for (const pName of allNames) selectEl.appendChild(Object.assign(document.createElement("option"), { value: pName, textContent: "📂 " + pName }));
     selectEl.value = cleanActive;
   }
-
   /** Rattache la barre flottante au body si un re-rendu SPA l'a détachée. */
   static ensureBarAttached(floatingBar) {
     if (floatingBar && typeof document !== "undefined" && document.body?.appendChild && (floatingBar.isConnected === false || !floatingBar.parentElement)) {
       document.body.appendChild(floatingBar);
     }
   }
-
   /** Synchronise la visibilité des boutons, badges et rangées de la barre flottante. */
   static syncBarVisibility(ctx) {
     const { floatingBar, projectRow, testsRow, domRow, els, watcherState, isStartingWatcher, tokenBudget, blockManager, canRequestCommitMsg, todoPanel, testActions, eventsCtrl, eventHistoryPanel } = ctx;
@@ -187,21 +184,31 @@ class FloatingBarUiHelper {
     toggleRow(testsRow, [els.testsBtn, els.rerunFailedBtn, els.testLogBtn, els.coverageBtn]);
     toggleRow(domRow, [els.eventPill, els.purgeBtn]);
   }
-
   /** Attache les écouteurs Chrome/DOM de cycle de vie et la boucle de scrutin. */
   static bindPageLifecycle(opts) {
     const { isAlive, eventsCtrl, chatInjector, getWatcherState, refreshState, scanAll, floatingBar, stopOrphanedInstance, tokenBudget, updateIndicators, composerUi, chunkSender } = opts;
+    let keepAlivePort = null;
+    const ensureSwPort = () => {
+      if (!isAlive() || keepAlivePort || typeof chrome?.runtime?.connect !== "function") return;
+      try {
+        const p = chrome.runtime.connect({ name: "gmc-keepalive" });
+        keepAlivePort = p;
+        p.onDisconnect?.addListener?.(() => { if (keepAlivePort === p) keepAlivePort = null; });
+      } catch (_err) { keepAlivePort = null; }
+    };
     if (isAlive()) {
+      ensureSwPort();
       try {
         chrome.storage?.onChanged?.addListener((changes, area) => { if (isAlive() && area === "local" && changes.watchClipboardState?.newValue) eventsCtrl.handleStateUpdate(changes.watchClipboardState.newValue); });
         chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => { if (!isAlive()) return; if (msg?.type === "WATCHER_STATE_CHANGED" && msg.state) eventsCtrl.handleStateUpdate(msg.state); if (msg?.type === "INSERT_TEST_RESULT" && msg.output) sendResponse({ inserted: chatInjector.insertTestResults(msg.output, false) }); });
       } catch (_err) {}
     }
-    document.addEventListener("visibilitychange", () => { if (isAlive() && !document.hidden) { refreshState(); if (getWatcherState()?.running) scanAll(true); } });
-    window.addEventListener("focus", () => { if (isAlive()) { refreshState(); if (getWatcherState()?.running) scanAll(true); } });
+    document.addEventListener("visibilitychange", () => { if (isAlive() && !document.hidden) { ensureSwPort(); refreshState(); if (getWatcherState()?.running) scanAll(true); } });
+    window.addEventListener("focus", () => { if (isAlive()) { ensureSwPort(); refreshState(); if (getWatcherState()?.running) scanAll(true); } });
     let lastKey = tokenBudget ? tokenBudget.getConversationKey() : "";
     const timer = setInterval(() => {
       if (!isAlive()) { floatingBar.removeAttribute("data-gmc-live"); stopOrphanedInstance(); return; }
+      ensureSwPort();
       FloatingBarUiHelper.ensureBarAttached(floatingBar);
       const curKey = tokenBudget ? tokenBudget.getConversationKey() : "";
       if (curKey !== lastKey) { lastKey = curKey; tokenBudget?.syncFromStorage(() => updateIndicators()); scanAll(true); chunkSender?.checkPendingFreshExport(); }
@@ -211,7 +218,6 @@ class FloatingBarUiHelper {
     window.__gmcStatusTimer = timer;
     return timer;
   }
-
   /** Indique si une liste de MutationRecords provient hors de l'extension. */
   static isExternalMutation(records) {
     const ownSel = ".gmc-floating-bar, .gmc-composer-quick-group, .gmc-budget-pill, .gmc-placeholder, .gmc-git-panel, .gmc-svg-preview-tooltip, .gmc-autosuite-banner, .gmc-prompt-queue-pill, .gmc-consignes-menu, .gmc-file-req-bar";
@@ -222,21 +228,19 @@ class FloatingBarUiHelper {
       return nodes.length === 0 || nodes.some((n) => n.nodeType !== 1 || !String(n.className || "").includes("gmc-"));
     });
   }
-
   /** Nettoie intégralement les éléments et attributs injectés par l'extension dans le DOM. */
   static cleanupExtensionDom(blockManager) {
     window.__gmcInitialized = false;
     for (const item of blockManager?.trackedBlocks || []) {
       if (item?.isSecondaryInGroup && item.origParent && item.el?.parentNode && item.el.parentNode !== item.origParent) item.origParent.insertBefore(item.el, item.origNextSibling || null);
     }
-const panelSel = [".gmc-floating-bar", ".gmc-composer-quick-group", ".gmc-budget-pill", ".gmc-placeholder", ".gmc-purge-btn", ".gmc-verify-btn", ".gmc-batch-purge-btn", ".gmc-git-panel", ".gmc-start-error-panel", ".gmc-commit-action-bar", ".gmc-svg-preview-tooltip", ".gmc-autosuite-banner", ".gmc-prompt-queue-pill", ".gmc-consignes-menu", ".gmc-file-req-bar"].join(", ");
-document.querySelectorAll(panelSel).forEach((node) => node.remove());
-const hiddenCls = ["gmc-collapsed-code", "gmc-spilled-hidden", "gmc-collapsed-turn", "gmc-grouped-secondary-block", "gmc-hidden-native-copy", "gmc-hidden-native-footer", "gmc-code-header-compact", "gmc-purged-code", "gmc-composer-tinted", "gmc-composer-budget-green", "gmc-composer-budget-orange", "gmc-composer-budget-red"];
-document.querySelectorAll("." + hiddenCls.join(", .")).forEach((el) => el.classList?.remove(...hiddenCls));
-document.querySelectorAll("[data-gmc-orig-lang]").forEach((el) => { if (el.dataset?.gmcOrigLang) el.textContent = el.dataset.gmcOrigLang; delete el.dataset.gmcOrigLang; });
-const attrs = ["data-gmc-processed", "data-gmc-commit-processed", "data-gmc-svg-bound", "data-gmc-hidden-card", "data-gmc-turn-state", "data-gmc-purged", "data-gmc-has-purge", "data-gmc-copy-watched"];
-document.querySelectorAll(attrs.map
-((a) => "[" + a + "]").join(", ")).forEach((el) => { attrs.forEach((a) => el.removeAttribute(a)); });
-}
+    const panelSel = [".gmc-floating-bar", ".gmc-composer-quick-group", ".gmc-budget-pill", ".gmc-placeholder", ".gmc-purge-btn", ".gmc-verify-btn", ".gmc-batch-purge-btn", ".gmc-git-panel", ".gmc-start-error-panel", ".gmc-commit-action-bar", ".gmc-svg-preview-tooltip", ".gmc-autosuite-banner", ".gmc-prompt-queue-pill", ".gmc-consignes-menu", ".gmc-file-req-bar"].join(", ");
+    document.querySelectorAll(panelSel).forEach((node) => node.remove());
+    const hiddenCls = ["gmc-collapsed-code", "gmc-spilled-hidden", "gmc-collapsed-turn", "gmc-grouped-secondary-block", "gmc-hidden-native-copy", "gmc-hidden-native-footer", "gmc-code-header-compact", "gmc-purged-code", "gmc-composer-tinted", "gmc-composer-budget-green", "gmc-composer-budget-orange", "gmc-composer-budget-red"];
+    document.querySelectorAll("." + hiddenCls.join(", .")).forEach((el) => el.classList?.remove(...hiddenCls));
+    document.querySelectorAll("[data-gmc-orig-lang]").forEach((el) => { if (el.dataset?.gmcOrigLang) el.textContent = el.dataset.gmcOrigLang; delete el.dataset.gmcOrigLang; });
+    const attrs = ["data-gmc-processed", "data-gmc-commit-processed", "data-gmc-svg-bound", "data-gmc-hidden-card", "data-gmc-turn-state", "data-gmc-purged", "data-gmc-has-purge", "data-gmc-copy-watched"];
+    document.querySelectorAll(attrs.map((a) => "[" + a + "]").join(", ")).forEach((el) => { attrs.forEach((a) => el.removeAttribute(a)); });
+  }
 }
 window.GmcFloatingBarUiHelper = FloatingBarUiHelper;

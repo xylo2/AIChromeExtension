@@ -9,11 +9,12 @@ const vm = require("node:vm");
 
 const EXTENSION_DIR = path.resolve(__dirname, "..");
 
-test("WatcherBackgroundService ouvre et reconnecte le port Native Messaging de cycle de vie (3.35)", async () => {
+test("WatcherBackgroundService maintient watch_lifecycle (5s) et gmc-keepalive (3.35, 3.41)", async () => {
   const storage = {};
   const ports = [];
   const postedMsgs = [];
   const timers = [];
+  const connectListeners = [];
   let running = true;
 
   const sandbox = {
@@ -27,8 +28,14 @@ test("WatcherBackgroundService ouvre et reconnecte le port Native Messaging de c
       : { status: 503, ok: false }),
     chrome: {
       action: { setBadgeText() {}, setBadgeBackgroundColor() {} },
-      tabs: { query: async () => [] },
+      alarms: { create() {}, onAlarm: { addListener() {} } },
+      tabs: { query: async () => [], onActivated: { addListener() {} }, onUpdated: { addListener() {} } },
+      windows: { WINDOW_ID_NONE: -1, onFocusChanged: { addListener() {} } },
       runtime: {
+        onInstalled: { addListener() {} },
+        onStartup: { addListener() {} },
+        onMessage: { addListener() {} },
+        onConnect: { addListener(fn) { connectListeners.push(fn); } },
         connectNative(hostName) {
           const listeners = [];
           const p = {
@@ -57,9 +64,20 @@ test("WatcherBackgroundService ouvre et reconnecte le port Native Messaging de c
   vm.runInContext(fs.readFileSync(path.join(EXTENSION_DIR, "background.js"), "utf-8"), sandbox);
 
   const bg = new sandbox.globalThis.GmcBackgroundService();
+  bg.start();
+  await new Promise((r) => setImmediate(r));
+  assert.equal(connectListeners.length, 1);
+  let disconnectBound = false;
+  connectListeners.at(0)({
+    name: "gmc-keepalive",
+    onDisconnect: { addListener() { disconnectBound = true; } }
+  });
+  assert.equal(disconnectBound, true);
+
   await bg.checkStatus(true);
   assert.equal(ports.length, 1);
   assert.equal(postedMsgs.at(0).action, "watch_lifecycle");
+  assert.equal(postedMsgs.at(0).grace_sec, 5.0);
 
   ports.at(0).triggerDisconnect();
   assert.equal(timers.length, 1);

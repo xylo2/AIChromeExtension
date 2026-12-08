@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Copyright (C) 2026 Utilisateur_A
-"""Tests unitaires pour l'arrêt automatique de watch_clipboard (tâche 3.35)."""
+"""Tests unitaires pour l'arrêt automatique de watch_clipboard (tâches 3.35 et 3.41)."""
 
 import io
 import json
@@ -23,10 +23,13 @@ class TestWatcherAutoExit(unittest.TestCase):
         cfg: WatcherConfig = WatcherConfig(config_path=str(ini_path))
         self.assertTrue(cfg.auto_exit_on_browser_close)
 
-    def test_watch_lifecycle_stops_watcher_when_browser_closed_on_eof(self) -> None:
-        """Vérifie watch_lifecycle dans NativeMessagingHost et stop_watcher_after_pipe_eof."""
+    def test_watch_lifecycle_stops_watcher_only_when_browser_closed(self) -> None:
+        """Vérifie watch_lifecycle et l'ignorance d'un EOF si un navigateur est actif."""
         stopped_ports: list[int] = []
-        with patch("clipboard_watcher.win32_process_helper.stop_local_watcher_http", side_effect=lambda p, _t: stopped_ports.append(p)):
+        with patch(
+            "clipboard_watcher.win32_process_helper.stop_local_watcher_http",
+            side_effect=lambda p, _t: stopped_ports.append(p),
+        ):
             self.assertTrue(
                 stop_watcher_after_pipe_eof(18765, ["tok"], "chrome.exe", lambda _exe: False, grace_sec=0.0)
             )
@@ -38,6 +41,18 @@ class TestWatcherAutoExit(unittest.TestCase):
             )
             self.assertEqual(stopped_ports, [])
 
+            with patch("clipboard_watcher.win32_process_helper.os.name", "nt"):
+                self.assertFalse(
+                    stop_watcher_after_pipe_eof(
+                        18765, ["tok"], "", lambda exe: exe == "msedge.exe", grace_sec=0.0
+                    )
+                )
+                self.assertEqual(stopped_ports, [])
+                self.assertTrue(
+                    stop_watcher_after_pipe_eof(18765, ["tok"], "", lambda _exe: False, grace_sec=0.0)
+                )
+                self.assertEqual(stopped_ports, [18765])
+        stopped_ports.clear()
         host = NativeMessagingHost(script_path="watch_clipboard.py")
         host._detect_browser_executable = lambda: "msedge.exe"  # type: ignore[method-assign]
         host._load_session_token = lambda: "tok-life"  # type: ignore[method-assign]
@@ -47,7 +62,10 @@ class TestWatcherAutoExit(unittest.TestCase):
 
         with patch("sys.stdin", fake_in), patch("sys.stdout", fake_out), patch(
             "clipboard_watcher.native_host.is_process_running", return_value=False
-        ), patch("clipboard_watcher.win32_process_helper.stop_local_watcher_http", side_effect=lambda p, _t: stopped_ports.append(p)):
+        ), patch(
+            "clipboard_watcher.win32_process_helper.stop_local_watcher_http",
+            side_effect=lambda p, _t: stopped_ports.append(p),
+        ):
             host.run_once()
             out_raw: bytes = fake_out.buffer.getvalue()
             out_len: int = struct.unpack("@I", out_raw[:4])[0]

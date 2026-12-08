@@ -52,13 +52,13 @@ class WatcherBackgroundService {
   async getApiToken() {
     return (await chrome.storage.local.get("watcherApiToken")).watcherApiToken || "";
   }
-
   /** Lit le sous-dossier projet sélectionné dans l'interface web. */
   async getActiveProject(explicitProject = null) {
     if (typeof explicitProject === "string") return explicitProject.trim();
     const stored = await chrome.storage.local.get("activeWorkspaceProject");
     return (stored.activeWorkspaceProject || "").trim();
   }
+
   /** Ajoute le paramètre ?project=... à une URL HTTP locale si un projet est actif. */
   appendProjectQuery(endpoint, project) {
     const clean = (project || "").trim();
@@ -227,6 +227,9 @@ class WatcherBackgroundService {
     setInterval(() => this.checkStatus(), this.FAST_POLL_INTERVAL_MS);
     chrome.alarms.create(this.ALARM_NAME, { periodInMinutes: 0.5 });
     refresh();
+    chrome.runtime.onConnect?.addListener((port) => {
+      if (port?.name === "gmc-keepalive") port.onDisconnect?.addListener?.(() => {});
+    });
     chrome.runtime.onInstalled.addListener(() => boot(true));
     chrome.runtime.onStartup.addListener(() => boot(false));
     chrome.alarms.onAlarm.addListener((alarm) => { if (alarm.name === this.ALARM_NAME) refresh(); });

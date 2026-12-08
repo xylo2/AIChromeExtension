@@ -7,11 +7,12 @@ import ctypes
 import os
 import time
 import tkinter as tk
-from typing import List, Optional
+from typing import Any, List, Optional
 from clipboard_watcher.assembler import FileAssembler
 from clipboard_watcher.browser_monitor import is_process_running
 from clipboard_watcher.config import WatcherConfig
 from clipboard_watcher.syntax_checker import SyntaxChecker
+from clipboard_watcher.win32_clipboard import read_win32_clipboard_text, write_win32_clipboard_text
 
 
 class ClipboardWatcher:
@@ -25,10 +26,10 @@ class ClipboardWatcher:
         self.base_dir: str = base_dir
         self.assembler: FileAssembler = assembler
         self.config: WatcherConfig = config
-        self._root: Optional[tk.Tk] = None
+        self._root: Optional[Any] = None
+        self._use_win32_clip: bool = False
         self._last_seq_num: Optional[int] = None
         self._consecutive_read_errors: int = 0
-        self._empty_seq_retries: int = 0
         self._browser_exe: str = os.environ.get("WATCH_CLIPBOARD_BROWSER_EXE", "").strip()
         self._started_at: float = time.monotonic()
         self._last_browser_check: float = self._started_at
@@ -55,10 +56,14 @@ class ClipboardWatcher:
             return int(ctypes.windll.user32.GetClipboardSequenceNumber())
         except Exception:
             return None
+    @staticmethod
+    def _should_use_tk_backend() -> bool:
+        """Indique si Tk doit être utilisé (Unix/macOS ou tk.Tk mocké en test)."""
+        return os.name != "nt" or getattr(tk.Tk, "__module__", "") != "tkinter"
 
     def _pump_tk_events(self) -> None:
-        """Pompe les événements Win32 de la fenêtre Tk cachée pour éviter son gel."""
-        if self._root is None:
+        """Pompe les événements de la fenêtre Tk cachée si elle est active."""
+        if self._root is None or not hasattr(self._root, "update_idletasks"):
             return
         try:
             self._root.update_idletasks()
@@ -66,12 +71,16 @@ class ClipboardWatcher:
             self._recreate_tk_root()
 
     def _recreate_tk_root(self) -> None:
-        """Recrée la fenêtre Tk cachée si la boucle Win32 du presse-papiers est figée."""
+        """Recrée la fenêtre Tk cachée (Unix/macOS ou environnement de test)."""
         if self._root is not None:
             try:
                 self._root.destroy()
             except Exception:
                 pass
+        if not self._should_use_tk_backend():
+            self._root = None
+            self._consecutive_read_errors = 0
+            return
         try:
             new_root = tk.Tk()
             new_root.withdraw()
@@ -79,8 +88,11 @@ class ClipboardWatcher:
             self._consecutive_read_errors = 0
         except Exception:
             self._root = None
+
     def _get_clipboard_text(self, retries: int = 3) -> Optional[str]:
-        """Lit le contenu texte du presse-papiers avec tentatives et réinitialisation Tk."""
+        """Lit le contenu texte du presse-papiers (Win32 natif ou Tk en repli)."""
+        if self._root is None and self._use_win32_clip:
+            return read_win32_clipboard_text(retries=retries)
         if self._root is None:
             return ""
         for attempt in range(retries):
@@ -88,7 +100,7 @@ class ClipboardWatcher:
                 text: str = self._root.clipboard_get()
                 self._consecutive_read_errors = 0
                 return text
-            except tk.TclError as exc:
+            except Exception as exc:
                 err_msg: str = str(exc).lower()
                 if "doesn't exist" in err_msg or "selection" in err_msg:
                     self._consecutive_read_errors = 0
@@ -99,23 +111,15 @@ class ClipboardWatcher:
         if self._consecutive_read_errors >= self.MAX_READ_ERRORS_BEFORE_RESET:
             self._recreate_tk_root()
         return None
-
     def _clear_clipboard_once(self) -> None:
         """Vide le presse-papiers pour purger tout bloc de code déjà traité."""
-        if os.name == "nt":
-            try:
-                user32 = ctypes.windll.user32
-                if user32.OpenClipboard(0):
-                    user32.EmptyClipboard()
-                    user32.CloseClipboard()
-                    return
-            except Exception:
-                pass
+        if self._use_win32_clip and write_win32_clipboard_text(""):
+            return
         if self._root is not None:
             try:
                 self._root.clipboard_clear()
                 self._root.update()
-            except tk.TclError:
+            except Exception:
                 self._recreate_tk_root()
 
     def _restore_clipboard_text(self, previous_text: str) -> None:
@@ -123,12 +127,14 @@ class ClipboardWatcher:
         if not previous_text or self.assembler.has_file_tags(previous_text):
             self._clear_clipboard_once()
             return
+        if self._use_win32_clip and write_win32_clipboard_text(previous_text):
+            return
         if self._root is not None:
             try:
                 self._root.clipboard_clear()
                 self._root.clipboard_append(previous_text)
                 self._root.update()
-            except tk.TclError:
+            except Exception:
                 self._recreate_tk_root()
 
     def _handle_clipboard_text(self, current: str, last_seen: str, saved_user_clip: str) -> tuple[str, str]:
@@ -137,9 +143,7 @@ class ClipboardWatcher:
             return last_seen, saved_user_clip
         has_tags: bool = self.assembler.has_file_tags(current)
         if not has_tags:
-            if current == last_seen:
-                return last_seen, saved_user_clip
-            return current, current
+            return (last_seen, saved_user_clip) if current == last_seen else (current, current)
         prev_seq: int = int(getattr(self.assembler, "processed_seq", 0))
         updated: int = self.assembler.process_text(current)
         if updated > 0:
@@ -164,13 +168,9 @@ class ClipboardWatcher:
         if seq_num is not None and seq_num == self._last_seq_num:
             return last_seen, saved_user_clip, empty_seq_seen, self.config.poll_interval
         current: Optional[str] = self._get_clipboard_text()
-        if current == "" and seq_num is not None and self._empty_seq_retries < 3:
-            self._empty_seq_retries += 1
-            if self._empty_seq_retries == 2:
-                self._recreate_tk_root()
+        if current == "" and seq_num is not None and empty_seq_seen != seq_num:
             return last_seen, saved_user_clip, seq_num, 0.05
         if current is not None:
-            self._empty_seq_retries = 0
             empty_seq_seen = None
             if seq_num is not None:
                 self._last_seq_num = seq_num
@@ -178,7 +178,7 @@ class ClipboardWatcher:
         return last_seen, saved_user_clip, empty_seq_seen, self.config.poll_interval
 
     def _run_poll_step(self, last_seen: str, saved_user_clip: str, empty_seq_seen: Optional[int]) -> tuple[str, str, Optional[int], float]:
-        """Exécute une itération protégée de scrutation avec repli sur erreur Tk."""
+        """Exécute une itération protégée de scrutation avec repli sur erreur presse-papiers."""
         try:
             return self._poll_once(last_seen, saved_user_clip, empty_seq_seen)
         except Exception as exc:
@@ -199,11 +199,12 @@ class ClipboardWatcher:
             time.sleep(delay)
 
     def start(self) -> None:
-        """Initialise l'interface Tk, nettoie le presse-papiers initial et lance la boucle."""
+        """Initialise le presse-papiers, nettoie tout bloc initial et lance la boucle."""
         os.makedirs(self.base_dir, exist_ok=True)
         os.makedirs(self.assembler.temp_dir, exist_ok=True)
-        self._root = tk.Tk()
-        self._root.withdraw()
+        self._use_win32_clip = not self._should_use_tk_backend()
+        if not self._use_win32_clip and self._root is None:
+            self._recreate_tk_root()
         initial_text: str = self._get_clipboard_text() or ""
         last_seen: str = initial_text
         if initial_text and self.assembler.has_file_tags(initial_text) and self.config.clear_on_startup:

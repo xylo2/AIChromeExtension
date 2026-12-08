@@ -1,5 +1,64 @@
 # Lot 3 — Ergonomie des popins, tests, workflow Git & jauge T6
 
+- [ ] **3.49 [BOUTON AFFICHER APRÈS PURGE DOM] Masquer `Afficher` ou ouvrir le fichier disque en popin**
+  (`ChromeAI/block_controls_ui.js`, `ChromeAI/turn_grouper.js`,
+  `ChromeAI/block_manager.js`, `ChromeAI/tests/extension_grouping.test.js`) :
+  - *Problème* : une fois un bloc copié et purgé du DOM (`✅ <fichier> — Contenu copié et purgé`), cliquer sur `Afficher` ne fait plus qu'ouvrir le `<pre>` remplacé par le message de purge, ce qui n'a plus d'utilité.
+  - *Micro-décision à trancher avant implémentation* :
+    - **Option A (Recommandée)** : remplacer l'action de `Afficher` après purge par **`📄 Voir disque`** (ou lecture via `READ_SAVED_FILE` / `GET /read-file`) ouvrant le contenu réellement enregistré sur disque (ou le fragment `.partK` en cache) dans une popin mobile déplaçable.
+    - **Option B** : masquer/supprimer purement et simplement le bouton `Afficher` dès que le bloc ou la ligne de groupe est marqué comme purgé (`isItemPurged(item)`).
+- [ ] **3.34 [SUPPRESSION BOUTON COMMIT COMPOSER] Retirer `💬 Générer commit` de la barre de conversation**
+  (`ChromeAI/composer_ui.js`, `ChromeAI/composer_buttons.js`, `ChromeAI/content.js`,
+  `ChromeAI/content_events.js`, `ChromeAI/floating_bar_ui.js`,
+  `ChromeAI/tests/extension_git_docs_workflow.test.js`,
+  `ChromeAI/tests/extension_budget_guided.test.js`) :
+  - *Problème* : le bouton `💬 Générer commit` dans la barre de conversation fait
+    doublon avec `💬 Message de commit` déjà présent dans la barre flottante en
+    bas à droite, encombre la ligne du compositeur et pousse `🎲 Excuse` contre
+    le bouton micro.
+  - *Attendus* :
+    1. Supprimer l'action guidée `commit_msg` (`💬 Générer commit`) de
+       `ComposerQuickButtonsManager` (`composer_ui.js` / `composer_buttons.js`)
+       et conserver uniquement le bouton `💬 Message de commit` dans la barre flottante.
+    2. Mettre à jour les tests unitaires associés.
+- [ ] **3.6 [DÉTECTION LIGNES COMPACTÉES JS/PY] Détecter le code compressé pendant les tests**
+  (`TestsRunner` / `check_code_rules.py`) :
+  - *Constat terrain* : plusieurs modules JavaScript (ex. `ChromeAI/floating_bar_ui.js`)
+    et Python (`DesktopAppKit/src/desktop_app_kit/widgets.py`) contiennent des
+    lignes très longues tassant plusieurs instructions (`;`), des `if/else` inline
+    ou des appels sur une seule ligne, rendant la relecture pénible.
+  - *Attendus* :
+    1. Détecter pendant les tests (Python et JavaScript) toute ligne compactant
+       plusieurs instructions (`;`), les blocs `if/for/while` sans retour à la
+       ligne ou les lignes dépassant un seuil strict de longueur/densité.
+    2. Remonter un avertissement/échec explicite (fichier + numéro de ligne)
+       lors de `run_tests_clip.py`.
+- [ ] **3.42 [DETECTION FICHIERS CITES] Barre `📎 Joindre` absente après fermeture d'un onglet**
+  (`ChromeAI/file_request_detector.js`, `ChromeAI/content.js`,
+  `watch_clipboard/clipboard_watcher/file_request_resolver.py`) :
+  - *Constat terrain* : après fermeture d'un des deux onglets ouverts,
+    l'extension n'a pas proposé le bouton `📎 Joindre N fichier(s)` sur la
+    réponse de l'IA listant pourtant les 4 fichiers demandés.
+  - *Attendus* :
+    1. Vérifier pourquoi `FileRequestDetectorManager.scanLastTurn` n'a pas
+       déclenché ou affiché la barre (état `watcherState.running`,
+       `lastSignature`, `activeProject` ou résolution côté serveur).
+    2. Couvrir ce scénario par un test unitaire dans `extension_file_request.test.js`.
+- [ ] **3.40 [CYCLE ON CONTINUER] Discussion workflow `Cycle ON` sur « Répondez Continuer pour recevoir ... »**
+  (`ChromeAI/cycle_directives.js`, `ChromeAI/cycle_automation.js`,
+  `ChromeAI/suite_prompt_detector.js`) :
+  - *Constat terrain (2 cas distincts observés sur la même invite IA)* :
+    1. **Lancement prématuré des tests** : sur *« gui_widgets.py et
+       gui_table_helpers.py sont livrés. Répondez Continuer pour recevoir
+       AnonVault/doc_anonymizer/gui_pages_filters.py (dernier fichier du Lot 1...). »*,
+       `Cycle ON` a démarré les tests au lieu d'envoyer `Continue`.
+    2. **Blocage sans envoi de `Continue`** : sur ce même message, `Cycle ON`
+       n'a pas envoyé `Continue` (la formule impérative *« Répondez Continuer
+       pour recevoir ... »* sans point d'interrogation n'a pas déclenché l'envoi).
+  - *Question ouverte à trancher ensemble* : définir la règle de priorité et le
+    workflow exact entre la détection d'une invite de continuation (`Continuer` /
+    `Continue` pour recevoir un fichier suivant) et le déclenchement des tests
+    uniquement une fois le lot/tâche effectivement clôturé par l'IA.
 - [ ] **3.38 [HTTP DIRECT] Transfert HTTP direct pur (sans écriture presse-papiers)**
   (`ChromeAI/block_ack_helper.js`, `ChromeAI/tests/block_ack_helper.test.js`) :
   - *Problème* : l'écriture presse-papiers avant repli `POST /process-clipboard`
@@ -21,15 +80,6 @@
     2. Ne transmettre `project` que sur les actions ciblées (Export, Git, Tests,
        TODO, Build) et rendre `/status` ainsi que l'assemblage strictement
        agnostiques du projet sélectionné.
-- [ ] **3.34 [BOUTON COMMIT INVALIDATION] Masquer `💬 Générer commit` si tests relancés**
-  (`ChromeAI/content.js`, `ChromeAI/test_actions.js`, `ChromeAI/composer_ui.js`,
-  `ChromeAI/tests/extension_git_docs_workflow.test.js`) :
-  - *Problème* : après `📝 Diff -> Docs & Commit`, le bouton `💬 Générer commit`
-    reste affiché même si des corrections ont exigé de relancer les tests.
-  - *Attendus* :
-    1. Remettre `canRequestCommitMsg = false` dès qu'une exécution de tests démarre
-       ou que de nouveaux fichiers code sont modifiés après l'envoi du diff.
-    2. Couvrir ce cas par un test unitaire dans `extension_git_docs_workflow.test.js`.
 - [ ] **3.33 [COMPOSER CHEVAUCHEMENT] Éviter le chevauchement pastille / boutons rapides**
   (`ChromeAI/composer_ui.js`, `ChromeAI/styles.css`,
   `ChromeAI/tests/extension_composer_attacher.test.js`) :
@@ -67,9 +117,6 @@
     2. N'afficher la case `TODO` que si des fichiers `TODO` sont exclus par `.gitignore`.
     3. Ignorer les dossiers vides dans `list_top_folders`, badge `⭐ Recommandé` et
        cocher `--fail-on-warnings` par défaut.
-- [ ] **3.6 Détection des lignes compactées/minifiées**
-  (`tests_runner` / `check_code_rules.py`) : émettre un `WARNING` sur toute ligne
-  compactant plusieurs instructions.
 - [ ] **3.7 Alerte `*_INTERFACE.md` & `📘 Diff + Specs + Commit`**
   (`git_panel.js`, `composer_ui.js`, `assembler.py`) : alerter sur changement de
   signatures publiques sans maj `*_INTERFACE.md` et ajouter `📘 Diff + Specs + Commit`.

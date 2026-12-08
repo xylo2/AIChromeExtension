@@ -44,6 +44,10 @@ Mode** et **DeepSeek**) sans transfert vers un serveur tiers.
 ### 3.1 Protocole de balisage, assemblage et protection des fichiers
 - **Balises reconnues** : `=== FILE: ... ===`, `=== FILE_PART: ... | k/N ===`
   (`1 <= k <= 50`), `=== DELETE_FILE: ... ===`, `=== END_FILE ===`, `=== COMMIT_MESSAGE ===`.
+- **Lecture/écriture native Win32 (`win32_clipboard.py`)** : sous Windows, la scrutation
+  du presse-papiers utilise directement l'API Win32 (`OpenClipboard`, `GetClipboardData`,
+  `SetClipboardData` en `CF_UNICODETEXT`) sans fenêtre Tkinter afin d'éliminer tout
+  blocage ou erreur transitoire de boucle GUI (Tk conservé sur Unix/macOS).
 - **Acquittement monotone & transfert HTTP direct (`processed_header_counts`, `3.38`)** :
   compteur monotone par en-tête dans `FileAssembler` exigé par `BlockAckHelper` avant
   toute purge DOM. Cible `3.38` : transmission directe des blocs assemblés via
@@ -61,18 +65,17 @@ Mode** et **DeepSeek**) sans transfert vers un serveur tiers.
 ### 3.2 Validation syntaxique, taille et API HTTP (`localhost:18765`)
 - **Syntaxe & taille** : contrôle `.py`, `.json`, `.js` avec purge du cache sur
   erreur ; alerte `[TAILLE]` au-delà de **250 lignes** (code) et **350 lignes** (`.css`).
-- **Routes HTTP & cycle de vie (`3.35`, `3.36`, `3.37`, `3.39`)** : authentifiées par `X-Watcher-Token`
+- **Routes HTTP & cycle de vie (`3.35`, `3.36`, `3.37`, `3.39`, `3.41`)** : authentifiées par `X-Watcher-Token`
   (`/status`, `/workspace-projects`, `/read-file`, `/resolve-requested-files`,
   `/diff-file-prev`, `/restore-file-prev`, `/toggle-file-lock`, `/process-clipboard`,
   `/todo-file`, `/prompt-templates`, `/export-*`, `/git-*`, `/test-runner-args`,
-  `/run-tests*`, `/build-package*`, `/shutdown`). L'option `auto_exit_on_browser_close = true`
-  et le port Native Messaging persistant (`watch_lifecycle`) arrêtent automatiquement
-  le watcher dès la fermeture du navigateur ou de l'extension. `RequestedFilesResolver`
-  résout également les chemins multi-projets préfixés (`<Projet>/...` et `../<Projet>/...`)
-  sous la racine workspace. Cible `3.39` : `GET /status` et `POST /process-clipboard` sont
-  strictement agnostiques du projet ; le projet sélectionné dans l'onglet (`sessionStorage`
-  pour survivre aux rechargements sans écraser les autres onglets) n'est transmis que sur
-  les actions ciblées (Export, Git, Tests, TODO, Build).
+  `/run-tests*`, `/build-package*`, `/shutdown`). L'option `auto_exit_on_browser_close = true`,
+  le port Native Messaging persistant (`watch_lifecycle`, délai de grâce `5.0 s`, vérification
+  des processus navigateurs Chromium actifs) et le port `gmc-keepalive` entre les content
+  scripts et le Service Worker évitent tout arrêt intempestif lors d'une mise en veille du
+  worker ou d'une bascule d'onglets, tout en arrêtant automatiquement le watcher à la
+  fermeture effective du navigateur. Cible `3.39` : `GET /status` et `POST /process-clipboard`
+  strictement agnostiques du projet, projet par onglet via `sessionStorage`.
 
 ## 4. Spécifications de `ChromeAI` et `ProjectExporter`
 - **Popup, barre flottante & résilience `/status`** : sélecteur de projet par onglet, jauge de

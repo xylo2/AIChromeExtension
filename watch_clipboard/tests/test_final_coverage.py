@@ -94,7 +94,6 @@ class TestFinalCoverage(unittest.TestCase):
                 native_host_mod.main()
             self.assertEqual(once_calls, [True])
             self.assertEqual(len(once_calls), 1)
-
     def test_status_server_and_watcher_remaining_branches(self) -> None:
         """Vérifie les erreurs HTTP, /shutdown, port occupé et récupération Tk du watcher."""
         with tempfile.TemporaryDirectory() as tmp_dir:
@@ -136,7 +135,7 @@ class TestFinalCoverage(unittest.TestCase):
                     raise tk.TclError("busy")
 
                 def clipboard_get(self) -> str:
-                    val = next(items_iter)
+                    val = next(items_iter, KeyboardInterrupt())
                     if isinstance(val, BaseException):
                         raise val
                     return str(val)
@@ -147,8 +146,8 @@ class TestFinalCoverage(unittest.TestCase):
                 watcher._clear_clipboard_once()
                 with patch("subprocess.run", side_effect=OSError("no pgrep")):
                     self.assertTrue(watcher._is_process_running("chrome"))
-            seqs = iter([1, 1, 2, 3])
-            watcher._get_win32_sequence_number = lambda: next(seqs)  # type: ignore[method-assign]
-            with patch("tkinter.Tk", return_value=_FakeTk()):
+            seqs = iter([1, 1, 2, 3, 4])
+            watcher._get_win32_sequence_number = lambda: next(seqs, 99)  # type: ignore[method-assign]
+            with patch("tkinter.Tk", return_value=_FakeTk()), patch.object(watcher, "_poll_loop", side_effect=KeyboardInterrupt):
                 watcher.start()
             self.assertIsNotNone(watcher._root)

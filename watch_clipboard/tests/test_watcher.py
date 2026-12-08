@@ -40,7 +40,6 @@ class TestClipboardWatcher(unittest.TestCase):
                 watcher_browser._last_browser_check = 0.0
                 watcher_browser._is_process_running = lambda _p: False  # type: ignore[method-assign]
                 self.assertTrue(watcher_browser._should_exit_with_browser())
-
     def test_get_clipboard_text_handles_empty_selection_and_tk_recovery(self) -> None:
         """Vérifie la gestion des sélections vides et la recréation Tk en cas de gel."""
         import tkinter as tk
@@ -79,14 +78,13 @@ class TestClipboardWatcher(unittest.TestCase):
             watcher._pump_tk_events()
             self.assertEqual(recreate_calls, [True])
 
-            recreate_calls.clear()
             watcher._root = None
             watcher._last_seq_num = 10
-            watcher._empty_seq_retries = 1
             watcher._get_win32_sequence_number = lambda: 11  # type: ignore[method-assign]
             watcher._get_clipboard_text = lambda retries=3: ""  # type: ignore[method-assign]
-            watcher._poll_once("prev", "prev", None)
-            self.assertEqual(recreate_calls, [True])
+            _, _, empty_seq, delay = watcher._poll_once("prev", "prev", None)
+            self.assertEqual(empty_seq, 11)
+            self.assertEqual(delay, 0.05)
 
             script_p = Path(tmp_dir) / "watch_clipboard.py"
             script_p.write_text("# stub\n", encoding="utf-8")

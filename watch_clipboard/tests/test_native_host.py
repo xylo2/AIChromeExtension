@@ -22,8 +22,9 @@ class TestNativeMessagingHost(unittest.TestCase):
     def test_work_dir_resolution_and_command_building(self) -> None:
         """Vérifie la résolution de work_dir, la ligne de commande et le jeton de session."""
         with tempfile.TemporaryDirectory() as tmp_root:
-            script_path: str = os.path.join(tmp_root, "tools", "watch_clipboard", "watch_clipboard.py")
-            os.makedirs(os.path.dirname(script_path), exist_ok=True)
+            script_dir: str = os.path.join(tmp_root, "tools", "watch_clipboard")
+            script_path: str = os.path.join(script_dir, "watch_clipboard.py")
+            os.makedirs(script_dir, exist_ok=True)
             with open(script_path, "w", encoding="utf-8") as f:
                 f.write("# stub\n")
 
@@ -36,7 +37,7 @@ class TestNativeMessagingHost(unittest.TestCase):
             host._save_session_token("tok-sync-999")
             with patch.dict(os.environ, {"WATCH_CLIPBOARD_TOKEN": ""}):
                 self.assertEqual(host._load_session_token(), "tok-sync-999")
-                with patch.object(wc_mod, "__file__", script_path):
+                with patch.object(wc_mod, "_SCRIPT_DIR", script_dir):
                     self.assertEqual(wc_mod._resolve_default_api_token(None), "tok-sync-999")
 
     def test_list_workspace_folders_and_protocol_action(self) -> None:

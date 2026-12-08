@@ -17,11 +17,12 @@ from clipboard_watcher.config import WatcherConfig
 from clipboard_watcher.status_server import StatusServer
 from clipboard_watcher.watcher import ClipboardWatcher
 
+_SCRIPT_DIR: str = os.path.dirname(os.path.abspath(__file__))
+
 
 def _log_exit_diagnostic(reason: str) -> None:
     """Journalise la raison et la pile d'appel d'arrêt dans watch_clipboard_stderr.log."""
-    script_dir: str = os.path.dirname(os.path.abspath(__file__))
-    log_path: str = os.path.join(script_dir, ".native_host", "watch_clipboard_stderr.log")
+    log_path: str = os.path.join(_SCRIPT_DIR, ".native_host", "watch_clipboard_stderr.log")
     try:
         os.makedirs(os.path.dirname(log_path), exist_ok=True)
         ts: str = datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S")
@@ -54,8 +55,7 @@ def _resolve_default_api_token(explicit_token: Optional[str]) -> str:
     env_tok: str = os.environ.get("WATCH_CLIPBOARD_TOKEN", "").strip()
     if env_tok:
         return env_tok
-    script_dir: str = os.path.dirname(os.path.abspath(__file__))
-    token_file: str = os.path.join(script_dir, ".native_host", "session_token.txt")
+    token_file: str = os.path.join(_SCRIPT_DIR, ".native_host", "session_token.txt")
     try:
         if os.path.isfile(token_file):
             with open(token_file, "r", encoding="utf-8") as f_tok:
@@ -150,8 +150,7 @@ def main() -> None:
     _install_exit_diagnostics()
     parsed = _parse_cli_args(sys.argv[1:])
     destination: str = parsed.opt_dir or parsed.positional_dir or "."
-    script_dir: str = os.path.dirname(os.path.abspath(__file__))
-    config_path: str = os.path.join(script_dir, "config_watch_clipboard.ini")
+    config_path: str = os.path.join(_SCRIPT_DIR, "config_watch_clipboard.ini")
     app: ApplicationRunner = ApplicationRunner(
         target_dir=destination,
         config_file=config_path,

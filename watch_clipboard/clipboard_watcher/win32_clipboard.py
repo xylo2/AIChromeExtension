@@ -1,0 +1,108 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright (C) 2026 Utilisateur_A
+# Lecture et écriture native Win32 du presse-papiers sans dépendance Tkinter.
+
+"""Module win32_clipboard.py."""
+import ctypes
+from ctypes import wintypes
+import os
+import time
+from typing import Optional
+
+_CF_UNICODETEXT: int = 13
+_GMEM_MOVEABLE: int = 0x0002
+
+
+def _configure_win32_types() -> tuple[object, object]:
+    """Déclare les signatures ctypes de user32 et kernel32 pour le presse-papiers."""
+    user32 = ctypes.windll.user32
+    kernel32 = ctypes.windll.kernel32
+    user32.OpenClipboard.argtypes = [wintypes.HWND]
+    user32.OpenClipboard.restype = wintypes.BOOL
+    user32.CloseClipboard.argtypes = []
+    user32.CloseClipboard.restype = wintypes.BOOL
+    user32.EmptyClipboard.argtypes = []
+    user32.EmptyClipboard.restype = wintypes.BOOL
+    user32.IsClipboardFormatAvailable.argtypes = [wintypes.UINT]
+    user32.IsClipboardFormatAvailable.restype = wintypes.BOOL
+    user32.GetClipboardData.argtypes = [wintypes.UINT]
+    user32.GetClipboardData.restype = wintypes.HANDLE
+    user32.SetClipboardData.argtypes = [wintypes.UINT, wintypes.HANDLE]
+    user32.SetClipboardData.restype = wintypes.HANDLE
+    kernel32.GlobalAlloc.argtypes = [wintypes.UINT, ctypes.c_size_t]
+    kernel32.GlobalAlloc.restype = wintypes.HGLOBAL
+    kernel32.GlobalLock.argtypes = [wintypes.HGLOBAL]
+    kernel32.GlobalLock.restype = wintypes.LPVOID
+    kernel32.GlobalUnlock.argtypes = [wintypes.HGLOBAL]
+    kernel32.GlobalUnlock.restype = wintypes.BOOL
+    kernel32.GlobalFree.argtypes = [wintypes.HGLOBAL]
+    kernel32.GlobalFree.restype = wintypes.HGLOBAL
+    return user32, kernel32
+
+
+def _open_clipboard_with_retry(user32: object, retries: int = 4) -> bool:
+    """Tente d'ouvrir le presse-papiers Win32 avec de courts délais si verrouillé."""
+    for attempt in range(retries):
+        if user32.OpenClipboard(None):  # type: ignore[attr-defined]
+            return True
+        if attempt < retries - 1:
+            time.sleep(0.015)
+    return False
+def read_win32_clipboard_text(retries: int = 4) -> Optional[str]:
+    """Lit le texte Unicode du presse-papiers Windows via l'API Win32 native."""
+    if os.name != "nt":
+        return None
+    try:
+        user32, kernel32 = _configure_win32_types()
+        if not _open_clipboard_with_retry(user32, retries=retries):
+            return None
+        try:
+            if not user32.IsClipboardFormatAvailable(_CF_UNICODETEXT):  # type: ignore[attr-defined]
+                return ""
+            handle = user32.GetClipboardData(_CF_UNICODETEXT)  # type: ignore[attr-defined]
+            if not handle:
+                return ""
+            ptr = kernel32.GlobalLock(handle)  # type: ignore[attr-defined]
+            if not ptr:
+                return ""
+            try:
+                return ctypes.wstring_at(ptr)
+            finally:
+                kernel32.GlobalUnlock(handle)  # type: ignore[attr-defined]
+        finally:
+            user32.CloseClipboard()  # type: ignore[attr-defined]
+    except Exception:
+        return None
+
+
+def write_win32_clipboard_text(text: str, retries: int = 4) -> bool:
+    """Écrit une chaîne Unicode dans le presse-papiers Windows via l'API Win32."""
+    if os.name != "nt":
+        return False
+    try:
+        user32, kernel32 = _configure_win32_types()
+        if not _open_clipboard_with_retry(user32, retries=retries):
+            return False
+        try:
+            user32.EmptyClipboard()  # type: ignore[attr-defined]
+            if not text:
+                return True
+            buf = ctypes.create_unicode_buffer(text)
+            byte_len: int = ctypes.sizeof(buf)
+            h_mem = kernel32.GlobalAlloc(_GMEM_MOVEABLE, byte_len)  # type: ignore[attr-defined]
+            if not h_mem:
+                return False
+            ptr = kernel32.GlobalLock(h_mem)  # type: ignore[attr-defined]
+            if not ptr:
+                kernel32.GlobalFree(h_mem)  # type: ignore[attr-defined]
+                return False
+            ctypes.memmove(ptr, buf, byte_len)
+            kernel32.GlobalUnlock(h_mem)  # type: ignore[attr-defined]
+            if not user32.SetClipboardData(_CF_UNICODETEXT, h_mem):  # type: ignore[attr-defined]
+                kernel32.GlobalFree(h_mem)  # type: ignore[attr-defined]
+                return False
+            return True
+        finally:
+            user32.CloseClipboard()  # type: ignore[attr-defined]
+    except Exception:
+        return False
