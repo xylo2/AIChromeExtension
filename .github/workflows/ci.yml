@@ -32,7 +32,6 @@ jobs:
 
       - name: Vérifier la qualité du code et les URLs
         run: python run_tests_clip.py --no-clipboard --audit-only
-
   tests:
     needs: quality
     strategy:
@@ -71,7 +70,7 @@ jobs:
           env["PYTHONPATH"] = f"{extra}{os.pathsep}{env['PYTHONPATH']}" if env.get("PYTHONPATH") else extra
           cmd = [
               sys.executable, "run_tests_clip.py", "--no-clipboard",
-              "--skip-audit", "--verbose",
+              "--skip-audit",
               "--coverage-file", "ci_coverage.txt",
               "--coverage-pct-file", "coverage.txt",
           ]
