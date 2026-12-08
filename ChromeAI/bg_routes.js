@@ -81,6 +81,47 @@ class BgMessageRouter {
     return this.postJson(path, { ...body, project: proj }, timeoutMs, errMsg);
   }
 
+  /** Construit la charge utile JSON des requêtes d'exécution de tests. */
+  async buildTestRequestBody(failedTests = [], extraArgs = []) {
+    const stored = await chrome.storage.local.get(["savedTestRunner", "activeWorkspaceProject"]);
+    const body = {
+      test_runner: (stored.savedTestRunner || "").trim(),
+      project: (stored.activeWorkspaceProject || "").trim()
+    };
+    if (Array.isArray(failedTests) && failedTests.length > 0) body.failed_tests = failedTests;
+    if (Array.isArray(extraArgs) && extraArgs.length > 0) body.extra_args = extraArgs;
+    return body;
+  }
+
+  /** Récupère les arguments CLI du script de tests actif. */
+  async getTestRunnerArgs() {
+    const body = await this.buildTestRequestBody();
+    const params = [
+      body.test_runner && "test_runner=" + encodeURIComponent(body.test_runner),
+      body.project && "project=" + encodeURIComponent(body.project)
+    ].filter(Boolean);
+    return this.getJson("/test-runner-args" + (params.length ? "?" + params.join("&") : ""), 6000);
+  }
+
+  /** Démarre les tests unitaires en streaming sur le projet actif. */
+  async startProjectTests(failedTests, extraArgs) {
+    return this.postJson("/run-tests-start", await this.buildTestRequestBody(failedTests, extraArgs), 10000);
+  }
+
+  /** Exécute les tests de manière synchrone et insère le rapport dans l'onglet actif. */
+  async runTests(injectIntoActiveTab = true, failedTests = [], extraArgs = []) {
+    const result = await this.postJson("/run-tests", await this.buildTestRequestBody(failedTests, extraArgs), 185000);
+    if (result?.ok && result.output && injectIntoActiveTab) {
+      const activeTab = (await chrome.tabs.query({ active: true, currentWindow: true }))?.at(0);
+      if (activeTab?.id) {
+        try {
+          const msg = { type: "INSERT_TEST_RESULT", output: result.output, passed: Boolean(result.passed) };
+          result.insertedInPage = Boolean((await chrome.tabs.sendMessage(activeTab.id, msg))?.inserted);
+        } catch (_err) { result.insertedInPage = false; }
+      }
+    }
+    return result;
+  }
   /** Construit les paramètres d'export et de prévisualisation depuis le message. */
   buildExportArgs(message) {
     const enc = encodeURIComponent;
@@ -122,11 +163,12 @@ class BgMessageRouter {
       RESOLVE_REQUESTED_FILES: () => this.postWithProject("/resolve-requested-files", { paths: Array.isArray(message.paths) ? message.paths : [], include_tests: Boolean(message.includeTests) }, 10000, "Résolution fichiers KO.", msgProj)
     };
   }
+
   /** Construit les routes liées à l'export, Git, aux tests et au build de package. */
   buildWorkflowRoutes(message, msgProj) {
     const { prevQuery, exportBody } = this.buildExportArgs(message);
     return {
-      GET_TEST_RUNNER_ARGS: () => this.svc.getTestRunnerArgs(),
+      GET_TEST_RUNNER_ARGS: () => this.getTestRunnerArgs(),
       BUILD_PACKAGE: () => this.postWithProject("/build-package", {}, 185000, "Erreur build_package.py", msgProj),
       START_BUILD_PACKAGE: () => this.postWithProject("/build-package-start", {}, 10000, "Démarrage build KO.", msgProj),
       POLL_BUILD_STREAM: () => this.getJson("/build-stream?offset=" + Number(message.offset || 0), 5000, "Flux KO."),
@@ -140,8 +182,8 @@ class BgMessageRouter {
       GIT_COMMIT: () => this.postWithProject("/git-commit", { action: "commit", message: message.message || "", files: Array.isArray(message.files) ? message.files : [] }, 30000, "Erreur commit.", msgProj),
       POLL_TEST_STREAM: () => this.getJson("/test-stream?offset=" + Number(message.offset || 0), 5000, "Flux KO."),
       STOP_PROJECT_TESTS: () => this.postJson("/run-tests-stop", {}, 8000, "Arrêt tests KO."),
-      RUN_PROJECT_TESTS: () => this.svc.runTests(message.injectIntoActiveTab !== false, message.failedTests || [], message.extraArgs || []),
-      START_PROJECT_TESTS: () => this.svc.startProjectTests(message.failedTests, message.extraArgs),
+      RUN_PROJECT_TESTS: () => this.runTests(message.injectIntoActiveTab !== false, message.failedTests || [], message.extraArgs || []),
+      START_PROJECT_TESTS: () => this.startProjectTests(message.failedTests, message.extraArgs),
       GIT_PUSH: () => this.postWithProject("/git-push", { remote: message.remote || "origin", branch: message.branch || "HEAD" }, 65000, "Erreur git push.", msgProj)
     };
   }

@@ -10,7 +10,8 @@ Document de suivi qualité recensant de façon synthétique les interventions co
 | :--- | :--- | :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
 | **2026-12-08 12:13** | Google AI Mode (Gemini) | Pièces jointes, journal IA & agnostisme racine CI (`3.16`, `3.28`, `3.29`) | 13 | 1 | 2 | 2 | 0 | 0 | 0 | 1 | **19** |
 | **2026-12-08 13:49** | Google AI Mode (Gemini) | Synthèse journal, workflow Git Docs/URLs (`3.31`) & suppression fallbacks `.md` | 4 | 2 | 0 | 4 | 1 | 1 | 0 | 0 | **12** |
-| **Cumul** | — | — | **17** | **3** | **2** | **6** | **1** | **1** | **0** | **1** | **31** |
+| **2026-12-08 14:11** | Google AI Mode (Gemini) | Résilience `/status` lors de l'export & dépôt fiable du diff sans menu `+` (`3.32`) | 5 | 0 | 0 | 1 | 0 | 0 | 0 | 0 | **6** |
+| **Cumul** | — | — | **22** | **3** | **2** | **7** | **1** | **1** | **0** | **1** | **37** |
 
 ## Taxonomie des catégories suivies
 
@@ -25,6 +26,15 @@ Document de suivi qualité recensant de façon synthétique les interventions co
 
 ## Détail chronologique par session
 
+### Session 2026-12-08 14:11 — Résilience `/status` lors de l'export & dépôt fiable du diff sans menu `+` (`3.32`)
+
+* **Assistant IA** : Google AI Mode (modèle Gemini — version exacte non exposée dans le contexte système, interface web Google Search)
+* **Total de la session : 6 occurrences** (`Format / Taille` : 5 | `Tests KO (test à revoir)` : 1)
+
+1. **[Format / Taille] 2 dépassements temporaires de plafond (250l / 35l) et 3 débordements de blocs**
+   - *Contexte* : deux fichiers de l'extension ont brièvement dépassé le plafond de lignes ou de taille de fonction avant extraction, et trois blocs documentaires trop larges ont débordé à l'affichage avant découpage en lignes courtes.
+2. **[Tests KO (test à revoir)] 1 appel asynchrone rompant le séquencement synchrone des tests Git**
+   - *Contexte* : un `await` introduit dans le rappel de sélection Git a décalé l'ordre synchrone attendu par deux tests unitaires avant retour à une orchestration synchrone.
 ### Session 2026-12-08 13:49 — Synthèse journal, workflow Git Docs/URLs (`3.31`) & suppression fallbacks `.md`
 
 * **Assistant IA** : Google AI Mode (modèle Gemini — version exacte non exposée dans le contexte système, interface web Google Search)

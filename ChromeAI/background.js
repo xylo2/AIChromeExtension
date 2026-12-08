@@ -18,6 +18,7 @@ class WatcherBackgroundService {
     this.ALARM_NAME = "pollWatchClipboardStatus";
     this.NATIVE_HOST_NAME = "com.watch_clipboard.host";
     this.FAST_POLL_INTERVAL_MS = 1500;
+    this.MAX_CONSECUTIVE_STATUS_FAILURES = 3;
     this.DEFAULT_ROOT_DIR = "C:\\git";
     this.DEFAULT_TEST_RUNNER = "tools/run_tests_clip.py";
     this.nativeHelper = globalThis.GmcBgNativeHelper
@@ -27,6 +28,8 @@ class WatcherBackgroundService {
     this.lastKnownSignature = "";
     this.isChecking = false;
     this.activeStartPromise = null;
+    this.consecutiveStatusFailures = 0;
+    this.lastOnlineState = null;
   }
 
   /** Déduit la racine du workspace parent à partir du chemin cible actif du watcher. */
@@ -89,6 +92,8 @@ class WatcherBackgroundService {
   async resetColdStartState() {
     const coldState = { running: false, targetDir: null, activeProject: "", pid: null, checkedAt: "" };
     this.lastKnownSignature = "";
+    this.consecutiveStatusFailures = this.MAX_CONSECUTIVE_STATUS_FAILURES;
+    this.lastOnlineState = null;
     this.updateBadge(false);
     await chrome.storage?.local?.set?.({ watchClipboardState: coldState });
     await this.broadcastStateToTabs(coldState);
@@ -117,14 +122,29 @@ class WatcherBackgroundService {
     const root = this.extractWorkspaceRoot(state.targetDir, state.testRunnerPath || state.configuredTestRunner);
     if (root) await chrome.storage.local.set({ savedRootDir: root });
   }
+  /** Applique la tolérance de 3 échecs /status consécutifs avant bascule OFF. */
+  resolveGracefulStatus(state, activeProject) {
+    if (state.running) {
+      this.consecutiveStatusFailures = 0;
+      this.lastOnlineState = { ...state };
+      return state;
+    }
+    if (this.lastOnlineState && this.consecutiveStatusFailures + 1 < this.MAX_CONSECUTIVE_STATUS_FAILURES) {
+      this.consecutiveStatusFailures += 1;
+      return { ...this.lastOnlineState, activeProject, checkedAt: state.checkedAt };
+    }
+    this.consecutiveStatusFailures = this.MAX_CONSECUTIVE_STATUS_FAILURES;
+    this.lastOnlineState = null;
+    return state;
+  }
+
   /** Interroge /status sur le serveur local, persiste l'état et notifie les onglets. */
   async checkStatus(forceBroadcast = false) {
     if (this.isChecking) return (await chrome.storage.local.get("watchClipboardState")).watchClipboardState || { running: false };
     this.isChecking = true;
     const prefs = await chrome.storage.local.get(["savedTestRunner", "watcherApiToken", "activeWorkspaceProject"]);
-    const customRunner = (prefs.savedTestRunner || "").trim();
-    const activeProject = (prefs.activeWorkspaceProject || "").trim();
-    const state = {
+    const customRunner = (prefs.savedTestRunner || "").trim(), activeProject = (prefs.activeWorkspaceProject || "").trim();
+    let state = {
       running: false, targetDir: null, activeProject, pid: null, command: null,
       hasRunTestsClip: false, hasExporter: false, hasBuildPackage: false,
       hasGit: false, hasTodo: false, hasSyntaxError: false, hasPathError: false, hasHeaderError: false,
@@ -135,12 +155,10 @@ class WatcherBackgroundService {
     try {
       const params = [customRunner && "test_runner=" + encodeURIComponent(customRunner), activeProject && "project=" + encodeURIComponent(activeProject)].filter(Boolean);
       const q = params.length > 0 ? "?" + params.join("&") : "";
-      const res = await this.fetchWithTokenFallback(this.BASE_URL + "/status" + q, { signal: AbortSignal.timeout(4500), cache: "no-store" }, prefs.watcherApiToken || "");
-      if (res.ok) {
-        const data = await res.json();
-        if (data?.status === "running") await this.applyRemoteStatusData(state, data, activeProject);
-      }
+      const res = await this.fetchWithTokenFallback(this.BASE_URL + "/status" + q, { signal: AbortSignal.timeout(6500), cache: "no-store" }, prefs.watcherApiToken || "");
+      if (res.ok) { const data = await res.json(); if (data?.status === "running") await this.applyRemoteStatusData(state, data, activeProject); }
     } catch (_err) { state.running = false; } finally { this.isChecking = false; }
+    state = this.resolveGracefulStatus(state, activeProject);
     const sig = JSON.stringify([state.running, state.targetDir, state.activeProject, state.pid, state.hasRunTestsClip, state.hasExporter, state.hasBuildPackage, state.hasGit, state.hasTodo, state.hasSyntaxError, state.hasPathError, state.hasHeaderError, state.lastEvent, state.recentEvents, state.eventTimestamps, state.prevFiles, state.lockedFiles, state.stagedFiles, state.processedSeq]);
     await chrome.storage.local.set({ watchClipboardState: state });
     this.updateBadge(state.running);
@@ -187,44 +205,10 @@ class WatcherBackgroundService {
       const tok = await this.getApiToken();
       await this.fetchWithTokenFallback(this.BASE_URL + "/shutdown", { method: "POST", signal: AbortSignal.timeout(1500) }, tok);
     } catch (_err) {}
+    this.consecutiveStatusFailures = this.MAX_CONSECUTIVE_STATUS_FAILURES;
+    this.lastOnlineState = null;
     await chrome.storage.local.remove("watcherApiToken");
     return this.waitForExpectedState(false, 2000);
-  }
-
-  /** Construit la charge utile JSON des requêtes d'exécution de tests. */
-  async _buildTestRequestBody(failedTests = [], extraArgs = []) {
-    const stored = await chrome.storage.local.get(["savedTestRunner", "activeWorkspaceProject"]);
-    const body = { test_runner: (stored.savedTestRunner || "").trim(), project: (stored.activeWorkspaceProject || "").trim() };
-    if (Array.isArray(failedTests) && failedTests.length > 0) body.failed_tests = failedTests;
-    if (Array.isArray(extraArgs) && extraArgs.length > 0) body.extra_args = extraArgs;
-    return body;
-  }
-
-  /** Récupère les arguments CLI du script de tests actif. */
-  async getTestRunnerArgs() {
-    const body = await this._buildTestRequestBody();
-    const params = [body.test_runner && "test_runner=" + encodeURIComponent(body.test_runner), body.project && "project=" + encodeURIComponent(body.project)].filter(Boolean);
-    return this.router ? this.router.getJson("/test-runner-args" + (params.length ? "?" + params.join("&") : ""), 6000) : { ok: false };
-  }
-
-  /** Démarre les tests unitaires en streaming sur le projet actif. */
-  async startProjectTests(failedTests, extraArgs) {
-    return this.router ? this.router.postJson("/run-tests-start", await this._buildTestRequestBody(failedTests, extraArgs), 10000) : { ok: false };
-  }
-
-  /** Exécute les tests de manière synchrone et insère le rapport dans l'onglet actif. */
-  async runTests(injectIntoActiveTab = true, failedTests = [], extraArgs = []) {
-    const result = this.router ? await this.router.postJson("/run-tests", await this._buildTestRequestBody(failedTests, extraArgs), 185000) : { ok: false };
-    if (result?.ok && result.output && injectIntoActiveTab) {
-      const activeTab = (await chrome.tabs.query({ active: true, currentWindow: true }))?.at(0);
-      if (activeTab?.id) {
-        try {
-          const msg = { type: "INSERT_TEST_RESULT", output: result.output, passed: Boolean(result.passed) };
-          result.insertedInPage = Boolean((await chrome.tabs.sendMessage(activeTab.id, msg))?.inserted);
-        } catch (_err) { result.insertedInPage = false; }
-      }
-    }
-    return result;
   }
 
   /** Délègue le routage des messages au routeur dédié. */

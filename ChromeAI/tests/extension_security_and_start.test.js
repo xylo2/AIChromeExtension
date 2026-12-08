@@ -93,3 +93,49 @@ test("WatcherBackgroundService purge le jeton si l'hôte natif échoue au démar
   assert.equal(res.ok, false);
   assert.equal(storage.watcherApiToken, undefined);
 });
+
+test("WatcherBackgroundService absorbe 2 timeouts /status transitoires avant de passer OFF", async () => {
+  const storage = {};
+  let serverReachable = true;
+  const sandbox = {
+    globalThis: {},
+    AbortSignal: { timeout: () => ({}) },
+    setTimeout: (fn) => { fn(); return 1; },
+    clearTimeout() {},
+    setInterval: () => 1,
+    fetch: async () => {
+      if (!serverReachable) throw new Error("timeout transitoire");
+      return {
+        status: 200,
+        ok: true,
+        json: async () => ({ status: "running", target_dir: "C:\\git", pid: 4242, has_exporter: true })
+      };
+    },
+    chrome: {
+      action: { setBadgeText() {}, setBadgeBackgroundColor() {} },
+      tabs: { query: async () => [] },
+      storage: {
+        local: {
+          get: async (k) => (typeof k === "string" ? { [k]: storage[k] } : { ...storage }),
+          set: async (obj) => { Object.assign(storage, obj); },
+          remove: async (k) => { delete storage[k]; }
+        }
+      }
+    }
+  };
+  vm.createContext(sandbox);
+  vm.runInContext(fs.readFileSync(path.join(EXTENSION_DIR, "background.js"), "utf-8"), sandbox);
+
+  const bg = new sandbox.globalThis.GmcBackgroundService();
+  const sOnline = await bg.checkStatus(true);
+  assert.equal(sOnline.running, true);
+
+  serverReachable = false;
+  const sFail1 = await bg.checkStatus(false);
+  const sFail2 = await bg.checkStatus(false);
+  assert.equal(sFail1.running, true);
+  assert.equal(sFail2.running, true);
+
+  const sFail3 = await bg.checkStatus(false);
+  assert.equal(sFail3.running, false);
+});
