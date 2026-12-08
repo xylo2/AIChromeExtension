@@ -1,18 +1,5 @@
 # Lot 3 — Ergonomie des popins, tests, workflow Git & jauge T6
 
-- [ ] **3.35 [ARRÊT AUTO WATCHER] Arrêter automatiquement `watch_clipboard` à la fermeture de l'extension / du navigateur**
-  (`watch_clipboard/config_watch_clipboard.ini`,
-  `watch_clipboard/clipboard_watcher/native_host.py`,
-  `watch_clipboard/clipboard_watcher/watcher.py`,
-  `ChromeAI/background.js`) :
-  - *Problème* : lorsque l'extension est désactivée/supprimée ou que le navigateur
-    est fermé, le processus `watch_clipboard` reste actif en arrière-plan
-    (`auto_exit_on_browser_close = false` dans `config_watch_clipboard.ini`).
-  - *Attendus* :
-    1. Activer l'arrêt automatique à la fermeture du navigateur / de l'extension
-       (surveillance du processus navigateur parent et/ou arrêt via cycle de vie
-       du service worker / port Native Messaging).
-    2. Couvrir ce comportement par des tests unitaires Python et JS.
 - [ ] **3.34 [BOUTON COMMIT INVALIDATION] Masquer `💬 Générer commit` si tests relancés**
   (`ChromeAI/content.js`, `ChromeAI/test_actions.js`, `ChromeAI/composer_ui.js`,
   `ChromeAI/tests/extension_git_docs_workflow.test.js`) :

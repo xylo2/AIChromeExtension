@@ -1,5 +1,7 @@
 # Instructions de génération de code
 
+> **RÈGLE CRITIQUE (`watch_clipboard`) :** tout fichier **> 65 lignes** DOIT être découpé en blocs `FILE_PART: Projet/chemin/fichier.ext | k/N` de **≤ 62 lignes** (max **2 à 3 blocs/réponse**), avec `=== END_FILE ===` hors du bloc.
+
 Consulter `docs/TOOLS_ENVIRONMENT_INTERFACE.md` (ou `../tools/docs/TOOLS_ENVIRONMENT_INTERFACE.md` dans un projet frère) pour l'initialisation d'un dépôt, les tests, la couverture, Git et l'export.
 
 ## 0. Protocoles de travail & revue des spécifications

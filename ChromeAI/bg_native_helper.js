@@ -2,13 +2,16 @@
 // Copyright (C) 2026 Utilisateur_A
 
 /**
- * Assistant Native Messaging et réinjection des content scripts pour le Service Worker.
+ * Assistant Native Messaging, suivi de cycle de vie et réinjection des content scripts.
  */
 class BgNativeHelper {
-  /** Initialise le nom de l'hôte natif et le répertoire racine par défaut. */
+  /** Initialise le nom de l'hôte natif, le répertoire racine et l'état du port persistant. */
   constructor(nativeHostName, defaultRootDir) {
     this.NATIVE_HOST_NAME = nativeHostName;
     this.DEFAULT_ROOT_DIR = defaultRootDir;
+    this.lifecyclePort = null;
+    this.shouldKeepLifecyclePort = false;
+    this.lifecycleReconnectTimer = null;
   }
 
   /** Détecte les erreurs indiquant que le manifeste Native Messaging n'est pas enregistré. */
@@ -24,6 +27,40 @@ class BgNativeHelper {
     return Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("");
   }
 
+  /** Ouvre un port Native Messaging persistant pour arrêter le watcher à la fermeture. */
+  ensureLifecyclePort() {
+    this.shouldKeepLifecyclePort = true;
+    if (this.lifecyclePort || !chrome.runtime?.connectNative) return;
+    try {
+      const port = chrome.runtime.connectNative(this.NATIVE_HOST_NAME);
+      this.lifecyclePort = port;
+      port.onDisconnect?.addListener(() => {
+        if (this.lifecyclePort === port) this.lifecyclePort = null;
+        if (!this.shouldKeepLifecyclePort) return;
+        if (this.lifecycleReconnectTimer) clearTimeout(this.lifecycleReconnectTimer);
+        this.lifecycleReconnectTimer = setTimeout(() => {
+          this.lifecycleReconnectTimer = null;
+          if (this.shouldKeepLifecyclePort) this.ensureLifecyclePort();
+        }, 1200);
+      });
+      port.postMessage?.({ action: "watch_lifecycle", port: 18765, grace_sec: 2.0 });
+    } catch (_err) {
+      this.lifecyclePort = null;
+    }
+  }
+
+  /** Ferme proprement le port persistant de cycle de vie. */
+  closeLifecyclePort() {
+    this.shouldKeepLifecyclePort = false;
+    if (this.lifecycleReconnectTimer) {
+      clearTimeout(this.lifecycleReconnectTimer);
+      this.lifecycleReconnectTimer = null;
+    }
+    if (this.lifecyclePort) {
+      try { this.lifecyclePort.disconnect(); } catch (_err) {}
+      this.lifecyclePort = null;
+    }
+  }
   /** Récupère le jeton de session actif auprès de l'hôte natif local. */
   fetchSessionToken() {
     return new Promise((resolve) => {
@@ -53,6 +90,7 @@ class BgNativeHelper {
       } catch (err) { resolve({ ok: false, folders: [], error: err?.message || "Erreur lecture dossiers." }); }
     });
   }
+
   /** Envoie la commande de démarrage de watch_clipboard à l'hôte natif. */
   sendStartNativeMessage(targetDir, extraArgs, apiToken, onDone) {
     chrome.runtime.sendNativeMessage(
@@ -70,7 +108,6 @@ class BgNativeHelper {
       }
     );
   }
-
   /** Retourne une fonction autonome sérialisable pour nettoyer le DOM avant réinjection. */
   buildTabResetFunction() {
     return () => {

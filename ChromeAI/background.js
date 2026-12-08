@@ -159,6 +159,8 @@ class WatcherBackgroundService {
       if (res.ok) { const data = await res.json(); if (data?.status === "running") await this.applyRemoteStatusData(state, data, activeProject); }
     } catch (_err) { state.running = false; } finally { this.isChecking = false; }
     state = this.resolveGracefulStatus(state, activeProject);
+    if (state.running) this.nativeHelper?.ensureLifecyclePort?.();
+    else this.nativeHelper?.closeLifecyclePort?.();
     const sig = JSON.stringify([state.running, state.targetDir, state.activeProject, state.pid, state.hasRunTestsClip, state.hasExporter, state.hasBuildPackage, state.hasGit, state.hasTodo, state.hasSyntaxError, state.hasPathError, state.hasHeaderError, state.lastEvent, state.recentEvents, state.eventTimestamps, state.prevFiles, state.lockedFiles, state.stagedFiles, state.processedSeq]);
     await chrome.storage.local.set({ watchClipboardState: state });
     this.updateBadge(state.running);
@@ -176,7 +178,6 @@ class WatcherBackgroundService {
     }
     return state;
   }
-
   /** Démarre watch_clipboard via Native Messaging sur la racine du workspace. */
   startWatcher(_targetDir, extraArgs) {
     if (this.activeStartPromise) return this.activeStartPromise;
@@ -201,6 +202,7 @@ class WatcherBackgroundService {
 
   /** Arrête le serveur local watch_clipboard via POST /shutdown. */
   async stopWatcher() {
+    this.nativeHelper?.closeLifecyclePort?.();
     try {
       const tok = await this.getApiToken();
       await this.fetchWithTokenFallback(this.BASE_URL + "/shutdown", { method: "POST", signal: AbortSignal.timeout(1500) }, tok);
@@ -217,9 +219,14 @@ class WatcherBackgroundService {
   /** Démarre les boucles de scrutin et écouteurs d'événements du Service Worker. */
   start() {
     const refresh = () => this.checkStatus(true);
-    const boot = (reinject = false) => { this.resetColdStartState().then(refresh); chrome.alarms.create(this.ALARM_NAME, { periodInMinutes: 0.5 }); if (reinject) this.nativeHelper?.reinjectContentScripts(); };
+    const boot = (reinject = false) => {
+      this.resetColdStartState().then(refresh);
+      chrome.alarms.create(this.ALARM_NAME, { periodInMinutes: 0.5 });
+      if (reinject) this.nativeHelper?.reinjectContentScripts();
+    };
     setInterval(() => this.checkStatus(), this.FAST_POLL_INTERVAL_MS);
-    this.resetColdStartState().then(refresh);
+    chrome.alarms.create(this.ALARM_NAME, { periodInMinutes: 0.5 });
+    refresh();
     chrome.runtime.onInstalled.addListener(() => boot(true));
     chrome.runtime.onStartup.addListener(() => boot(false));
     chrome.alarms.onAlarm.addListener((alarm) => { if (alarm.name === this.ALARM_NAME) refresh(); });

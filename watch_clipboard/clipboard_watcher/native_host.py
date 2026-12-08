@@ -6,22 +6,24 @@
 import json
 import os
 import shlex
-import socket
 import struct
 import subprocess
 import sys
-import time
 from typing import Any, Dict, List, Optional
-import urllib.request
 
 _PKG_PARENT: str = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 if _PKG_PARENT not in sys.path:
     sys.path.insert(0, _PKG_PARENT)
 
+from clipboard_watcher.browser_monitor import is_process_running  # noqa: E402
 from clipboard_watcher.win32_process_helper import (  # noqa: E402
     detect_parent_browser_executable,
     is_bare_windowsapps_alias,
+    is_local_port_open,
+    probe_healthy_watcher,
     resolve_python_executable,
+    stop_local_watcher_http,
+    stop_watcher_after_pipe_eof,
 )
 
 
@@ -119,31 +121,16 @@ class NativeMessagingHost:
 
     @staticmethod
     def _is_port_open(port: int = 18765) -> bool:
-        """Vérifie si un serveur écoute déjà sur 127.0.0.1:port."""
-        host_ip: str = ".".join(("127", "0", "0", "1"))
-        try:
-            with socket.create_connection((host_ip, port), timeout=0.25):
-                return True
-        except OSError:
-            return False
+        """Délègue la vérification de port TCP local."""
+        return is_local_port_open(port)
+
+    def _is_healthy_instance_running(self, port: int = 18765) -> bool:
+        """Délègue la sonde HTTP /status de l'instance locale."""
+        return probe_healthy_watcher(port, [self._load_session_token()])
 
     def _stop_existing_instance(self, port: int = 18765) -> None:
-        """Arrête proprement une éventuelle instance watch_clipboard déjà à l'écoute."""
-        if not self._is_port_open(port):
-            return
-        host_ip: str = ".".join(("127", "0", "0", "1"))
-        opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
-        for tok in dict.fromkeys([self._load_session_token(), ""]):
-            headers: Dict[str, str] = {"Content-Type": "application/json", **({"X-Watcher-Token": tok} if tok else {})}
-            req = urllib.request.Request(f"http://{host_ip}:{port}/shutdown", data=b"{}", headers=headers, method="POST")
-            try:
-                with opener.open(req, timeout=0.6):
-                    break
-            except Exception:
-                continue
-        deadline: float = time.monotonic() + 1.5
-        while time.monotonic() < deadline and self._is_port_open(port):
-            time.sleep(0.05)
+        """Délègue l'arrêt HTTP d'une éventuelle instance locale existante."""
+        stop_local_watcher_http(port, [self._load_session_token()])
 
     def read_message(self) -> Optional[Dict[str, Any]]:
         """Lit un message JSON préfixé par sa longueur sur 4 octets depuis stdin."""
@@ -189,6 +176,8 @@ class NativeMessagingHost:
         if not os.path.isfile(self.script_path):
             return {"ok": False, "error": f"Script introuvable : {self.script_path}"}
         if os.environ.get("WATCH_CLIPBOARD_SKIP_STOP") != "1":
+            if self._is_healthy_instance_running() and not message.get("force_restart"):
+                return {"ok": True, "already_running": True, "work_dir": self.work_dir}
             self._stop_existing_instance()
         target_dir: str = str(message.get("target_dir", ".")).strip() or "."
         extra_args: str = str(message.get("extra_args", "")).strip()
@@ -212,6 +201,15 @@ class NativeMessagingHost:
                 err_stream.close()
         return {"ok": True, "pid": proc.pid, "work_dir": self.work_dir}
 
+    def _watch_lifecycle(self, message: Dict[str, Any]) -> None:
+        """Maintient le port Native Messaging ouvert et arrête le watcher à la fermeture."""
+        port: int = int(message.get("port", 18765) or 18765)
+        grace_sec: float = float(message.get("grace_sec", 2.0))
+        browser_exe: str = self._detect_browser_executable()
+        self.send_message({"ok": True, "watching": True, "browser": browser_exe})
+        self.read_message()
+        stop_watcher_after_pipe_eof(port, [self._load_session_token()], browser_exe, is_process_running, grace_sec)
+
     def run_once(self) -> None:
         """Traite une requête Native Messaging unique puis rend la main."""
         try:
@@ -227,6 +225,8 @@ class NativeMessagingHost:
                 self.send_message(self.list_workspace_folders(str(msg.get("root_dir", ""))))
             elif action == "start":
                 self.send_message(self._start_watcher_process(msg))
+            elif action == "watch_lifecycle":
+                self._watch_lifecycle(msg)
             else:
                 self.send_message({"ok": False, "error": f"Action inconnue : {action}"})
         except Exception as exc:

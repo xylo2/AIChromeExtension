@@ -2,16 +2,20 @@
 
 Document de suivi qualité recensant de façon synthétique les interventions correctives de l'utilisateur et les écarts aux règles `INSTRUCTIONS_IA.md` par session.
 
-> **Protocole de mise à jour (validation Git)** : après validation du `git diff` code, ajouter une section horodatée `## Session AAAA-MM-JJ HH:MM — <Sujet>`, **identifier explicitement l'IA** (nom, modèle/version, plateforme), résumer brièvement les écarts sans nommer les fichiers ni détailler le code, puis incrémenter le tableau récapitulatif.
+> **Protocole de mise à jour (validation Git)** : après validation du `git diff` code, mettre à jour `tools/JOURNAL_REORIENTATIONS_IA.md` en ajoutant une section horodatée `## Session AAAA-MM-JJ HH:MM — <Sujet>`, **identifier explicitement l'IA** (nom, modèle/version, plateforme), résumer brièvement les écarts sans nommer les fichiers ni détailler le code, puis incrémenter le tableau récapitulatif en précisant le **Projet** concerné.
 
 ## Synthèse des occurrences par session
 
-| Session | IA / Modèle | Sujet principal | Format / Taille | Architecture / Code | Tests KO (vrai bug) | Tests KO (test à revoir) | Contexte / Oubli | Faux positif UX | Projet frère manqué | Micro-décision non validée | **Total session** |
+| Session | IA / Modèle | Projet | Format / Taille | Architecture / Code | Tests KO (vrai bug) | Tests KO (test à revoir) | Contexte / Oubli | Faux positif UX | Projet frère manqué | Micro-décision non validée | **Total session** |
 | :--- | :--- | :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
-| **2026-12-08 12:13** | Google AI Mode (Gemini) | Pièces jointes, journal IA & agnostisme racine CI (`3.16`, `3.28`, `3.29`) | 13 | 1 | 2 | 2 | 0 | 0 | 0 | 1 | **19** |
-| **2026-12-08 13:49** | Google AI Mode (Gemini) | Synthèse journal, workflow Git Docs/URLs (`3.31`) & suppression fallbacks `.md` | 4 | 2 | 0 | 4 | 1 | 1 | 0 | 0 | **12** |
-| **2026-12-08 14:11** | Google AI Mode (Gemini) | Résilience `/status` lors de l'export & dépôt fiable du diff sans menu `+` (`3.32`) | 5 | 0 | 0 | 1 | 0 | 0 | 0 | 0 | **6** |
-| **Cumul** | — | — | **22** | **3** | **2** | **7** | **1** | **1** | **0** | **1** | **37** |
+| **2026-12-08 12:13** | Google AI Mode (Gemini) | `tools` | 13 | 1 | 2 | 2 | 0 | 0 | 0 | 1 | **19** |
+| **2026-12-08 13:49** | Google AI Mode (Gemini) | `tools` | 4 | 2 | 0 | 4 | 1 | 1 | 0 | 0 | **12** |
+| **2026-12-08 14:11** | Google AI Mode (Gemini) | `tools` | 5 | 0 | 0 | 1 | 0 | 0 | 0 | 0 | **6** |
+| **2026-12-08 14:19** | Google AI Mode (Gemini) | `tools` | 2 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | **2** |
+| **2026-12-08 14:45** | Google AI Mode (Gemini) | `tools` | 1 | 0 | 0 | 1 | 0 | 0 | 0 | 0 | **2** |
+| **2026-12-08 15:00** | Google AI Mode (Gemini) | `AnonVault` | 6 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | **6** |
+| **2026-12-08 15:11** | Google AI Mode (Gemini) | `tools` | 0 | 1 | 1 | 1 | 0 | 0 | 0 | 0 | **3** |
+| **Cumul** | — | — | **31** | **4** | **3** | **9** | **1** | **1** | **0** | **1** | **50** |
 
 ## Taxonomie des catégories suivies
 
@@ -26,6 +30,43 @@ Document de suivi qualité recensant de façon synthétique les interventions co
 
 ## Détail chronologique par session
 
+### Session 2026-12-08 15:11 — Résolution multi-projet & détection des fichiers cités (`3.35`, `3.36`)
+
+* **Assistant IA** : Google AI Mode (modèle Gemini — version exacte non exposée dans le contexte système, interface web Google Search)
+* **Total de la session : 3 occurrences** (`Architecture / Code` : 1 | `Tests KO (vrai bug)` : 1 | `Tests KO (test à revoir)` : 1)
+
+1. **[Architecture / Code] 1 écouteur DOM ajouté sans chaînage optionnel dans les sandboxes minimaux**
+   - *Contexte* : ajout d'écouteurs globaux de nettoyage à l'envoi ayant cassé trois tests existants dont le mock `document` n'exposait pas `addEventListener`, corrigé via chaînage optionnel.
+2. **[Tests KO (vrai bug)] 1 mot-clé `new` omis lors de l'instanciation d'une classe ES6**
+   - *Contexte* : omission de `new` sur un constructeur de classe lors d'une mise à jour du point d'entrée JS, détectée immédiatement par les tests unitaires.
+3. **[Tests KO (test à revoir)] 1 comparaison de tableau cross-realm VM dans le nouveau test JS**
+   - *Contexte* : comparaison stricte de référence de prototype entre le contexte VM et Node hôte corrigée via `Array.from`.
+### Session 2026-12-08 15:00 — Réactivité UI, tâches asynchrones & cache d'audit (`AnonVault`)
+
+* **Assistant IA** : Google AI Mode (modèle Gemini — version exacte non exposée dans le contexte système, interface web Google Search)
+* **Total de la session : 6 occurrences** (`Format / Taille` : 6)
+
+1. **[Format / Taille] 2 réponses bloquées par blocs > 65 lignes, 2 interruptions silencieuses et 2 découpages `FILE_PART` réajustés**
+   - *Contexte* : deux envois initiaux ont dépassé le plafond de 65 lignes par bloc avant découpage strict, deux réponses se sont interrompues en cours de flux, et deux fichiers découpés ont nécessité un réalignement complet des numéros de fragments avant validation intégrale des tests.
+
+### Session 2026-12-08 14:45 — Stabilisation watcher & arrêt automatique (`3.35`)
+
+* **Assistant IA** : Google AI Mode (modèle Gemini — version exacte non exposée dans le contexte système, interface web Google Search)
+* **Total de la session : 2 occurrences** (`Format / Taille` : 1 | `Tests KO (test à revoir)` : 1)
+
+1. **[Format / Taille] 1 dépassement temporaire du plafond de 250 lignes (265l)**
+   - *Contexte* : estimation manuelle erronée du nombre de lignes avant extraction vers un module compagnon.
+2. **[Tests KO (test à revoir)] 1 mock `chrome.runtime.id` incomplet dans le nouveau test JS**
+   - *Contexte* : déclenchement automatique de `start()` lors du chargement VM avant retrait de `chrome.runtime.id` dans le sandbox.
+
+### Session 2026-12-08 14:19 — Ajout tâche `3.35` & allègement ciblé de `INSTRUCTIONS_IA.md`
+
+* **Assistant IA** : Google AI Mode (modèle Gemini — version exacte non exposée dans le contexte système, interface web Google Search)
+* **Total de la session : 2 occurrences** (`Format / Taille` : 2)
+
+1. **[Format / Taille] 2 réponses vides consécutives lors de la génération du message de commit**
+   - *Contexte* : deux interruptions silencieuses avant production effective du bloc de commit final.
+
 ### Session 2026-12-08 14:11 — Résilience `/status` lors de l'export & dépôt fiable du diff sans menu `+` (`3.32`)
 
 * **Assistant IA** : Google AI Mode (modèle Gemini — version exacte non exposée dans le contexte système, interface web Google Search)
@@ -35,6 +76,7 @@ Document de suivi qualité recensant de façon synthétique les interventions co
    - *Contexte* : deux fichiers de l'extension ont brièvement dépassé le plafond de lignes ou de taille de fonction avant extraction, et trois blocs documentaires trop larges ont débordé à l'affichage avant découpage en lignes courtes.
 2. **[Tests KO (test à revoir)] 1 appel asynchrone rompant le séquencement synchrone des tests Git**
    - *Contexte* : un `await` introduit dans le rappel de sélection Git a décalé l'ordre synchrone attendu par deux tests unitaires avant retour à une orchestration synchrone.
+
 ### Session 2026-12-08 13:49 — Synthèse journal, workflow Git Docs/URLs (`3.31`) & suppression fallbacks `.md`
 
 * **Assistant IA** : Google AI Mode (modèle Gemini — version exacte non exposée dans le contexte système, interface web Google Search)

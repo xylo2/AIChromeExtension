@@ -47,7 +47,6 @@ class RequestedFilesResolver:
                 rel_path: str = os.path.relpath(abs_path, self.workspace_real).replace("\\", "/")
                 collected.append((rel_path, abs_path))
         return collected
-
     def _collect_all_files(self) -> List[Tuple[str, str]]:
         """Indexe prioritairement le projet actif pour éviter de parcourir tout le workspace."""
         if self.project_real != self.workspace_real and self._is_within_roots(
@@ -57,10 +56,22 @@ class RequestedFilesResolver:
             if proj_files:
                 return proj_files
         return self._walk_root(self.workspace_real)
+
+    def _resolve_workspace_direct(self, clean: str) -> List[Tuple[str, str]]:
+        """Résout un chemin directement sous la racine du workspace (multi-projets)."""
+        parts: List[str] = [p for p in clean.split("/") if p]
+        if len(parts) < 2 or ".." in parts:
+            return []
+        cand_abs: str = os.path.realpath(os.path.join(self.workspace_real, *parts))
+        if not self._is_within_roots(cand_abs, [self.workspace_real]) or not os.path.isfile(cand_abs):
+            return []
+        rel_ws: str = os.path.relpath(cand_abs, self.workspace_real).replace("\\", "/")
+        return [(rel_ws, cand_abs)]
+
     def _match_single_candidate(
         self, raw_cand: str, indexed: List[Tuple[str, str]], proj_prefix: str
     ) -> List[Tuple[str, str]]:
-        """Résout un candidat brut par correspondance directe, suffixe ou basename."""
+        """Résout un candidat brut par correspondance directe, multi-projet ou suffixe."""
         clean: str = raw_cand.strip().replace("\\", "/").lstrip("./")
         if not clean or ".." in clean.split("/"):
             return []
@@ -72,6 +83,9 @@ class RequestedFilesResolver:
         ]
         if direct:
             return direct
+        cross_direct: List[Tuple[str, str]] = self._resolve_workspace_direct(clean)
+        if cross_direct:
+            return cross_direct
         suffix: str = f"/{clean.lower()}"
         by_suffix: List[Tuple[str, str]] = [
             item for item in indexed if item[0].lower().endswith(suffix)
@@ -82,7 +96,6 @@ class RequestedFilesResolver:
             base_low: str = clean.lower()
             return [item for item in indexed if os.path.basename(item[0]).lower() == base_low]
         return []
-
     def _find_related_tests(
         self, resolved_files: List[Tuple[str, str]], indexed: List[Tuple[str, str]]
     ) -> List[Tuple[str, str]]:
@@ -98,8 +111,19 @@ class RequestedFilesResolver:
                 stems.add(stem)
         if not stems:
             return []
+        search_pool: List[Tuple[str, str]] = list(indexed)
+        seen_pool: Set[str] = {r for r, _ in search_pool}
+        for rel_p, abs_p in resolved_files:
+            parts = rel_p.split("/")
+            if len(parts) >= 2:
+                extra_root = os.path.realpath(os.path.join(self.workspace_real, parts[0]))
+                if extra_root != self.project_real and self._is_within_roots(extra_root, [self.workspace_real]):
+                    for item in self._walk_root(extra_root):
+                        if item[0] not in seen_pool:
+                            seen_pool.add(item[0])
+                            search_pool.append(item)
         related: List[Tuple[str, str]] = []
-        for rel_p, abs_p in indexed:
+        for rel_p, abs_p in search_pool:
             if rel_p in already_rel or not TEST_FILE_RE.search(os.path.basename(rel_p)):
                 continue
             if self._test_matches_stems(rel_p, abs_p, stems):

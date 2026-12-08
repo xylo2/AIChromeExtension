@@ -3,7 +3,7 @@
 
 /**
  * Détecteur des fichiers cités par l'IA dans la dernière bulle de réponse
- * avec résolution disque via watch_clipboard et dépôt simple dans le compositeur.
+ * avec résolution multi-projet via watch_clipboard et dépôt en un clic.
  */
 class FileRequestDetectorManager {
   /** Initialise le détecteur avec l'injecteur de chat et le pont background. */
@@ -14,11 +14,44 @@ class FileRequestDetectorManager {
     this.getActiveProject = typeof getActiveProjectFn === "function" ? getActiveProjectFn : () => "";
     this.lastSignature = "";
     this.barEl = null;
-    this.TURN_SEL = '.mZJni, .pWvJNd, [data-scope-id="turn"], [data-aim-turn], [data-turn-id], model-response, .ds-markdown, .ds-message, [data-subtree="aimc"]';
+    this.LEAF_TURN_SEL = '[data-aim-turn], .pWvJNd, model-response, .ds-markdown, .ds-message';
+    this.OUTER_TURN_SEL = '.mZJni, [data-scope-id="turn"], [data-turn-id], message-content';
     this.EXT_RE = /^(?:[A-Za-z0-9_.-]+[\\/])*[A-Za-z0-9_.-]+\.(?:py|js|ts|jsx|tsx|css|html|json|md|ini|toml|ya?ml|sh|txt)$/i;
   }
 
-  /** Extrait les candidats de chemins de fichiers depuis le texte ou les balises code. */
+  /** Indique si un conteneur DOM est visible (y compris display: contents). */
+  isTurnVisible(el) {
+    if (!el || el.isConnected === false) return false;
+    if (typeof window === "undefined" || !window.getComputedStyle) return true;
+    try {
+      const st = window.getComputedStyle(el);
+      if (st.display === "none" || st.visibility === "hidden") return false;
+    } catch (_e) {}
+    return true;
+  }
+
+  /** Retourne le dernier conteneur de réponse de l'assistant contenant du texte. */
+  findLastAssistantTurn() {
+    if (typeof document === "undefined" || typeof document.querySelectorAll !== "function") return null;
+    const isOwn = (el) => Boolean(el.closest?.(".gmc-floating-bar, .gmc-git-panel, .gmc-file-req-bar"));
+    const leafTurns = Array.from(document.querySelectorAll(this.LEAF_TURN_SEL)).filter((el) => !isOwn(el));
+    const singleLeaf = leafTurns.filter((el) => !leafTurns.some((other) => other !== el && el.contains?.(other)));
+    for (let i = singleLeaf.length - 1; i >= 0; i -= 1) {
+      const el = singleLeaf.at(i);
+      if (this.isTurnVisible(el) && String(el.textContent || "").trim().length > 10) return el;
+    }
+    const outerTurns = Array.from(document.querySelectorAll(this.OUTER_TURN_SEL)).filter((el) => !isOwn(el));
+    const singleOuter = outerTurns.filter((el) => !outerTurns.some((other) => other !== el && el.contains?.(other)));
+    for (let i = singleOuter.length - 1; i >= 0; i -= 1) {
+      const el = singleOuter.at(i);
+      if (this.isTurnVisible(el) && String(el.textContent || "").trim().length > 10) return el;
+    }
+    if (singleLeaf.length > 0) return singleLeaf.at(-1);
+    if (singleOuter.length > 0) return singleOuter.at(-1);
+    const blocks = Array.from(document.querySelectorAll("main, [role='main']")).filter((el) => !isOwn(el));
+    return blocks.length > 0 ? blocks.at(-1) : null;
+  }
+  /** Extrait les candidats de chemins de fichiers depuis les balises code et le texte. */
   extractCandidatePaths(turnEl) {
     if (!turnEl) return [];
     const seen = new Set();
@@ -38,23 +71,9 @@ class FileRequestDetectorManager {
     for (const token of rawText.split(/\s+/)) {
       if (token.includes("/") || token.includes("\\")) addCandidate(token);
     }
-    return Array.from(seen);
-  }
-
-  /** Retourne le dernier conteneur de réponse de l'assistant contenant du texte. */
-  findLastAssistantTurn() {
-    if (typeof document === "undefined" || typeof document.querySelectorAll !== "function") return null;
-    const turns = Array.from(document.querySelectorAll(this.TURN_SEL))
-      .filter((el) => !el.closest?.(".gmc-floating-bar, .gmc-git-panel, .gmc-file-req-bar"));
-    for (let i = turns.length - 1; i >= 0; i -= 1) {
-      const el = turns[i];
-      if (el.offsetParent === null && typeof window !== "undefined" && window.getComputedStyle) continue;
-      if (String(el.textContent || "").trim().length > 10) return el;
-    }
-    if (turns.length > 0) return turns.at(-1);
-    const blocks = Array.from(document.querySelectorAll("main, [role='main']"))
-      .filter((el) => !el.closest?.(".gmc-floating-bar, .gmc-git-panel"));
-    return blocks.length > 0 ? blocks.at(-1) : null;
+    const all = Array.from(seen);
+    const filtered = all.filter((p) => p.split("/").at(-1)?.toLowerCase() !== "instructions_ia.md");
+    return filtered.length > 0 ? filtered : all;
   }
 
   /** Supprime la barre d'action injectée si présente. */
@@ -64,6 +83,7 @@ class FileRequestDetectorManager {
       this.barEl = null;
     }
   }
+
   /** Copie le contenu dans le presse-papiers si le compositeur rejette la pièce jointe. */
   async copyFallbackToClipboard(content) {
     if (window.GmcBlockAckHelper?.writeClipboardSafe) {
@@ -107,7 +127,6 @@ class FileRequestDetectorManager {
       }
     );
   }
-
   /** Crée le libellé à case à cocher pour inclure les fichiers de tests liés. */
   buildTestsCheckboxLabel(relatedTests, onToggleFn) {
     const lbl = document.createElement("label");
@@ -135,16 +154,27 @@ class FileRequestDetectorManager {
     return btn;
   }
 
+  /** Formate la synthèse lisible des noms de fichiers identifiés. */
+  formatFoundSummary(foundPaths, missingPaths = []) {
+    const shortNames = foundPaths.map((p) => String(p).split("/").at(-1) || p);
+    const preview = shortNames.slice(0, 3).join(", ");
+    const extra = shortNames.length > 3 ? ` (+${shortNames.length - 3})` : "";
+    const missTag = missingPaths.length > 0 ? ` • ${missingPaths.length} introuvable(s)` : "";
+    return `📄 ${preview}${extra}${missTag}`;
+  }
+
   /** Construit et insère la barre compacte juste après le conteneur de tour IA. */
-  renderActionBar(turnEl, foundPaths, relatedTests) {
+  renderActionBar(turnEl, foundPaths, relatedTests, missingPaths = []) {
     this.clearBar();
     if (!turnEl || foundPaths.length === 0) return;
     const bar = document.createElement("div");
     bar.className = "gmc-file-req-bar";
     const info = document.createElement("span");
     info.className = "gmc-file-req-info";
-    info.textContent = `📄 ${foundPaths.length} fichier(s) cité(s)`;
-    info.title = foundPaths.join("\n");
+    info.textContent = this.formatFoundSummary(foundPaths, missingPaths);
+    const tipLines = [...foundPaths];
+    if (missingPaths.length > 0) tipLines.push("--- Introuvables ---", ...missingPaths);
+    info.title = tipLines.join("\n");
     bar.appendChild(info);
     let testCb = null;
     const attachBtn = this.createAttachButton(foundPaths, () => Boolean(testCb?.checked));
@@ -181,7 +211,9 @@ class FileRequestDetectorManager {
       { type: "RESOLVE_REQUESTED_FILES", paths: candidates, includeTests: false, project: proj },
       (res) => {
         if (!res?.ok || !Array.isArray(res.found_paths) || res.found_paths.length === 0) { this.clearBar(); return; }
-        this.renderActionBar(turnEl, res.found_paths, Array.isArray(res.related_test_paths) ? res.related_test_paths : []);
+        const relTests = Array.isArray(res.related_test_paths) ? res.related_test_paths : [];
+        const miss = Array.isArray(res.missing_paths) ? res.missing_paths : [];
+        this.renderActionBar(turnEl, res.found_paths, relTests, miss);
       }
     );
   }

@@ -56,10 +56,14 @@ Mode** et **DeepSeek**) sans transfert vers un serveur tiers.
 ### 3.2 Validation syntaxique, taille et API HTTP (`localhost:18765`)
 - **Syntaxe & taille** : contrôle `.py`, `.json`, `.js` avec purge du cache sur
   erreur ; alerte `[TAILLE]` au-delà de **250 lignes** (code) et **350 lignes** (`.css`).
-- **Routes HTTP** : authentifiées par `X-Watcher-Token` (`/status`, `/workspace-projects`,
-  `/read-file`, `/resolve-requested-files`, `/diff-file-prev`, `/restore-file-prev`,
-  `/toggle-file-lock`, `/process-clipboard`, `/todo-file`, `/prompt-templates`,
-  `/export-*`, `/git-*`, `/test-runner-args`, `/run-tests*`, `/build-package*`, `/shutdown`).
+- **Routes HTTP & cycle de vie (`3.35`, `3.36`)** : authentifiées par `X-Watcher-Token`
+  (`/status`, `/workspace-projects`, `/read-file`, `/resolve-requested-files`,
+  `/diff-file-prev`, `/restore-file-prev`, `/toggle-file-lock`, `/process-clipboard`,
+  `/todo-file`, `/prompt-templates`, `/export-*`, `/git-*`, `/test-runner-args`,
+  `/run-tests*`, `/build-package*`, `/shutdown`). L'option `auto_exit_on_browser_close = true`
+  et le port Native Messaging persistant (`watch_lifecycle`) arrêtent automatiquement
+  le watcher dès la fermeture du navigateur ou de l'extension. `RequestedFilesResolver`
+  résout également les chemins multi-projets préfixés (`<Projet>/...`) sous la racine workspace.
 
 ## 4. Spécifications de `ChromeAI` et `ProjectExporter`
 - **Popup, barre flottante & résilience `/status`** : sélecteur de projet, jauge de
@@ -67,8 +71,10 @@ Mode** et **DeepSeek**) sans transfert vers un serveur tiers.
   `⚡ Fix ON/OFF`, `🔄 Cycle ON/OFF` et suivi des 10 derniers fichiers. Le service
   worker applique un délai `/status` de `6500 ms` et tolère **3 échecs consécutifs**
   avant bascule à `Watcher OFF` (sauf `/shutdown` ou démarrage à froid).
-- **Débordements (`SpillDetector`) & popins tests** : récupération Markdown hors `<pre>`,
-  options CLI avec `--no-clipboard` verrouillé et streaming en direct.
+- **Détection des fichiers cités (`3.36`) & débordements (`SpillDetector`)** : détection
+  des listes à puces sur le dernier tour feuille Google AI Mode avec affichage des noms
+  courts (`📄 ...`), filtrage de `INSTRUCTIONS_IA.md` et nettoyage immédiat à l'envoi ;
+  récupération Markdown hors `<pre>`, options CLI avec `--no-clipboard` et streaming.
 - **Workflow Git (`3.31`) & export (`ProjectExporter`)** : nettoyage silencieux des URLs
   et fins de ligne dans `/git-diff`, mise à jour documentaire avant `COMMIT_MESSAGE`,
   cache mémoire (`10 s`) sur `preview_all_modes` (`ProjectExportRunner`) et lots ≤ `22k`

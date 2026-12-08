@@ -1,15 +1,19 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Copyright (C) 2026 Utilisateur_A
-# Utilitaires Win32 pour résoudre Python réel et détecter le navigateur parent.
+# Utilitaires Win32, résolution Python et contrôle HTTP local du watcher.
 
 """Module win32_process_helper.py."""
 import ctypes
 from ctypes import wintypes
 import glob
+import json
 import os
 import shutil
+import socket
 import sys
-from typing import Dict, List, Optional, Tuple
+import time
+from typing import Callable, Dict, List, Optional, Tuple
+import urllib.request
 
 
 class _PROCESSENTRY32W(ctypes.Structure):
@@ -96,8 +100,6 @@ def resolve_python_executable(project_dir: Optional[str] = None) -> str:
         return found_dir
     found: Optional[str] = shutil.which("python.exe") or shutil.which("python")
     return found or sys.executable
-
-
 def detect_parent_browser_executable(browser_names: Tuple[str, ...]) -> str:
     """Remonte l'arbre des processus parents Win32 pour identifier le navigateur hôte."""
     if os.name != "nt":
@@ -129,3 +131,71 @@ def detect_parent_browser_executable(browser_names: Tuple[str, ...]) -> str:
     except Exception:
         pass
     return ""
+
+
+def is_local_port_open(port: int = 18765) -> bool:
+    """Vérifie si un serveur écoute déjà sur 127.0.0.1:port."""
+    host_ip: str = ".".join(("127", "0", "0", "1"))
+    try:
+        with socket.create_connection((host_ip, port), timeout=0.25):
+            return True
+    except OSError:
+        return False
+
+
+def probe_healthy_watcher(port: int, tokens: List[str]) -> bool:
+    """Vérifie si une instance saine de watch_clipboard répond sur /status."""
+    if not is_local_port_open(port):
+        return False
+    host_ip: str = ".".join(("127", "0", "0", "1"))
+    opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+    for tok in dict.fromkeys([*tokens, ""]):
+        headers: Dict[str, str] = {"X-Watcher-Token": tok} if tok else {}
+        req = urllib.request.Request(f"http://{host_ip}:{port}/status", headers=headers, method="GET")
+        try:
+            with opener.open(req, timeout=0.6) as resp:
+                data = json.loads(resp.read().decode("utf-8"))
+                if isinstance(data, dict) and data.get("status") == "running":
+                    return True
+        except Exception:
+            continue
+    return False
+def stop_local_watcher_http(port: int, tokens: List[str]) -> None:
+    """Envoie POST /shutdown à une instance locale de watch_clipboard et attend sa fermeture."""
+    if not is_local_port_open(port):
+        return
+    host_ip: str = ".".join(("127", "0", "0", "1"))
+    opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+    for tok in dict.fromkeys([*tokens, ""]):
+        headers: Dict[str, str] = {"Content-Type": "application/json", **({"X-Watcher-Token": tok} if tok else {})}
+        req = urllib.request.Request(f"http://{host_ip}:{port}/shutdown", data=b"{}", headers=headers, method="POST")
+        try:
+            with opener.open(req, timeout=0.6):
+                break
+        except Exception:
+            continue
+    deadline: float = time.monotonic() + 1.5
+    while time.monotonic() < deadline and is_local_port_open(port):
+        time.sleep(0.05)
+
+
+def stop_watcher_after_pipe_eof(
+    port: int,
+    tokens: List[str],
+    browser_exe: str,
+    is_running_fn: Callable[[str], bool],
+    grace_sec: float = 2.0,
+) -> bool:
+    """Arrête le watcher après fermeture du pipe si le navigateur est fermé ou sans reconnexion."""
+    if browser_exe and not is_running_fn(browser_exe):
+        stop_local_watcher_http(port, tokens)
+        return True
+    if grace_sec > 0:
+        time.sleep(grace_sec)
+    if browser_exe and not is_running_fn(browser_exe):
+        stop_local_watcher_http(port, tokens)
+        return True
+    if not browser_exe:
+        stop_local_watcher_http(port, tokens)
+        return True
+    return False
