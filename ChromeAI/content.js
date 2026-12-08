@@ -89,7 +89,7 @@ if (!window.__gmcInitialized && __gmcSupportedHost) {
       ["rerunFailedBtn", "gmc-rerun-failed-btn"], ["testLogBtn", "gmc-test-log-btn"], ["coverageBtn", "gmc-coverage-btn"],
       ["eventPill", "gmc-global-event-pill"], ["purgeBtn", "gmc-purge-all-btn"], ["guidedBtn", "gmc-guided-btn"],
       ["nextChunkBtn", "gmc-next-chunk-btn"], ["yesBtn", "gmc-yes-btn"], ["nextBtn", "gmc-next-btn"],
-      ["consignesBtn", "gmc-composer-consignes"], ["excuseBtn", "gmc-excuse-btn"]
+      ["consignesBtn", "gmc-composer-consignes"], ["excuseBtn", "gmc-composer-excuse"]
     ];
     for (const [k, cls] of map) els[k] = Object.assign(document.createElement("button"), { className: cls, style: { display: "none" } });
     return { floatingBar: fb, projectRow: document.createElement("div"), testsRow: document.createElement("div"), domRow: document.createElement("div"), els };
@@ -156,7 +156,7 @@ if (!window.__gmcInitialized && __gmcSupportedHost) {
     canRequestCommitMsg: () => canRequestCommitMsg, clearCommitMsgFlag: () => { canRequestCommitMsg = false; updateIndicators(); }, getGuidedActionId: () => guidedActionId
   });
   eventsCtrl.bindAll();
-  const clearFileReqOnSend = () => { fileRequestDetector?.clearBar?.(); };
+  const clearFileReqOnSend = () => { fileRequestDetector?.clearBar?.(true); };
   document.addEventListener?.("keydown", (ev) => { if (ev.key === "Enter" && !ev.shiftKey && !ev.ctrlKey && !ev.altKey) clearFileReqOnSend(); }, true);
   document.addEventListener?.("click", (ev) => { const btn = ev.target?.closest?.("button, [role='button']"); if (btn && !btn.closest?.(".gmc-floating-bar, .gmc-file-req-bar") && /\b(?:envoyer|send|submit|ask|poser)\b/i.test(`${btn.getAttribute?.("aria-label") || ""} ${btn.getAttribute?.("title") || ""} ${btn.textContent || ""}`)) clearFileReqOnSend(); }, true);
   let ownStatusTimer = null;

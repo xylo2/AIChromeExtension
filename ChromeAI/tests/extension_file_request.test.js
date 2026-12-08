@@ -156,7 +156,6 @@ test("ChatFileAttacher vérifie la vignette et bascule sur le presse-papiers si 
   const ok = await attacher.dropFileVerified("requested_files.txt", "contenu test");
   assert.equal(plusClicked, 1);
   assert.equal(ok, false);
-
   const btn = {
     _txt: "📎 Joindre 1 fichier(s)",
     disabled: false,
@@ -173,4 +172,42 @@ test("ChatFileAttacher vérifie la vignette et bascule sur le presse-papiers si 
   await new Promise((r) => setImmediate(r));
   assert.equal(copiedTexts.at(0), "contenu test");
   assert.ok(statusLabels.includes("⚠️ Copié (Ctrl+V pour coller)"));
+});
+
+test("FileRequestDetectorManager affiche tous les fichiers et supprime la barre après envoi", () => {
+  const makeNode = (tag, text = "") => ({
+    tagName: tag, textContent: text, className: "", title: "", isConnected: true, children: [],
+    closest() { return null; },
+    querySelectorAll(sel) { return sel === "code" ? (this.codeNodes || []) : []; },
+    appendChild(c) { this.children.push(c); return c; },
+    addEventListener() {},
+    remove() { this.isConnected = false; }
+  });
+  const turnEl = makeNode("DIV", "Fichiers a.py b.py c.py d.py e.py");
+  turnEl.codeNodes = ["a.py", "b.py", "c.py", "d.py", "e.py"].map((n) => makeNode("CODE", n));
+  const doc = makeNode("DOCUMENT");
+  doc.querySelectorAll = (sel) => (sel.includes("model-response") ? [turnEl] : []);
+  doc.createElement = (t) => makeNode(t.toUpperCase());
+  doc.createTextNode = (t) => ({ nodeType: 3, textContent: t });
+  const sandbox = { window: {}, document: doc, setTimeout(fn) { fn(); return 1; }, clearTimeout() {} };
+  vm.createContext(sandbox);
+  vm.runInContext(fs.readFileSync(path.join(EXTENSION_DIR, "file_request_detector.js"), "utf8"), sandbox);
+  let resolveCalls = 0;
+  const mgr = new sandbox.window.GmcFileRequestDetectorManager(
+    { dropFile: () => true },
+    (_msg, cb) => {
+      resolveCalls += 1;
+      cb({ ok: true, found_paths: ["a.py", "b.py", "c.py", "d.py", "e.py"], related_test_paths: [], missing_paths: [] });
+    },
+    null,
+    () => "tools"
+  );
+  mgr.scanLastTurn(true);
+  assert.equal(turnEl.children.at(0), mgr.barEl);
+  assert.equal(mgr.barEl.children.at(0).textContent, "📄 a.py, b.py, c.py, d.py, e.py");
+  mgr.clearBar(true);
+  assert.equal(mgr.barEl, null);
+  mgr.scanLastTurn(true);
+  assert.equal(resolveCalls, 1);
+  assert.equal(mgr.barEl, null);
 });

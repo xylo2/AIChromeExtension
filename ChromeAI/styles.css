@@ -62,7 +62,6 @@
   cursor: pointer;
   max-width: 170px;
 }
-
 .gmc-project-select:hover { background: #1e293b; }
 .gmc-floating-bar button:focus-visible, .gmc-project-select:focus-visible { outline: 2px solid #38bdf8; outline-offset: 2px; }
 
@@ -121,7 +120,6 @@
 .gmc-code-header-btn.gmc-purged-btn, .gmc-purged-btn { background: rgba(22, 163, 74, 0.18) !important; border-color: rgba(34, 197, 94, 0.55) !important; color: #4ade80 !important; opacity: 0.9; cursor: default; }
 .gmc-code-header-btn.gmc-verified-btn, .gmc-verified-btn { background: rgba(22, 163, 74, 0.2) !important; border-color: #22c55e !important; color: #4ade80 !important; }
 pre.gmc-collapsed-code, code.gmc-collapsed-code, .gmc-spilled-hidden, .gmc-collapsed-turn, .gmc-grouped-secondary-block, [data-gmc-hidden-card="true"], .gmc-hidden-native-copy, .gmc-hidden-native-footer { display: none !important; }
-
 .gmc-placeholder {
   display: flex; flex-direction: column; align-items: stretch; padding: 7px 12px; margin: 4px 0;
   background-color: #1e293b; color: #f1f5f9; border-radius: 8px;
@@ -185,7 +183,6 @@ pre.gmc-collapsed-code, code.gmc-collapsed-code, .gmc-spilled-hidden, .gmc-colla
   display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: 8px;
   padding: 10px 14px; background: #1e293b; border-top: 1px solid #334155;
 }
-
 .gmc-git-panel-actions button, .gmc-commit-action-bar button, .gmc-event-action-btn, .gmc-todo-tab, .gmc-git-commit-btn, .gmc-git-push-btn, .gmc-git-error-btn {
   display: inline-flex; align-items: center; gap: 4px; padding: 6px 12px; border-radius: 6px;
   border: 1px solid #475569; background: #334155; color: #f8fafc; font-size: 12px; font-weight: 600; cursor: pointer;
@@ -230,11 +227,13 @@ pre.gmc-collapsed-code, code.gmc-collapsed-code, .gmc-spilled-hidden, .gmc-colla
 }
 .gmc-commit-action-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 6px 0; }
 .gmc-file-req-bar {
-  display: inline-flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 8px 0 4px 0;
-  padding: 6px 10px; border-radius: 8px; background: #0f172a; color: #f8fafc;
-  border: 1px solid #38bdf8; font-family: 'Google Sans', Roboto, Arial, sans-serif; font-size: 12px;
+  display: flex; flex-wrap: wrap; align-items: center; align-self: flex-start;
+  width: fit-content; max-width: 100%; height: auto; min-height: 0; flex: 0 0 auto;
+  gap: 8px; margin: 8px 0 4px 0; padding: 6px 10px; border-radius: 8px;
+  background: #0f172a; color: #f8fafc; border: 1px solid #38bdf8;
+  font-family: 'Google Sans', Roboto, Arial, sans-serif; font-size: 12px;
 }
-.gmc-file-req-info { font-weight: 600; color: #bae6fd; }
+.gmc-file-req-info { font-weight: 600; color: #bae6fd; word-break: break-word; }
 .gmc-file-req-tests-label { display: inline-flex; align-items: center; gap: 4px; color: #cbd5e1; cursor: pointer; }
 .gmc-file-req-btn {
   padding: 4px 10px; border-radius: 6px; border: 1px solid #38bdf8;
