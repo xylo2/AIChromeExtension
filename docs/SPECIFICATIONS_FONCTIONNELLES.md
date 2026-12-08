@@ -36,7 +36,8 @@ Mode** et **DeepSeek**) sans transfert vers un serveur tiers.
 - **Bouclier d'interface hôte & dépôt de pièces jointes (`ChatFileAttacher`)** : blocage
   des clics/focus parasites sur **Microphone**, **Ajouter (+)** et **Modifier**,
   fermeture immédiate du menu `+` (`dismissPlusMenu`) après révélation d'un
-  `<input type="file">` paresseux et relais différé (`60 ms`) avant envoi.
+  `<input type="file">` paresseux et restauration automatique du prompt si une
+  transition SPA vide le champ au démarrage d'un chat (`restoreClearedPromptIfNeeded`).
 ## 3. Spécifications du service local `watch_clipboard`
 
 ### 3.1 Protocole de balisage, assemblage et protection des fichiers
@@ -71,10 +72,13 @@ Mode** et **DeepSeek**) sans transfert vers un serveur tiers.
   `⚡ Fix ON/OFF`, `🔄 Cycle ON/OFF` et suivi des 10 derniers fichiers. Le service
   worker applique un délai `/status` de `6500 ms` et tolère **3 échecs consécutifs**
   avant bascule à `Watcher OFF` (sauf `/shutdown` ou démarrage à froid).
-- **Détection des fichiers cités (`3.36`) & débordements (`SpillDetector`)** : détection
-  des listes à puces sur le dernier tour feuille Google AI Mode avec affichage des noms
-  courts (`📄 ...`), filtrage de `INSTRUCTIONS_IA.md` et nettoyage immédiat à l'envoi ;
-  récupération Markdown hors `<pre>`, options CLI avec `--no-clipboard` et streaming.
+- **Détection des fichiers cités (`3.30`, `3.36`) & débordements (`SpillDetector`)** :
+  détection sur le dernier tour feuille Google AI Mode, ancrage compact en pied de bulle
+  (`align-self: flex-start; height: auto`), affichage intégral des noms courts, filtrage
+  de `INSTRUCTIONS_IA.md` et des fichiers déjà livrés en blocs `FILE`/`FILE_PART`,
+  suppression immédiate avec mémorisation de signature à l'envoi ; récupération Markdown
+  hors `<pre>`, options CLI avec `--no-clipboard`, consignes `ChromeAI/prompts/0*.md`
+  et streaming.
 - **Workflow Git (`3.31`) & export (`ProjectExporter`)** : nettoyage silencieux des URLs
   et fins de ligne dans `/git-diff`, mise à jour documentaire avant `COMMIT_MESSAGE`,
   cache mémoire (`10 s`) sur `preview_all_modes` (`ProjectExportRunner`) et lots ≤ `22k`

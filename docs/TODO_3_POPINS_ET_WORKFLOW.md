@@ -18,15 +18,6 @@
     1. Basculer automatiquement en rangée dédiée `.gmc-composer-below` dès que la
        largeur est contrainte ou qu'une puce native est présente (`flex-wrap: wrap`).
     2. Bannir tout débordement négatif et couvrir par un test unitaire.
-- [ ] **3.30 [FICHIERS CITÉS UX] Liste visible & nettoyage instantané à l'envoi**
-  (`ChromeAI/file_request_detector.js`, `ChromeAI/content.js`,
-  `ChromeAI/tests/extension_file_request.test.js`) :
-  - *Problème* : la barre n'affiche qu'un compteur (en incluant `INSTRUCTIONS_IA.md`)
-    et persiste jusqu'au prochain cycle de scan après l'envoi.
-  - *Attendus* :
-    1. Afficher explicitement les noms identifiés (avec infobulle complète) et
-       filtrer `INSTRUCTIONS_IA.md` par défaut.
-    2. Purger immédiatement `.gmc-file-req-bar` dès la soumission d'un message.
 - [ ] **3.27 [TESTS CIBLÉS] Bouton d'exécution unitaire depuis le suivi watcher**
   (`ChromeAI/event_history_panel.js`, `ChromeAI/test_actions.js`,
   `watch_clipboard/clipboard_watcher/test_runner_api.py`, `TestsRunner`) :

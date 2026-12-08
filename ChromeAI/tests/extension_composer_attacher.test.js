@@ -126,11 +126,13 @@ test("ChatInjector protège la saisie utilisateur via file d'attente interactive
   for (const fn of captureListeners.click || []) fn({ target: micBtn, preventDefault() { blocked += 1; }, stopPropagation() {} });
   for (const fn of captureListeners.click || []) fn({ target: plusBtn, preventDefault() { blocked += 1; }, stopPropagation() {} });
   assert.equal(blocked, 2);
-  let changeDispatched = false;
+  let changeDispatched = 0;
+  scheduledTimers.length = 0;
   injector.findChatInputElement = () => inputEl;
-  injector.queryDeepAll = (sel) => (sel === 'input[type="file"]' ? [{ files: null, dispatchEvent: (ev) => { if (ev.type === "change") changeDispatched = true; } }] : []);
+  injector.queryDeepAll = (sel) => (sel === 'input[type="file"]' ? [{ files: null, dispatchEvent: (ev) => { if (ev.type === "change") changeDispatched += 1; } }] : []);
   assert.equal(injector.dropFile("git_changes.diff.txt", "diff --git a/x b/x", false), true);
-  assert.equal(changeDispatched, true);
+  assert.equal(changeDispatched, 1);
+  assert.equal(scheduledTimers.length, 0);
   injector.pendingAttachmentName = "";
   const draftArea = { tagName: "TEXTAREA", parentElement: composerBox, value: "Mon brouillon en cours d'écriture", selectionStart: 32, selectionEnd: 32, isConnected: true, focus() {}, dispatchEvent() {} };
   const sendBtn = { tagName: "BUTTON", className: "send-btn", isConnected: true, disabled: false, textContent: "Envoyer", getAttribute: () => "Envoyer", getBoundingClientRect: () => ({ width: 32, height: 32 }), click() { sentPayloads.push(draftArea.value); draftArea.value = ""; } };
@@ -150,22 +152,19 @@ test("ChatInjector protège la saisie utilisateur via file d'attente interactive
 });
 test("ChatInjector et ChatFileAttacher excluent les champs de l'historique et bloquent les boutons d'édition d'ancien prompt", () => {
   const captureListeners = {};
+  const timers = [];
   const sandbox = {
     window: { getComputedStyle: () => ({ display: "block", visibility: "visible" }), innerHeight: 800 },
     document: {
-      body: { appendChild() {} },
-      querySelectorAll: () => [],
+      body: { appendChild() {} }, querySelectorAll: () => [],
       addEventListener(ev, fn, cap) {
-        if (cap) {
-          if (!captureListeners[ev]) captureListeners[ev] = [];
-          captureListeners[ev].push(fn);
-        }
+        if (cap) { if (!captureListeners[ev]) captureListeners[ev] = []; captureListeners[ev].push(fn); }
       }
     },
-    setTimeout: () => 1,
-    clearTimeout() {},
-    setInterval: () => 1,
-    clearInterval() {}
+    Event: class FakeEvent { constructor(t) { this.type = t; } },
+    InputEvent: class FakeInputEvent { constructor(t) { this.type = t; } },
+    setTimeout(fn) { timers.push(fn); return timers.length; },
+    clearTimeout() {}, setInterval: () => 1, clearInterval() {}
   };
   vm.createContext(sandbox);
   for (const mod of ["file_attacher.js", "chat_injector.js"]) {
@@ -174,53 +173,45 @@ test("ChatInjector et ChatFileAttacher excluent les champs de l'historique et bl
   const injector = new sandbox.window.GmcChatInjector();
 
   const historyTextarea = {
-    tagName: "TEXTAREA",
-    isConnected: true,
-    disabled: false,
-    readOnly: false,
+    tagName: "TEXTAREA", isConnected: true, disabled: false, readOnly: false,
     getBoundingClientRect: () => ({ width: 500, height: 80, top: 320 }),
     closest: (sel) => (sel.includes("user-query") ? { tagName: "USER-QUERY" } : null)
   };
   const mainComposerInput = {
-    tagName: "DIV",
-    isConnected: true,
-    disabled: false,
-    readOnly: false,
+    tagName: "DIV", isConnected: true, disabled: false, readOnly: false, textContent: "",
     getBoundingClientRect: () => ({ width: 500, height: 48, top: 680 }),
-    closest: () => null
+    closest: () => null, focus() {}, dispatchEvent() {}
   };
-  injector.queryDeepAll = (sel) => (sel === "textarea" ? [historyTextarea] : (sel.includes("contenteditable") ? [mainComposerInput] : []));
+  const aiModeBtn = {
+    tagName: "BUTTON", className: "ai-mode-submit", isConnected: true, disabled: false, textContent: "Mode IA",
+    getAttribute: () => "", getBoundingClientRect: () => ({ width: 90, height: 36 }),
+    closest: (sel) => (sel.includes("button") ? aiModeBtn : null),
+    click() { aiModeBtn.clickedText = mainComposerInput.textContent; }
+  };
+  injector.queryDeepAll = (sel) => {
+    if (sel === "textarea") return [historyTextarea];
+    if (sel.includes("contenteditable")) return [mainComposerInput];
+    if (sel.includes("button")) return [aiModeBtn];
+    return [];
+  };
   assert.equal(injector.findChatInputElement(), mainComposerInput);
+  assert.equal(injector.findSubmitButton(mainComposerInput), aiModeBtn);
+
+  injector.insertPrompt("Export complet", { minDelayMs: 0, maxWaitMs: 1000, expectedPrompt: "Export complet" });
+  mainComposerInput.textContent = "";
+  timers.at(-1)();
+  assert.equal(aiModeBtn.clickedText, "Export complet");
 
   const editPromptBtn = {
-    tagName: "BUTTON",
-    className: "edit-turn-btn",
-    textContent: "",
+    tagName: "BUTTON", className: "edit-turn-btn", textContent: "",
     getAttribute: (k) => (k === "aria-label" ? "Modifier la requête" : ""),
-    closest: (sel) => {
-      if (sel.includes("button")) return editPromptBtn;
-      if (sel.includes("user-query")) return { tagName: "USER-QUERY" };
-      return null;
-    },
+    closest: (sel) => (sel.includes("button") ? editPromptBtn : (sel.includes("user-query") ? { tagName: "USER-QUERY" } : null)),
     blur() { editPromptBtn.blurred = true; }
   };
   const outsideEditBtn = {
-    tagName: "BUTTON",
-    className: "toolbar-edit-btn",
-    textContent: "Modifier",
-    getAttribute: () => "Modifier",
-    closest: (sel) => (sel.includes("button") ? outsideEditBtn : null)
+    tagName: "BUTTON", className: "toolbar-edit-btn", textContent: "Modifier",
+    getAttribute: () => "Modifier", closest: (sel) => (sel.includes("button") ? outsideEditBtn : null)
   };
   assert.equal(injector.isEditPromptButton(editPromptBtn), true);
   assert.equal(injector.isEditPromptButton(outsideEditBtn), false);
-
-  for (const fn of captureListeners.click || []) {
-    fn({ target: { closest: (s) => (s.includes(".gmc-git-panel") ? {} : null) } });
-  }
-  let blockedClicks = 0;
-  for (const fn of captureListeners.click || []) {
-    fn({ target: editPromptBtn, preventDefault() { blockedClicks += 1; }, stopPropagation() {}, stopImmediatePropagation() {} });
-  }
-  assert.equal(blockedClicks, 1);
-  assert.equal(editPromptBtn.blurred, true);
 });

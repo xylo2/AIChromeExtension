@@ -13,16 +13,8 @@ test("FileRequestDetectorManager détecte les chemins cités et dépose le bundl
   const dropped = [];
   const sentMsgs = [];
   const makeNode = (tag, text = "") => ({
-    tagName: tag,
-    textContent: text,
-    className: "",
-    type: "",
-    checked: false,
-    disabled: false,
-    title: "",
-    isConnected: true,
-    children: [],
-    listeners: {},
+    tagName: tag, textContent: text, className: "", type: "", checked: false,
+    disabled: false, title: "", isConnected: true, children: [], listeners: {},
     closest() { return null; },
     querySelectorAll(sel) {
       if (sel === "code") return this.codeNodes || [];
@@ -46,12 +38,7 @@ test("FileRequestDetectorManager détecte les chemins cités et dépose le bundl
   doc.createElement = (tag) => makeNode(tag.toUpperCase());
   doc.createTextNode = (txt) => ({ nodeType: 3, textContent: txt });
 
-  const sandbox = {
-    window: {},
-    document: doc,
-    setTimeout(fn) { fn(); return 1; },
-    clearTimeout() {}
-  };
+  const sandbox = { window: {}, document: doc, setTimeout(fn) { fn(); return 1; }, clearTimeout() {} };
   vm.createContext(sandbox);
   for (const mod of ["file_request_detector.js", "bg_routes.js"]) {
     const src = fs.readFileSync(path.join(EXTENSION_DIR, mod), "utf8");
@@ -106,27 +93,18 @@ test("ChatFileAttacher vérifie la vignette et bascule sur le presse-papiers si 
   let plusClicked = 0;
 
   const plusBtn = {
-    tagName: "BUTTON",
-    textContent: "+",
-    closest() { return null; },
+    tagName: "BUTTON", textContent: "+", closest() { return null; },
     getAttribute(k) { return k === "aria-label" ? "Ajouter un fichier" : null; },
     click() {
       plusClicked += 1;
       lazyInput = {
-        files: null,
-        events: [],
-        getAttribute() { return ""; },
+        files: null, events: [], getAttribute() { return ""; },
         dispatchEvent(ev) { this.events.push(ev.type); }
       };
     }
   };
-
-  const composerEl = {
-    querySelector() { return null; },
-    querySelectorAll() { return []; }
-  };
+  const composerEl = { querySelector() { return null; }, querySelectorAll() { return []; } };
   const inputEl = { tagName: "DIV", parentElement: composerEl, isConnected: true };
-
   const sandbox = {
     window: {},
     navigator: { clipboard: { writeText: async (t) => { copiedTexts.push(t); } } },
@@ -134,18 +112,15 @@ test("ChatFileAttacher vérifie la vignette et bascule sur le presse-papiers si 
     DataTransfer: class FakeDT { constructor() { this.files = []; this.items = { add: (f) => this.files.push(f) }; } },
     DragEvent: class FakeDrag { constructor(t) { this.type = t; } },
     Event: class FakeEv { constructor(t) { this.type = t; } },
-    setTimeout(fn, ms) { if (ms < 1000) fn(); return 1; },
-    clearTimeout() {}
+    setTimeout(fn, ms) { if (ms < 1000) fn(); return 1; }, clearTimeout() {}
   };
   vm.createContext(sandbox);
   for (const mod of ["file_attacher.js", "file_request_detector.js"]) {
     const src = fs.readFileSync(path.join(EXTENSION_DIR, mod), "utf8");
     vm.runInContext(src, sandbox, { filename: mod });
   }
-
   const fakeInjector = {
-    findChatInputElement: () => inputEl,
-    isInsideHistoryTurn: () => false,
+    findChatInputElement: () => inputEl, isInsideHistoryTurn: () => false,
     queryDeepAll(sel) {
       if (sel === 'input[type="file"]') return lazyInput ? [lazyInput] : [];
       if (sel.includes("button")) return [plusBtn];
@@ -157,24 +132,21 @@ test("ChatFileAttacher vérifie la vignette et bascule sur le presse-papiers si 
   assert.equal(plusClicked, 1);
   assert.equal(ok, false);
   const btn = {
-    _txt: "📎 Joindre 1 fichier(s)",
-    disabled: false,
+    _txt: "📎 Joindre 1 fichier(s)", disabled: false,
     get textContent() { return this._txt; },
     set textContent(v) { this._txt = v; statusLabels.push(v); }
   };
   const det = new sandbox.window.GmcFileRequestDetectorManager(
     { attacher },
     (_msg, cb) => cb({ ok: true, filename: "requested_files.txt", file_count: 1, content: "contenu test" }),
-    null,
-    () => "tools"
+    null, () => "tools"
   );
   det.attachResolvedBundle(["a.py"], false, btn);
   await new Promise((r) => setImmediate(r));
   assert.equal(copiedTexts.at(0), "contenu test");
   assert.ok(statusLabels.includes("⚠️ Copié (Ctrl+V pour coller)"));
 });
-
-test("FileRequestDetectorManager affiche tous les fichiers et supprime la barre après envoi", () => {
+test("FileRequestDetectorManager affiche tous les fichiers, exclut les blocs FILE déjà fournis et supprime la barre après envoi", () => {
   const makeNode = (tag, text = "") => ({
     tagName: tag, textContent: text, className: "", title: "", isConnected: true, children: [],
     closest() { return null; },
@@ -183,8 +155,14 @@ test("FileRequestDetectorManager affiche tous les fichiers et supprime la barre 
     addEventListener() {},
     remove() { this.isConnected = false; }
   });
-  const turnEl = makeNode("DIV", "Fichiers a.py b.py c.py d.py e.py");
-  turnEl.codeNodes = ["a.py", "b.py", "c.py", "d.py", "e.py"].map((n) => makeNode("CODE", n));
+  const preProvided = makeNode("PRE", "=== FILE_PART: tools/ChromeAI/already_sent.js | 1/2 ===\nconst x = 1;\n");
+  const turnEl = makeNode("DIV", "J'ai livré already_sent.js, merci de fournir a.py b.py c.py d.py e.py\n=== FILE_PART: tools/ChromeAI/already_sent.js | 1/2 ===");
+  turnEl.codeNodes = ["already_sent.js", "tools/ChromeAI/already_sent.js", "a.py", "b.py", "c.py", "d.py", "e.py"].map((n) => makeNode("CODE", n));
+  turnEl.querySelectorAll = (sel) => {
+    if (sel === "code") return turnEl.codeNodes;
+    if (sel === "pre") return [preProvided];
+    return [];
+  };
   const doc = makeNode("DOCUMENT");
   doc.querySelectorAll = (sel) => (sel.includes("model-response") ? [turnEl] : []);
   doc.createElement = (t) => makeNode(t.toUpperCase());
@@ -202,6 +180,9 @@ test("FileRequestDetectorManager affiche tous les fichiers et supprime la barre 
     null,
     () => "tools"
   );
+  const cands = mgr.extractCandidatePaths(turnEl);
+  assert.deepEqual(Array.from(cands), ["a.py", "b.py", "c.py", "d.py", "e.py"]);
+
   mgr.scanLastTurn(true);
   assert.equal(turnEl.children.at(0), mgr.barEl);
   assert.equal(mgr.barEl.children.at(0).textContent, "📄 a.py, b.py, c.py, d.py, e.py");

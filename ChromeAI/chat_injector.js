@@ -42,6 +42,7 @@ class ChatInjector {
   armMicShield(durationMs = 2500) { this.attacher?.armShield(durationMs); }
   /** Délègue l'installation de la capture globale des contrôles natifs. */
   installGlobalMicShield() { this.attacher?.installGlobalShield(); }
+
   /** Recherche tous les nœuds correspondant au sélecteur, y compris dans les Shadow DOM. */
   queryDeepAll(selector, root = document) {
     const results = Array.from(root.querySelectorAll(selector));
@@ -55,7 +56,6 @@ class ChatInjector {
   isInsideHistoryTurn(el) {
     return Boolean(el?.closest?.(this.HISTORY_TURN_SELECTOR));
   }
-
   /** Localise la zone de saisie active du chat en excluant les tours de l'historique. */
   findChatInputElement() {
     const selectors = [
@@ -89,7 +89,7 @@ class ChatInjector {
 
   /** Recherche le bouton d'envoi actif associé à la zone de saisie en excluant micro, + et édition. */
   findSubmitButton(inputEl) {
-    const keywords = ["envoyer", "send", "submit", "valider", "ask", "poser", "rechercher"];
+    const keywords = ["envoyer", "send", "submit", "valider", "ask", "poser", "rechercher", "mode ia", "ai mode"];
     const matchesBtn = (btn) => {
       if (!btn || (btn.className && String(btn.className).includes("gmc-")) || this.isBlockedNativeControl(btn)) return false;
       if (this.isInsideHistoryTurn(btn)) return false;
@@ -148,10 +148,8 @@ class ChatInjector {
     if (!inputEl) return;
     const val = String(text || "");
     if (inputEl.tagName === "TEXTAREA") {
-      inputEl.value = val;
-      inputEl.selectionStart = inputEl.selectionEnd = val.length;
-      inputEl.dispatchEvent(new Event("input", { bubbles: true }));
-      return;
+      inputEl.value = val; inputEl.selectionStart = inputEl.selectionEnd = val.length;
+      inputEl.dispatchEvent(new Event("input", { bubbles: true })); return;
     }
     inputEl.textContent = val;
     const ev = typeof InputEvent === "function" ? new InputEvent("input", { bubbles: true, inputType: "insertText", data: val }) : new Event("input", { bubbles: true });
@@ -164,10 +162,7 @@ class ChatInjector {
     const targetInput = inputEl || this.findChatInputElement();
     if (!targetInput) return false;
     const submitBtn = this.findSubmitButton(targetInput);
-    if (submitBtn && !this.isBlockedNativeControl(submitBtn)) {
-      submitBtn.click();
-      return true;
-    }
+    if (submitBtn && !this.isBlockedNativeControl(submitBtn)) { submitBtn.click(); return true; }
     if (this.getInputText(targetInput) === "") return false;
     this.focusWithoutScroll(targetInput);
     const enterInit = { key: "Enter", code: "Enter", keyCode: 13, which: 13, bubbles: true, cancelable: true };
@@ -176,29 +171,31 @@ class ChatInjector {
     targetInput.dispatchEvent(new KeyboardEvent("keyup", enterInit));
     return true;
   }
+  /** Ré-injecte le texte attendu si une transition SPA du compositeur a vidé le champ. */
+  restoreClearedPromptIfNeeded(targetInput, expectedPrompt) {
+    if (!targetInput || !expectedPrompt || this.getInputText(targetInput) !== "") return;
+    this.focusWithoutScroll(targetInput);
+    this.setRawInputText(targetInput, expectedPrompt);
+  }
 
   /** Attend l'activation du bouton d'envoi et le chargement de la pièce jointe avant soumission. */
-  waitAndSubmit(inputEl, minDelayMs = 600, maxWaitMs = 4000, waitForFile = "") {
+  waitAndSubmit(inputEl, minDelayMs = 600, maxWaitMs = 4000, waitForFile = "", expectedPrompt = "") {
     this.armMicShield(maxWaitMs + 1500);
-    const startedAt = Date.now();
-    const expectedFile = waitForFile || this.pendingAttachmentName;
+    const startedAt = Date.now(), expectedFile = waitForFile || this.pendingAttachmentName;
+    const promptBackup = String(expectedPrompt || this.getInputText(inputEl) || "").trim();
     let clickedOnce = false;
     const trySubmit = () => {
       const targetInput = (inputEl && inputEl.isConnected) ? inputEl : this.findChatInputElement();
       const elapsed = Date.now() - startedAt;
       if (clickedOnce) { this.pendingAttachmentName = ""; return; }
+      this.restoreClearedPromptIfNeeded(targetInput, promptBackup);
       const readyBtn = this.findSubmitButton(targetInput);
       const fileOk = !expectedFile || this.isAttachmentReady(targetInput, expectedFile);
       if (readyBtn && !this.isBlockedNativeControl(readyBtn) && elapsed >= minDelayMs && fileOk) {
-        clickedOnce = true;
-        this.pendingAttachmentName = "";
-        this.armMicShield(2000);
-        readyBtn.click();
-        return;
+        clickedOnce = true; this.pendingAttachmentName = ""; this.armMicShield(2000); readyBtn.click(); return;
       }
       if (elapsed < maxWaitMs) { setTimeout(trySubmit, 220); return; }
-      this.pendingAttachmentName = "";
-      this.submitChatBox(targetInput);
+      this.pendingAttachmentName = ""; this.submitChatBox(targetInput);
     };
     setTimeout(trySubmit, Math.min(minDelayMs, 250));
   }
@@ -207,13 +204,11 @@ class ChatInjector {
   insertPromptImmediate(promptText, autoSubmit = false) {
     const inputEl = this.findChatInputElement();
     if (!inputEl || !promptText) return false;
-    this.armMicShield(2500);
-    this.focusWithoutScroll(inputEl);
+    this.armMicShield(2500); this.focusWithoutScroll(inputEl);
     const prefix = inputEl.tagName === "TEXTAREA" ? (inputEl.value.trim() ? "\n\n" : "") : (inputEl.textContent.trim() ? "\n\n" : "");
     const payload = prefix + promptText;
     if (inputEl.tagName === "TEXTAREA") {
-      const start = inputEl.selectionStart ?? inputEl.value.length;
-      const end = inputEl.selectionEnd ?? inputEl.value.length;
+      const start = inputEl.selectionStart ?? inputEl.value.length, end = inputEl.selectionEnd ?? inputEl.value.length;
       inputEl.value = inputEl.value.slice(0, start) + payload + inputEl.value.slice(end);
       inputEl.selectionStart = inputEl.selectionEnd = inputEl.value.length;
       inputEl.dispatchEvent(new Event("input", { bubbles: true }));
@@ -222,10 +217,8 @@ class ChatInjector {
       inputEl.dispatchEvent(new InputEvent("input", { bubbles: true, inputType: "insertText", data: payload }));
     }
     if (autoSubmit) {
-      const minDelay = typeof autoSubmit === "object" ? (autoSubmit.minDelayMs ?? 400) : 400;
-      const maxWait = typeof autoSubmit === "object" ? (autoSubmit.maxWaitMs ?? 3500) : 3500;
-      const waitFile = typeof autoSubmit === "object" ? (autoSubmit.waitForFile ?? "") : "";
-      this.waitAndSubmit(inputEl, minDelay, maxWait, waitFile);
+      const cfg = typeof autoSubmit === "object" ? autoSubmit : {};
+      this.waitAndSubmit(inputEl, cfg.minDelayMs ?? 400, cfg.maxWaitMs ?? 3500, cfg.waitForFile ?? "", cfg.expectedPrompt ?? promptText);
     }
     return true;
   }

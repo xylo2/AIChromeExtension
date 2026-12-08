@@ -15,7 +15,9 @@ Document de suivi qualité recensant de façon synthétique les interventions co
 | **2026-12-08 14:45** | Google AI Mode (Gemini) | `tools` | 1 | 0 | 0 | 1 | 0 | 0 | 0 | 0 | **2** |
 | **2026-12-08 15:00** | Google AI Mode (Gemini) | `AnonVault` | 6 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | **6** |
 | **2026-12-08 15:11** | Google AI Mode (Gemini) | `tools` | 0 | 1 | 1 | 1 | 0 | 0 | 0 | 0 | **3** |
-| **Cumul** | — | — | **31** | **4** | **3** | **9** | **1** | **1** | **0** | **1** | **50** |
+| **2026-12-08 15:23** | Google AI Mode (Gemini) | `tools` | 0 | 0 | 0 | 3 | 1 | 0 | 0 | 0 | **4** |
+| **2026-12-08 15:36** | Google AI Mode (Gemini) | `tools` | 4 | 0 | 0 | 2 | 1 | 0 | 0 | 0 | **7** |
+| **Cumul** | — | — | **35** | **4** | **3** | **14** | **3** | **1** | **0** | **1** | **61** |
 
 ## Taxonomie des catégories suivies
 
@@ -30,6 +32,26 @@ Document de suivi qualité recensant de façon synthétique les interventions co
 
 ## Détail chronologique par session
 
+### Session 2026-12-08 15:36 — Fiabilisation premier prompt d'export, exclusion blocs livrés & consigne audit tests
+
+* **Assistant IA** : Google AI Mode (modèle Gemini — version exacte non exposée dans le contexte système, interface web Google Search)
+* **Total de la session : 7 occurrences** (`Format / Taille` : 4 | `Tests KO (test à revoir)` : 2 | `Contexte / Oubli` : 1)
+
+1. **[Format / Taille] 2 dépassements du plafond de bloc (65l) et 2 dépassements légers du plafond fichier (251l / 255l)**
+   - *Contexte* : deux fragments de code source ont dépassé 65 lignes lors du premier découpage et deux modules JS ont brièvement atteint 251 et 255 lignes avant allègement sous 245 lignes.
+2. **[Tests KO (test à revoir)] 2 échecs de compatibilité sandbox DOM/événements dans les tests JS**
+   - *Contexte* : absence initiale d'un constructeur d'événement dans le contexte VM et appel à une méthode DOM non simulée dans un mock minimal.
+3. **[Contexte / Oubli] 1 tentative de modification avant export ciblé d'un module de détection**
+   - *Contexte* : demande d'export du fichier cible effectuée avant écriture afin de respecter le protocole de relecture intégrale.
+### Session 2026-12-08 15:23 — Barre compacte des fichiers cités & suppression à l'envoi (`3.30`)
+
+* **Assistant IA** : Google AI Mode (modèle Gemini — version exacte non exposée dans le contexte système, interface web Google Search)
+* **Total de la session : 4 occurrences** (`Tests KO (test à revoir)` : 3 | `Contexte / Oubli` : 1)
+
+1. **[Contexte / Oubli] 1 mauvaise interprétation initiale de la première pièce jointe expirée**
+   - *Contexte* : reprise erronée d'un contexte de projet frère à l'ouverture de conversation avant réinitialisation explicite sur le projet courant.
+2. **[Tests KO (test à revoir)] 3 ajustements successifs du mock DOM dans le nouveau test unitaire JS**
+   - *Contexte* : simulation incomplète des sélecteurs de bulle de tour et des balises de code en ligne dans le sandbox Node avant passage intégral des tests au vert.
 ### Session 2026-12-08 15:11 — Résolution multi-projet & détection des fichiers cités (`3.35`, `3.36`)
 
 * **Assistant IA** : Google AI Mode (modèle Gemini — version exacte non exposée dans le contexte système, interface web Google Search)
@@ -58,7 +80,6 @@ Document de suivi qualité recensant de façon synthétique les interventions co
    - *Contexte* : estimation manuelle erronée du nombre de lignes avant extraction vers un module compagnon.
 2. **[Tests KO (test à revoir)] 1 mock `chrome.runtime.id` incomplet dans le nouveau test JS**
    - *Contexte* : déclenchement automatique de `start()` lors du chargement VM avant retrait de `chrome.runtime.id` dans le sandbox.
-
 ### Session 2026-12-08 14:19 — Ajout tâche `3.35` & allègement ciblé de `INSTRUCTIONS_IA.md`
 
 * **Assistant IA** : Google AI Mode (modèle Gemini — version exacte non exposée dans le contexte système, interface web Google Search)
@@ -66,7 +87,6 @@ Document de suivi qualité recensant de façon synthétique les interventions co
 
 1. **[Format / Taille] 2 réponses vides consécutives lors de la génération du message de commit**
    - *Contexte* : deux interruptions silencieuses avant production effective du bloc de commit final.
-
 ### Session 2026-12-08 14:11 — Résilience `/status` lors de l'export & dépôt fiable du diff sans menu `+` (`3.32`)
 
 * **Assistant IA** : Google AI Mode (modèle Gemini — version exacte non exposée dans le contexte système, interface web Google Search)

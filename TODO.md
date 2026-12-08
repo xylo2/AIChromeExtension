@@ -6,7 +6,6 @@ Suivi centralisé des spécifications validées (consignées dans [`docs/SPECIFI
 1. **[`docs/TODO_3_POPINS_ET_WORKFLOW.md`](docs/TODO_3_POPINS_ET_WORKFLOW.md)** :
    - **3.34 [BOUTON COMMIT INVALIDATION]** : masquer/retirer le bouton guidé `💬 Générer commit` dès lors que les tests ont dû être réexécutés après l'envoi du diff.
    - **3.33 [COMPOSER CHEVAUCHEMENT]** : éviter le chevauchement de la pastille budget et des boutons rapides (`Excuse`, `Consignes`) sur le micro et `Canvas ×` après re-rendu du compositeur.
-   - **3.30 [FICHIERS CITÉS UX]** : afficher la liste explicite des fichiers identifiés dans la barre de détection et nettoyer instantanément la fenêtre à l'envoi.
    - **3.27 [TESTS CIBLÉS]** : bouton dans `Suivi d'assemblage` pour exécuter uniquement un fichier de tests reçu/assemblé.
    - **3.25 [GIT WORKFLOW]** : sécuriser le périmètre exact du `git commit` (interdire `git add -A` involontaire lors d'un diff partiel).
    - **3.18 [CYCLE ON]** : réponse autonome aux questions de renvoi/complément de parties en croisant les statuts `watch_clipboard`.
