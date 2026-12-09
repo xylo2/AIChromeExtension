@@ -56,21 +56,26 @@ class CycleDirectivesHelper {
     }
     return Array.from(latest.values()).filter((ev) => /^\[ATTENTE\]/i.test(ev));
   }
+
   /** Indique si le chemin correspond à un fichier code, config ou test (hors docs .md). */
   isCodeOrTestPath(filePath) {
     const clean = String(filePath || "").trim().toLowerCase();
     return Boolean(clean && !clean.endsWith(".md") && !clean.endsWith(".txt"));
   }
-
-  /** Extrait le texte de la dernière réponse de l'assistant (DeepSeek + Google AI Mode). */
-  readLastAssistantProse() {
-    if (typeof document === "undefined" || typeof document.querySelectorAll !== "function") return "";
+  /** Retourne la liste ordonnée des nœuds de tours assistant visibles dans le DOM. */
+  getAssistantTurnNodes() {
+    if (typeof document === "undefined" || typeof document.querySelectorAll !== "function") return [];
     const turnSel = ".ds-markdown, .ds-message, model-response, message-content, .mZJni, .pWvJNd, [data-scope-id='turn'], [data-aim-turn]";
     const allTurns = Array.from(document.querySelectorAll(turnSel)).filter(
       (n) => !n.closest?.(".gmc-floating-bar, .gmc-git-panel, .gmc-autosuite-banner")
     );
     const leafTurns = allTurns.filter((n) => !allTurns.some((o) => o !== n && n.contains?.(o)));
-    const lastTurn = (leafTurns.length > 0 ? leafTurns : allTurns).at(-1);
+    return leafTurns.length > 0 ? leafTurns : allTurns;
+  }
+
+  /** Extrait le texte de la dernière réponse de l'assistant (DeepSeek + Google AI Mode). */
+  readLastAssistantProse() {
+    const lastTurn = this.getAssistantTurnNodes().at(-1);
     if (!lastTurn) return "";
     const parts = [];
     for (const node of Array.from(lastTurn.querySelectorAll?.("p, li, div, span") || [])) {
@@ -83,15 +88,28 @@ class CycleDirectivesHelper {
     return raw.replace(/[*_`]+/g, "").trim();
   }
 
+  /** Calcule une empreinte stable du dernier tour assistant pour verrouiller 1 action/tour. */
+  computeAssistantTurnSnapshot() {
+    const turns = this.getAssistantTurnNodes();
+    const prose = this.readLastAssistantProse();
+    const count = turns.length;
+    if (count === 0 && !prose) return { count: 0, key: "" };
+    return { count, key: `t${count}:${prose.slice(0, 120)}:${prose.slice(-120)}` };
+  }
+
   /** Détecte un message d'échec ou de plantage de génération de l'assistant IA. */
   isAiCrashMessage(cleanProse) {
     return /(?:aucune reponse ne soit disponible|essayez de demander autre chose|no response (?:is )?available|try asking something else|une erreur s est produite|something went wrong|server is busy|network error)/i.test(cleanProse);
   }
 
-  /** Détecte une invite explicite (impérative ou interrogative) à répondre Continue. */
+  /** Détecte une invite explicite ou une livraison partielle annonçant la suite des fichiers. */
   hasExplicitContinueInvite(clean, hasQuestion) {
-    if (/\b(?:continue\w*|suite)\b/.test(clean) && /(?:partie suivante|fichier suivant|lot suivant|recevoir|repond\w*|dire|dis|dites|ecri\w*|tape\w*|envoie\w*|indique\w*|demande\w*|saisi\w*|attend\w*|\?)/.test(clean)) return true;
-    const tail = clean.slice(-240);
+    if (/\b(?:continue\w*|suite)\b/.test(clean) && /(?:partie suivante|fichier suivant|lot suivant|suite des fichiers|livrer la suite|recevoir|repond\w*|dire|dis|dites|ecri\w*|tape\w*|envoie\w*|indique\w*|demande\w*|saisi\w*|attend\w*|puis les tests|\?)/.test(clean)) return true;
+    const tail = clean.slice(-280);
+    const announcesMore = /\b(?:livrer(?:\s+\w+){0,2}\s+la\s+suite|suite\s+des\s+(?:fichiers|parties|blocs)|partie\s+suivante|prochain(?:e)?\s+(?:fichier|partie|etape)|puis\s+les\s+tests)\b/.test(tail);
+    if (announcesMore) return true;
+    const asksToDeliver = /\b(?:veux tu|souhaites tu|dois je|puis je|je peux)\s+(?:que\s+je\s+)?(?:te\s+|vous\s+)?(?:livr\w*|fourn\w*|envoy\w*|gener\w*|ecri\w*|pass\w*)\b/.test(tail);
+    if (hasQuestion && asksToDeliver) return true;
     const mentionsFile = /\b[\w./-]+\.(?:py|js|ts|jsx|tsx|css|html|json|ini|yml|yaml|md)\b/.test(tail);
     const invitesNext = /\b(?:passer a|poursuiv\w*|gener\w*|modifi\w*|livr\w*|trait\w*|etape suivante|prochain fichier|continu\w*)\b/.test(tail);
     return Boolean(hasQuestion && (mentionsFile || invitesNext));
@@ -106,10 +124,29 @@ class CycleDirectivesHelper {
     if (!clean) return "";
     if (this.isAiCrashMessage(clean)) return "ai_crash";
     const hasQuestion = raw.includes("?");
-    if (hasQuestion && /\b(?:manqu\w*|renvo\w*|reemet\w*|partie\w*|fragment\w*|incomplet\w*)\b/.test(clean)) return "resend_inquiry";
     if (this.hasExplicitContinueInvite(clean, hasQuestion)) return "continue";
+    if (hasQuestion && /\b(?:manqu\w*|renvo\w*|reemet\w*|partie\w*|fragment\w*|incomplet\w*)\b/.test(clean)) return "resend_inquiry";
     if (/\b(?:lancer|executer|relancer|demarrer|jouer|passer)\s+(?:la suite de |les )?tests?\b/.test(clean)) return "tests";
     return "";
+  }
+  /** Résout l'action prioritaire, la clé de tour et la signature anti-doublon. */
+  resolveTurnAction(st, hasVerifiedCode, crashCount = 0) {
+    const prose = this.readLastAssistantProse();
+    const detected = this.detectDirective(prose);
+    const turnSnap = this.computeAssistantTurnSnapshot();
+    const turnKey = turnSnap.key || `ev:${prose.slice(-120)}`;
+    const pendingList = this.collectPendingIncompleteFiles(st);
+    const action = (detected === "ai_crash" || detected === "resend_inquiry") ? detected
+      : (detected === "continue" || pendingList.length > 0 ? "continue" : (detected || (hasVerifiedCode ? "tests" : "")));
+    const sig = `${action}${action === "ai_crash" ? `:${crashCount}` : ""}:${turnKey}:${pendingList.join(",")}`;
+    return { action, turnKey, pendingList, sig };
+  }
+
+  /** Construit le prompt Continue (avec consigne explicite au 1er envoi du cycle). */
+  buildContinuePrompt(isFirst) {
+    return isFirst
+      ? "Continue (et pour tes livraisons suivantes, s'il te reste d'autres fichiers ou parties à livrer, demande-moi explicitement de répondre Continue avant de passer aux tests)."
+      : "Continue";
   }
 
   /** Construit la réponse autonome croisant les statuts [ATTENTE] du watcher. */

@@ -21,8 +21,8 @@
   - Verrouillage par fichier (`.lock`) et mise en quarantaine (`.staged`) des fichiers reçus avant validation manuelle.
 
 ### 1.2 Gestion multi-projets & sécurité
-- **Détection automatique** : `project_resolver.py` identifie les projets du répertoire parent (`c:\git\<Projet>`) et bloque tout chemin hors workspace (`Path Traversal`) ou tout création involontaire d'un dossier projet inexistant.
-- **Résolution des fichiers demandés** : `file_request_resolver.py` résout les chemins complets, les noms courts uniques et les fichiers de tests associés, et génère des lots autonomes (`<= 22k` tokens par lot).
+- **Détection automatique** : `project_resolver.py` identifie les projets du répertoire parent (`c:\git\<Projet>`) et bloque tout chemin hors workspace (`Path Traversal`) ou toute création involontaire d'un dossier projet inexistant.
+- **Résolution des fichiers demandés** : `file_request_resolver.py` résout les chemins complets, les noms courts uniques (avec repli automatique sur les projets frères du workspace et détection de `suggested_project`) et les fichiers de tests associés, puis génère des lots autonomes (`<= 22k` tokens par lot).
 - **Fermeture automatique avec le navigateur** : `win32_process_helper.py` et `watcher.py` arrêtent proprement le démon local à la fermeture du navigateur parent après le délai de grâce (`STARTUP_GRACE_SECONDS = 8.0 s`) et double confirmation (`_confirm_browser_closed`).
 
 ## 2. Barre flottante, popins et workflow Git (`ChromeAI`)
@@ -35,16 +35,16 @@
   - `Exporter le projet` (`export_menu.js`) : filtrage par dossiers et type d'export (`Code + Tests + Docs`, `Code + Tests`, `Code uniquement`, `Tests uniquement`), prévisualisation de volume et découpage multi-lots.
   - `Sortie tests` (`test_panel.js`) : streaming temps réel des logs, bascule synthèse/détail, aperçu des artefacts générés et arrêt de processus.
   - `TODO` (`todo_panel.js`) : édition locale multi-onglets sans passer par l'IA et envoi ciblé d'un fichier TODO.
-- **Compositeur** : jauge de budget tokens, détection des fichiers cités par l'IA (`FileRequestDetectorManager` avec bouton `📎 Joindre N fichier(s)`), file d'attente interactive pendant la frappe utilisateur et insertion sécurisée des pièces jointes (`ChatFileAttacher`).
+- **Compositeur** : jauge de budget tokens, détection des fichiers cités par l'IA (`FileRequestDetectorManager` avec bouton `📎 Joindre N fichier(s)`, suggestion `🔄 Basculer vers <Projet>` et purge automatique du cache au changement de projet), file d'attente interactive pendant la frappe utilisateur et insertion sécurisée des pièces jointes (`ChatFileAttacher`).
 
 ---
 
 ## 3. Cycle automatique et auto-correction (`CycleAutomationHelper`)
 
 - **Armement & stabilisation (`3.40`)** : `Cycle ON` reste en attente (`⏸️ Cycle (1er bloc)`) jusqu'à la première copie manuelle d'un bloc ; avant toute copie automatique, `areBlocksStabilized` attend la fermeture effective (`=== END_FILE ===`) du dernier bloc hors streaming, relance un balayage s'il reste des blocs non purgés et arme un watchdog (`4.5 s`) sur `isCopyInProgress`.
-- **Priorité d'évaluation des directives (Google AI Mode & DeepSeek)** : `readLastAssistantProse` inspecte `.mZJni`, `.pWvJNd`, `[data-scope-id='turn']`, `[data-aim-turn]`, `.ds-markdown`, `.ds-message`, `model-response` et `message-content` :
+- **Priorité d'évaluation des directives & verrouillage par tour (`3.51`–`3.53`)** : `CycleDirectivesHelper.resolveTurnAction` calcule une empreinte stable du dernier tour assistant (`computeAssistantTurnSnapshot`) garantissant au maximum **1 seul `Continue`** (`lastContinueTurnKey`) et **1 seul crédit** (`lastTurnQuotaKey`) par tour réel de conversation (réarmable sur nouvelle copie manuelle) :
   1. `ai_crash` : relance automatique en cas d'erreur de génération IA (plafond à `4` essais consécutifs).
-  2. `resend_inquiry` : réponse autonome listant les fragments `[ATTENTE]` manquants lorsque l'assistant demande quelle partie manque.
-  3. `continue` : envoi automatique de `Continue` dès qu'un fichier découpé est en `[ATTENTE]` ou que l'assistant invite à continuer (formule impérative ou interrogative).
+  2. `continue` : envoi automatique de `Continue` dès qu'un fichier découpé est en `[ATTENTE]` ou que l'assistant invite à continuer / propose de livrer la suite des fichiers ou parties (prioritaire sur `resend_inquiry` et `tests`).
+  3. `resend_inquiry` : réponse autonome listant les fragments `[ATTENTE]` manquants lorsque l'assistant demande quelle partie manque.
   4. `tests` : lancement automatique des tests une fois tous les blocs assemblés et valides (`[OK]`, y compris après livraison documentaire `.md` avec invite de tests), avec arrêt automatique au vert ou au `4e` échec consécutif (`Cycle OFF`).
 - **Garde-fous** : arrêt automatique à `75 %` du budget de contexte, plafond de `12` tours automatiques consécutifs et arrêt immédiat en cas de fichier corrompu après copie d'un bloc rouge (`handleCorruptRedFile`).

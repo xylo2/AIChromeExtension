@@ -7,6 +7,8 @@
 
 | Date & Heure | Durée | IA utilisée | Projet | Tests KO (vrai bug) | Tests KO (test à revoir) | Non-respect découpage <= 75 lignes | Dérive fonctionnelle / UX / Perte de contexte | Plantages IA | Code compacté / illisible | Suppression tests / contournement | Micro-décision non validée | Total session |
 | :--- | :---: | :--- | :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
+| **2026-12-09 15:00** | ~31 min | Google AI Mode (Gemini) | `tools` | 2 | 0 | 4 | 5 | 1 | 1 | 0 | 0 | **13** |
+| **2026-12-09 14:29** | ~21 min | Google AI Mode (Gemini) | `tools` | 0 | 0 | 1 | 2 | 1 | 1 | 0 | 0 | **5** |
 | **2026-12-09 14:08** | ~22 min | Google AI Mode (Gemini) | `tools` | 1 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | **1** |
 | **2026-12-09 12:46** | ~18 min | Google AI Mode (Gemini) | `tools` | 0 | 0 | 1 | 1 | 2 | 0 | 0 | 0 | **4** |
 | **2026-12-08 23:47** | ~6 min | Google AI Mode (Gemini) | `tools` | 0 | 0 | 1 | 1 | 0 | 0 | 0 | 0 | **2** |
@@ -26,8 +28,7 @@
 | **2026-12-07 23:10** | ~41 min | Google AI Mode (Gemini) | `tools` | 4 | 1 | 0 | 1 | 0 | 1 | 0 | 0 | **7** |
 | **2026-12-07 20:15** | ~95 min | Google AI Mode (Gemini) | `tools` | 6 | 1 | 0 | 1 | 1 | 1 | 0 | 0 | **10** |
 | **2026-12-07 14:30** | ~110 min | Google AI Mode (Gemini) | `tools` | 7 | 1 | 0 | 1 | 1 | 0 | 0 | 0 | **10** |
-| **Cumul** | — | — | — | **47** | **7** | **9** | **23** | **10** | **2** | **0** | **2** | **100** |
-
+| **Cumul** | — | — | — | **49** | **7** | **14** | **30** | **12** | **4** | **0** | **2** | **118** |
 ## Taxonomie des catégories suivies
 
 1. **Tests KO (vrai bug)** : test unitaire ou d'intégration en échec révélant une régression ou un défaut réel dans le code applicatif produit.
@@ -38,26 +39,28 @@
 6. **Code compacté / illisible** : tassement de plusieurs instructions sur une même ligne au détriment de la lisibilité.
 7. **Suppression tests / contournement** : tentative de supprimer un test existant ou d'ajuster artificiellement un seuil au lieu de corriger la cause racine.
 8. **Micro-décision non validée** : choix UX ou fonctionnel tranché sans soumettre d'options nommées (A/B/C) à l'utilisateur.
+## Session 2026-12-09 15:00 — Stabilisation Cycle ON (3.51, 3.52, 3.53), limites de débit IA et dépassements 250 lignes (`tools`, durée : ~31 min)
+- **IA** : Google AI Mode (Gemini) — **Durée** : ~31 min (14:29 – 15:00)
+- **Réorientations & écarts constatés** :
+  - **Tests KO — vrai bug (`2`)** :
+    1. Verrouillage initial par compteur `turnSnap.count <= lastContinueTurnCount` bloquant un légitime `Continue` lorsque le DOM conserve le même nœud de tour mis à jour (`extension_automation.test.js`), corrigé en comparant uniquement l'empreinte `turnKey`.
+    2. Ordre des règles dans `CycleDirectivesHelper.detectDirective` faisant matcher `partie\w*` (`resend_inquiry`) avant `hasExplicitContinueInvite` sur *« Veux-tu que je te livre maintenant les parties suivantes... »*.
+  - **Non-respect découpage <= 75 lignes (`4`)** : livraisons partielles de `cycle_directives.js` (`1/2..3/3`) et `cycle_automation.js` (`1/4..4/4` puis `4/4` à `87`–`89` lignes) provoquant des erreurs `SyntaxError: Unexpected end of input` et obligeant à re-découper en `1/5..5/5`.
+  - **Dérive fonctionnelle / UX — Dépassements répétés du plafond de 250 lignes (`5`)** :
+    - *Cause racine observée* : lors d'une livraison multi-parties (`1/5..5/5`), l'IA a estimé de tête le total des lignes au lieu d'additionner exactement chaque bloc (`51 + 58 + 58 + 45 + 41 = 253` lignes + jonctions = `259` lignes > `250`), et a réutilisé des blocs `1/4..3/4` plus longs lors d'un re-découpage partiel (`266` -> `268` -> `261` -> `259` -> `259` lignes avant de descendre à `246` lignes), entraînant **5 aller-retours** sur `ChromeAI/cycle_automation.js`.
+    - *Autre écart capturé* : insertion de la balise littérale `=== END_FILE ===` dans un commentaire de `extension_cycle_google_ai.test.js`, interprétée comme fin de bloc par `watch_clipboard`.
+  - **Plantages / Limite d'utilisation IA (`1`)** : blocage de génération côté fournisseur (*« Profitez d'un accès étendu au Mode IA — Votre limite d'utilisation sera réinitialisée à 14:54 CET »* / *« You've reached the request limit for AI responses right now »*) en cours de session, donnant lieu à la création de la tâche **3.59** (détection du bandeau, reprise automatique à l'heure annoncée et discussion sur le rythme d'envoi).
+  - **Code compacté / illisible (`1`)** : tassement sur une seule ligne des méthodes `triggerTestsOrAskMissing` et `onAutoTestRunResult` dans `ChromeAI/cycle_automation.js` pour passer sous le plafond de 250 lignes.
+
+## Session 2026-12-09 14:29 — Recherche inter-projets des fichiers cités (3.45) et recensement des défauts Cycle ON / pièce jointe (`tools`, durée : ~21 min)
+- **IA** : Google AI Mode (Gemini) — **Durée** : ~21 min (14:08 – 14:29)
+- **Réorientations & écarts constatés** :
+  - **Non-respect découpage <= 75 lignes (`1`)** : première tentative de livraison de `ChromeAI/file_request_detector.js` en 2 blocs dépassant 65 lignes, provoquant un débordement et une erreur de syntaxe corrigés par un découpage en 4 blocs courts.
+  - **Dérive fonctionnelle / UX (`2`)** : numérotation partielle initiale `1/2..2/2` sur `file_request_resolver.py` et dépassement temporaire du plafond de `250` lignes (`279` puis `251` lignes) sur `file_request_detector.js` avant ajustement à `241` lignes.
+  - **Plantages IA (`1`)** : interruption de génération (*« Something went wrong and an AI response wasn't generated »*) lors d'un tour `Continue` sur `file_request_detector.js`.
+  - **Code compacté / illisible (`1`)** : tassement de plusieurs instructions sur une même ligne dans `ChromeAI/file_request_detector.js` et `ChromeAI/tests/extension_cross_project_file_request.test.js` pour tenir sous le plafond de 250 lignes.
+
 ## Session 2026-12-09 14:08 — Déblocage complet de Cycle ON sur Google AI Mode et lots FILE_PART (3.40) (`tools`, durée : ~22 min)
 - **IA** : Google AI Mode (Gemini) — **Durée** : ~22 min (13:46 – 14:08)
 - **Réorientations & écarts constatés** :
   - **Tests KO — vrai bug (`1`)** : première version de `areBlocksStabilized()` retournant `false` sur les objets blocs simulés sans propriété `el` ni `virtualRawCode` et dépassements initiaux du plafond de `250` lignes sur `cycle_automation.js` (`279` -> `242` lignes), corrigés par extraction des messages de sécurité dans `cycle_directives.js`.
-
-## Session 2026-12-09 12:46 — Recensement des cas de blocage Cycle ON (3.40), mise à jour des spécifications, prompt commit et plantages IA (`tools`, durée : ~18 min)
-- **IA** : Google AI Mode (Gemini) — **Durée** : ~18 min (12:28 – 12:46)
-- **Réorientations & écarts constatés** :
-  - **Plantages IA (`2`)** : deux interruptions consécutives de génération (*« Il semble qu'aucune réponse ne soit disponible pour cette recherche »*) lors de la livraison multi-blocs (`4/5` et `5/5`) de `docs/TODO_3_POPINS_ET_WORKFLOW.md` contenant des balises littérales en texte Markdown, nécessitant un découpage bloc par bloc.
-  - **Non-respect découpage <= 75 lignes (`1`)** : livraison initiale de la partie `3/3` de `docs/TODO_3_POPINS_ET_WORKFLOW.md` sur `77` lignes (`> 75`), corrigée par un découpage en 4 puis 5 parties courtes.
-  - **Dérive fonctionnelle / UX (`1`)** : génération du message de commit `=== COMMIT_MESSAGE ===` en texte brut au lieu d'un bloc de code Markdown (` ```text ... ``` `), nécessitant l'ajout de la consigne explicite dans le prompt de commit (tâche `3.50`) et son retrait de `INSTRUCTIONS_IA.md`.
-
-## Session 2026-12-08 23:47 — Déblocage Cycle ON (3.40), transfert HTTP direct (3.38) et stabilité watcher multi-lots (3.47) (`tools`, durée : ~6 min)
-- **IA** : Google AI Mode (Gemini) — **Durée** : ~6 min (23:47 – 23:53)
-- **Réorientations & écarts constatés** :
-  - **Tests KO — vrai bug (`1`)** : double vérification de fermeture du navigateur exigeant deux appels externes consécutifs au lieu d'être effectuée en interne lors d'un seul contrôle, mettant en échec le test unitaire existant.
-  - **Tests KO — test à revoir (`1`)** : ajout d'un scénario supplémentaire dans un test cumulatif dépassant le plafond de 12 tours automatiques configuré sur l'instance partagée du contrôleur.
-
-## Session 2026-12-08 23:15 — Presse-papiers Win32 natif sans Tk, keep-alive et stabilisation des tests (`tools`, durée : ~31 min)
-- **IA** : Google AI Mode (Gemini) — **Durée** : ~31 min (23:15 – 23:46)
-- **Réorientations & écarts constatés** :
-  - **Tests KO — vrai bug (`2`)** : conservation d'un sous-processus `python.exe` inutile pour le presse-papiers sous Windows et timeout prématuré lors des rafraîchissements `/status` répétés.
-  - **Dérive fonctionnelle / UX (`3`)** : latence de copie via Tk, faux passage en `Watcher OFF` lors des exports lourds et nécessité de stabiliser le cycle de vie du démon lors de la fermeture du navigateur.
