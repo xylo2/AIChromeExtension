@@ -1,5 +1,35 @@
 # Lot 3 — Ergonomie des popins, tests, workflow Git & jauge T6
 
+- [ ] **3.54 [DOUBLE PIÈCE JOINTE AU PREMIER DÉPÔT] Éviter l'insertion en double de la première pièce jointe**
+  (`ChromeAI/file_attacher.js`, `ChromeAI/tests/extension_composer_attacher.test.js`) :
+  - *Constat terrain (2026-12-09)* : lors du **tout premier** dépôt de fichier via l'extension dans une conversation, deux puces de pièce jointe identiques apparaissent dans le compositeur (obligeant à en retirer une manuellement), alors que les dépôts suivants n'en insèrent qu'une seule.
+  - *Cause identifiée* : au premier dépôt, l'`input[type="file"]` n'existe pas encore dans le DOM ; `attachFileDirect` déclenche à la fois le repli différé (`revealLazyFileInput` après clic sur `+`) et/ou le `drop`/`paste` de secours, qui aboutissent tous les deux dès que le champ fichier paresseux est monté.
+  - *Attendus* :
+    1. Poser un verrou d'attachement unique par opération (`attachId` / vérification `isAttachmentReady(inputEl, filename)` avant toute seconde injection différée) afin qu'un même fichier ne soit jamais déposé deux fois.
+    2. Couvrir ce scénario par un test unitaire dans `extension_composer_attacher.test.js`.
+- [ ] **3.53 [CYCLE ON — SPAM « CONTINUE » SANS RAISON] Verrouiller un seul « Continue » par tour de réponse assistant**
+  (`ChromeAI/cycle_automation.js`, `ChromeAI/cycle_directives.js`,
+  `ChromeAI/tests/extension_cycle_google_ai.test.js`) :
+  - *Constat terrain (2026-12-09)* : `Cycle ON` a envoyé plusieurs `Continue` consécutifs sans raison valable (notamment après une interruption/relance ou lors de re-scans DOM successifs sur un même tour, ainsi que suite à la mention de `Continue` dans le bloc `<FollowUp>` ou les balises `FILE_PART`).
+  - *Attendus* :
+    1. Enregistrer l'index/empreinte du dernier tour assistant traité (`handledTurnIndex`) et interdire tout nouvel envoi de `Continue` tant que le nombre de tours assistant dans le DOM n'a pas strictement augmenté.
+    2. Ignorer les anciens `[ATTENTE]` d'un fichier dès lors que l'assistant a commencé à livrer un autre fichier ou après un arrêt/redémarrage manuel de `Cycle ON`.
+    3. Couvrir ce comportement par un test unitaire dans `extension_cycle_google_ai.test.js`.
+- [ ] **3.52 [CYCLE ON — COMPTEUR DE TOURS PRÉMATURÉ À 12] Éviter les incréments multiples de `autoTurnsCount` sur un même tour**
+  (`ChromeAI/cycle_automation.js`, `ChromeAI/content_automation.js`,
+  `ChromeAI/tests/extension_cycle_google_ai.test.js`) :
+  - *Constat terrain (2026-12-09)* : `Cycle ON` a déclenché `⏸️ Plafond de 12 tours automatiques atteint` après seulement **3 tours réels** dans la conversation.
+  - *Attendus* :
+    1. Garantir qu'un tour réel de conversation ne consomme au maximum **1 seul crédit** sur le plafond de 12 tours et que toute intervention manuelle ou réactivation remet le compteur à zéro.
+    2. Couvrir ce comportement par un test unitaire dans `extension_cycle_google_ai.test.js`.
+- [ ] **3.51 [CYCLE ON — BLOQUER TESTS SI LIVRAISON PARTIELLE ANNONCÉE] Envoyer `Continue` au lieu des tests lorsque l'IA annonce la suite des fichiers**
+  (`ChromeAI/cycle_directives.js`, `ChromeAI/cycle_automation.js`,
+  `ChromeAI/tests/extension_cycle_google_ai.test.js`,
+  `ChromeAI/tests/extension_automation.test.js`) :
+  - *Constat terrain (capture 2026-12-09)* : lorsque l'assistant découpe une livraison multi-fichiers et numérote temporairement `1/2` et `2/2` tout en concluant sa prose par une proposition explicite de livrer la suite (« Si tu veux, je peux te livrer immédiatement la suite des fichiers (`...`) puis les tests unitaires »), `watch_clipboard` passe le premier fichier à `[OK]` et `Cycle ON` déclenche prématurément `Lancer les tests` sur un dépôt à moitié modifié au lieu d'envoyer `Continue`.
+  - *Attendus* :
+    1. Dans `CycleDirectivesHelper.detectDirective`, prioriser `continue` sur `tests` dès que la prose finale de l'assistant annonce qu'il reste des fichiers, parties ou tests à livrer (ex. « livrer la suite », « suite des fichiers », « partie suivante », « puis les tests unitaires »), même si les événements watcher actuels sont tous `[OK]`.
+    2. Couvrir ce scénario par un test unitaire dans `extension_cycle_google_ai.test.js`.
 - [ ] **3.50 [PROMPT COMMIT EN BLOC DE CODE & PURGE INSTRUCTIONS_IA] Encadrer `=== COMMIT_MESSAGE ===` et alléger `INSTRUCTIONS_IA.md`**
   (`ChromeAI/git_commit_ui.js`, `ChromeAI/prompt_templates.js`,
   `INSTRUCTIONS_IA.md`, `ChromeAI/tests/extension_git_docs_workflow.test.js`) :
@@ -89,4 +119,11 @@
   `ChromeAI/git_commit_ui.js`, `ChromeAI/bg_routes.js`) :
   - *Besoin* : retourner `ci_url` (`<repo_url>/actions`) depuis `POST /git-push` et
     afficher `🔗 Voir CI GitHub` dans la barre post-commit.
-- [ ] **3.4 – 3.13** : ergonomie des popins, relance KO simplifiée, calibration tokens et raccourcis clavier.
+- [ ] **3.13 [CALIBRATION JAUGE TOKENS] Corriger le delta sous-estimé (~67.5k affichés vs ~160k réels)**
+  (`ChromeAI/token_budget.js`, `ChromeAI/composer_ui.js`, `ChromeAI/file_attacher.js`) :
+  - *Relevé terrain (session 2026-12-09, 17 tours)* : pastille affichant **`~67.5k / 1M tok`** pour un contexte réel estimé à **`~160k` tokens** (delta de **`-92.5k` tokens**, soit un ratio réel `~2.37x` supérieur à l'affichage).
+  - *Causes identifiées* :
+    1. Pièces jointes déposées/collées (`drop`/`paste`, notamment l'export initial `~100.8k` tokens et les diffs Git) partiellement manquées ou non enregistrées lors d'un rechargement/navigation SPA.
+    2. Images/captures d'écran envoyées dans le compositeur (`~1.2k` tokens vision par image) ignorées par `trackManualAttachments`.
+    3. Ratio `CHARS_PER_TOKEN` trop optimiste pour le code/JSON/diffs (calibrer autour de `2.8 – 3.0` car./token au lieu de `4`).
+- [ ] **3.4 – 3.12** : ergonomie des popins, relance KO simplifiée, alerte `*_INTERFACE.md` et raccourcis clavier.

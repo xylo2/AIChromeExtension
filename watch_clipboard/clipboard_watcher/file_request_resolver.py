@@ -3,9 +3,10 @@
 # Résolution sécurisée des fichiers cités par l'IA et de leurs tests associés.
 
 """Module file_request_resolver.py."""
+from collections import Counter
 import os
 import re
-from typing import Any, Callable, Dict, List, Set, Tuple
+from typing import Any, Callable, Dict, List, Optional, Set, Tuple
 
 IGNORED_DIRS: Set[str] = {
     ".git", ".venv", "venv", "env", "__pycache__", "node_modules",
@@ -57,6 +58,37 @@ class RequestedFilesResolver:
                 return proj_files
         return self._walk_root(self.workspace_real)
 
+    def _collect_sibling_files(self) -> List[Tuple[str, str]]:
+        """Indexe les autres projets du workspace lorsqu'un fichier est absent du projet actif."""
+        if self.project_real == self.workspace_real or not os.path.isdir(self.workspace_real):
+            return []
+        collected: List[Tuple[str, str]] = []
+        for entry in sorted(os.listdir(self.workspace_real)):
+            if entry in IGNORED_DIRS or entry.startswith("."):
+                continue
+            cand_root: str = os.path.realpath(os.path.join(self.workspace_real, entry))
+            if cand_root == self.project_real or not os.path.isdir(cand_root):
+                continue
+            if self._is_within_roots(cand_root, [self.workspace_real]):
+                collected.extend(self._walk_root(cand_root))
+        return collected
+
+    def _detect_suggested_project(
+        self, resolved_list: List[Tuple[str, str]], active_prefix: str
+    ) -> Optional[str]:
+        """Identifie le projet frère majoritaire lorsque des fichiers proviennent d'un autre dépôt."""
+        if not active_prefix or self.project_real == self.workspace_real:
+            return None
+        active_low: str = active_prefix.lower()
+        external_counts: Counter[str] = Counter()
+        for rel_p, _ in resolved_list:
+            parts: List[str] = rel_p.split("/")
+            if len(parts) >= 2 and parts[0].lower() != active_low:
+                external_counts[parts[0]] += 1
+        if not external_counts:
+            return None
+        return external_counts.most_common(1)[0][0]
+
     def _resolve_workspace_direct(self, clean: str) -> List[Tuple[str, str]]:
         """Résout un chemin directement sous la racine du workspace (y compris ../Projet/...)."""
         rel_from_ws: str = clean[3:] if clean.startswith("../") else clean
@@ -68,14 +100,12 @@ class RequestedFilesResolver:
             return []
         rel_ws: str = os.path.relpath(cand_abs, self.workspace_real).replace("\\", "/")
         return [(rel_ws, cand_abs)]
-
     def _match_single_candidate(
         self, raw_cand: str, indexed: List[Tuple[str, str]], proj_prefix: str
     ) -> List[Tuple[str, str]]:
         """Résout un candidat brut par correspondance directe, multi-projet ou suffixe."""
         clean: str = raw_cand.strip().replace("\\", "/")
-        if clean.startswith("./"):
-            clean = clean[2:]
+        clean = clean[2:] if clean.startswith("./") else clean
         if not clean:
             return []
         cross_direct: List[Tuple[str, str]] = self._resolve_workspace_direct(clean)
@@ -83,111 +113,97 @@ class RequestedFilesResolver:
             return cross_direct
         if ".." in clean.split("/"):
             return []
-        direct_targets: Set[str] = {clean.lower()}
-        if proj_prefix:
-            direct_targets.add(f"{proj_prefix}/{clean}".lower())
-        direct: List[Tuple[str, str]] = [
-            item for item in indexed if item[0].lower() in direct_targets
-        ]
+        direct_targets: Set[str] = {clean.lower(), f"{proj_prefix}/{clean}".lower()} if proj_prefix else {clean.lower()}
+        direct: List[Tuple[str, str]] = [item for item in indexed if item[0].lower() in direct_targets]
         if direct:
             return direct
         suffix: str = f"/{clean.lower()}"
-        by_suffix: List[Tuple[str, str]] = [
-            item for item in indexed if item[0].lower().endswith(suffix)
-        ]
+        by_suffix: List[Tuple[str, str]] = [item for item in indexed if item[0].lower().endswith(suffix)]
         if by_suffix:
             return by_suffix
         if "/" not in clean:
-            base_low: str = clean.lower()
-            return [item for item in indexed if os.path.basename(item[0]).lower() == base_low]
+            return [item for item in indexed if os.path.basename(item[0]).lower() == clean.lower()]
         return []
+
     def _find_related_tests(
         self, resolved_files: List[Tuple[str, str]], indexed: List[Tuple[str, str]]
     ) -> List[Tuple[str, str]]:
         """Détecte les fichiers de tests associés par nommage ou import direct."""
         already_rel: Set[str] = {r for r, _ in resolved_files}
-        stems: Set[str] = set()
-        for rel_p, _ in resolved_files:
-            bname: str = os.path.basename(rel_p)
-            if TEST_FILE_RE.search(bname):
-                continue
-            stem: str = os.path.splitext(bname)[0]
-            if len(stem) >= 3 and stem != "__init__":
-                stems.add(stem)
+        stems: Set[str] = {
+            os.path.splitext(os.path.basename(r))[0] for r, _ in resolved_files
+            if not TEST_FILE_RE.search(os.path.basename(r))
+            and len(os.path.splitext(os.path.basename(r))[0]) >= 3
+            and os.path.splitext(os.path.basename(r))[0] != "__init__"
+        }
         if not stems:
             return []
         search_pool: List[Tuple[str, str]] = list(indexed)
         seen_pool: Set[str] = {r for r, _ in search_pool}
-        for rel_p, _abs_p in resolved_files:
-            parts = rel_p.split("/")
-            if len(parts) >= 2:
-                extra_root = os.path.realpath(os.path.join(self.workspace_real, parts[0]))
-                if extra_root != self.project_real and self._is_within_roots(extra_root, [self.workspace_real]):
-                    for item in self._walk_root(extra_root):
-                        if item[0] not in seen_pool:
-                            seen_pool.add(item[0])
-                            search_pool.append(item)
-        related: List[Tuple[str, str]] = []
-        for rel_p, abs_p in search_pool:
-            if rel_p in already_rel or not TEST_FILE_RE.search(os.path.basename(rel_p)):
-                continue
-            if self._test_matches_stems(rel_p, abs_p, stems):
-                related.append((rel_p, abs_p))
-        return related
+        for rel_p, _ in resolved_files:
+            parts: List[str] = rel_p.split("/")
+            extra_root: str = os.path.realpath(os.path.join(self.workspace_real, parts[0])) if len(parts) >= 2 else ""
+            if extra_root and extra_root != self.project_real and self._is_within_roots(extra_root, [self.workspace_real]):
+                for item in self._walk_root(extra_root):
+                    if item[0] not in seen_pool:
+                        seen_pool.add(item[0])
+                        search_pool.append(item)
+        return [
+            (r, a) for r, a in search_pool
+            if r not in already_rel and TEST_FILE_RE.search(os.path.basename(r)) and self._test_matches_stems(r, a, stems)
+        ]
 
     def _test_matches_stems(self, rel_p: str, abs_p: str, stems: Set[str]) -> bool:
         """Vérifie si un fichier de tests cible un des modules résolus."""
         base_low: str = os.path.basename(rel_p).lower()
-        for stem in stems:
-            if stem.lower() in base_low:
-                return True
+        if any(s.lower() in base_low for s in stems):
+            return True
         try:
             with open(abs_p, "r", encoding="utf-8", errors="replace") as f_in:
                 head: str = f_in.read(4096)
         except OSError:
             return False
-        for stem in stems:
-            if re.search(rf"\b{re.escape(stem)}\b", head):
-                return True
-        return False
+        return any(re.search(rf"\b{re.escape(s)}\b", head) for s in stems)
+
     def _build_bundle_content(self, final_files: List[Tuple[str, str]]) -> str:
         """Concatène les fichiers résolus au format d'export consolidé."""
         sections: List[str] = []
         for rel_p, abs_p in final_files:
             with open(abs_p, "r", encoding="utf-8", errors="replace") as f_in:
-                body: str = f_in.read().rstrip("\n")
-            sections.append(f"--- {rel_p} ---\n{body}\n")
+                sections.append(f"--- {rel_p} ---\n{f_in.read().rstrip(chr(10))}\n")
         return "\n".join(sections)
 
-    def resolve_and_bundle(
-        self, candidates: List[str], include_tests: bool = False
-    ) -> Dict[str, Any]:
-        """Résout les chemins demandés et assemble leur contenu au format d'export."""
+    def resolve_and_bundle(self, candidates: List[str], include_tests: bool = False) -> Dict[str, Any]:
+        """Résout les chemins demandés (avec repli inter-projets) et assemble leur contenu."""
         indexed: List[Tuple[str, str]] = self._collect_all_files()
-        proj_prefix: str = ""
-        if self.project_real != self.workspace_real and self._is_within_roots(
-            self.project_real, [self.workspace_real]
-        ):
-            proj_prefix = os.path.relpath(self.project_real, self.workspace_real).replace("\\", "/")
+        sibling_indexed: Optional[List[Tuple[str, str]]] = None
+        proj_prefix: str = (
+            os.path.relpath(self.project_real, self.workspace_real).replace("\\", "/")
+            if self.project_real != self.workspace_real and self._is_within_roots(self.project_real, [self.workspace_real])
+            else ""
+        )
         resolved_map: Dict[str, str] = {}
         missing: List[str] = []
         for cand in candidates:
-            matches = self._match_single_candidate(str(cand), indexed, proj_prefix)
+            raw_str: str = str(cand)
+            matches = self._match_single_candidate(raw_str, indexed, proj_prefix)
             if not matches:
-                missing.append(str(cand))
+                sibling_indexed = self._collect_sibling_files() if sibling_indexed is None else sibling_indexed
+                matches = self._match_single_candidate(raw_str, sibling_indexed, "")
+            if not matches:
+                missing.append(raw_str)
                 continue
             for rel_p, abs_p in matches:
                 resolved_map[rel_p] = abs_p
         resolved_list: List[Tuple[str, str]] = list(resolved_map.items())
         related_tests: List[Tuple[str, str]] = self._find_related_tests(resolved_list, indexed)
-        final_files: List[Tuple[str, str]] = list(resolved_list)
-        if include_tests:
-            final_files.extend(related_tests)
+        final_files: List[Tuple[str, str]] = list(resolved_list) + (related_tests if include_tests else [])
         return {
             "ok": True,
             "found_paths": [r for r, _ in resolved_list],
             "related_test_paths": [r for r, _ in related_tests],
             "missing_paths": missing,
+            "suggested_project": self._detect_suggested_project(resolved_list, proj_prefix),
             "file_count": len(final_files),
             "content": self._build_bundle_content(final_files),
         }

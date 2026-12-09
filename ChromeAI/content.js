@@ -48,6 +48,7 @@ if (!window.__gmcInitialized && __gmcSupportedHost) {
   let eventsCtrl = null;
   let workspaceProjectsCache = [];
   let isFetchingProjects = false;
+  let lastDetectorProject = "";
   let watcherState = {
     running: false, targetDir: null, activeProject: "",
     hasRunTestsClip: false, hasExporter: false, hasBuildPackage: false,
@@ -75,7 +76,15 @@ if (!window.__gmcInitialized && __gmcSupportedHost) {
   const promptTemplates = window.GmcPromptTemplatesManager ? new window.GmcPromptTemplatesManager(sendBgMessage) : null;
   const gitManager = new window.GmcGitPanelManager(spillDetector, chatInjector, (isVerify) => { canRequestCommitMsg = Boolean(isVerify); updateIndicators(); }, promptTemplates);
   const svgPreview = new window.GmcSvgPreviewManager(spillDetector);
-  const fileRequestDetector = window.GmcFileRequestDetectorManager ? new window.GmcFileRequestDetectorManager(chatInjector, sendBgMessage, tokenBudget, () => watcherState.activeProject) : null;
+  const fileRequestDetector = window.GmcFileRequestDetectorManager
+    ? new window.GmcFileRequestDetectorManager(
+      chatInjector,
+      sendBgMessage,
+      tokenBudget,
+      () => watcherState.activeProject,
+      (nextProj) => eventsCtrl?.switchActiveProject?.(nextProj)
+    )
+    : null;
   const uiHelper = window.GmcFloatingBarUiHelper || null;
 
   const createFallbackBar = () => {
@@ -127,10 +136,12 @@ if (!window.__gmcInitialized && __gmcSupportedHost) {
   const todoPanel = window.GmcTodoPanelManager ? new window.GmcTodoPanelManager(chatInjector, tokenBudget, () => blockManager.resetAutoSuiteQuota(), sendBgMessage) : null;
   updateIndicators = () => {
     const running = Boolean(watcherState?.running);
+    const curProj = String(watcherState?.activeProject || "").trim();
+    if (curProj !== lastDetectorProject) { lastDetectorProject = curProj; fileRequestDetector?.resetCache?.(); }
     if (running) { isStartingWatcher = false; testActions.invalidateOnNewFiles(); }
     if (uiHelper) uiHelper.syncBarVisibility({ floatingBar, projectRow, testsRow, domRow, els, watcherState, isStartingWatcher, tokenBudget, setBtnState, blockManager, canRequestCommitMsg, todoPanel, testActions, eventsCtrl, eventHistoryPanel });
     else { floatingBar.classList.toggle("gmc-offline-bar", !running); els.statusPill.textContent = running ? "🟢 Watcher actif" : "🔴 Watcher OFF"; els.todoBtn.style.display = running && watcherState.hasTodo ? "inline-flex" : "none"; }
-    if (running) syncWorkspaceProjects(false); else { workspaceProjectsCache = []; promptTemplates?.closeMenu?.(); fileRequestDetector?.clearBar?.(); }
+    if (running) syncWorkspaceProjects(false); else { workspaceProjectsCache = []; promptTemplates?.closeMenu?.(); fileRequestDetector?.resetCache?.(); }
     const nextChunk = running ? chunkSender?.peekNextChunk() : null;
     els.nextChunkBtn.style.display = nextChunk ? "inline-flex" : "none";
     if (nextChunk) { els.nextChunkBtn.textContent = "📤 Lot " + nextChunk.part + "/" + nextChunk.totalParts; els.nextChunkBtn.title = "Envoyer le lot suivant (" + nextChunk.filename + ")"; }
@@ -160,7 +171,7 @@ if (!window.__gmcInitialized && __gmcSupportedHost) {
   document.addEventListener?.("keydown", (ev) => { if (ev.key === "Enter" && !ev.shiftKey && !ev.ctrlKey && !ev.altKey) clearFileReqOnSend(); }, true);
   document.addEventListener?.("click", (ev) => { const btn = ev.target?.closest?.("button, [role='button']"); if (btn && !btn.closest?.(".gmc-floating-bar, .gmc-file-req-bar") && /\b(?:envoyer|send|submit|ask|poser)\b/i.test(`${btn.getAttribute?.("aria-label") || ""} ${btn.getAttribute?.("title") || ""} ${btn.textContent || ""}`)) clearFileReqOnSend(); }, true);
   let ownStatusTimer = null;
-  const stopOrphanedInstance = () => { clearInterval(ownStatusTimer); chunkSender?.dispose(); clearTimeout(scanTimer); clearTimeout(settleScanTimer); fileRequestDetector?.clearBar?.(); try { ownObserver.disconnect(); } catch (_e) {} if (uiHelper) uiHelper.cleanupExtensionDom(blockManager); else window.__gmcInitialized = false; };
+  const stopOrphanedInstance = () => { clearInterval(ownStatusTimer); chunkSender?.dispose(); clearTimeout(scanTimer); clearTimeout(settleScanTimer); fileRequestDetector?.resetCache?.(); try { ownObserver.disconnect(); } catch (_e) {} if (uiHelper) uiHelper.cleanupExtensionDom(blockManager); else window.__gmcInitialized = false; };
   floatingBar.setAttribute("data-gmc-live", "true");
   const refreshState = () => {
     if (!__gmcRuntimeAlive()) { floatingBar.removeAttribute("data-gmc-live"); stopOrphanedInstance(); return; }
