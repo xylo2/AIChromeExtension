@@ -1,105 +1,50 @@
-# Spécifications Fonctionnelles Détaillées — AIChromeExtension (`ChromeAI`, `watch_clipboard`, `export`)
+# Spécifications fonctionnelles — Espace de travail `tools` (`watch_clipboard` & `ChromeAI`)
 
-Document unique de référence regroupant l'architecture actuelle, les comportements
-implémentés et les spécifications cibles validées (lots 3 et 4).
+> Ce document décrit uniquement l'état validé et en production du dépôt `tools`.
+> Les évolutions prévues ou en cours sont centralisées dans [`TODO.md`](../TODO.md).
 
-## 1. Objet, périmètre et architecture modulaire
+---
 
-### 1.1 Objectif général
-**AIChromeExtension** est une chaîne d'outillage locale destinée à fluidifier et
-sécuriser le développement logiciel assisté par des assistants IA web (**Google AI
-Mode** et **DeepSeek**) sans transfert vers un serveur tiers.
+## 1. Surveillance et assemblage de fichiers (`watch_clipboard`)
 
-### 1.2 Découpage modulaire (actuel et cible)
-* **Structure actuelle (`tools`)** : dépôt unifié regroupant `ChromeAI/` (extension
-  Chromium Manifest V3) et `watch_clipboard/` (démon Python + serveur HTTP local
-  `localhost:18765` + hôte Native Messaging `com.watch_clipboard.host`), s'appuyant sur :
-  1. **`TestsRunner`** (`xylo2/TestsRunner`) : exécution des tests, audit et couverture.
-  2. **`ProjectExporter`** (`xylo2/ProjectExporter`) : consolidation d'arborescence.
+### 1.1 Protocoles d'ingestion
+- **Double canal** :
+  1. **HTTP direct** (`POST /process-clipboard`, canal principal depuis l'extension Chrome) : envoi direct de la charge utile sans écriture dans le presse-papiers système (`BlockAckHelper.sendDirectAndConfirm`), avec acquittement monotone sur `processed_seq` et `processed_header_counts`.
+  2. **Presse-papiers système** : surveillance continue en mémoire (`win32_clipboard.py` via Win32 natif sous Windows ou `tkinter` sous Unix/macOS) pour la copie manuelle autonome hors extension, avec restauration immédiate du contenu utilisateur précédent.
+- **Format des blocs** :
+  - Fichier complet : `=== FILE: <chemin> ===` … `=== END_FILE ===`.
+  - Fichier découpé : `=== FILE_PART: <chemin> | K/N ===` … `=== END_FILE ===` (assemblage automatique dès que les parties `1..N` sont reçues et contiguës ; purge automatique des fragments excédentaires si `N` diminue).
+  - Suppression : `=== DELETE_FILE: <chemin> ===` (sauvegarde `.prev` avant suppression ; refusée si le fichier est verrouillé).
+- **Contrôles d'intégrité** :
+  - Validation syntaxique immédiate avant écriture (Python via `ast.parse`, JSON via `json.loads`, JavaScript via `node --check`) et détection des troncatures (`...`, `pass` placeholder).
+  - Sauvegarde automatique `.prev` avant écrasement permettant la restauration ou l'affichage du diff unifié depuis l'extension.
+  - Verrouillage par fichier (`.lock`) et mise en quarantaine (`.staged`) des fichiers reçus avant validation manuelle.
 
-## 2. Sécurité, isolation et protection utilisateur
-- **Authentification locale** : jeton aléatoire de 48 caractères hexadécimaux stocké
-  dans `chrome.storage.local` et `.native_host/session_token.txt` (`X-Watcher-Token`).
-- **Garde-fou anti-traversée de chemin (`_safe_join` / `_is_within_allowed_roots`)** :
-  validation systématique via `os.path.realpath` et `os.path.commonpath`.
-- **Validation des projets du workspace** : tout chemin extrait du presse-papiers
-  doit débuter par un répertoire projet existant sous la racine (sinon `[BLOQUÉ]`).
-- **Protection de la saisie & file d'attente (`PromptQueueHelper`)** : blocage des
-  envois automatiques pendant la frappe avec pastille **`📥 N message(s) en attente`**.
-- **Gestion des fichiers TODO (`todo_api.py`)** : découverte de `TODO.md` et
-  `doc(s)/TODO_*.md`, lecture/écriture sécurisée via `GET/POST /todo-file`.
-- **Assainissement SVG (`SvgSanitizerHelper`)** : suppression des balises actives
-  (`<script>`, `<foreignObject>`, `<use>`, `<set>`) et attributs `on*`, en conservant
-  les animations `@keyframes` et SMIL.
-- **Bouclier d'interface hôte & dépôt de pièces jointes (`ChatFileAttacher` / `ChatInjector`)** :
-  blocage des clics/focus parasites sur **Microphone**, **Ajouter (+)** et **Modifier**,
-  fermeture immédiate du menu `+` (`dismissPlusMenu`) après révélation d'un
-  `<input type="file">` paresseux, restauration du prompt si une transition SPA vide
-  le champ (`restoreClearedPromptIfNeeded`) sans réinjecter un prompt déjà présent
-  dans l'historique (`isPromptAlreadyInHistory`), et blocage strict de la soumission
-  automatique (`waitAndSubmit`) tant que la pièce jointe `waitForFile` n'est pas
-  confirmée dans le compositeur.
-## 3. Spécifications du service local `watch_clipboard`
+### 1.2 Gestion multi-projets & sécurité
+- **Détection automatique** : `project_resolver.py` identifie les projets du répertoire parent (`c:\git\<Projet>`) et bloque tout chemin hors workspace (`Path Traversal`) ou tout création involontaire d'un dossier projet inexistant.
+- **Résolution des fichiers demandés** : `file_request_resolver.py` résout les chemins complets, les noms courts uniques et les fichiers de tests associés, et génère des lots autonomes (`<= 22k` tokens par lot).
+- **Fermeture automatique avec le navigateur** : `win32_process_helper.py` et `watcher.py` arrêtent proprement le démon local à la fermeture du navigateur parent après le délai de grâce (`STARTUP_GRACE_SECONDS = 8.0 s`) et double confirmation (`_confirm_browser_closed`).
 
-### 3.1 Protocole de balisage, assemblage et protection des fichiers
-- **Balises reconnues** : `=== FILE: ... ===`, `=== FILE_PART: ... | k/N ===`
-  (`1 <= k <= 50`), `=== DELETE_FILE: ... ===`, `=== END_FILE ===`, `=== COMMIT_MESSAGE ===`.
-- **Lecture/écriture native Win32 (`win32_clipboard.py`)** : sous Windows, la scrutation
-  du presse-papiers utilise directement l'API Win32 (`OpenClipboard`, `GetClipboardData`,
-  `SetClipboardData` en `CF_UNICODETEXT`) sans fenêtre Tkinter afin d'éliminer tout
-  blocage ou erreur transitoire de boucle GUI (Tk conservé sur Unix/macOS).
-- **Acquittement monotone & transfert HTTP direct (`processed_header_counts`, `3.38`)** :
-  compteur monotone par en-tête dans `FileAssembler` exigé par `BlockAckHelper` avant
-  toute purge DOM. Cible `3.38` : transmission directe des blocs assemblés via
-  `POST /process-clipboard` (sans écriture presse-papiers en secours ; conservation
-  des blocs non purgés et alerte explicite en cas d'échec réseau).
-- **Rehaussement dynamique de `N` (`part_assembler.py`)** : conservation des
-  fragments `.part1..part_old` existants lorsque `new_N > old_N`.
-- **Blocage des troncatures (`[TRUNC]`)** : détection avant écriture des ellipses
-  de code tronqué, purge du cache partiel et relance si `⚡ Fix ON`.
-- **Sauvegarde `.prev`, suppression & verrouillage 🔒** : sauvegarde systématique
-  dans `.watch_clipboard/<chemin>.prev` avant écrasement ou `DELETE_FILE`, diff unifié
-  (`GET /diff-file-prev`), restauration (`POST /restore-file-prev`) et mise en attente
-  `.staged` tant que verrouillé (`POST /toggle-file-lock`).
+## 2. Barre flottante, popins et workflow Git (`ChromeAI`)
 
-### 3.2 Validation syntaxique, taille et API HTTP (`localhost:18765`)
-- **Syntaxe & taille** : contrôle `.py`, `.json`, `.js` avec purge du cache sur
-  erreur ; alerte `[TAILLE]` au-delà de **250 lignes** (code) et **350 lignes** (`.css`).
-- **Routes HTTP & cycle de vie (`3.35`, `3.36`, `3.37`, `3.39`, `3.41`)** : authentifiées par `X-Watcher-Token`
-  (`/status`, `/workspace-projects`, `/read-file`, `/resolve-requested-files`,
-  `/diff-file-prev`, `/restore-file-prev`, `/toggle-file-lock`, `/process-clipboard`,
-  `/todo-file`, `/prompt-templates`, `/export-*`, `/git-*`, `/test-runner-args`,
-  `/run-tests*`, `/build-package*`, `/shutdown`). L'option `auto_exit_on_browser_close = true`,
-  le port Native Messaging persistant (`watch_lifecycle`, délai de grâce `5.0 s`, vérification
-  des processus navigateurs Chromium actifs) et le port `gmc-keepalive` entre les content
-  scripts et le Service Worker évitent tout arrêt intempestif lors d'une mise en veille du
-  worker ou d'une bascule d'onglets, tout en arrêtant automatiquement le watcher à la
-  fermeture effective du navigateur. Cible `3.39` : `GET /status` et `POST /process-clipboard`
-  strictement agnostiques du projet, projet par onglet via `sessionStorage`.
+- **Barre flottante** : affiche l'état du watcher (`Watcher actif` / `Démarrer watcher`), les bascules `Fix ON/OFF` et `Cycle ON/OFF`, le sélecteur de projet, les actions `Nouveau chat`, `TODO`, `Exporter le projet`, `Modifications Git`, `Lancer les tests`, `Relancer les tests KO (N)`, la pastille de statut watcher et `Purger DOM`.
+- **Détection & regroupement des blocs** : `SpillDetector`, `TurnGrouperHelper` et `CodeBlockManager` regroupent tous les blocs `FILE` / `FILE_PART` / `DELETE_FILE` d'un même tour en une carte unique, rattachent les débordements Markdown jusqu'à `=== END_FILE ===` (carte rouge en cas de débordement) et ne purgent le DOM qu'après acquittement confirmé du watcher.
+- **Popins mobiles déplaçables et redimensionnables** (`PanelDragHelper`) :
+  - `Suivi d'assemblage` (`event_history_panel.js`) : statut par fichier, diff `.prev`, cadenas `🔒/🔓`, badge `.staged`, restauration et purge.
+  - `Modifications Git` (`git_panel.js`) : sélection granulaire des fichiers, diff unifié, génération du message de commit, `git commit` et `git push`.
+  - `Exporter le projet` (`export_menu.js`) : filtrage par dossiers et type d'export (`Code + Tests + Docs`, `Code + Tests`, `Code uniquement`, `Tests uniquement`), prévisualisation de volume et découpage multi-lots.
+  - `Sortie tests` (`test_panel.js`) : streaming temps réel des logs, bascule synthèse/détail, aperçu des artefacts générés et arrêt de processus.
+  - `TODO` (`todo_panel.js`) : édition locale multi-onglets sans passer par l'IA et envoi ciblé d'un fichier TODO.
+- **Compositeur** : jauge de budget tokens, détection des fichiers cités par l'IA (`FileRequestDetectorManager` avec bouton `📎 Joindre N fichier(s)`), file d'attente interactive pendant la frappe utilisateur et insertion sécurisée des pièces jointes (`ChatFileAttacher`).
 
-## 4. Spécifications de `ChromeAI` et `ProjectExporter`
-- **Popup, barre flottante & résilience `/status`** : sélecteur de projet par onglet, jauge de
-  contexte monotone (`1M` Google AI / `128k` DeepSeek), raccourcis (`Alt+P/S/T`),
-  `⚡ Fix ON/OFF`, `🔄 Cycle ON/OFF`, suivi des 10 derniers fichiers et rattachement
-  automatique de la barre flottante après re-rendu SPA (`ensureBarAttached`). Le
-  service worker applique un délai `/status` de `6500 ms` et tolère **3 échecs
-  consécutifs** avant bascule à `Watcher OFF` (sauf `/shutdown` ou démarrage à froid).
-- **Cycle automatique (`🔄 Cycle ON/OFF`, `3.14`, `3.15`, `3.18`)** : copie et purge
-  avec latence réduite (`180 ms` après fin de streaming), envoie `Continue` dès
-  qu'un fichier est en `[ATTENTE]` (même sans prose finale) ou sur question finale
-  mentionnant un fichier, répond de manière autonome aux questions sur les fragments
-  manquants, lance automatiquement les tests dès que tout est `[OK]`/`[COMPLET]`
-  et relance l'IA avec diagnostic jusqu'à **4 plantages consécutifs** (`« aucune
-  réponse disponible »`) avant arrêt sur `Cycle OFF`.
-- **Détection des fichiers cités (`3.30`, `3.36`, `3.37`) & débordements (`SpillDetector`)** :
-  réinjection dynamique de `file_request_detector.js`, sélection du dernier tour
-  assistant contenant des candidats de fichiers sur Google AI Mode, ancrage compact
-  en pied de bulle (`align-self: flex-start; height: auto`), affichage intégral des
-  noms courts, filtrage de `INSTRUCTIONS_IA.md` et des fichiers déjà livrés en blocs
-  `FILE`/`FILE_PART`, suppression immédiate avec mémorisation de signature à l'envoi.
-- **Workflow Git (`3.31`) & export (`ProjectExporter`, `3.37`)** : nettoyage silencieux
-  des URLs et fins de ligne dans `/git-diff`, mise à jour documentaire avant
-  `COMMIT_MESSAGE`, cache mémoire (`10 s`) sur `preview_all_modes` (`ProjectExportRunner`),
-  découpage automatique des exports volumineux en lots enchaînés (≤ `180k` tokens sur
-  Google AI Mode, ≤ `22k` tokens sur DeepSeek, avec fusion d'un dernier reliquat < 15 %)
-  et blocage d'envoi si pièce jointe absente.
+---
+
+## 3. Cycle automatique et auto-correction (`CycleAutomationHelper`)
+
+- **Armement & stabilisation (`3.40`)** : `Cycle ON` reste en attente (`⏸️ Cycle (1er bloc)`) jusqu'à la première copie manuelle d'un bloc ; avant toute copie automatique, `areBlocksStabilized` attend la fermeture effective (`=== END_FILE ===`) du dernier bloc hors streaming, relance un balayage s'il reste des blocs non purgés et arme un watchdog (`4.5 s`) sur `isCopyInProgress`.
+- **Priorité d'évaluation des directives (Google AI Mode & DeepSeek)** : `readLastAssistantProse` inspecte `.mZJni`, `.pWvJNd`, `[data-scope-id='turn']`, `[data-aim-turn]`, `.ds-markdown`, `.ds-message`, `model-response` et `message-content` :
+  1. `ai_crash` : relance automatique en cas d'erreur de génération IA (plafond à `4` essais consécutifs).
+  2. `resend_inquiry` : réponse autonome listant les fragments `[ATTENTE]` manquants lorsque l'assistant demande quelle partie manque.
+  3. `continue` : envoi automatique de `Continue` dès qu'un fichier découpé est en `[ATTENTE]` ou que l'assistant invite à continuer (formule impérative ou interrogative).
+  4. `tests` : lancement automatique des tests une fois tous les blocs assemblés et valides (`[OK]`, y compris après livraison documentaire `.md` avec invite de tests), avec arrêt automatique au vert ou au `4e` échec consécutif (`Cycle OFF`).
+- **Garde-fous** : arrêt automatique à `75 %` du budget de contexte, plafond de `12` tours automatiques consécutifs et arrêt immédiat en cas de fichier corrompu après copie d'un bloc rouge (`handleCorruptRedFile`).

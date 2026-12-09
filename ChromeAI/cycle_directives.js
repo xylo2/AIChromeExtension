@@ -25,6 +25,25 @@ class CycleDirectivesHelper {
     return false;
   }
 
+  /** Vérifie que tous les blocs non purgés ont bien atteint leur fin (hors streaming). */
+  areBlocksStabilized(blocks) {
+    const list = Array.isArray(blocks) ? blocks : [];
+    if (list.length === 0) return false;
+    const lastBlk = list.at(-1);
+    const hasSourceRef = Boolean(lastBlk?.virtualRawCode || lastBlk?.el);
+    if (!hasSourceRef) return true;
+    const raw = String(lastBlk?.virtualRawCode || lastBlk?.el?.textContent || "");
+    if (!raw.trim()) return true;
+    const openMatch = raw.match(/===\s*FILE(?:_PART)?:\s*[^\n=]+===/g);
+    const endMatch = raw.match(/===\s*END_FILE\s*===/g);
+    if (openMatch && (!endMatch || endMatch.length < openMatch.length)) {
+      const sib = lastBlk?.el?.parentElement?.nextElementSibling;
+      const sibTxt = String(sib?.textContent || "");
+      if (!/===\s*END_FILE\s*===/.test(sibTxt) && this.isAssistantStreaming()) return false;
+    }
+    return true;
+  }
+
   /** Retourne les événements [ATTENTE] non encore résolus dans l'historique du watcher. */
   collectPendingIncompleteFiles(watcherState) {
     const latest = new Map();
@@ -37,17 +56,21 @@ class CycleDirectivesHelper {
     }
     return Array.from(latest.values()).filter((ev) => /^\[ATTENTE\]/i.test(ev));
   }
-
   /** Indique si le chemin correspond à un fichier code, config ou test (hors docs .md). */
   isCodeOrTestPath(filePath) {
     const clean = String(filePath || "").trim().toLowerCase();
     return Boolean(clean && !clean.endsWith(".md") && !clean.endsWith(".txt"));
   }
-  /** Extrait le texte de la dernière réponse de l'assistant hors blocs de code. */
+
+  /** Extrait le texte de la dernière réponse de l'assistant (DeepSeek + Google AI Mode). */
   readLastAssistantProse() {
     if (typeof document === "undefined" || typeof document.querySelectorAll !== "function") return "";
-    const turns = Array.from(document.querySelectorAll(".ds-markdown, .ds-message, model-response, message-content"));
-    const lastTurn = turns.at(-1);
+    const turnSel = ".ds-markdown, .ds-message, model-response, message-content, .mZJni, .pWvJNd, [data-scope-id='turn'], [data-aim-turn]";
+    const allTurns = Array.from(document.querySelectorAll(turnSel)).filter(
+      (n) => !n.closest?.(".gmc-floating-bar, .gmc-git-panel, .gmc-autosuite-banner")
+    );
+    const leafTurns = allTurns.filter((n) => !allTurns.some((o) => o !== n && n.contains?.(o)));
+    const lastTurn = (leafTurns.length > 0 ? leafTurns : allTurns).at(-1);
     if (!lastTurn) return "";
     const parts = [];
     for (const node of Array.from(lastTurn.querySelectorAll?.("p, li, div, span") || [])) {
@@ -83,9 +106,7 @@ class CycleDirectivesHelper {
     if (!clean) return "";
     if (this.isAiCrashMessage(clean)) return "ai_crash";
     const hasQuestion = raw.includes("?");
-    if (hasQuestion && /\b(?:manqu\w*|renvo\w*|reemet\w*|partie\w*|fragment\w*|incomplet\w*)\b/.test(clean)) {
-      return "resend_inquiry";
-    }
+    if (hasQuestion && /\b(?:manqu\w*|renvo\w*|reemet\w*|partie\w*|fragment\w*|incomplet\w*)\b/.test(clean)) return "resend_inquiry";
     if (this.hasExplicitContinueInvite(clean, hasQuestion)) return "continue";
     if (/\b(?:lancer|executer|relancer|demarrer|jouer|passer)\s+(?:la suite de |les )?tests?\b/.test(clean)) return "tests";
     return "";
@@ -98,10 +119,27 @@ class CycleDirectivesHelper {
       const items = pendingList.map((e) => `- ${bt}${e}${bt}`).join("\n");
       return `⏳ Des fichiers découpés sont encore incomplets côté watcher :\n${items}\nPeux-tu fournir uniquement les blocs/fragments manquants (en blocs courts <= 65 lignes) ?`;
     }
-    if (explicitQuestion) {
-      return "Tous les fichiers et fragments reçus sont complets et valides côté watcher : rien ne manque, tu peux passer à la suite ou valider les tests.";
-    }
+    if (explicitQuestion) return "Tous les fichiers et fragments reçus sont complets et valides côté watcher : rien ne manque, tu peux passer à la suite ou valider les tests.";
     return "";
+  }
+
+  /** Calcule le ratio d'utilisation du budget de tokens (0.0 à 1.0+). */
+  computeBudgetRatio(budget) {
+    if (!budget) return 0;
+    if (typeof budget.getUsageRatio === "function") return Number(budget.getUsageRatio()) || 0;
+    if (typeof budget.usedTokens === "number" && budget.maxTokens > 0) return budget.usedTokens / budget.maxTokens;
+    return budget.formatBadgeState?.()?.level === "fail" ? 0.85 : 0;
+  }
+
+  /** Construit les messages d'arrêt ou de relance du cycle automatique. */
+  buildSafetyNotice(kind, arg1 = 0, arg2 = 0) {
+    const bt = String.fromCharCode(96);
+    if (kind === "budget") return `⚠️ Jauge de contexte à ${Math.round(arg1 * 100)}% (seuil de sécurité 75 % atteint) : j'arrête le cycle automatique (Cycle OFF) pour éviter toute troncature. Pense à ouvrir un nouveau chat avant de poursuivre.`;
+    if (kind === "max_turns") return `⏸️ Plafond de ${arg1} tours automatiques atteint : je repasse le cycle automatique sur OFF par sécurité. Vérifie l'avancement puis réactive Cycle ON si nécessaire.`;
+    if (kind === "max_fails") return "⚠️ Nous en sommes au 4e échec consécutif des tests en mode automatique : repassage sur Cycle OFF. Indique la piste souhaitée.";
+    if (kind === "corrupt_red") return `⚠️ Fichier corrompu détecté après copie du bloc rouge (${bt}${arg1}${bt}) : une erreur de syntaxe a été relevée et son cache a été invalidé. Merci de redécouper ce fichier en blocs plus courts (<= 65 lignes par bloc Markdown) et de le régénérer intégralement.`;
+    if (arg1 > arg2) return `⚠️ L'assistant IA a planté ${arg1} fois de suite (« aucune réponse disponible ») : j'arrête le cycle automatique (Cycle OFF). Vérifie la session ou ouvre un nouveau chat.`;
+    return `⚠️ Ta réponse précédente a planté (${arg1}/${arg2}) : « aucune réponse disponible ». Identifie la cause probante (bloc trop long, caractère spécial, volume de contexte) et livre autrement ce que tu devais produire (en blocs plus courts <= 50 lignes ou en découpant différemment).`;
   }
 }
 window.GmcCycleDirectivesHelper = CycleDirectivesHelper;
