@@ -104,6 +104,7 @@ class CycleAutomationHelper {
 
   /** Normalise le chemin cible depuis un en-tête FILE ou FILE_PART. */
   extractHeaderFilePath(headerName) { return String(headerName || "").split("|").at(0).trim().replace(/\\/g, "/"); }
+
   /** Copie et purge les blocs complets fournis en enregistrant leurs fichiers. */
   copyBlocksAndTrack(blocks) {
     if (this.isCopyInProgress) return;
@@ -129,7 +130,6 @@ class CycleAutomationHelper {
       for (const fp of trackedPaths) this.pendingVerifyFiles.delete(fp);
     }
   }
-
   /** Planifie la copie différée des blocs propres avec latence minimale après streaming. */
   scheduleCleanBlocksCopy(blockManager, delayMs = this.CLEAN_COPY_DEBOUNCE_MS) {
     if (this.copyTimer) clearTimeout(this.copyTimer);
@@ -162,6 +162,7 @@ class CycleAutomationHelper {
     }
     this.scheduleCleanBlocksCopy(blockManager, this.CLEAN_COPY_DEBOUNCE_MS);
   }
+
   /** Gère un plantage de génération IA (max 4 essais consécutifs, puis Cycle OFF). */
   handleAiGenerationCrash() {
     this.consecutiveAiCrashes += 1;
@@ -189,7 +190,7 @@ class CycleAutomationHelper {
     }
   }
 
-  /** Évalue les directives ou lance automatiquement les tests dès que tout est [OK]. */
+  /** Évalue les directives en donnant priorité aux questions de manque puis à Continue avant les tests. */
   evaluateDirectives(blockManager) {
     if (!this.enabled || !this.armedByManualCopy || this.isCopyInProgress || this.pendingVerifyFiles.size > 0 || this.isAssistantStreaming()) return;
     const ctx = this.parent.ctx, st = ctx.getWatcherState?.();
@@ -197,7 +198,9 @@ class CycleAutomationHelper {
     this.lastStateObj = st;
     const prose = this.directives?.readLastAssistantProse() || "", detected = this.directives?.detectDirective(prose) || "";
     const pendingList = this.directives?.collectPendingIncompleteFiles(st) || [];
-    const action = detected || (pendingList.length > 0 ? "continue" : (this.verifiedCodeFiles.size > 0 ? "tests" : ""));
+    const action = (detected === "ai_crash" || detected === "resend_inquiry") ? detected
+      : (detected === "continue" || pendingList.length > 0 ? "continue"
+        : (detected || (this.verifiedCodeFiles.size > 0 ? "tests" : "")));
     if (!action) return;
     const crashTag = action === "ai_crash" ? `:${this.consecutiveAiCrashes}` : "";
     const sig = `${action}${crashTag}:${prose.slice(-160)}:${pendingList.join(",")}`;

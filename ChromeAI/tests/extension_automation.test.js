@@ -72,6 +72,11 @@ test("Cycle automatique complet (1re copie manuelle, streaming, budget 75%, 12 t
   ctrl.handleStateUpdate(okState);
   assert.deepEqual(prompts.at(-1), { txt: "Continue", auto: true });
 
+  proseText = "gui_widgets.py et gui_table_helpers.py sont livrés. Répondez Continuer pour recevoir AnonVault/doc_anonymizer/gui_pages_filters.py (dernier fichier du Lot 1).";
+  ctrl.handleStateUpdate({ ...okState, lastEvent: "[OK] gui_table_helpers.py", recentEvents: ["[OK] gui_table_helpers.py"] });
+  assert.equal(testsClicked, 0);
+  assert.deepEqual(prompts.at(-1), { txt: "Continue", auto: true });
+
   proseText = "Veux-tu que je passe à tools/ChromeAI/helper.js ?";
   ctrl.handleStateUpdate({ ...okState, lastEvent: "[OK] step2.py", recentEvents: ["[OK] step2.py"] });
   assert.deepEqual(prompts.at(-1), { txt: "Continue", auto: true });

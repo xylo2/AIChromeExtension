@@ -20,6 +20,7 @@ class ClipboardWatcher:
 
     STARTUP_GRACE_SECONDS: float = 8.0
     MAX_READ_ERRORS_BEFORE_RESET: int = 3
+    BROWSER_MISSING_THRESHOLD: int = 1
 
     def __init__(self, base_dir: str, assembler: FileAssembler, config: WatcherConfig) -> None:
         """Initialise l'état de scrutation et la détection du navigateur parent."""
@@ -33,21 +34,25 @@ class ClipboardWatcher:
         self._browser_exe: str = os.environ.get("WATCH_CLIPBOARD_BROWSER_EXE", "").strip()
         self._started_at: float = time.monotonic()
         self._last_browser_check: float = self._started_at
+        self._browser_missing_streak: int = 0
 
     def _is_process_running(self, process_name: str) -> bool:
         """Délègue la vérification d'activité du processus navigateur."""
         return is_process_running(process_name)
 
     def _should_exit_with_browser(self) -> bool:
-        """Indique si le watcher doit s'arrêter après fermeture du navigateur."""
+        """Indique si le watcher doit s'arrêter suite à la fermeture du navigateur."""
         if not self.config.auto_exit_on_browser_close or not self._browser_exe:
             return False
         now: float = time.monotonic()
         if now - self._started_at < self.STARTUP_GRACE_SECONDS or now - self._last_browser_check < 2.0:
             return False
         self._last_browser_check = now
-        return not self._is_process_running(self._browser_exe)
-
+        if self._is_process_running(self._browser_exe):
+            self._browser_missing_streak = 0
+            return False
+        self._browser_missing_streak += 1
+        return self._browser_missing_streak >= self.BROWSER_MISSING_THRESHOLD
     def _get_win32_sequence_number(self) -> Optional[int]:
         """Lit le compteur de séquence du presse-papiers Windows sans l'ouvrir."""
         if os.name != "nt":
@@ -56,6 +61,7 @@ class ClipboardWatcher:
             return int(ctypes.windll.user32.GetClipboardSequenceNumber())
         except Exception:
             return None
+
     @staticmethod
     def _should_use_tk_backend() -> bool:
         """Indique si Tk doit être utilisé (Unix/macOS ou tk.Tk mocké en test)."""
@@ -160,7 +166,6 @@ class ClipboardWatcher:
             detail: str = getattr(self.assembler, "last_event", None) or "aucun bloc valide ou entrée ignorée"
             SyntaxChecker._safe_print(f"[REJET] Bloc presse-papiers non écrit : {detail}")
         return current, saved_user_clip
-
     def _poll_once(self, last_seen: str, saved_user_clip: str, empty_seq_seen: Optional[int]) -> tuple[str, str, Optional[int], float]:
         """Exécute un cycle de scrutation et retourne le nouvel état et le délai de pause."""
         self._pump_tk_events()
@@ -212,6 +217,7 @@ class ClipboardWatcher:
             last_seen = ""
         self._last_seq_num = self._get_win32_sequence_number()
         self._started_at = self._last_browser_check = time.monotonic()
+        self._browser_missing_streak = 0
         SyntaxChecker._safe_print(f"Écoute activée (dossier parent : '{os.path.abspath(self.base_dir)}')...")
         SyntaxChecker._safe_print(f"Cache miroir : '{os.path.abspath(self.assembler.temp_dir)}'")
         try:

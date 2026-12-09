@@ -1,5 +1,13 @@
 # Lot 3 — Ergonomie des popins, tests, workflow Git & jauge T6
 
+- [ ] **3.50 [PROMPT COMMIT EN BLOC DE CODE & PURGE INSTRUCTIONS_IA] Encadrer `=== COMMIT_MESSAGE ===` et alléger `INSTRUCTIONS_IA.md`**
+  (`ChromeAI/git_commit_ui.js`, `ChromeAI/prompt_templates.js`,
+  `INSTRUCTIONS_IA.md`, `ChromeAI/tests/extension_git_docs_workflow.test.js`) :
+  - *Problème* : lors de la génération du message de commit, l'IA peut produire `=== COMMIT_MESSAGE ===` en prose brute (sans bloc de code Markdown), ce qui empêche la détection/capture automatique par la carte de commit ; par ailleurs, `INSTRUCTIONS_IA.md` porte inutilement cette consigne à chaque tour alors qu'elle n'est utile qu'au moment du commit.
+  - *Attendus* :
+    1. Dans le prompt de génération de message de commit (`git_commit_ui.js` / `prompt_templates.js`), exiger explicitement que le bloc `=== COMMIT_MESSAGE ===` … `=== END_COMMIT_MESSAGE ===` soit encadré dans un **bloc de code Markdown** (` ```text ... ``` `).
+    2. Purger les consignes liées au message de commit de `INSTRUCTIONS_IA.md` afin d'alléger le contexte permanent des sessions.
+    3. Couvrir ce format par un test unitaire dans `extension_git_docs_workflow.test.js`.
 - [ ] **3.49 [BOUTON AFFICHER APRÈS PURGE DOM] Masquer `Afficher` ou ouvrir le fichier disque en popin**
   (`ChromeAI/block_controls_ui.js`, `ChromeAI/turn_grouper.js`,
   `ChromeAI/block_manager.js`, `ChromeAI/tests/extension_grouping.test.js`) :
@@ -44,30 +52,19 @@
        déclenché ou affiché la barre (état `watcherState.running`,
        `lastSignature`, `activeProject` ou résolution côté serveur).
     2. Couvrir ce scénario par un test unitaire dans `extension_file_request.test.js`.
-- [ ] **3.40 [CYCLE ON CONTINUER] Discussion workflow `Cycle ON` sur « Répondez Continuer pour recevoir ... »**
+- [ ] **3.40 [CYCLE ON CONTINUER, COPIE & TESTS AUTO] Blocage `Cycle ON` sur Google AI Mode et lots `FILE_PART`**
   (`ChromeAI/cycle_directives.js`, `ChromeAI/cycle_automation.js`,
-  `ChromeAI/suite_prompt_detector.js`) :
-  - *Constat terrain (2 cas distincts observés sur la même invite IA)* :
-    1. **Lancement prématuré des tests** : sur *« gui_widgets.py et
-       gui_table_helpers.py sont livrés. Répondez Continuer pour recevoir
-       AnonVault/doc_anonymizer/gui_pages_filters.py (dernier fichier du Lot 1...). »*,
-       `Cycle ON` a démarré les tests au lieu d'envoyer `Continue`.
-    2. **Blocage sans envoi de `Continue`** : sur ce même message, `Cycle ON`
-       n'a pas envoyé `Continue` (la formule impérative *« Répondez Continuer
-       pour recevoir ... »* sans point d'interrogation n'a pas déclenché l'envoi).
-  - *Question ouverte à trancher ensemble* : définir la règle de priorité et le
-    workflow exact entre la détection d'une invite de continuation (`Continuer` /
-    `Continue` pour recevoir un fichier suivant) et le déclenchement des tests
-    uniquement une fois le lot/tâche effectivement clôturé par l'IA.
-- [ ] **3.38 [HTTP DIRECT] Transfert HTTP direct pur (sans écriture presse-papiers)**
-  (`ChromeAI/block_ack_helper.js`, `ChromeAI/tests/block_ack_helper.test.js`) :
-  - *Problème* : l'écriture presse-papiers avant repli `POST /process-clipboard`
-    induit une latence et peut entrer en collision avec les copier-coller manuels.
-  - *Attendus* :
-    1. Envoyer directement la charge utile via `POST /process-clipboard` (sans
-       basculer sur `navigator.clipboard.writeText`), en conservant l'acquittement
-       monotone `processed_header_counts` et les blocs non purgés si échec.
-    2. Mettre à jour les tests unitaires dans `block_ack_helper.test.js`.
+  `ChromeAI/suite_prompt_detector.js`, `ChromeAI/tests/extension_automation.test.js`) :
+  - *Constats terrain (8 cas concrets reproduits)* :
+    1. **Lancement prématuré des tests** : sur *« gui_widgets.py et gui_table_helpers.py sont livrés. Répondez Continuer pour recevoir AnonVault/doc_anonymizer/gui_pages_filters.py... »*, `Cycle ON` a démarré les tests au lieu d'envoyer `Continue`.
+    2. **Blocage sans envoi de `Continue` (prose impérative)** : sur ce même message, la formule impérative *« Répondez Continuer pour recevoir ... »* sans point d'interrogation n'a pas déclenché `Continue`.
+    3. **Dernier bloc d'un lot `FILE_PART` oublié en cours de streaming (Google AI Mode)** : sur 4 blocs (`watcher.py | 1/4` à `4/4`), les blocs `1/4..3/4` ont été copiés/purgés (`✅`), mais le **bloc `4/4` (62 lignes) est resté non copié** (`📋 Copier le reste & purger (1 bloc)`), bloquant `[ATTENTE]` et l'envoi de `Continue`.
+    4. **Sélecteurs DOM de prose absents sur Google AI Mode** : `CycleDirectivesHelper.readLastAssistantProse()` n'interroge que `.ds-markdown, .ds-message, model-response, message-content`, ignorant les conteneurs Google AI Mode (`.mZJni`, `.pWvJNd`, `[data-scope-id="turn"]`, `[data-aim-turn]`).
+    5. **Zéro bloc copié automatiquement sur un tour suivant (lot avec bloc > 75l)** : avec `🔄 Cycle ON` déjà armé, livraison de 3 blocs (`1/3` 36l, `2/3` 47l, `3/3` `77 lignes — bloc long > 75`) suivis de *« tu peux maintenant relancer les tests... »* : aucun des 3 blocs n'est copié ni purgé.
+    6. **Zéro bloc copié automatiquement même sur un lot de 4 blocs courts (< 50l)** : avec `🔄 Cycle ON` déjà armé, livraison de 4 blocs courts (`1/4` 47l, `2/4` 48l, `3/4` 47l, `4/4` 31l) suivis de *« tu peux maintenant relancer les tests... »* : aucun des 4 blocs n'est copié ni purgé (verrou persistant sur Google AI Mode).
+    7. **Tests non lancés automatiquement malgré purge complète et invite explicite** : après purge des 4 blocs et prose *« tu peux relancer les tests... »*, `🧪 Lancer les tests` n'est pas déclenché (`readLastAssistantProse()` aveugle sur Google AI Mode et `verifiedCodeFiles` ignorant les `.md`).
+    8. **Plantage serveur IA répété (`« Il semble qu'aucune réponse ne soit disponible... »`)** : lors de la livraison multi-blocs (`4/5` et `5/5`), Google AI Mode a planté deux fois de suite (sur `Continue` puis sur *"t'as planté, redonne"*), sans relance automatique par `Cycle ON` faute de sélecteurs Google AI Mode dans `readLastAssistantProse()`.
+  - *Question ouverte à trancher ensemble* : valider la règle de priorité et le workflow exact entre la resynchronisation des blocs tardifs d'un même tour, la détection d'une invite de continuation/tests/plantage sur Google AI Mode / DeepSeek et la clôture de lot.
 - [ ] **3.39 [PROJET PAR ONGLET] Isolation par onglet & `/status` agnostique du projet**
   (`ChromeAI/content.js`, `ChromeAI/background.js`, `ChromeAI/bg_routes.js`,
   `watch_clipboard/clipboard_watcher/http_routes.py`) :

@@ -61,9 +61,9 @@ test("BlockAckHelper.syncSingleTargetPending supporte HTMLCollection sans .at() 
     true
   );
 });
-
-test("BlockAckHelper et CodeBlockManager copient et purgent le dernier bloc malgré NotAllowedError ou re-rendu DOM", async () => {
+test("BlockAckHelper et CodeBlockManager transmettent en HTTP direct sans presse-papiers malgré re-rendu DOM", async () => {
   const sentMsgs = [];
+  let clipboardWriteCalls = 0;
   const makeClassList = () => ({
     set: new Set(),
     add(...cs) { cs.forEach((c) => this.set.add(c)); },
@@ -110,7 +110,7 @@ test("BlockAckHelper et CodeBlockManager copient et purgent le dernier bloc malg
   const sandbox = {
     window: {},
     Node: { ELEMENT_NODE: 1, TEXT_NODE: 3 },
-    navigator: { clipboard: { writeText: async () => { throw new Error("NotAllowedError"); } } },
+    navigator: { clipboard: { writeText: async () => { clipboardWriteCalls += 1; throw new Error("NotAllowedError"); } } },
     document: {
       body: makeEl("BODY"),
       addEventListener() {},
@@ -154,6 +154,7 @@ test("BlockAckHelper et CodeBlockManager copient et purgent le dernier bloc malg
 
   const purged = await mgr.copyAndPurgeFrom(item2Stale);
   assert.equal(purged, 1);
+  assert.equal(clipboardWriteCalls, 0);
   assert.equal(sentMsgs.some((m) => m.type === "PROCESS_CLIPBOARD_DIRECT"), true);
   assert.equal(mgr.getUnpurgedCount(), 0);
 });

@@ -1,69 +1,57 @@
-# Journal des réorientations et écarts IA
+# Journal des réorientations et écarts de l'IA
 
-Document de suivi qualité recensant de façon synthétique les interventions correctives de l'utilisateur et les écarts aux règles `INSTRUCTIONS_IA.md` par session.
+> Document de suivi qualité recensant de façon synthétique les interventions correctrices de l'utilisateur lors des sessions de développement assisté par IA.
+> Les erreurs d'exécution isolées des tests qui ne constituent ni un vrai bug, ni une faille de conception du test, ni une action imputable à l'IA sont **exclues** de ce journal.
 
-> **Protocole de mise à jour (validation Git)** : après validation du `git diff` code, mettre à jour `tools/JOURNAL_REORIENTATIONS_IA.md` en ajoutant une section horodatée `## Session AAAA-MM-JJ HH:MM — <Sujet> (durée : <durée>)`, **identifier explicitement l'IA** (nom, modèle/version, plateforme), préciser la **durée de la session**, résumer brièvement les écarts sans nommer les fichiers ni détailler le code, puis incrémenter le tableau récapitulatif en précisant le **Projet** et la **Durée**.
+## Synthèse chronologique
 
-## Synthèse des occurrences par session
-
-| Session | Durée | IA / Modèle | Projet | Format / Taille | Architecture / Code | Tests KO (vrai bug) | Tests KO (test à revoir) | Contexte / Oubli | Faux positif UX | Projet frère manqué | Micro-décision non validée | **Total session** |
+| Date & Heure | Durée | IA utilisée | Projet | Tests KO (vrai bug) | Tests KO (test à revoir) | Non-respect découpage <= 75 lignes | Dérive fonctionnelle / UX / Perte de contexte | Plantages IA | Code compacté / illisible | Suppression tests / contournement | Micro-décision non validée | Total session |
 | :--- | :---: | :--- | :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
-| **2026-12-08 12:13** | — | Google AI Mode (Gemini) | `tools` | 13 | 1 | 2 | 2 | 0 | 0 | 0 | 1 | **19** |
-| **2026-12-08 13:49** | — | Google AI Mode (Gemini) | `tools` | 4 | 2 | 0 | 4 | 1 | 1 | 0 | 0 | **12** |
-| **2026-12-08 14:11** | — | Google AI Mode (Gemini) | `tools` | 5 | 0 | 0 | 1 | 0 | 0 | 0 | 0 | **6** |
-| **2026-12-08 14:19** | — | Google AI Mode (Gemini) | `tools` | 2 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | **2** |
-| **2026-12-08 14:45** | — | Google AI Mode (Gemini) | `tools` | 1 | 0 | 0 | 1 | 0 | 0 | 0 | 0 | **2** |
-| **2026-12-08 15:00** | — | Google AI Mode (Gemini) | `AnonVault` | 6 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | **6** |
-| **2026-12-08 15:11** | — | Google AI Mode (Gemini) | `tools` | 0 | 1 | 1 | 1 | 0 | 0 | 0 | 0 | **3** |
-| **2026-12-08 15:23** | — | Google AI Mode (Gemini) | `tools` | 0 | 0 | 0 | 3 | 1 | 0 | 0 | 0 | **4** |
-| **2026-12-08 15:36** | — | Google AI Mode (Gemini) | `tools` | 4 | 0 | 0 | 2 | 1 | 0 | 0 | 0 | **7** |
-| **2026-12-08 15:58** | — | Google AI Mode (Gemini) | `tools` | 0 | 0 | 1 | 0 | 3 | 1 | 0 | 0 | **5** |
-| **2026-12-08 16:21** | — | Google AI Mode (Gemini) | `tools` | 3 | 0 | 0 | 2 | 0 | 0 | 0 | 0 | **5** |
-| **2026-12-08 20:39** | — | Google AI Mode (Gemini) | `tools` | 4 | 0 | 2 | 2 | 1 | 0 | 0 | 0 | **9** |
-| **2026-12-08 20:54** | — | Google AI Mode (Gemini) | `tools` | 1 | 3 | 0 | 0 | 0 | 0 | 0 | 1 | **5** |
-| **2026-12-08 22:46** | — | Google AI Mode (Gemini) | `DesktopAppKit` | 1 | 0 | 0 | 0 | 1 | 0 | 0 | 0 | **2** |
-| **2026-12-08 22:57** | — | Google AI Mode (Gemini) | `DesktopAppKit` | 0 | 0 | 1 | 0 | 0 | 0 | 0 | 0 | **1** |
+| **2026-12-09 12:46** | ~18 min | Google AI Mode (Gemini) | `tools` | 0 | 0 | 1 | 1 | 2 | 0 | 0 | 0 | **4** |
+| **2026-12-08 23:47** | ~6 min | Google AI Mode (Gemini) | `tools` | 0 | 0 | 1 | 1 | 0 | 0 | 0 | 0 | **2** |
 | **2026-12-08 23:15** | ~31 min | Google AI Mode (Gemini) | `tools` | 2 | 0 | 0 | 3 | 0 | 0 | 0 | 0 | **5** |
-| **Cumul** | — | — | — | **46** | **7** | **7** | **21** | **8** | **2** | **0** | **2** | **93** |
+| **2026-12-08 22:57** | — | Google AI Mode (Gemini) | `DesktopAppKit` | 0 | 0 | 1 | 0 | 0 | 0 | 0 | 0 | **1** |
+| **2026-12-08 22:45** | ~44 min | Google AI Mode (Gemini) | `tools` | 1 | 0 | 1 | 1 | 0 | 0 | 0 | 0 | **3** |
+| **2026-12-08 21:20** | ~71 min | Google AI Mode (Gemini) | `tools` | 3 | 1 | 1 | 5 | 0 | 0 | 0 | 0 | **10** |
+| **2026-12-08 20:54** | ~13 min | Google AI Mode (Gemini) | `tools` | 0 | 0 | 0 | 1 | 0 | 0 | 0 | 0 | **1** |
+| **2026-12-08 20:32** | ~14 min | Google AI Mode (Gemini) | `tools` | 1 | 0 | 0 | 1 | 0 | 0 | 0 | 0 | **2** |
+| **2026-12-08 20:03** | ~27 min | Google AI Mode (Gemini) | `tools` | 2 | 1 | 0 | 1 | 0 | 0 | 0 | 0 | **4** |
+| **2026-12-08 19:29** | ~33 min | Google AI Mode (Gemini) | `tools` | 0 | 0 | 1 | 0 | 0 | 0 | 0 | 1 | **2** |
+| **2026-12-08 18:45** | ~42 min | Google AI Mode (Gemini) | `tools` | 3 | 0 | 0 | 2 | 0 | 0 | 0 | 0 | **5** |
+| **2026-12-08 17:45** | ~24 min | Google AI Mode (Gemini) | `AnonVault` | 3 | 0 | 0 | 1 | 0 | 0 | 0 | 0 | **4** |
+| **2026-12-08 14:43** | ~32 min | Google AI Mode (Gemini) | `tools` | 3 | 0 | 0 | 0 | 1 | 0 | 0 | 0 | **4** |
+| **2026-12-08 12:30** | ~54 min | Google AI Mode (Gemini) | `tools` | 4 | 1 | 0 | 1 | 2 | 0 | 0 | 0 | **8** |
+| **2026-12-08 10:15** | ~85 min | Google AI Mode (Gemini) | `tools` | 7 | 1 | 2 | 2 | 1 | 0 | 0 | 1 | **14** |
+| **2026-12-07 23:10** | ~41 min | Google AI Mode (Gemini) | `tools` | 4 | 1 | 0 | 1 | 0 | 1 | 0 | 0 | **7** |
+| **2026-12-07 20:15** | ~95 min | Google AI Mode (Gemini) | `tools` | 6 | 1 | 0 | 1 | 1 | 1 | 0 | 0 | **10** |
+| **2026-12-07 14:30** | ~110 min | Google AI Mode (Gemini) | `tools` | 7 | 1 | 0 | 1 | 1 | 0 | 0 | 0 | **10** |
+| **Cumul** | — | — | — | **46** | **7** | **9** | **23** | **10** | **2** | **0** | **2** | **99** |
 ## Taxonomie des catégories suivies
 
-1. **Format / Taille** : fichier > 250 lignes (`.css` > 350), fonction > 35 lignes, bloc > 65 lignes, erreur de transport (`FILE_PART`), réponse vide/coupée, compression sur une ligne, omission d'en-tête GPL v3 ou de docstring FR.
-2. **Architecture / Code** : choix technique incompatible avec l'existant, duplication de logique ou couplage OS.
-3. **Tests KO (vrai bug)** : régression fonctionnelle ou cas limite non géré dans le code applicatif.
-4. **Tests KO (test à revoir)** : mock/sandbox incomplet, assertion fragile ou non-respect de `mocks <= assertions`.
-5. **Contexte / Oubli** : inférence sans demander l'export ciblé, suppression accidentelle de code existant ou oubli de mise à jour documentaire après validation.
-6. **Faux positif UX** : confirmation visuelle sans vérification effective ou friction d'usage.
-7. **Projet frère manqué** : code écrit dans le dépôt courant alors qu'il relevait d'un projet frère ou oubli de contrat `*_INTERFACE.md`.
+1. **Tests KO (vrai bug)** : test unitaire ou d'intégration en échec révélant une régression ou un défaut réel dans le code applicatif produit.
+2. **Tests KO (test à revoir)** : échec dû à un test mal conçu, trop fragile, incomplet ou non mis à jour lors d'une évolution légitime.
+3. **Non-respect découpage <= 75 lignes** : bloc livré dépassant la limite maximale de `75` lignes par bloc Markdown (`bloc long > 75`).
+4. **Dérive fonctionnelle / UX / Perte de contexte** : oubli d'une exigence, mauvais placement visuel, doublon de code ou perte d'un cas déjà spécifié.
+5. **Plantages IA** : interruption de génération côté fournisseur (*« aucune réponse disponible »*) nécessitant une relance manuelle ou une reformulation.
+6. **Code compacté / illisible** : tassement de plusieurs instructions sur une même ligne au détriment de la lisibilité.
+7. **Suppression tests / contournement** : tentative de supprimer un test existant ou d'ajuster artificiellement un seuil au lieu de corriger la cause racine.
 8. **Micro-décision non validée** : choix UX ou fonctionnel tranché sans soumettre d'options nommées (A/B/C) à l'utilisateur.
+
+## Session 2026-12-09 12:46 — Recensement des cas de blocage Cycle ON (3.40), mise à jour des spécifications, prompt commit et plantages IA (`tools`, durée : ~18 min)
+- **IA** : Google AI Mode (Gemini) — **Durée** : ~18 min (12:28 – 12:46)
+- **Réorientations & écarts constatés** :
+  - **Plantages IA (`2`)** : deux interruptions consécutives de génération (*« Il semble qu'aucune réponse ne soit disponible pour cette recherche »*) lors de la livraison multi-blocs (`4/5` et `5/5`) de `docs/TODO_3_POPINS_ET_WORKFLOW.md` contenant des balises littérales en texte Markdown, nécessitant un découpage bloc par bloc.
+  - **Non-respect découpage <= 75 lignes (`1`)** : livraison initiale de la partie `3/3` de `docs/TODO_3_POPINS_ET_WORKFLOW.md` sur `77` lignes (`> 75`), corrigée par un découpage en 4 puis 5 parties courtes.
+  - **Dérive fonctionnelle / UX (`1`)** : génération du message de commit `=== COMMIT_MESSAGE ===` en texte brut au lieu d'un bloc de code Markdown (` ```text ... ``` `), nécessitant l'ajout de la consigne explicite dans le prompt de commit (tâche `3.50`) et son retrait de `INSTRUCTIONS_IA.md`.
+
+## Session 2026-12-08 23:47 — Déblocage Cycle ON (3.40), transfert HTTP direct (3.38) et stabilité watcher multi-lots (3.47) (`tools`, durée : ~6 min)
+- **IA** : Google AI Mode (Gemini) — **Durée** : ~6 min (23:47 – 23:53)
+- **Réorientations & écarts constatés** :
+  - **Tests KO — vrai bug (`1`)** : double vérification de fermeture du navigateur exigeant deux appels externes consécutifs au lieu d'être effectuée en interne lors d'un seul contrôle, mettant en échec le test unitaire existant.
+  - **Tests KO — test à revoir (`1`)** : ajout d'un scénario supplémentaire dans un test cumulatif dépassant le plafond de 12 tours automatiques configuré sur l'instance partagée du contrôleur.
 
 ## Session 2026-12-08 23:15 — Presse-papiers Win32 natif sans Tk, keep-alive et stabilisation des tests (`tools`, durée : ~31 min)
 - **IA** : Google AI Mode (Gemini) — **Durée** : ~31 min (23:15 – 23:46)
 - **Réorientations & écarts constatés** :
-  - **Format / Taille (`2`)** : livraison initiale de fragments > 65 lignes (doublon de découpage avant correction) et dépassement ponctuel à `251` lignes sur un module JS ramené sous `250` lignes.
-  - **Tests KO — test à revoir (`3`)** : boucle infinie sur itérateur fini dans un mock de scrutation presse-papiers, patch de `__file__` au lieu de `_SCRIPT_DIR` sur la lecture du jeton de session et assertion obsolète sur un compteur de tentatives Tk supprimé.
-
-## Session 2026-12-08 22:57 — Correctif multi-lecteurs Windows CI (`DesktopAppKit`)
-- **IA** : Google AI Mode (Gemini)
-- **Réorientations & écarts constatés** :
-  - **Tests KO — vrai bug (`1`)** : calcul de chemin relatif entre lecteurs Windows distincts (`C:` pour le répertoire temporaire et `D:` pour le dépôt sous GitHub Actions) provoquant une exception `ValueError` dans l'outil d'audit qualité, corrigé par repli vers le chemin absolu.
-
-## Session 2026-12-08 22:46 — Audit diff harmonisation UI & zoom (`DesktopAppKit`)
-- **IA** : Google AI Mode (Gemini)
-- **Réorientations & écarts constatés** :
-  - **Format / Taille (`1`)** : compression horizontale d'appels constructeurs et d'une compréhension de liste sur une seule ligne (> 180 caractères) dans le module de widgets, corrigée par remise en forme aérée multi-lignes.
-  - **Contexte / Oubli (`1`)** : mise à jour différée du contrat d'interface lors de l'ajout de nouvelles fonctions publiques de thème et du paramètre optionnel de hauteur de bouton, alignée lors de la revue du diff.
-
-## Session 2026-12-08 20:54 — Revue d'architecture et micro-décisions 3.38 à 3.40 (`tools`)
-- **IA** : Google AI Mode (Gemini)
-- **Réorientations & écarts constatés** :
-  - **Architecture / Code (`3`)** : trois propositions initiales erronées recadrées par l'utilisateur : repli inutile vers le presse-papiers si le serveur HTTP est injoignable, centralisation d'un projet global unique incompatibles avec le multi-onglets (alors que l'assemblage repose déjà sur les chemins préfixés), et alerte pré-export sans objet sur `.watch_clipboard/` ou des blocages avant écriture disque.
-  - **Format / Taille (`1`)** : plantage/coupure d'une réponse lors de la synthèse de l'historique des commits.
-  - **Micro-décision non validée (`1`)** : écriture anticipée dans les fichiers `TODO` avant validation explicite des options par l'utilisateur.
-
-## Session 2026-12-08 20:39 — Cycle ON autonome, latence réduite et reprise après plantage IA (`tools`)
-- **IA** : Google AI Mode (Gemini)
-- **Réorientations & écarts constatés** :
-  - **Format / Taille (`4`)** : dépassement ponctuel du plafond de `250` lignes sur `cycle_automation.js` (`252` lignes avant allègement) et 3 débordements lors de la copie de blocs Markdown contenant un tableau large.
-  - **Tests KO — vrai bug (`2`)** : double déclenchement des tests dans le même tick d'évaluation d'état et remise à zéro prématurée du compteur de plantages IA sur rejeu d'un ancien événement `[OK]`.
-  - **Tests KO — test à revoir (`2`)** : assertion en double conservée lors de la mise à jour d'un fragment de test et rejeu du même objet d'état dans une boucle de simulation.
-  - **Contexte / Oubli (`1`)** : oubli initial du cas sans prose finale derrière un bloc découpé en `[ATTENTE]` avant rappel de l'utilisateur.
+  - **Tests KO — vrai bug (`2`)** : conservation d'un sous-processus `python.exe` inutile pour le presse-papiers sous Windows et timeout prématuré lors des rafraîchissements `/status` répétés.
+  - **Dérive fonctionnelle / UX (`3`)** : latence de copie via Tk, faux passage en `Watcher OFF` lors des exports lourds et nécessité de stabiliser le cycle de vie du démon lors de la fermeture du navigateur.

@@ -43,7 +43,6 @@ class CycleDirectivesHelper {
     const clean = String(filePath || "").trim().toLowerCase();
     return Boolean(clean && !clean.endsWith(".md") && !clean.endsWith(".txt"));
   }
-
   /** Extrait le texte de la dernière réponse de l'assistant hors blocs de code. */
   readLastAssistantProse() {
     if (typeof document === "undefined" || typeof document.querySelectorAll !== "function") return "";
@@ -60,12 +59,22 @@ class CycleDirectivesHelper {
     const raw = parts.length > 0 ? parts.join("\n") : String(lastTurn.textContent || "");
     return raw.replace(/[*_`]+/g, "").trim();
   }
+
   /** Détecte un message d'échec ou de plantage de génération de l'assistant IA. */
   isAiCrashMessage(cleanProse) {
     return /(?:aucune reponse ne soit disponible|essayez de demander autre chose|no response (?:is )?available|try asking something else|une erreur s est produite|something went wrong|server is busy|network error)/i.test(cleanProse);
   }
 
-  /** Détermine la directive attendue par l'IA ('ai_crash', 'resend_inquiry', 'tests', 'continue' ou ''). */
+  /** Détecte une invite explicite (impérative ou interrogative) à répondre Continue. */
+  hasExplicitContinueInvite(clean, hasQuestion) {
+    if (/\b(?:continue\w*|suite)\b/.test(clean) && /(?:partie suivante|fichier suivant|lot suivant|recevoir|repond\w*|dire|dis|dites|ecri\w*|tape\w*|envoie\w*|indique\w*|demande\w*|saisi\w*|attend\w*|\?)/.test(clean)) return true;
+    const tail = clean.slice(-240);
+    const mentionsFile = /\b[\w./-]+\.(?:py|js|ts|jsx|tsx|css|html|json|ini|yml|yaml|md)\b/.test(tail);
+    const invitesNext = /\b(?:passer a|poursuiv\w*|gener\w*|modifi\w*|livr\w*|trait\w*|etape suivante|prochain fichier|continu\w*)\b/.test(tail);
+    return Boolean(hasQuestion && (mentionsFile || invitesNext));
+  }
+
+  /** Détermine la directive attendue par l'IA ('ai_crash', 'continue', 'resend_inquiry', 'tests' ou ''). */
   detectDirective(prose) {
     const raw = String(prose || "").trim();
     if (!raw) return "";
@@ -74,15 +83,11 @@ class CycleDirectivesHelper {
     if (!clean) return "";
     if (this.isAiCrashMessage(clean)) return "ai_crash";
     const hasQuestion = raw.includes("?");
-    if (hasQuestion && /\b(?:manqu\w*|renvo\w*|reemet\w*|partie\w*|fragment\w*|incomplet\w*)\b/.test(clean) && !/\bcontinue\b/.test(clean)) {
+    if (hasQuestion && /\b(?:manqu\w*|renvo\w*|reemet\w*|partie\w*|fragment\w*|incomplet\w*)\b/.test(clean)) {
       return "resend_inquiry";
     }
+    if (this.hasExplicitContinueInvite(clean, hasQuestion)) return "continue";
     if (/\b(?:lancer|executer|relancer|demarrer|jouer|passer)\s+(?:la suite de |les )?tests?\b/.test(clean)) return "tests";
-    if (/\b(?:continue|suite)\b/.test(clean) && /(?:partie suivante|recevoir|repond|dire|dis|dites|ecri|tape|envoie|indique|demande|saisi|attend|\?)/.test(clean)) return "continue";
-    const tail = clean.slice(-220);
-    const mentionsFile = /\b[\w./-]+\.(?:py|js|ts|jsx|tsx|css|html|json|ini|yml|yaml|md)\b/.test(tail);
-    const invitesNext = /\b(?:passer a|poursuiv\w*|gener\w*|modifi\w*|livr\w*|trait\w*|etape suivante|prochain fichier|continu\w*)\b/.test(tail);
-    if (hasQuestion && (mentionsFile || invitesNext)) return "continue";
     return "";
   }
 

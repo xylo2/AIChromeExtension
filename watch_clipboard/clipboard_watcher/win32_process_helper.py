@@ -137,6 +137,8 @@ def detect_parent_browser_executable(browser_names: Tuple[str, ...]) -> str:
     except Exception:
         pass
     return ""
+
+
 def is_local_port_open(port: int = 18765) -> bool:
     """Vérifie si un serveur écoute déjà sur 127.0.0.1:port."""
     host_ip: str = ".".join(("127", "0", "0", "1"))
@@ -194,6 +196,16 @@ def _is_any_browser_active(browser_exe: str, is_running_fn: Callable[[str], bool
     return any(is_running_fn(exe) for exe in KNOWN_BROWSERS)
 
 
+def _confirm_browser_closed(
+    browser_exe: str, is_running_fn: Callable[[str], bool], recheck_delay: float = 0.4
+) -> bool:
+    """Confirme par deux sondes successives que le navigateur est réellement fermé."""
+    if _is_any_browser_active(browser_exe, is_running_fn):
+        return False
+    time.sleep(recheck_delay)
+    return not _is_any_browser_active(browser_exe, is_running_fn)
+
+
 def stop_watcher_after_pipe_eof(
     port: int,
     tokens: List[str],
@@ -202,12 +214,14 @@ def stop_watcher_after_pipe_eof(
     grace_sec: float = 5.0,
 ) -> bool:
     """Arrête le watcher après fermeture du pipe uniquement si le navigateur est fermé."""
-    if not _is_any_browser_active(browser_exe, is_running_fn):
+    if grace_sec > 0 and not _is_any_browser_active(browser_exe, is_running_fn):
+        time.sleep(min(grace_sec, 1.0))
+    if _confirm_browser_closed(browser_exe, is_running_fn):
         stop_local_watcher_http(port, tokens)
         return True
     if grace_sec > 0:
         time.sleep(grace_sec)
-    if not _is_any_browser_active(browser_exe, is_running_fn):
+    if _confirm_browser_closed(browser_exe, is_running_fn):
         stop_local_watcher_http(port, tokens)
         return True
     return False

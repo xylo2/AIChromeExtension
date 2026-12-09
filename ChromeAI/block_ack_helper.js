@@ -2,8 +2,8 @@
 // Copyright (C) 2026 Utilisateur_A
 
 /**
- * Copie sécurisée dans le presse-papiers, garantie d'en-tête FILE / DELETE_FILE et acquittement
- * en deux temps auprès de watch_clipboard avant d'autoriser la purge DOM.
+ * Garantie d'en-tête FILE / DELETE_FILE, transfert HTTP direct vers watch_clipboard
+ * et acquittement en deux temps avant d'autoriser la purge DOM.
  */
 class BlockAckHelper {
   /** Normalise un en-tête FILE, FILE_PART ou DELETE_FILE pour comparaison avec processed_headers. */
@@ -40,7 +40,7 @@ class BlockAckHelper {
     return body ? `${tag}\n${body}` : tag;
   }
 
-  /** Copie text dans le presse-papiers avec repli textarea + execCommand('copy'). */
+  /** Copie text dans le presse-papiers uniquement en mode autonome sans runtime extension. */
   static async writeClipboardSafe(text) {
     const payload = String(text || "");
     if (!payload) return false;
@@ -132,6 +132,7 @@ class BlockAckHelper {
     if (baselineSeq > 0 && !statusObj.directProcessed && curSeq <= baselineSeq) return false;
     return true;
   }
+
   /** Interroge le service worker via chrome.runtime.sendMessage avec délai maximal. */
   static sendRuntime(payload, timeoutMs = 2500) {
     return new Promise((resolve) => {
@@ -154,40 +155,24 @@ class BlockAckHelper {
     });
   }
 
-  /** Envoie directement le payload au serveur local si le presse-papiers est bloqué ou lent. */
-  static async tryDirectServerFallback(expected, baseSeq, baseCounts, combinedPayload) {
-    const directRes = await BlockAckHelper.sendRuntime({ type: "PROCESS_CLIPBOARD_DIRECT", text: combinedPayload }, 2500);
+  /** Transmet directement le payload via POST /process-clipboard et vérifie l'acquittement. */
+  static async sendDirectAndConfirm(expected, baseSeq, baseCounts, combinedPayload) {
+    const directRes = await BlockAckHelper.sendRuntime({ type: "PROCESS_CLIPBOARD_DIRECT", text: combinedPayload }, 3500);
     if (!directRes || directRes.ok === false) return false;
     const enriched = { ...directRes, running: true, directProcessed: true };
     if (BlockAckHelper.hasConfirmedHeaders(enriched, expected, baseSeq, baseCounts)) return true;
+    const snap = await BlockAckHelper.sendRuntime({ type: "REFRESH_STATUS" }, 1500);
+    if (BlockAckHelper.hasConfirmedHeaders(snap, expected, baseSeq, baseCounts)) return true;
     return Number(directRes.updated || 0) >= expected.length;
   }
 
-  /** Scrute /status puis bascule rapidement (<= 300 ms) vers PROCESS_CLIPBOARD_DIRECT. */
-  static async pollWatcherAck(expected, baseSeq, baseCounts, combinedPayload, clipboardOk = true) {
-    if (!clipboardOk && await BlockAckHelper.tryDirectServerFallback(expected, baseSeq, baseCounts, combinedPayload)) return true;
-    let fallbackSent = !clipboardOk;
-    const startedAt = Date.now();
-    const deadline = startedAt + 2400;
-    while (Date.now() < deadline) {
-      await new Promise((r) => setTimeout(r, 150));
-      const snap = await BlockAckHelper.sendRuntime({ type: "REFRESH_STATUS" }, 1500);
-      if (BlockAckHelper.hasConfirmedHeaders(snap, expected, baseSeq, baseCounts)) return true;
-      if (!fallbackSent && (Date.now() - startedAt) >= 150) {
-        fallbackSent = true;
-        if (await BlockAckHelper.tryDirectServerFallback(expected, baseSeq, baseCounts, combinedPayload)) return true;
-      }
-    }
-    return false;
-  }
-
-  /** Copie les blocs, attend la confirmation du watcher puis autorise la purge DOM. */
+  /** Transmet les blocs directement au watcher via HTTP puis autorise la purge DOM. */
   static async copyAndConfirmBeforePurge(targets, combinedPayload, mgr) {
     const valid = (Array.isArray(targets) ? targets : []).filter((it) => it && !mgr.isItemPurged(it));
     if (valid.length === 0 || !combinedPayload) return false;
     const expected = valid.map((it) => it.headerName).filter((h) => h && h !== "image.svg");
     const hasRuntime = typeof chrome !== "undefined" && Boolean(chrome.runtime?.id) && typeof chrome.runtime.sendMessage === "function";
-    BlockAckHelper.updateTargetsPending(valid, "En attente confirmation watcher...");
+    BlockAckHelper.updateTargetsPending(valid, "Envoi direct au watcher...");
     if (!hasRuntime || expected.length === 0) {
       await BlockAckHelper.writeClipboardSafe(combinedPayload);
       BlockAckHelper.updateTargetsPending(valid, "");
@@ -201,12 +186,11 @@ class BlockAckHelper {
     }
     const baseSeq = Number(beforeSt?.processedSeq ?? beforeSt?.processed_seq ?? 0);
     const baseCounts = BlockAckHelper.extractHeaderCountsMap(beforeSt);
-    const clipOk = await BlockAckHelper.writeClipboardSafe(combinedPayload);
-    const confirmed = await BlockAckHelper.pollWatcherAck(expected, baseSeq, baseCounts, combinedPayload, clipOk);
+    const confirmed = await BlockAckHelper.sendDirectAndConfirm(expected, baseSeq, baseCounts, combinedPayload);
     BlockAckHelper.updateTargetsPending(valid, "");
     if (!confirmed) {
       for (const it of valid) {
-        const failMsg = `⚠️ ${it.headerName} — Non reçu par le watcher (réessayer)`;
+        const failMsg = `⚠️ ${it.headerName} — Échec transfert direct watcher (réessayer)`;
         if (it.labelEl) it.labelEl.textContent = failMsg;
         const lead = it.groupLeadRef || it;
         for (const row of Array.from(lead?.groupListEl?.children || [])) {
