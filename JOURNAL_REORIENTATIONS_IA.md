@@ -7,7 +7,8 @@
 
 | Date & Heure | Durée | IA utilisée | Projet | Tests KO (vrai bug) | Tests KO (test à revoir) | Non-respect découpage <= 75 lignes | Dérive fonctionnelle / UX / Perte de contexte | Plantages IA | Code compacté / illisible | Suppression tests / contournement | Micro-décision non validée | Total session |
 | :--- | :---: | :--- | :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
-| **2026-12-10 21:00** | ~37 min | Google AI Mode (Gemini) | `tools` | 0 | 1 | 0 | 1 | 1 | 0 | 0 | 0 | **3** |
+| **2026-12-10 22:15** | ~46 min | Gemini Web | `tools` | 0 | 2 | 0 | 6 | 0 | 0 | 0 | 0 | **8** |
+| **2026-12-10 21:00** | ~96 min | Gemini | `tools` | 2 | 3 | 5 | 6 | 7 | 0 | 0 | 0 | **23** |
 | **2026-12-10 15:51** | ~12 min | Google AI Mode (Gemini) | `tools` | 0 | 0 | 0 | 0 | 2 | 0 | 0 | 0 | **2** |
 | **2026-12-10 15:39** | ~105 min | Google AI Mode (Gemini) | `tools` | 2 | 1 | 0 | 4 | 0 | 0 | 0 | 0 | **7** |
 | **2026-12-10 13:54** | ~20 min | Google AI Mode (Gemini) | `tools` | 0 | 0 | 0 | 2 | 0 | 0 | 0 | 0 | **2** |
@@ -40,7 +41,7 @@
 | **2026-12-07 23:10** | ~41 min | Google AI Mode (Gemini) | `tools` | 4 | 1 | 0 | 1 | 0 | 1 | 0 | 0 | **7** |
 | **2026-12-07 20:15** | ~95 min | Google AI Mode (Gemini) | `tools` | 6 | 1 | 0 | 1 | 1 | 1 | 0 | 0 | **10** |
 | **2026-12-07 14:30** | ~110 min | Google AI Mode (Gemini) | `tools` | 7 | 1 | 0 | 1 | 1 | 0 | 0 | 0 | **10** |
-| **Cumul** | — | — | — | **53** | **11** | **20** | **61** | **23** | **4** | **0** | **2** | **174** |
+| **Cumul** | — | — | — | **55** | **15** | **25** | **72** | **29** | **4** | **0** | **2** | **202** |
 
 ## Taxonomie des catégories suivies
 1. **Tests KO (vrai bug)** : test unitaire ou d'intégration en échec révélant une régression ou un défaut réel dans le code applicatif produit.
@@ -52,6 +53,41 @@
 7. **Suppression tests / contournement** : tentative de supprimer un test existant ou d'ajuster artificiellement un seuil au lieu de corriger la cause racine.
 8. **Micro-décision non validée** : choix UX ou fonctionnel tranché sans soumettre d'options nommées (A/B/C) à l'utilisateur.
 
+
+# session_end 2026-12-10 23:59
+duree: ~24 min
+ia: Google AI Mode (Gemini)
+projet: tools
+titre: Restauration de native_host.py, audit du git diff et réparation complète de ChromeAI
+categories: 0, 2, 0, 1, 0, 0, 0, 0
+details:
+- Diagnostic initial : le fichier `watch_clipboard/clipboard_watcher/native_host.py` avait été tronqué lors d'une session précédente (méthodes `read_message`, `send_message`, `run_once`, `main` manquantes), provoquant la sortie silencieuse immédiate de l'hôte natif.
+- Audit du `git diff` après régressions : détection et correction du mauvais nom de routeur (`GmcBgRoutes` au lieu de `GmcBgMessageRouter`) et des méthodes supprimées dans `ChromeAI/background.js`, `ChromeAI/block_manager.js` (`createDownloadBtn`, `copyOnly`) et `ChromeAI/token_budget.js` (`getTotalTokens`, clé DeepSeek).
+- Mise au point des tests E2E (`business_workflows_e2e.test.js`, `real_server_harness.js` et `win32_process_helper.py`) : 2 itérations nécessaires pour éliminer le `write EPIPE` sur `WATCH_CLIPBOARD_AUTO_EXIT` et le `EPERM` Windows lors du `rmSync` temporaire (64/64 tests Node.js au vert).
+- Statut fin de session : l'ensemble des incohérences du `git diff` est résolu et les suites de tests passent. On ne sait pas si l'extension fonctionne
+
+# session_end: 2026-12-10 23:35
+ia: Google AI Mode (Gemini)
+projet: tools
+titre: Restauration classes ChromeAI (block_manager, token_budget, popup_view) et diagnostic démarrage HTTP
+categories: 0, 0, 2, 4, 0, 0, 0, 0
+details:
+- Dérive initiale : demande de fichiers Python déjà expirés avant réception de l'export complet.
+- Non-respect découpage <= 65 lignes : 2 livraisons dépassant le plafond (bloc 4/4 de background.js à 72 lignes et envoi mixte partiel de native_host.py 1/2..2/2), corrigeables en découpant strictement <= 62 lignes.
+- Restauration des modules ChromeAI cassés : block_manager.js (CodeBlockManager), token_budget.js (TokenBudgetManager) et popup_view.js (IDs popup.html).
+- Statut fin de session : l'extension est toujours KO au démarrage (« Le démon a démarré mais le serveur HTTP 127.0.0.1:18765 ne répond pas »), diagnostic orienté vers native_host.py / watch_clipboard_stderr.log.
+
+
+## 2026-12-10 (23:02 – 23:31) — Déblocage des tests E2E Node/Python, cycle de vie du démon et fluidité DOM/JS
+- **Contexte** : Blocage de `node --test` à la fin de `business_workflows_e2e.test.js` (Parcours 4), accumulation de processus Python `watch_clipboard` avec pic CPU, et lenteurs JS / faux positifs `Watcher hors ligne` sur de longues conversations.
+- **Décisions & correctifs appliqués** :
+  1. **Isolation `stdin` et arrêt propre des serveurs de test** (`test_runner_api.py`, `real_server_harness.js`) : ajout de `stdin=subprocess.DEVNULL` dans `LiveTestManager._run_in_temp_dir` et sortie explicite `os._exit(0)` + `proc.unref()` dans `startRealStatusServer` pour éliminer tout blocage de pipe hérité sous Windows.
+  2. **Streaming temps réel sans tampon de bloc** (`test_runner_api.py`) : remplacement de `for line in proc.stdout:` par `while True: line = proc.stdout.readline()` dans `_drain_stdout`.
+  3. **Cycle de vie démon & zéro CPU au repos** (`watch_clipboard.py`, `http_routes_post.py`, `watcher.py`) : retrait de l'auto-kill de processus frère au démarrage, arrêt immédiat sur `POST /shutdown` (`0.08 s` + `os._exit(0)`), et suppression du re-poll serré à `50 ms` sur presse-papiers verrouillé.
+  4. **Fluidité DOM et stabilité de statut de l'extension** (`floating_bar_ui.js`, `token_budget.js`, `block_manager.js`, `background.js`) : purge des barres DOM orphelines après rechargement d'extension, remplacement de `document.body.innerText` (reflow bloquant) par `textContent` ciblé throttlé à `1500 ms`, suppression du scan global `querySelectorAll("div, section, article, footer, span")`, tolérance à 2 échecs consécutifs avant bascule `hors ligne`, et appel statique `GmcBgNativeHelper.generateApiToken()`.
+- **Évolutions suivantes** : Créer/compléter `TestsRunner/TODO.md` (diffusion en direct des tests Node.js) et poursuivre le **Lot G** (`3.49` bouton `📄 Voir disque` après purge DOM, `3.39` isolation projet par onglet via `sessionStorage`, `3.66` tests E2E Playwright).
+L'extension est toujours ko en fin de session
+
 ## session_start: 2026-12-10 21:00
 ia: Google AI Mode (Gemini)
 projet: tools
@@ -61,7 +97,7 @@ details:
 - Extraction de `ClipboardBackend` (`clipboard_backend.py`) pour ramener `watcher.py` sous 250 lignes et rétablir le délai transitoire `0.05s` dans `_poll_once` (`test_watcher.py`).
 - Correction du garde-fou `isArgsMenuOpen()` dans `ChromeAI/test_actions.js` pour supporter les mocks DOM sans `document.body.contains` (`extension_test_args_menu.test.js`).
 - Écarts constatés : 3 dépassements ponctuels de découpage/comptage (`watcher.py` à 268 lignes, `test_actions.js` > 65 lignes et largeur de lignes), 1 plantage génération côté fournisseur, et 1 oubli initial de docstring sur `@_root.setter`.
-
+L'extension est toujours ko en fin de session
 
 ## session_start: 2026-12-10 21:00
 ia: Gemini / Interface Web
@@ -72,14 +108,25 @@ details:
 - Correction du TypeError dans SuiteExecutor.run_unittest_suite (cov_data_file None converti en chaîne vide).
 - Fermeture explicite des fichiers .test.js dans suite_executor.py (suppression du ResourceWarning).
 - Extraction des règles de normalisation d'URLs/SVG vers src/tests_runner/url_rules.py pour respecter les plafonds de taille.
+L'extension est toujours ko en fin de session
 
-
-## Session 2026-12-10 21:00 — Extraction ClipboardBackend, correctif test_actions et harmonisation test_args_menu (`tools`, durée : ~37 min)
-- **IA** : Google AI Mode (Gemini) — **Durée** : ~37 min
+## Session 2026-12-10 22:15 — Blindage tests métier E2E et diagnostic arrêt watcher (Lot G) (`tools`, durée : ~46 min)
+- **IA** : Gemini Web — **Durée** : ~46 min
 - **Réorientations & écarts constatés** :
-  - Extraction de `ClipboardBackend` (`clipboard_backend.py`) pour alléger `watcher.py` (< 215 lignes) et nettoyage des imports inutilisés.
-  - Alignement de `ChromeAI/tests/extension_test_args_menu.test.js` avec l'ouverture systématique de la popin d'options CLI dans `TestActionsController.openTestArgsOrStart` (59/59 tests au vert).
-  - Écarts constatés : 1 interruption de génération côté fournisseur et 1 collision de blocs Markdown sans ligne de séparation.
+  - Diagnostic sur logs stderr : arrêt intempestif du watcher causé par SIGINT (signal 2) lors de la veille du Service Worker Chrome via stop_watcher_after_pipe_eof.
+  - Sécurisation de win32_process_helper.py (arrêt sur EOF uniquement si WATCH_CLIPBOARD_AUTO_EXIT=1) et blocage de la popin vide Options de tests dans test_actions.js quand le serveur est hors ligne.
+  - Dérive de mise au point (6 itérations KO) sur le harnais E2E Node VM + StatusServer Python (business_workflows_e2e.test.js) : hypothèses successives à l'aveugle sur fetch/Undici, Content-Length, DOM stub et blocage d'arrêt sous-processus sur le parcours 4.
+  L'extension est toujours ko en fin de session
+  
+## Session 2026-12-10 21:00 — Journal d'activité temps réel, protection anti-arrêt pendant les tests et anti-réinjection (`tools`, durée : ~96 min)
+- **IA** : Gemini — **Durée** : ~96 min
+- **Réorientations & écarts constatés** :
+  - Réparation du point d'entrée watch_clipboard.py (suppression d'import obsolète clipboard_io) et rétablissement de la signature ApplicationRunner(port=...) + diagnostics atexit/signaux.
+  - Ajout d'un tampon circulaire thread-safe ActivityLogBuffer (activity_log.py), branchement dans FileAssembler, exposition HTTP GET /activity-log et fusion dans la popup ChromeAI (popup.html, popup.css, popup.js, bg_routes.js).
+  - Correction du crash/clignotement au rechargement de l'extension (sonde anti-double-injection dans bg_native_helper.js évitant Identifier already declared) et protection de stop_local_watcher_http via WATCH_CLIPBOARD_SKIP_STOP=1 pour ne plus arrêter le watcher actif pendant l'exécution des tests.
+  - Affichage explicite du message d'erreur Git sur le bouton et en infobulle dans content_events.js, et ajout des tests unitaires test_activity_log.py (59/59 tests OK, 0 erreur qualité).
+  L'extension est toujours ko en fin de session
+  
 ## Session 2026-12-10 19:30 — Corrections de bugs (`tools`, `tests_runnerdurée` : ~110 min)
 - **Date / Contexte** : 2026-12-10 — Stabilisation du démon `watch_clipboard`, exécution isolée `TestsRunner` et fiabilisation des contrôles `ChromeAI`.
 - **Correctifs appliqués** :
@@ -95,7 +142,10 @@ details:
 - **Reste à faire (prochain chat)** :
   1. Lancer `🧪 Lancer les tests` sur `TestsRunner` puis sur `tools` pour valider les 23/23 tests `TestsRunner` et `>= 85 %` de couverture sur `tools`, puis commiter les deux dépôts (`TestsRunner` et `tools`).
   2. Poursuivre le **Lot G** de `tools/TODO.md` (`3.49` bouton `📄 Voir disque`, `3.39` isolation projet par onglet, `3.13` calibration tokens, `3.66` tests E2E Playwright/Node).
+L'extension est toujours ko en fin de session
 
+# Entre 16:00 et 19h, Antigravity
+traitement de plusieurs lots => résultat, plus rien ne fonctionne. L'AI n'a pas du vérifier le git diff avant les commit
 
 ## Session 2026-12-10 15:51 — Planification, narration en direct Antigravity CLI & ajout `GEMINI.md` (`tools`, durée : ~12 min)
 - **IA** : Google AI Mode (Gemini) — **Durée** : ~12 min (15:39 – 15:51)

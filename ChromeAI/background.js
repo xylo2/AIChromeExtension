@@ -1,15 +1,16 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Utilisateur_A
 
+/**
+ * Service Worker Manifest V3 pilotant watch_clipboard, le routage HTTP
+ * et la réinjection contrôlée des onglets.
+ */
 if (typeof importScripts === "function") {
   importScripts("bg_native_helper.js", "bg_routes.js");
 }
 
-/**
- * Service Worker orienté objet pilotant watch_clipboard et la réinjection des onglets.
- */
 class WatcherBackgroundService {
-  /** Initialise les URLs locales, les délais de scrutin et l'assistant Native Messaging. */
+  /** Initialise les URLs locales, les délais de scrutin et les assistants. */
   constructor() {
     this.HOST_LOOPBACK = ["127", "0", "0", "1"].join(".");
     this.BASE_URL = "http://" + this.HOST_LOOPBACK + ":18765";
@@ -20,8 +21,11 @@ class WatcherBackgroundService {
     this.DEFAULT_ROOT_DIR = "C:\\git";
     this.DEFAULT_TEST_RUNNER = "tools/run_tests_clip.py";
     this.nativeHelper = globalThis.GmcBgNativeHelper
-      ? new globalThis.GmcBgNativeHelper(this.NATIVE_HOST_NAME, this.DEFAULT_ROOT_DIR) : null;
-    this.router = globalThis.GmcBgMessageRouter ? new globalThis.GmcBgMessageRouter(this) : null;
+      ? new globalThis.GmcBgNativeHelper(this.NATIVE_HOST_NAME, this.DEFAULT_ROOT_DIR)
+      : null;
+    this.router = globalThis.GmcBgMessageRouter
+      ? new globalThis.GmcBgMessageRouter(this)
+      : null;
     this.lastKnownSignature = "";
     this.isChecking = false;
     this.isStopping = false;
@@ -30,7 +34,7 @@ class WatcherBackgroundService {
     this.lastOnlineState = null;
   }
 
-  /** Déduit la racine du workspace parent à partir du chemin cible actif du watcher. */
+  /** Déduit la racine du workspace parent à partir du chemin cible actif. */
   extractWorkspaceRoot(fullPath, runnerPath = "") {
     if (!fullPath || typeof fullPath !== "string") return null;
     const normalized = fullPath.replace(/[\\/]+$/, "");
@@ -47,14 +51,16 @@ class WatcherBackgroundService {
   }
 
   /** Lit le jeton d'authentification HTTP stocké localement par l'extension. */
-  async getApiToken() { return (await chrome.storage.local.get("watcherApiToken")).watcherApiToken || ""; }
+  async getApiToken() {
+    return (await chrome.storage.local.get("watcherApiToken")).watcherApiToken || "";
+  }
+
   /** Lit le sous-dossier projet sélectionné dans l'interface web. */
   async getActiveProject(explicitProject = null) {
     if (typeof explicitProject === "string") return explicitProject.trim();
     const stored = await chrome.storage.local.get("activeWorkspaceProject");
     return (stored.activeWorkspaceProject || "").trim();
   }
-
   /** Ajoute le paramètre ?project=... à une URL HTTP locale si un projet est actif. */
   appendProjectQuery(endpoint, project) {
     const clean = (project || "").trim();
@@ -97,6 +103,7 @@ class WatcherBackgroundService {
     await chrome.storage?.local?.set?.({ watchClipboardState: coldState });
     await this.broadcastStateToTabs(coldState);
   }
+
   /** Applique les données reçues depuis /status à l'objet d'état local. */
   async applyRemoteStatusData(state, data, activeProject) {
     Object.assign(state, {
@@ -120,10 +127,13 @@ class WatcherBackgroundService {
     const root = this.extractWorkspaceRoot(state.targetDir, state.testRunnerPath || state.configuredTestRunner);
     if (root) await chrome.storage.local.set({ savedRootDir: root });
   }
-
   /** Applique la tolérance de 3 échecs /status consécutifs avant bascule OFF. */
   resolveGracefulStatus(state, activeProject) {
-    if (state.running) { this.consecutiveStatusFailures = 0; this.lastOnlineState = { ...state }; return state; }
+    if (state.running) {
+      this.consecutiveStatusFailures = 0;
+      this.lastOnlineState = { ...state };
+      return state;
+    }
     if (this.lastOnlineState && this.consecutiveStatusFailures + 1 < this.MAX_CONSECUTIVE_STATUS_FAILURES) {
       this.consecutiveStatusFailures += 1;
       return { ...this.lastOnlineState, activeProject, checkedAt: state.checkedAt };
@@ -135,10 +145,13 @@ class WatcherBackgroundService {
 
   /** Interroge /status sur le serveur local, persiste l'état et notifie les onglets. */
   async checkStatus(forceBroadcast = false) {
-    if (this.isChecking) return (await chrome.storage.local.get("watchClipboardState")).watchClipboardState || { running: false };
+    if (this.isChecking) {
+      return (await chrome.storage.local.get("watchClipboardState")).watchClipboardState || { running: false };
+    }
     this.isChecking = true;
     const prefs = await chrome.storage.local.get(["savedTestRunner", "watcherApiToken", "activeWorkspaceProject"]);
-    const customRunner = (prefs.savedTestRunner || "").trim(), activeProject = (prefs.activeWorkspaceProject || "").trim();
+    const customRunner = (prefs.savedTestRunner || "").trim();
+    const activeProject = (prefs.activeWorkspaceProject || "").trim();
     let state = {
       running: false, targetDir: null, activeProject, pid: null, command: null,
       hasRunTestsClip: false, hasExporter: false, hasBuildPackage: false,
@@ -149,20 +162,32 @@ class WatcherBackgroundService {
       configuredTestRunner: customRunner || this.DEFAULT_TEST_RUNNER, checkedAt: new Date().toLocaleTimeString()
     };
     try {
-      const params = [customRunner && "test_runner=" + encodeURIComponent(customRunner), activeProject && "project=" + encodeURIComponent(activeProject)].filter(Boolean);
+      const params = [
+        customRunner && "test_runner=" + encodeURIComponent(customRunner),
+        activeProject && "project=" + encodeURIComponent(activeProject)
+      ].filter(Boolean);
       const q = params.length > 0 ? "?" + params.join("&") : "";
       const res = await this.fetchWithTokenFallback(this.BASE_URL + "/status" + q, { signal: AbortSignal.timeout(10000), cache: "no-store" }, prefs.watcherApiToken || "");
-      if (res.ok) { const data = await res.json(); if (data?.status === "running") await this.applyRemoteStatusData(state, data, activeProject); }
-    } catch (_err) { state.running = false; } finally { this.isChecking = false; }
+      if (res.ok) {
+        const data = await res.json();
+        if (data?.status === "running") await this.applyRemoteStatusData(state, data, activeProject);
+      }
+    } catch (_err) {
+      state.running = false;
+    } finally {
+      this.isChecking = false;
+    }
     state = this.resolveGracefulStatus(state, activeProject);
     if (state.running && !this.isStopping) this.nativeHelper?.ensureLifecyclePort?.();
     const sig = JSON.stringify([state.running, state.targetDir, state.activeProject, state.pid, state.hasRunTestsClip, state.hasExporter, state.hasBuildPackage, state.hasGit, state.hasTodo, state.hasSyntaxError, state.hasPathError, state.hasHeaderError, state.lastEvent, state.recentEvents, state.eventTimestamps, state.prevFiles, state.lockedFiles, state.stagedFiles, state.processedSeq]);
     await chrome.storage.local.set({ watchClipboardState: state });
     this.updateBadge(state.running);
-    if (forceBroadcast || this.lastKnownSignature !== sig) { this.lastKnownSignature = sig; await this.broadcastStateToTabs(state); }
+    if (forceBroadcast || this.lastKnownSignature !== sig) {
+      this.lastKnownSignature = sig;
+      await this.broadcastStateToTabs(state);
+    }
     return state;
   }
-
   /** Attend que le watcher atteigne l'état attendu (ON ou OFF). */
   async waitForExpectedState(expectedRunning, maxWaitMs = 8500) {
     const deadline = Date.now() + maxWaitMs;
@@ -216,7 +241,9 @@ class WatcherBackgroundService {
   }
 
   /** Délègue le routage des messages au routeur dédié. */
-  handleMessage(message, sendResponse) { return this.router ? this.router.handleMessage(message, sendResponse) : false; }
+  handleMessage(message, sendResponse) {
+    return this.router ? this.router.handleMessage(message, sendResponse) : false;
+  }
 
   /** Démarre les boucles de scrutin et écouteurs d'événements du Service Worker. */
   start() {

@@ -23,7 +23,8 @@ class CodeBlockManager {
     this.MAX_VISIBLE_TURNS = 4;
     this.TURN_SELECTOR = '.mZJni, .pWvJNd, [data-scope-id="turn"], [data-aim-turn], [data-turn-id], message-content, model-response, user-query, .ds-message, .ds-markdown';
     this.compactor = window.GmcTurnCompactorHelper ? new window.GmcTurnCompactorHelper(this.MAX_VISIBLE_TURNS, this.TURN_SELECTOR) : null;
-    this.trackedBlocks = [];
+    this.trackedBlocks = new Array();
+    this.onRunFileTest = null;
   }
 
   /** Calcule une empreinte stable par en-tête et début de contenu. */
@@ -33,10 +34,14 @@ class CodeBlockManager {
   }
 
   /** Mémorise l'état purgé d'un bloc pour son tour de conversation parent. */
-  rememberPurgedForTurn(el, sig, customMessage) { this.grouper?.rememberPurgedForTurn(this.findTurnContainer(el), sig, customMessage); }
+  rememberPurgedForTurn(el, sig, customMessage) {
+    this.grouper?.rememberPurgedForTurn(this.findTurnContainer(el), sig, customMessage);
+  }
 
   /** Retourne le message de purge si ce bloc a déjà été purgé dans ce tour. */
-  getPurgedMessageForTurn(el, sig) { return this.grouper ? this.grouper.getPurgedMessageForTurn(this.findTurnContainer(el), sig) : null; }
+  getPurgedMessageForTurn(el, sig) {
+    return this.grouper ? this.grouper.getPurgedMessageForTurn(this.findTurnContainer(el), sig) : null;
+  }
 
   /** Vérifie si un bloc suivi a déjà été purgé du DOM. */
   isItemPurged(item) {
@@ -50,10 +55,14 @@ class CodeBlockManager {
   }
 
   /** Retire les blocs dont le nœud DOM a été détaché. */
-  pruneDisconnectedBlocks() { this.trackedBlocks = this.trackedBlocks.filter((b) => b?.el && b.el.isConnected !== false); }
-
+  pruneDisconnectedBlocks() {
+    this.trackedBlocks = this.trackedBlocks.filter((b) => b?.el && b.el.isConnected !== false);
+  }
   /** Retourne tous les blocs suivis encore non purgés. */
-  getUnpurgedBlocks() { return this.trackedBlocks.filter((b) => b?.el && b.el.isConnected !== false && !this.isItemPurged(b)); }
+  getUnpurgedBlocks() {
+    return this.trackedBlocks.filter((b) => b?.el && b.el.isConnected !== false && !this.isItemPurged(b));
+  }
+
   /** Retourne les blocs non purgés à partir de startItem inclus. */
   getUnpurgedBlocksFrom(startItem) {
     if (startItem?.el && startItem.el.isConnected === false) this.scan(false);
@@ -64,13 +73,19 @@ class CodeBlockManager {
   }
 
   /** Compte les blocs encore non purgés. */
-  getUnpurgedCount() { return this.getUnpurgedBlocks().length; }
+  getUnpurgedCount() {
+    return this.getUnpurgedBlocks().length;
+  }
 
   /** Réinitialise le compteur d'envois automatiques de Continue. */
-  resetAutoSuiteQuota() { this.suiteHelper?.resetQuota(); }
+  resetAutoSuiteQuota() {
+    this.suiteHelper?.resetQuota();
+  }
 
   /** Exécute une mutation DOM sans modifier le défilement. */
-  preserveScrollAround(_targetEl, mutatorFn) { return mutatorFn(); }
+  preserveScrollAround(_targetEl, mutatorFn) {
+    return mutatorFn();
+  }
 
   /** Formate le libellé affiché dans l'en-tête d'un bloc suivi. */
   formatLabel(headerName, lineCount, hasSpill, hasSvg = false) {
@@ -130,7 +145,10 @@ class CodeBlockManager {
     const rawBeforePurge = item.isVirtualSegment ? item.virtualRawCode : this.spill.extractRawCode(el);
     if (!item.cachedCombinedCode) this.extractSingleItemCode(item);
     const sig = item.blockSig || this.computeBlockSignature(headerName, rawBeforePurge || item.cachedCombinedCode);
-    if (sig) { item.blockSig = sig; this.rememberPurgedForTurn(el, sig, customMessage); }
+    if (sig) {
+      item.blockSig = sig;
+      this.rememberPurgedForTurn(el, sig, customMessage);
+    }
     const codeLen = String(item.cachedCombinedCode || "").length;
     if (codeLen > 0 && !skipBudget) this.tokenBudget?.recordPurgedBlock?.(`${headerName || "bloc"}|${codeLen}`, codeLen);
     const purgeDomNode = !this.hasUnpurgedVirtualSiblings(item);
@@ -140,32 +158,46 @@ class CodeBlockManager {
     return true;
   }
 
-  isSpilledItem(item) { return Boolean(item?.hasSpill || item?.spilledNodes?.length > 0 || item?.cardEl?.classList?.contains?.("gmc-spilled")); }
+  /** Indique si un bloc présente un débordement hors <pre>. */
+  isSpilledItem(item) {
+    return Boolean(item?.hasSpill || item?.spilledNodes?.length > 0 || item?.cardEl?.classList?.contains?.("gmc-spilled"));
+  }
 
+  /** Synchronise les contrôles et l'affichage de tous les blocs suivis. */
   refreshAllBlockControls() {
     for (const it of this.trackedBlocks) {
-      if (it?.el && it.el.isConnected !== false) { this.attachHeaderControls(it.el, it); this.syncItem(it); }
+      if (it?.el && it.el.isConnected !== false) {
+        this.attachHeaderControls(it.el, it);
+        this.syncItem(it);
+      }
     }
   }
 
+  /** Purge tous les blocs non purgés et replie les tours anciens. */
   purgeAll() {
     let any = false;
     this.trackedBlocks.forEach((b) => { if (this.purgeDomOnly(b, "Purge manuelle")) any = true; });
     const turns = this.compactOldConversationTurns();
-    if (any || turns > 0) { this.refreshAllBlockControls(); if (typeof this.onPurge === "function") this.onPurge(); }
+    if (any || turns > 0) {
+      this.refreshAllBlockControls();
+      if (typeof this.onPurge === "function") this.onPurge();
+    }
   }
 
-  compactOldConversationTurns() { return this.compactor ? this.compactor.compactOldTurns() : 0; }
+  /** Replie les anciens tours de conversation au-delà de MAX_VISIBLE_TURNS. */
+  compactOldConversationTurns() {
+    return this.compactor ? this.compactor.compactOldTurns() : 0;
+  }
 
+  /** Transmet au watcher ou copie dans le presse-papiers avant purge. */
   async confirmCopyTargets(targets, payload) {
     if (window.GmcBlockAckHelper) return window.GmcBlockAckHelper.copyAndConfirmBeforePurge(targets, payload, this);
     try { await navigator.clipboard.writeText(payload); } catch (_e) {}
     return true;
   }
-
   /** Copie dans le presse-papiers, attend confirmation du watcher puis purge. */
   async copyAndPurgeTargets(targets, isAutoCycle = false) {
-    const liveTargets = window.GmcBlockAckHelper ? window.GmcBlockAckHelper.resolveLiveTargets(targets, this) : (Array.isArray(targets) ? targets.filter(Boolean) : []);
+    const liveTargets = window.GmcBlockAckHelper ? window.GmcBlockAckHelper.resolveLiveTargets(targets, this) : (Array.isArray(targets) ? targets.filter(Boolean) : new Array());
     const readyTargets = liveTargets.filter((it) => !this.isItemPurged(it) && !it.awaitingWatcherAck);
     if (readyTargets.length === 0) return 0;
     const payload = readyTargets.map((it) => { const p = it._capturedPayload || this.extractSingleItemCode(it); it._capturedPayload = ""; return p; }).filter(Boolean).join("\n\n");
@@ -202,6 +234,7 @@ class CodeBlockManager {
   isDeleteHeader(rawCode) { const first = this.spill.findFirstNonEmptyLine(rawCode); return Boolean((this.spill.DELETE_FILE_REGEX || /^(?:(?:#|\/\/)\s*)?=== DELETE_FILE:\s*(.+?)\s*===\s*$/).test(first)); }
   detectHeaderName(rawCode) { const m = this.spill.findFirstNonEmptyLine(rawCode).match(this.spill.FILE_TAG_REGEX); return m ? m.at(1) : (this.svgPreview?.hasSvg(rawCode) ? "image.svg" : null); }
 
+  /** Enregistre un segment FILE / FILE_PART / DELETE_FILE dans trackedBlocks. */
   registerTrackedSegment(pre, seg, preExisting, insertAnchor = true) {
     const item = this.controlsUi.buildTrackedBlockItem(pre, seg.headerName, preExisting, this);
     item.isDeleteBlock = Boolean(seg.isDeleteBlock);
@@ -213,6 +246,7 @@ class CodeBlockManager {
     if (prevPurgeMsg) this.purgeDomOnly(item, prevPurgeMsg, true);
   }
 
+  /** Analyse les balises <pre> du DOM et regroupe les blocs par tour. */
   scan(preExisting = false) {
     this.pruneDisconnectedBlocks();
     for (const pre of document.querySelectorAll("pre")) {

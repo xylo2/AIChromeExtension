@@ -47,7 +47,6 @@ def _install_exit_diagnostics() -> None:
                 signal.signal(sig_val, _on_signal)
             except (OSError, ValueError):
                 pass
-
 def _resolve_default_api_token(explicit_token: Optional[str]) -> str:
     """Résout le jeton API depuis l'argument CLI, l'environnement ou le cache local."""
     if explicit_token is not None:
@@ -63,6 +62,7 @@ def _resolve_default_api_token(explicit_token: Optional[str]) -> str:
     except OSError:
         pass
     return ""
+
 class ApplicationRunner:
     """Orchestre l'initialisation des composants, le serveur HTTP et la surveillance."""
 
@@ -94,7 +94,6 @@ class ApplicationRunner:
         if clear_on_startup is not None:
             cfg.clear_on_startup = clear_on_startup
         return cfg
-
     def _build_status_server(self, api_token: Optional[str], allowed_origin: Optional[str]) -> Optional[StatusServer]:
         """Instancie StatusServer si le serveur HTTP local est activé."""
         if not self.config.server_enabled:

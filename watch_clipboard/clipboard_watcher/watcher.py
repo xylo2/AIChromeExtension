@@ -144,7 +144,6 @@ class ClipboardWatcher:
             detail: str = getattr(self.assembler, "last_event", None) or "aucun bloc valide ou entrée ignorée"
             SyntaxChecker._safe_print(f"[REJET] Bloc presse-papiers non écrit : {detail}")
         return current, saved_user_clip
-
     def _poll_once(self, last_seen: str, saved_user_clip: str, empty_seq_seen: Optional[int]) -> tuple[str, str, Optional[int], float]:
         """Exécute un cycle de scrutation sans avancer _last_seq_num sur lecture vide."""
         self._pump_tk_events()
@@ -153,7 +152,7 @@ class ClipboardWatcher:
             return last_seen, saved_user_clip, empty_seq_seen, self.config.poll_interval
         current: Optional[str] = self._get_clipboard_text()
         if current is None:
-            return last_seen, saved_user_clip, seq_num, 0.05
+            return last_seen, saved_user_clip, seq_num, self.config.poll_interval
         if current == "":
             if seq_num is not None and empty_seq_seen != seq_num:
                 return last_seen, saved_user_clip, seq_num, 0.05

@@ -14,15 +14,13 @@ from clipboard_watcher.http_routes_tests import handle_run_tests_route
 from clipboard_watcher.journal_api import apply_journal_entry_to_file
 from clipboard_watcher.todo_api import write_project_todo
 
-
 def _force_shutdown_process() -> None:
-    """Déclenche SIGINT puis force la sortie propre du démon sous Windows."""
+    """Force la sortie immédiate et propre du démon pour libérer le port HTTP."""
     try:
         os.kill(os.getpid(), signal.SIGINT)
     except Exception:
         pass
-    threading.Timer(0.3, lambda: os._exit(0)).start()
-
+    os._exit(0)
 
 def _handle_post_build_or_export(handler: Any, path: str) -> bool:
     """Traite les routes POST liées au build de package et à l'export projet."""
@@ -64,7 +62,6 @@ def _handle_journal_entry_route(handler: Any) -> bool:
     ok_j, meta_j, err_j = apply_journal_entry_to_file(j_path, raw_entry)
     handler._send_json(200 if ok_j else 400, {"ok": True, **meta_j} if ok_j else {"ok": False, "error": err_j})
     return True
-
 
 def _handle_post_git(handler: Any, path: str) -> bool:
     """Traite les routes POST liées aux opérations Git (diff, contexte commit, commit, push)."""
@@ -120,7 +117,6 @@ def _handle_restore_or_lock(handler: Any, path: str) -> bool:
     handler._send_json(200 if ok_op else 400, {"ok": ok_op, "locked": locked_state, "message": msg_op, "error": "" if ok_op else msg_op, "last_event": getattr(asm, "last_event", None), "recent_events": list(getattr(asm, "recent_events", [])), "prev_files": prev_files, "locked_files": locked_files, "staged_files": staged_files})
     return True
 
-
 def _handle_post_file_event(handler: Any, path: str) -> bool:
     """Traite la sauvegarde TODO, la restauration/verrou, la résolution IA et reset/ignore."""
     if _handle_restore_or_lock(handler, path):
@@ -157,7 +153,6 @@ def _handle_post_file_event(handler: Any, path: str) -> bool:
     handler._send_json(200, {"ok": True, "last_event": getattr(handler.assembler_ref, "last_event", None), "recent_events": list(getattr(handler.assembler_ref, "recent_events", []))})
     return True
 
-
 def handle_post_request(handler: Any) -> None:
     """Traite les routes HTTP POST (arrêt, build, export, git, suivi, todo et tests)."""
     if not handler._is_authorized():
@@ -168,7 +163,7 @@ def handle_post_request(handler: Any) -> None:
     if path == "/shutdown":
         handler._drain_unread_body()
         handler._send_json(200, {"status": "stopping", "pid": os.getpid()})
-        threading.Timer(0.15, _force_shutdown_process).start()
+        threading.Timer(0.08, _force_shutdown_process).start()
         return
     if _handle_post_build_or_export(handler, path) or _handle_post_git(handler, path) or _handle_post_file_event(handler, path):
         return

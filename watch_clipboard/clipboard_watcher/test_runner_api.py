@@ -12,7 +12,6 @@ import threading
 from typing import Any, Dict, List, Optional, Tuple
 from clipboard_watcher.test_process_utils import read_runner_reports, terminate_process_tree
 
-
 class LiveTestManager:
     """Gère l'exécution asynchrone, le streaming et l'arrêt des tests unitaires."""
 
@@ -165,11 +164,14 @@ class LiveTestManager:
         return cmd
 
     def _drain_stdout(self, proc: subprocess.Popen[str], live_lines: List[str]) -> None:
-        """Lit stdout ligne par ligne en tolérant l'interruption du flux à l'arrêt."""
+        """Lit stdout ligne par ligne via readline() sans tampon de bloc."""
         if proc.stdout is None:
             return
         try:
-            for line in proc.stdout:
+            while True:
+                line: str = proc.stdout.readline()
+                if not line:
+                    break
                 sys.stdout.write(line)
                 sys.stdout.flush()
                 live_lines.append(line)
@@ -192,6 +194,7 @@ class LiveTestManager:
             cmd = self._build_runner_cmd(test_script, is_clip, rep_p, cov_p, clean_failed, clean_extra)
             kw: Dict[str, Any] = {
                 "cwd": os.path.realpath(target_dir), "env": env,
+                "stdin": subprocess.DEVNULL,
                 "stdout": subprocess.PIPE, "stderr": subprocess.STDOUT,
                 "text": True, "encoding": "utf-8", "errors": "replace",
             }

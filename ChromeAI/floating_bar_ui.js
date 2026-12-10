@@ -41,6 +41,7 @@ class FloatingBarUiHelper {
 
   /** Initialise la barre flottante, ses 4 rangées, le sélecteur projet et tous ses boutons. */
   static buildBarElements() {
+    document.querySelectorAll?.(".gmc-floating-bar:not([data-gmc-live='true'])")?.forEach?.((stale) => stale.remove?.());
     let floatingBar = document.querySelector(".gmc-floating-bar") || Object.assign(document.createElement("div"), { className: "gmc-floating-bar" });
     if (!floatingBar.parentElement) document.body.appendChild(floatingBar);
     floatingBar.setAttribute?.("role", "region");
@@ -152,6 +153,7 @@ class FloatingBarUiHelper {
     if (!running || !watcherState.hasTodo) todoPanel?.close();
     els.exportBtn.style.display = running && watcherState.hasExporter ? "inline-flex" : "none";
     els.testsBtn.style.display = running && watcherState.hasRunTestsClip ? "inline-flex" : "none";
+    if (running && !testActions.panel.isRunning && els.testsBtn.textContent === "❌ Watcher hors ligne") testActions.resetTestsButton?.();
     els.testLogBtn.style.display = running && watcherState.hasRunTestsClip && (testActions.panel.fullReport || testActions.panel.isRunning) ? "inline-flex" : "none";
     els.buildLogBtn.style.display = running && watcherState.hasBuildPackage && (eventsCtrl?.buildPanel?.fullReport || eventsCtrl?.buildPanel?.isRunning) ? "inline-flex" : "none";
     testActions.renderCoverageIndicator();

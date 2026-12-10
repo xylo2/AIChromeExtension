@@ -15,6 +15,8 @@ class TokenBudgetManager {
     this.BASE_SYSTEM_OVERHEAD = 1800;
     this.sessionStartTs = Date.now();
     this.currentKey = "";
+    this.lastDomScanAt = 0;
+    this.cachedDomTokens = 0;
     this.storageHelper = window.GmcTokenBudgetStorageHelper
       ? new window.GmcTokenBudgetStorageHelper(this.STORAGE_KEY, this.PENDING_EXPORT_KEY)
       : null;
@@ -65,14 +67,18 @@ class TokenBudgetManager {
     return document.querySelectorAll('[data-scope-id="turn"], .mZJni, model-response, user-query, .ds-message').length;
   }
 
-  /** Estime les tokens des messages actuellement présents dans le DOM de la conversation. */
-  estimateConversationDomTokens() {
+  /** Estime les tokens des messages actuellement présents dans le DOM (throttlé). */
+  estimateConversationDomTokens(force = false) {
     if (typeof document === "undefined" || typeof document.querySelectorAll !== "function") return 0;
+    const now = Date.now();
+    if (!force && this.cachedDomTokens > 0 && (now - this.lastDomScanAt) < 1500) return this.cachedDomTokens;
+    this.lastDomScanAt = now;
     const nodes = document.querySelectorAll('[data-scope-id="turn"], .mZJni, model-response, user-query, .ds-message');
-    if (!nodes || nodes.length === 0) return 0;
+    if (!nodes || nodes.length === 0) { this.cachedDomTokens = 0; return 0; }
     let totalChars = 0;
     for (const node of Array.from(nodes)) totalChars += String(node.textContent || "").length;
-    return totalChars > 0 ? Math.ceil(totalChars / 4) : 0;
+    this.cachedDomTokens = totalChars > 0 ? Math.ceil(totalChars / 4) : 0;
+    return this.cachedDomTokens;
   }
 
   /** Retourne le total estimé de tokens consommés dans la conversation active. */
@@ -83,7 +89,7 @@ class TokenBudgetManager {
     return dynamic > 0 ? this.BASE_SYSTEM_OVERHEAD + dynamic : 0;
   }
 
-  /** Retourne l'estimation DOM directe des tokens de la conversation. */
+  /** Retourne l'estimation DOM directe ou le total cumulé de la conversation. */
   getTotalEstimatedTokens() {
     return this.estimateConversationDomTokens() || this.getTotalTokens();
   }
@@ -115,7 +121,6 @@ class TokenBudgetManager {
     if (n >= 1000) return `${(n / 1000).toFixed(1).replace(/\.0$/, "")}k`;
     return String(Math.round(n));
   }
-
   /** Construit l'info-bulle détaillée de la pastille de budget. */
   formatTooltip(usedStr, maxStr, pct) {
     return `Contexte estimé : ~${usedStr} / ${maxStr} tok (${pct}%)\n• Prompts / exports : ~${this.formatCompactNumber(this.state.promptTokens)}\n• Réponses / blocs : ~${this.formatCompactNumber(this.state.purgedTokens)}\nCliquer pour demander à l'IA si cette estimation est correcte.`;

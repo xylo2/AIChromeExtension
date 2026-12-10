@@ -18,7 +18,7 @@ import urllib.request
 
 KNOWN_BROWSERS: Tuple[str, ...] = (
     "chrome.exe", "msedge.exe", "brave.exe", "opera.exe", "vivaldi.exe",
-    "chromium.exe", "comet.exe", "arc.exe", "thorium.exe",
+    "chromium.exe", "comet.exe", "arc.exe", "thorium.exe", "firefox.exe",
 )
 
 
@@ -134,6 +134,8 @@ def _read_win32_process_tree() -> Dict[int, Tuple[int, str]]:
     finally:
         kernel32.CloseHandle(snap)
     return procs
+
+
 def detect_parent_browser_executable(browser_names: Tuple[str, ...]) -> str:
     """Remonte l'arbre des processus parents Win32 pour identifier le navigateur hôte."""
     if os.name != "nt":
@@ -181,8 +183,6 @@ def probe_healthy_watcher(port: int, tokens: List[str], timeout_sec: float = 2.5
         except Exception:
             continue
     return False
-
-
 def kill_stale_watcher_processes(script_name: str = "watch_clipboard.py") -> None:
     """Termine sous Windows les processus Python résiduels exécutant watch_clipboard.py."""
     if os.name != "nt" or os.environ.get("WATCH_CLIPBOARD_SKIP_STOP") == "1":
@@ -221,11 +221,14 @@ def stop_local_watcher_http(port: int, tokens: List[str]) -> None:
 
 
 def _confirm_browser_closed(browser_exe: str, is_running_fn: Callable[[str], bool], recheck_delay: float = 0.4) -> bool:
-    """Confirme par deux sondes successives qu'aucun navigateur Chromium n'est actif."""
+    """Confirme par double sonde qu'aucun navigateur Chromium n'est actif."""
+    if os.environ.get("WATCH_CLIPBOARD_AUTO_EXIT") == "0":
+        return False
     any_active = lambda: bool(browser_exe and is_running_fn(browser_exe)) or (os.name == "nt" and any(is_running_fn(e) for e in KNOWN_BROWSERS))
     if any_active():
         return False
-    time.sleep(recheck_delay)
+    if recheck_delay > 0:
+        time.sleep(recheck_delay)
     return not any_active()
 
 
