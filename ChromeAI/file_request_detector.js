@@ -8,19 +8,15 @@
 class FileRequestDetectorManager {
   /** Initialise le détecteur avec l'injecteur de chat et le pont background. */
   constructor(chatInjector, sendBgMessage, tokenBudget = null, getActiveProjectFn = null, onSwitchProjectFn = null) {
-    this.chat = chatInjector;
-    this.sendBgMessage = sendBgMessage;
-    this.budget = tokenBudget;
+    this.chat = chatInjector; this.sendBgMessage = sendBgMessage; this.budget = tokenBudget;
     this.getActiveProject = typeof getActiveProjectFn === "function" ? getActiveProjectFn : () => "";
     this.onSwitchProject = typeof onSwitchProjectFn === "function" ? onSwitchProjectFn : null;
-    this.lastSignature = "";
-    this.suppressedSignature = "";
-    this.barEl = null;
+    this.lastSignature = ""; this.suppressedSignature = ""; this.barEl = null;
     this.LEAF_TURN_SEL = '[data-aim-turn], model-response, .ds-markdown, .ds-message, .pWvJNd';
     this.OUTER_TURN_SEL = '.mZJni, [data-scope-id="turn"], [data-turn-id], message-content';
-    this.EXT_RE = /^(?:\.\.[\\/])?(?:[A-Za-z0-9_.-]+[\\/])*[A-Za-z0-9_.-]+\.(?:py|js|ts|jsx|tsx|css|html|json|md|ini|toml|ya?ml|sh|txt)$/i;
-    this.INLINE_FILE_RE = /(?:^|[\s`"'(\[*•:;,-])((?:\.\.[\\/])?(?:[A-Za-z0-9_.-]+[\\/])*[A-Za-z0-9_.-]+\.(?:py|js|ts|jsx|tsx|css|html|json|md|ini|toml|ya?ml|sh|txt))(?=$|[\s`"')\].,:;!?])/gi;
-    this.PROVIDED_TAG_RE = /===\s*FILE(?:_PART)?:\s*([^|=\n]+?)(?:\s*\|\s*\d+\/\d+)?\s*===/g;
+    this.EXT_RE = /^(?:\.\.[\\/])?(?:[A-Za-z0-9_.-]+[\\/])*[A-Za-z0-9_.-]+\.(?:py|js|mjs|cjs|ts|jsx|tsx|css|html|json|md|ini|toml|ya?ml|sh|bat|ps1|sql|cfg|txt)$/i;
+    this.INLINE_FILE_RE = /(?:^|[\s`"'(\[*_«“‘•◦▪▸►–—→:;,-])((?:\.\.[\\/])?(?:[A-Za-z0-9_.-]+[\\/])*[A-Za-z0-9_.-]+\.(?:py|js|mjs|cjs|ts|jsx|tsx|css|html|json|md|ini|toml|ya?ml|sh|bat|ps1|sql|cfg|txt))(?=$|[\s`"')\]*_»”’•◦▪▸►–—.,:;!?#])/gi;
+    this.PROVIDED_TAG_RE = /===\s*(?:FILE(?:_PART)?|DELETE_FILE):\s*([^|=\n]+?)(?:\s*\|\s*\d+\/\d+)?\s*===/g;
   }
 
   /** Indique si un conteneur DOM est visible (y compris display: contents). */
@@ -42,12 +38,8 @@ class FileRequestDetectorManager {
       const all = Array.from(document.querySelectorAll(sel)).filter((el) => !isOwn(el));
       const leaves = all.filter((el) => !all.some((other) => other !== el && el.contains?.(other)));
       const ordered = [...leaves].reverse();
-      for (const el of ordered) {
-        if (this.isTurnVisible(el) && this.extractCandidatePaths(el).length > 0) return el;
-      }
-      for (const el of ordered) {
-        if (this.isTurnVisible(el) && String(el.textContent || "").trim().length > 10) return el;
-      }
+      for (const el of ordered) { if (this.isTurnVisible(el) && this.extractCandidatePaths(el).length > 0) return el; }
+      for (const el of ordered) { if (this.isTurnVisible(el) && String(el.textContent || "").trim().length > 10) return el; }
       return leaves.at(-1) || null;
     };
     const found = pickBest(this.LEAF_TURN_SEL) || pickBest(this.OUTER_TURN_SEL);
@@ -73,9 +65,16 @@ class FileRequestDetectorManager {
       let m = this.PROVIDED_TAG_RE.exec(raw);
       while (m) { register(m.at(1)); m = this.PROVIDED_TAG_RE.exec(raw); }
     };
+    const registerPurgedLabel = (rawTxt) => {
+      const head = String(rawTxt || "").trim().replace(/^✅\s*/, "").split(/\s+—\s+/)[0].split(/\s+\|\s+/)[0].trim();
+      if (head && this.EXT_RE.test(head)) register(head);
+    };
     scanText(turnEl?.textContent || "");
     if (typeof turnEl?.querySelectorAll === "function") {
-      for (const pre of Array.from(turnEl.querySelectorAll("pre"))) scanText(pre.textContent || "");
+      for (const pre of Array.from(turnEl.querySelectorAll("pre"))) {
+        if (pre.getAttribute?.("data-gmc-purged") === "true") registerPurgedLabel(pre.textContent); else scanText(pre.textContent || "");
+      }
+      for (const sp of Array.from(turnEl.querySelectorAll(".gmc-placeholder-main span, .gmc-group-row span"))) registerPurgedLabel(sp.textContent);
     }
     return { exactLow, baseLow };
   }
@@ -84,31 +83,34 @@ class FileRequestDetectorManager {
   extractCandidatePaths(turnEl) {
     if (!turnEl) return [];
     const seen = new Set();
+    const seenLow = new Set();
     const provided = this.collectProvidedBlockPaths(turnEl);
     const addCandidate = (raw) => {
-      const clean = String(raw || "").trim().replace(/^[`"'(\[*•-]+|[`"')\].,:;!?]+$/g, "").replace(/\\/g, "/");
+      const clean = String(raw || "").trim().replace(/^[`"'(\[*_«“‘•◦▪▸►–—→-]+|[`"')\]*_»”’.,:;!?#]+$/g, "").replace(/\\/g, "/");
       if (!clean || clean.includes("://") || !this.EXT_RE.test(clean) || /^(?:e\.g|ex|v\d+\.\d+)\./i.test(clean)) return;
       const low = clean.toLowerCase();
       const base = low.split("/").at(-1) || "";
-      if (provided.exactLow.has(low) || (base && provided.baseLow.has(base))) return;
+      if (provided.exactLow.has(low) || (base && provided.baseLow.has(base)) || seenLow.has(low)) return;
+      seenLow.add(low);
       seen.add(clean);
+    };
+    const scanInline = (txt) => {
+      const raw = String(txt || "");
+      this.INLINE_FILE_RE.lastIndex = 0;
+      let m = this.INLINE_FILE_RE.exec(raw);
+      while (m) { addCandidate(m.at(1)); m = this.INLINE_FILE_RE.exec(raw); }
     };
     if (typeof turnEl.querySelectorAll === "function") {
       for (const codeNode of Array.from(turnEl.querySelectorAll("code, li"))) {
-        if (!codeNode.closest?.("pre, .gmc-floating-bar, .gmc-git-panel, .gmc-file-req-bar")) {
-          const txt = String(codeNode.textContent || "");
-          if (codeNode.tagName === "CODE") addCandidate(txt);
-          this.INLINE_FILE_RE.lastIndex = 0;
-          let m = this.INLINE_FILE_RE.exec(txt);
-          while (m) { addCandidate(m.at(1)); m = this.INLINE_FILE_RE.exec(txt); }
+        if (!codeNode.closest?.("pre, .gmc-placeholder, .gmc-floating-bar, .gmc-git-panel, .gmc-file-req-bar")) {
+          if (codeNode.tagName === "CODE") addCandidate(codeNode.textContent);
+          scanInline(codeNode.textContent);
         }
       }
     }
-    const fullText = String(turnEl.textContent || "");
-    this.INLINE_FILE_RE.lastIndex = 0;
-    let mAll = this.INLINE_FILE_RE.exec(fullText);
-    while (mAll) { addCandidate(mAll.at(1)); mAll = this.INLINE_FILE_RE.exec(fullText); }
-    const all = Array.from(seen);
+    scanInline(turnEl.textContent);
+    const slashBases = new Set(Array.from(seen).filter((p) => p.includes("/")).map((p) => p.split("/").at(-1).toLowerCase()));
+    const all = Array.from(seen).filter((p) => p.includes("/") || !slashBases.has(p.toLowerCase()));
     const filtered = all.filter((p) => p.split("/").at(-1)?.toLowerCase() !== "instructions_ia.md");
     return filtered.length > 0 ? filtered : all;
   }
@@ -229,7 +231,8 @@ class FileRequestDetectorManager {
     const candidates = this.extractCandidatePaths(turnEl);
     if (candidates.length === 0) { this.lastSignature = ""; this.clearBar(false); return; }
     const proj = String(this.getActiveProject() || "").trim();
-    const sig = `${proj}|${candidates.join(",")}`;
+    const turnLen = String(turnEl?.textContent || "").length;
+    const sig = `${proj}|${turnLen}|${candidates.join(",")}`;
     const barAlive = Boolean(this.barEl && this.barEl.isConnected !== false && turnEl?.contains?.(this.barEl));
     if (sig === this.suppressedSignature || (sig === this.lastSignature && barAlive)) return;
     this.suppressedSignature = ""; this.lastSignature = sig;

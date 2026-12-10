@@ -135,29 +135,40 @@ class ChatFileAttacher {
     }
   }
 
+  /** Indique si une pièce jointe est déjà prête, en cours de chargement ou comptabilisée. */
+  hasAttachmentProgress(inputEl, composerEl, filename) {
+    if (this.isAttachmentReady(inputEl, filename)) return true;
+    const box = composerEl || this.findComposerContainer(inputEl);
+    return this.countAttachmentChips(box) > this.baselineAttachmentCount
+      || Boolean(box?.querySelector?.('[role="progressbar"], [aria-busy="true"], .loading, .spinner, .ds-loading'));
+  }
+
   /** Déclenche temporairement le bouton + natif puis referme son menu pour monter l'input. */
   revealLazyFileInput(composerEl) {
     const plusBtn = this.injector.queryDeepAll("button, [role='button']", composerEl || document.body)
       .find((b) => !this.injector.isInsideHistoryTurn(b) && this.isAttachOrPlusButton(b));
-    if (!plusBtn || typeof plusBtn.click !== "function") return null;
+    if (!plusBtn || typeof plusBtn.click !== "function") return { input: null, plusClicked: false };
     this.allowProgrammaticPlusClick = true;
     try { plusBtn.click(); } catch (_err) {} finally { this.allowProgrammaticPlusClick = false; }
-    const found = this.selectCompatibleFileInput(this.injector.queryDeepAll('input[type="file"]'));
+    const input = this.selectCompatibleFileInput(this.injector.queryDeepAll('input[type="file"]'));
     this.dismissPlusMenu(plusBtn);
-    return found;
+    return { input, plusClicked: true };
   }
 
   /** Tente un dépôt glisser-déposer ou collage presse-papiers sur le compositeur. */
-  dispatchFallbackDropOrPaste(inputEl, composerEl, dt) {
-    for (const target of [inputEl, inputEl?.parentElement, composerEl, document.body].filter(Boolean)) {
+  dispatchFallbackDropOrPaste(inputEl, composerEl, dt, filename = "") {
+    for (const target of [inputEl, composerEl, document.body].filter(Boolean)) {
       for (const evtName of ["dragenter", "dragover", "drop"]) {
         const evt = new DragEvent(evtName, { bubbles: true, cancelable: true, dataTransfer: dt });
-        if (evtName === "drop" && !target.dispatchEvent(evt)) return;
+        if (evtName === "drop" && (!target.dispatchEvent(evt) || this.hasAttachmentProgress(inputEl, composerEl, filename))) return;
       }
     }
-    if (typeof ClipboardEvent === "function") {
+    if (typeof ClipboardEvent === "function" && !this.hasAttachmentProgress(inputEl, composerEl, filename)) {
       for (const pasteTarget of [inputEl, composerEl].filter(Boolean)) {
-        try { pasteTarget.dispatchEvent(new ClipboardEvent("paste", { bubbles: true, cancelable: true, clipboardData: dt })); } catch (_err) {}
+        try {
+          if (!pasteTarget.dispatchEvent(new ClipboardEvent("paste", { bubbles: true, cancelable: true, clipboardData: dt }))
+            || this.hasAttachmentProgress(inputEl, composerEl, filename)) return;
+        } catch (_err) {}
       }
     }
   }
@@ -181,14 +192,17 @@ class ChatFileAttacher {
     const composerEl = this.findComposerContainer(inputEl);
     this.pendingAttachmentName = filename || "";
     this.baselineAttachmentCount = this.countAttachmentChips(composerEl);
-    const compatibleInput = this.selectCompatibleFileInput(this.injector.queryDeepAll('input[type="file"]'))
-      || this.revealLazyFileInput(composerEl);
-    if (!this.applyDataTransferToInput(compatibleInput, dt)) {
-      this.dispatchFallbackDropOrPaste(inputEl, composerEl, dt);
+    const existingInput = this.selectCompatibleFileInput(this.injector.queryDeepAll('input[type="file"]'));
+    const lazyRes = existingInput ? { input: existingInput, plusClicked: false } : this.revealLazyFileInput(composerEl);
+    if (!this.applyDataTransferToInput(lazyRes.input, dt)) {
+      if (!lazyRes.plusClicked) this.dispatchFallbackDropOrPaste(inputEl, composerEl, dt, filename);
       if (typeof setTimeout === "function") {
         setTimeout(() => {
+          if (this.hasAttachmentProgress(inputEl, composerEl, filename)) return;
           const lazy = this.selectCompatibleFileInput(this.injector.queryDeepAll('input[type="file"]'));
-          if (lazy) this.applyDataTransferToInput(lazy, dt);
+          if (!this.applyDataTransferToInput(lazy, dt) && lazyRes.plusClicked) {
+            this.dispatchFallbackDropOrPaste(inputEl, composerEl, dt, filename);
+          }
         }, 60);
       }
     }

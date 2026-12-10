@@ -10,10 +10,10 @@ Suivi centralisé des spécifications validées (consignées dans [`docs/SPECIFI
 2. **Lot B — Assemblage partiel & Garde-fou `[ATTENTE]` (`part_assembler.py`, `test_actions.js`, `win32_process_helper.py`)** ✅ *(traité le 10/12/2026)* :
    - [x] **3.68 [NE PLUS PURGER LES `.partK` SUR `1/N` À `N` CONSTANT]** : ne purger que les fragments excédentaires (`K > N`) lorsque `N` diminue.
    - [x] **3.67 [BLOQUER LANCEMENT TESTS SI FICHIERS EN `[ATTENTE]`]** : désactiver et bloquer tout lancement de tests tant qu'au moins un fichier est en `[ATTENTE]` dans l'historique du watcher.
-3. **Lot C — Détection fichiers cités & Pièces jointes (`file_request_detector.js`, `file_attacher.js`)** :
-   - **3.42 / 3.43 / 3.48** : fiabiliser la détection après fermeture d'onglet, sur puces rondes (`•`), paires (`a.py et b.py`), répétitions et formulations variées.
-   - **3.46** : exclure les fichiers déjà livrés par l'IA dans le même message (même après purge DOM).
-   - **3.54** : empêcher la double pièce jointe lors du tout premier dépôt de la session.
+3. **Lot C — Détection fichiers cités & Pièces jointes (`file_request_detector.js`, `file_attacher.js`)** ✅ *(traité le 10/12/2026)* :
+   - [x] **3.42 / 3.43 / 3.48** : fiabiliser la détection après fermeture d'onglet, sur puces rondes (`•`), paires (`a.py et b.py`), répétitions et formulations variées.
+   - [x] **3.46** : exclure les fichiers déjà livrés par l'IA dans le même message (même après purge DOM).
+   - [x] **3.54** : empêcher la double pièce jointe lors du tout premier dépôt de la session.
 4. **Lot D — Workflow Git, Journal transactionnel & Commit (`git_panel.js`, `git_commit_ui.js`, `git_api.py`, `todo_panel.js`)** :
    - **3.72 [JOURNAL TRANSACTIONNEL IDEMPOTENT DANS WORKFLOW GIT]** : reconnaître `=== JOURNAL_ENTRY ===` (bouton `📊 Insérer dans le journal`, mise à jour idempotente par horodatage de début de session avec calcul auto de la durée et recalcul `Cumul`), puis revalidation de la doc avant génération de `=== COMMIT_MESSAGE ===`.
    - **3.50 / 3.25 / 3.21 / 3.44** : encadrer `=== COMMIT_MESSAGE ===` en bloc de code (`INSTRUCTIONS_IA.md` allégé), sécuriser le périmètre `git commit`, bouton `🔗 Voir CI GitHub` après push et préfixe `<projet>/<chemin>` dans `TODO`.

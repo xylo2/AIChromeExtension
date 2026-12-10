@@ -223,3 +223,99 @@ test("FileRequestDetectorManager détecte les fichiers cités en puces sans bali
   mgr.scanLastTurn(true);
   assert.ok(mgr.barEl);
 });
+
+test("FileRequestDetectorManager gère puces variées, paires, répétitions, purge DOM (3.46) et nouveau tour (3.42/3.43/3.48)", () => {
+  const makeNode = (tag, text = "", attrs = {}) => ({
+    tagName: tag, textContent: text, className: attrs.className || "", title: "", isConnected: true, children: [],
+    getAttribute: (k) => attrs[k] || "",
+    closest(sel) { return attrs.closest && String(sel).includes(attrs.closest) ? { className: attrs.closest } : null; },
+    querySelectorAll() { return []; },
+    appendChild(c) { this.children.push(c); return c; },
+    addEventListener() {},
+    remove() { this.isConnected = false; }
+  });
+  const purgedPre = makeNode("PRE", "tools/ChromeAI/already_purged.js — Contenu copié et purgé", { "data-gmc-purged": "true" });
+  const purgedSpan = makeNode("SPAN", "✅ tools/ChromeAI/part_purged.js | 1/2 — Contenu copié et purgé");
+  const turn1 = makeNode("DIV", [
+    "Voici already_purged.js et part_purged.js.",
+    "Peux-tu joindre **ChromeAI/file_attacher.js** et «watcher.py» ?",
+    "• file_attacher.js et popup.js",
+    "◦ FILE_ATTACHER.JS",
+    "▪ utils.py#L42"
+  ].join("\n"));
+  turn1.querySelectorAll = (sel) => {
+    if (sel === "pre") return [purgedPre];
+    if (sel.includes(".gmc-placeholder-main")) return [purgedSpan];
+    return [];
+  };
+  let activeTurn = turn1;
+  const doc = makeNode("DOCUMENT");
+  doc.querySelectorAll = (sel) => (sel.includes("model-response") ? [activeTurn] : []);
+  doc.createElement = (t) => makeNode(t.toUpperCase());
+  doc.createTextNode = (t) => ({ nodeType: 3, textContent: t });
+  const sandbox = { window: {}, document: doc, setTimeout(fn) { fn(); return 1; }, clearTimeout() {} };
+  vm.createContext(sandbox);
+  vm.runInContext(fs.readFileSync(path.join(EXTENSION_DIR, "file_request_detector.js"), "utf8"), sandbox);
+  const mgr = new sandbox.window.GmcFileRequestDetectorManager(
+    { dropFile: () => true },
+    (msg, cb) => cb({ ok: true, found_paths: msg.paths, related_test_paths: [], missing_paths: [] }),
+    null,
+    () => "tools"
+  );
+  assert.deepEqual(Array.from(mgr.extractCandidatePaths(turn1)), ["ChromeAI/file_attacher.js", "watcher.py", "popup.js", "utils.py"]);
+  mgr.scanLastTurn(true);
+  assert.ok(mgr.barEl);
+  mgr.clearBar(true);
+  assert.equal(mgr.barEl, null);
+  activeTurn = makeNode("DIV", "Nouvelle réponse : merci de joindre ChromeAI/file_attacher.js, watcher.py, popup.js et utils.py.");
+  mgr.scanLastTurn(true);
+  assert.ok(mgr.barEl);
+});
+
+test("ChatFileAttacher empêche la double pièce jointe lors du premier dépôt asynchrone (3.54)", () => {
+  let lazyInput = null;
+  let applyCount = 0;
+  let dropCount = 0;
+  const timers = [];
+  const plusBtn = {
+    tagName: "BUTTON", textContent: "+", closest() { return null; },
+    getAttribute: (k) => (k === "aria-label" ? "Ajouter un fichier" : ""),
+    click() {}
+  };
+  const composerEl = { querySelector() { return null; }, querySelectorAll() { return []; } };
+  const inputEl = {
+    tagName: "DIV", parentElement: composerEl, isConnected: true,
+    dispatchEvent(ev) { if (ev.type === "drop") dropCount += 1; return true; }
+  };
+  const sandbox = {
+    window: {},
+    document: { body: { dispatchEvent() { return true; } } },
+    File: class FakeFile { constructor(parts, name) { this.parts = parts; this.name = name; } },
+    DataTransfer: class FakeDT { constructor() { this.files = []; this.items = { add: (f) => this.files.push(f) }; } },
+    DragEvent: class FakeDrag { constructor(t) { this.type = t; } },
+    Event: class FakeEv { constructor(t) { this.type = t; } },
+    setTimeout(fn, ms) { timers.push({ fn, ms }); return timers.length; },
+    clearTimeout() {}
+  };
+  vm.createContext(sandbox);
+  vm.runInContext(fs.readFileSync(path.join(EXTENSION_DIR, "file_attacher.js"), "utf8"), sandbox);
+  const fakeInjector = {
+    findChatInputElement: () => inputEl, isInsideHistoryTurn: () => false,
+    queryDeepAll(sel) {
+      if (sel === 'input[type="file"]') return lazyInput ? [lazyInput] : [];
+      if (sel.includes("button")) return [plusBtn];
+      return [];
+    }
+  };
+  const attacher = new sandbox.window.GmcChatFileAttacher(fakeInjector);
+  attacher.attachFileDirect("requested_files.txt", "contenu");
+  assert.equal(dropCount, 0);
+  assert.equal(applyCount, 0);
+  lazyInput = {
+    files: null, getAttribute() { return ""; },
+    dispatchEvent(ev) { if (ev.type === "change") applyCount += 1; }
+  };
+  timers.forEach((t) => t.fn());
+  assert.equal(applyCount, 1);
+  assert.equal(dropCount, 0);
+});

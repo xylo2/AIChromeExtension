@@ -168,7 +168,7 @@ if (!window.__gmcInitialized && __gmcSupportedHost) {
   });
   eventsCtrl.bindAll();
   const clearFileReqOnSend = () => { fileRequestDetector?.clearBar?.(true); };
-  document.addEventListener?.("keydown", (ev) => { if (ev.key === "Enter" && !ev.shiftKey && !ev.ctrlKey && !ev.altKey) clearFileReqOnSend(); }, true);
+  document.addEventListener?.("keydown", (ev) => { if (ev.key === "Enter" && !ev.shiftKey && !ev.ctrlKey && !ev.altKey) { const inp = chatInjector?.findChatInputElement?.(); if (!inp || ev.target === inp || inp.contains?.(ev.target)) clearFileReqOnSend(); } }, true);
   document.addEventListener?.("click", (ev) => { const btn = ev.target?.closest?.("button, [role='button']"); if (btn && !btn.closest?.(".gmc-floating-bar, .gmc-file-req-bar") && /\b(?:envoyer|send|submit|ask|poser)\b/i.test(`${btn.getAttribute?.("aria-label") || ""} ${btn.getAttribute?.("title") || ""} ${btn.textContent || ""}`)) clearFileReqOnSend(); }, true);
   let ownStatusTimer = null;
   const stopOrphanedInstance = () => { clearInterval(ownStatusTimer); chunkSender?.dispose(); clearTimeout(scanTimer); clearTimeout(settleScanTimer); fileRequestDetector?.resetCache?.(); try { ownObserver.disconnect(); } catch (_e) {} if (uiHelper) uiHelper.cleanupExtensionDom(blockManager); else window.__gmcInitialized = false; };
