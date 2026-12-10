@@ -1,7 +1,7 @@
 # Lot 2 — Qualité statique, architecture des tests & couverture
 
-- [ ] **2.2 [ARCHITECTURE TESTS QUALITÉ] Discussion sur le bon emplacement des tests et contrôles de qualité**
-  - *Question ouverte à trancher ensemble* : déterminer où doivent vivre et s'exécuter les différents niveaux de contrôle qualité (SPDX, docstrings, plafonds de 250 lignes / 35-50 lignes par fonction, règles d'URLs/backticks, cohérence `pyproject.toml` / `*_INTERFACE.md`) :
-    1. **Centralisés dans `TestsRunner`** (règles génériques exécutées à chaque campagne de tests sur tout projet consommateur).
-    2. **Locaux à chaque dépôt** (`tests/test_*_quality.py` / `test_pyproject_config.py` propres aux conventions ou fichiers de configuration de chaque projet).
-    3. **Au moment de l'assemblage (`watch_clipboard` / `SyntaxChecker`) ou du pré-commit (`git_precommit.py`)** pour bloquer/avertir au plus tôt sans alourdir la suite unitaire.
+- [x] **2.2 [ARCHITECTURE TESTS QUALITÉ — OPTION A VALIDÉE] Répartition des contrôles qualité et seuil préventif (`3.73`)** :
+  - **Décision validée** :
+    1. **Règles génériques centralisées dans `TestsRunner`** : SPDX GPL v3, docstrings françaises, absence de triples backticks littéraux, détection des lignes compactées (`3.6`), alerte douce à `210` lignes et blocage dur à `250` lignes.
+    2. **Contrôles immédiats à l'assemblage (`watch_clipboard` / `SyntaxChecker`)** : syntaxe (`.py`, `.json`, `.js`), troncature, avertissement à `210` lignes et rejet au-delà de `250` lignes dès l'écriture disque.
+    3. **Normalisation automatique en pré-commit (`git_precommit.py`)** : fins de ligne LF, espaces traînants et formatage d'URLs.

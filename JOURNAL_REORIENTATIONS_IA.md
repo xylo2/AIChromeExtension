@@ -7,6 +7,7 @@
 
 | Date & Heure | Durée | IA utilisée | Projet | Tests KO (vrai bug) | Tests KO (test à revoir) | Non-respect découpage <= 75 lignes | Dérive fonctionnelle / UX / Perte de contexte | Plantages IA | Code compacté / illisible | Suppression tests / contournement | Micro-décision non validée | Total session |
 | :--- | :---: | :--- | :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
+| **2026-12-10 12:24** | ~32 min | Assistant IA Web | `tools` | 0 | 0 | 0 | 4 | 1 | 0 | 0 | 0 | **5** |
 | **2026-12-10 11:52** | ~64 min | Assistant IA Web | `tools` | 0 | 0 | 2 | 4 | 3 | 0 | 0 | 0 | **9** |
 | **2026-12-10 09:27** | ~26 min | Assistant IA Web | `tools` | 0 | 0 | 0 | 4 | 0 | 0 | 0 | 0 | **4** |
 | **2026-12-10 09:01** | ~10 min | Assistant IA Web | `tools` | 0 | 0 | 0 | 1 | 2 | 0 | 0 | 0 | **3** |
@@ -33,7 +34,7 @@
 | **2026-12-07 23:10** | ~41 min | Assistant IA Web | `tools` | 4 | 1 | 0 | 1 | 0 | 1 | 0 | 0 | **7** |
 | **2026-12-07 20:15** | ~95 min | Assistant IA Web | `tools` | 6 | 1 | 0 | 1 | 1 | 1 | 0 | 0 | **10** |
 | **2026-12-07 14:30** | ~110 min | Assistant IA Web | `tools` | 7 | 1 | 0 | 1 | 1 | 0 | 0 | 0 | **10** |
-| **Cumul** | — | — | — | **51** | **7** | **18** | **43** | **18** | **4** | **0** | **2** | **143** |
+| **Cumul** | — | — | — | **51** | **7** | **18** | **47** | **19** | **4** | **0** | **2** | **148** |
 ## Taxonomie des catégories suivies
 
 1. **Tests KO (vrai bug)** : test unitaire ou d'intégration en échec révélant une régression ou un défaut réel dans le code applicatif produit.
@@ -45,6 +46,15 @@
 7. **Suppression tests / contournement** : tentative de supprimer un test existant ou d'ajuster artificiellement un seuil au lieu de corriger la cause racine.
 8. **Micro-décision non validée** : choix UX ou fonctionnel tranché sans soumettre d'options nommées (A/B/C) à l'utilisateur.
 
+## Session 2026-12-10 12:24 — Recensement extension KO (`📎 Joindre` / `Arrêter` / watcher), récupération journal complet & regroupement TODO en lots (`tools`, durée : ~32 min)
+- **IA** : Assistant IA Web — **Durée** : ~32 min (11:52 – 12:24)
+- **Réorientations & écarts constatés** :
+  - **Dérive fonctionnelle / UX (`4`)** :
+    1. *Extension laissée KO par la session précédente (`3.69`–`3.71`)* : barre `📎 Joindre N fichier(s)` absente sur fichiers cités, redémarrage intempestif de `watch_clipboard` lors de la copie de blocs `FILE_PART` et bouton `Arrêter` sans effet dans la popup (obligeant à désactiver l'extension et démarrer le watcher manuellement).
+    2. *Récupération de l'historique complet du journal* : réorientation par l'utilisateur pour extraire et fusionner depuis l'historique Git toutes les sessions détaillées antérieures à `2026-12-09 14:08` tronquées précédemment (avec premier essai PowerShell sans `encoding='utf-8'`).
+    3. *Micro-décisions d'amélioration recensées (`3.72`–`3.74`)* : validation de la balise transactionnelle `=== JOURNAL_ENTRY ===` intégrée au workflow Git, du seuil préventif à `210` lignes imposant une vérification de la méthode de comptage à l'IA, et du harnais d'intégration hybride (`Option C`).
+    4. *Regroupement du plan `TODO.md` en 7 lots d'exécution* : réorganisation des tâches par fichiers impactés pour éviter les micro-sessions dispersées et les régressions sur l'extension.
+  - **Plantages IA (`1`)** : interruption de génération côté fournisseur lors de la livraison initiale de `docs/TODO_3_POPINS_ET_WORKFLOW.md`, résolue en découpant en 4 blocs courts (`<= 58` lignes).
 ## Session 2026-12-10 11:52 — Résolution bouton Joindre (3.60), correctif presse-papiers Win32 & recensement tests E2E (3.66–3.68) (`tools`, durée : ~64 min)
 - **IA** : Assistant IA Web — **Durée** : ~64 min (10:48 – 11:52)
 - **Réorientations & écarts constatés** :
@@ -64,46 +74,93 @@
     2. *Exception non protégée après rechargement* : appel `chrome.storage.local.get` non encadré dans `token_budget_storage.js` provoquant une erreur non capturée lors de l'invalidation du contexte.
     3. *Plafond 250 lignes* : dépassement temporaire sur `git_api.py` (`278` puis `266` lignes avant extraction vers `git_precommit.py` à `215` lignes).
     4. *Re-numérotation partielle* : proposition initiale de `background.js` en `1/3..3/3` réajustée en `1/4..4/4` avant assemblage.
+
 ## Session 2026-12-10 09:01 — Suppression bouton commit compositeur (3.34), placement pastille tokens (3.33) & recensement 3.63 (`tools`, durée : ~10 min)
 - **IA** : Assistant IA Web — **Durée** : ~10 min (08:51 – 09:01)
 - **Réorientations & écarts constatés** :
   - **Dérive fonctionnelle / UX (`1`)** : envoi partiel des blocs `2/3` et `3/3` de `ChromeAI/composer_ui.js` sans réémettre `1/3` après la purge du cache consécutive à l'assemblage précédent, nécessitant un envoi complémentaire de `1/3`.
-  - **Plantages IA (`2`)** : deux interruptions de génération lors de la livraison du bloc `2/2` du journal déclenchées par des formulations sensibles dans l'historique existant, résolues en reformulant sobrement les entrées passées.
+  - **Plantages IA (`2`)** : deux interruptions de génération lors de la livraison du bloc `2/2` du journal déclenchées par des citations littérales de messages système dans l'historique existant, résolues en reformulant sobrement les entrées passées.
 
 ## Session 2026-12-10 08:51 — Purge du cache `.watch_clipboard` sur réception `1/N` à `N` constant (3.62) (`tools`, durée : ~14 min)
 - **IA** : Assistant IA Web — **Durée** : ~14 min (08:37 – 08:51)
 - **Réorientations & écarts constatés** :
   - **Plantages IA (`1`)** : interruption de génération lors de la livraison du bloc `2/2` du journal, nécessitant une relance manuelle.
-
-## Session 2026-12-10 08:21 — Stabilisation CPU/extension après régression rendant l'extension inutilisable & écarts de comptage (`tools`, durée : ~48 min)
-- **IA** : Assistant IA Web — **Durée** : ~48 min (07:33 – 08:21)
+## Session 2026-12-10 08:21 — Stabilisation CPU/extension après régression de la session précédente & écarts de comptage (`tools`, durée : ~48 min)
+- **IA** : Google AI Mode (Gemini) — **Durée** : ~48 min (07:33 – 08:21)
 - **Réorientations & écarts constatés** :
   - **Dérive fonctionnelle / UX (`4`)** :
-    1. *Extension laissée inutilisable par la session précédente* : permission trop large dans `manifest.json`, sondage statut redondant dans `floating_bar_ui.js`, fermeture de port sur délai transitoire dans `background.js` et erreurs runtime non consommées dans `popup.js` et `git_panel.js`.
-    2. *Comptage et découpage* : dépassement temporaire du plafond de `250` lignes sur `ChromeAI/chat_injector.js` (`265` puis `251` lignes avant ajustement à `246` lignes).
-    3. *Fusion de blocs* : livraisons initiales avec plusieurs blocs longs dans une même réponse.
-    4. *Consigne prématurée* : demande de rechargement de l'extension avant la fin des tests et de l'assemblage.
-  - **Non-respect découpage <= 75 lignes (`2`)** : débordements sur `floating_bar_ui.js` (`3/3`) et `chat_injector.js` (`4/4`) avant re-découpage en 4 parties courtes.
-  - **Tests KO — vrai bug (`2`)** : régressions temporaires dans `chat_injector.js` et `background.js` (seuil de tolérance d'échecs statut), corrigées.
+    1. *Régression héritée de la session précédente* : le commit précédent avait introduit une tempête CPU et des plantages/redémarrages répétés de l'extension (`<all_urls>` dans `manifest.json`, polling `REFRESH_STATUS` redondant dans `floating_bar_ui.js`, fermeture de `lifecyclePort` sur timeout transitoire dans `background.js`, et `Unchecked runtime.lastError` dans `popup.js`/`git_panel.js`), rendant l'extension temporairement inopérante.
+    2. *Erreurs de comptage de lignes et découpage* : dépassement du plafond de `250` lignes sur `ChromeAI/chat_injector.js` (`265` puis `251` lignes avant ajustement à `246` lignes) et mauvaise estimation des longueurs de blocs `FILE_PART`.
+    3. *Fusion de blocs dans une même réponse / appel outil visible* : livraisons initiales avec plusieurs blocs longs et un appel `python_interpreter` visible dans le chat.
+    4. *Consigne de rechargement prématurée* : demande de recharger l'extension dans `chrome://extensions` **avant** l'exécution des tests unitaires et avant la fin d'assemblage des fichiers.
+  - **Non-respect découpage <= 75 lignes (`2`)** : débordements sur `floating_bar_ui.js | 3/3` et `chat_injector.js | 4/4` avant re-découpage en 4 parties courtes.
+  - **Tests KO — vrai bug (`2`)** : régression temporaire dans `chat_injector.js` (`extension_deepseek.test.js`) et dans `background.js` (`MAX_CONSECUTIVE_STATUS_FAILURES` passé à `6` au lieu de `3` dans `extension_security_and_start.test.js`), toutes deux corrigées.
 
-## Session 2026-12-09 15:00 — Stabilisation Cycle ON (3.51, 3.52, 3.53), limites de quota & plafond 250 lignes (`tools`, durée : ~31 min)
-- **IA** : Assistant IA Web — **Durée** : ~31 min (14:29 – 15:00)
+## Session 2026-12-09 15:00 — Stabilisation Cycle ON (3.51, 3.52, 3.53), limites de débit IA et dépassements 250 lignes (`tools`, durée : ~31 min)
+- **IA** : Google AI Mode (Gemini) — **Durée** : ~31 min (14:29 – 15:00)
 - **Réorientations & écarts constatés** :
-  - **Tests KO — vrai bug (`2`)** : verrouillage par compteur de tours bloquant un envoi légitime sur nœud DOM réutilisé (`extension_automation.test.js`) et priorité des règles dans `cycle_directives.js`.
-  - **Non-respect découpage <= 75 lignes (`4`)** : livraisons partielles de `cycle_directives.js` et `cycle_automation.js` dépassant le plafond par bloc et provoquant des erreurs de syntaxe avant re-découpage en 5 parties.
-  - **Dérive fonctionnelle / UX (`5`)** : estimation approximative du cumul de lignes sur `cycle_automation.js` (`266` puis `259` lignes avant réduction à `246` lignes) et présence d'une balise de fin dans un commentaire de test.
-  - **Plantages IA (`1`)** : atteinte de la limite horaire de requêtes côté fournisseur en cours de session (tâche **3.59** créée).
-  - **Code compacté / illisible (`1`)** : tassement de méthodes sur une seule ligne dans `cycle_automation.js` avant remise en forme aérée.
+  - **Tests KO — vrai bug (`2`)** :
+    1. Verrouillage initial par compteur `turnSnap.count <= lastContinueTurnCount` bloquant un légitime `Continue` lorsque le DOM conserve le même nœud de tour mis à jour (`extension_automation.test.js`), corrigé en comparant uniquement l'empreinte `turnKey`.
+    2. Ordre des règles dans `CycleDirectivesHelper.detectDirective` faisant matcher `partie\w*` (`resend_inquiry`) avant `hasExplicitContinueInvite` sur *« Veux-tu que je te livre maintenant les parties suivantes... »*.
+  - **Non-respect découpage <= 75 lignes (`4`)** : livraisons partielles de `cycle_directives.js` (`1/2..3/3`) et `cycle_automation.js` (`1/4..4/4` puis `4/4` à `87`–`89` lignes) provoquant des erreurs `SyntaxError: Unexpected end of input` et obligeant à re-découper en `1/5..5/5`.
+  - **Dérive fonctionnelle / UX — Dépassements répétés du plafond de 250 lignes (`5`)** :
+    - *Cause racine observée* : lors d'une livraison multi-parties (`1/5..5/5`), l'IA a estimé de tête le total des lignes au lieu d'additionner exactement chaque bloc (`51 + 58 + 58 + 45 + 41 = 253` lignes + jonctions = `259` lignes > `250`), et a réutilisé des blocs `1/4..3/4` plus longs lors d'un re-découpage partiel (`266` -> `268` -> `261` -> `259` -> `259` lignes avant de descendre à `246` lignes), entraînant **5 aller-retours** sur `ChromeAI/cycle_automation.js`.
+    - *Autre écart capturé* : insertion de la balise littérale `=== END_FILE ===` dans un commentaire de `extension_cycle_google_ai.test.js`, interprétée comme fin de bloc par `watch_clipboard`.
+  - **Plantages / Limite d'utilisation IA (`1`)** : blocage de génération côté fournisseur (*« Profitez d'un accès étendu au Mode IA — Votre limite d'utilisation sera réinitialisée à 14:54 CET »* / *« You've reached the request limit for AI responses right now »*) en cours de session, donnant lieu à la création de la tâche **3.59** (détection du bandeau, reprise automatique à l'heure annoncée et discussion sur le rythme d'envoi).
+  - **Code compacté / illisible (`1`)** : tassement sur une seule ligne des méthodes `triggerTestsOrAskMissing` et `onAutoTestRunResult` dans `ChromeAI/cycle_automation.js` pour passer sous le plafond de 250 lignes.
+## Session 2026-12-09 14:29 — Recherche inter-projets des fichiers cités (3.45) et recensement des défauts Cycle ON / pièce jointe (`tools`, durée : ~21 min)
+- **IA** : Google AI Mode (Gemini) — **Durée** : ~21 min (14:08 – 14:29)
+- **Réorientations & écarts constatés** :
+  - **Non-respect découpage <= 75 lignes (`1`)** : première tentative de livraison de `ChromeAI/file_request_detector.js` en 2 blocs dépassant 65 lignes, provoquant un débordement et une erreur de syntaxe corrigés par un découpage en 4 blocs courts.
+  - **Dérive fonctionnelle / UX (`2`)** : numérotation partielle initiale `1/2..2/2` sur `file_request_resolver.py` et dépassement temporaire du plafond de `250` lignes (`279` puis `251` lignes) sur `file_request_detector.js` avant ajustement à `241` lignes.
+  - **Plantages IA (`1`)** : interruption de génération côté fournisseur lors d'un tour `Continue` sur `file_request_detector.js`.
+  - **Code compacté / illisible (`1`)** : tassement de plusieurs instructions sur une même ligne dans `ChromeAI/file_request_detector.js` et `ChromeAI/tests/extension_cross_project_file_request.test.js` pour tenir sous le plafond de 250 lignes.
 
-## Session 2026-12-09 14:29 — Recherche inter-projets des fichiers cités (3.45) & recensement Cycle ON (`tools`, durée : ~21 min)
-- **IA** : Assistant IA Web — **Durée** : ~21 min (14:08 – 14:29)
+## Session 2026-12-09 14:08 — Déblocage complet de Cycle ON sur Google AI Mode et lots FILE_PART (3.40) (`tools`, durée : ~22 min)
+- **IA** : Google AI Mode (Gemini) — **Durée** : ~22 min (13:46 – 14:08)
 - **Réorientations & écarts constatés** :
-  - **Non-respect découpage <= 75 lignes (`1`)** : première livraison de `ChromeAI/file_request_detector.js` en 2 blocs dépassant 65 lignes, corrigée en 4 blocs courts.
-  - **Dérive fonctionnelle / UX (`2`)** : numérotation partielle initiale sur `file_request_resolver.py` et dépassement temporaire de `250` lignes (`279` -> `241` lignes) sur `file_request_detector.js`.
-  - **Plantages IA (`1`)** : interruption de génération côté fournisseur lors d'un tour automatique sur `file_request_detector.js`.
-  - **Code compacté / illisible (`1`)** : tassement d'instructions sur une ligne dans `file_request_detector.js` et son fichier de test.
+  - **Tests KO — vrai bug (`1`)** : première version de `areBlocksStabilized()` retournant `false` sur les objets blocs simulés sans propriété `el` ni `virtualRawCode` et dépassements initiaux du plafond de `250` lignes sur `cycle_automation.js` (`279` -> `242` lignes), corrigés par extraction des messages de sécurité dans `cycle_directives.js`.
 
-## Session 2026-12-09 14:08 — Déblocage complet de Cycle ON & lots FILE_PART (3.40) (`tools`, durée : ~22 min)
-- **IA** : Assistant IA Web — **Durée** : ~22 min (13:46 – 14:08)
+## Session 2026-12-09 12:46 — Recensement des cas de blocage Cycle ON (3.40), mise à jour des spécifications, prompt commit et plantages IA (`tools`, durée : ~18 min)
+- **IA** : Google AI Mode (Gemini) — **Durée** : ~18 min (12:28 – 12:46)
 - **Réorientations & écarts constatés** :
-  - **Tests KO — vrai bug (`1`)** : détection de stabilisation des blocs sur objets simulés sans nœud DOM et réduction de `cycle_automation.js` sous `250` lignes (`279` -> `242` lignes) par extraction vers `cycle_directives.js`.
+  - **Plantages IA (`2`)** : deux interruptions consécutives de génération côté fournisseur lors de la livraison multi-blocs (`4/5` et `5/5`) de `docs/TODO_3_POPINS_ET_WORKFLOW.md` contenant des balises littérales en texte Markdown, nécessitant un découpage bloc par bloc.
+  - **Non-respect découpage <= 75 lignes (`1`)** : livraison initiale de la partie `3/3` de `docs/TODO_3_POPINS_ET_WORKFLOW.md` sur `77` lignes (`> 75`), corrigée par un découpage en 4 puis 5 parties courtes.
+  - **Dérive fonctionnelle / UX (`1`)** : génération du message de commit `=== COMMIT_MESSAGE ===` en texte brut au lieu d'un bloc de code Markdown (` ```text ... ``` `), nécessitant l'ajout de la consigne explicite dans le prompt de commit (tâche `3.50`) et son retrait de `INSTRUCTIONS_IA.md`.
+## Session 2026-12-08 23:47 — Déblocage Cycle ON (3.40), transfert HTTP direct (3.38) et stabilité watcher multi-lots (3.47) (`tools`, durée : ~6 min)
+- **IA** : Google AI Mode (Gemini) — **Durée** : ~6 min (23:47 – 23:53)
+- **Réorientations & écarts constatés** :
+  - **Tests KO — vrai bug (`1`)** : double vérification de fermeture du navigateur exigeant deux appels externes consécutifs au lieu d'être effectuée en interne lors d'un seul contrôle, mettant en échec le test unitaire existant.
+  - **Tests KO — test à revoir (`1`)** : ajout d'un scénario supplémentaire dans un test cumulatif dépassant le plafond de 12 tours automatiques configuré sur l'instance partagée du contrôleur.
+
+## Session 2026-12-08 23:15 — Presse-papiers Win32 natif sans Tk, keep-alive et stabilisation des tests (`tools`, durée : ~31 min)
+- **IA** : Google AI Mode (Gemini) — **Durée** : ~31 min (23:15 – 23:46)
+- **Réorientations & écarts constatés** :
+  - **Format / Taille (`2`)** : livraison initiale de fragments > 65 lignes (doublon de découpage avant correction) et dépassement ponctuel à `251` lignes sur un module JS ramené sous `250` lignes.
+  - **Tests KO — test à revoir (`3`)** : boucle infinie sur itérateur fini dans un mock de scrutation presse-papiers, patch de `__file__` au lieu de `_SCRIPT_DIR` sur la lecture du jeton de session et assertion obsolète sur un compteur de tentatives Tk supprimé.
+
+## Session 2026-12-08 22:57 — Correctif multi-lecteurs Windows CI (`DesktopAppKit`)
+- **IA** : Google AI Mode (Gemini)
+- **Réorientations & écarts constatés** :
+  - **Tests KO — vrai bug (`1`)** : calcul de chemin relatif entre lecteurs Windows distincts (`C:` pour le répertoire temporaire et `D:` pour le dépôt sous GitHub Actions) provoquant une exception `ValueError` dans l'outil d'audit qualité, corrigé par repli vers le chemin absolu.
+
+## Session 2026-12-08 22:46 — Audit diff harmonisation UI & zoom (`DesktopAppKit`)
+- **IA** : Google AI Mode (Gemini)
+- **Réorientations & écarts constatés** :
+  - **Format / Taille (`1`)** : compression horizontale d'appels constructeurs et d'une compréhension de liste sur une seule ligne (> 180 caractères) dans le module de widgets, corrigée par remise en forme aérée multi-lignes.
+  - **Contexte / Oubli (`1`)** : mise à jour différée du contrat d'interface lors de l'ajout de nouvelles fonctions publiques de thème et du paramètre optionnel de hauteur de bouton, alignée lors de la revue du diff.
+
+## Session 2026-12-08 20:54 — Revue d'architecture et micro-décisions 3.38 à 3.40 (`tools`)
+- **IA** : Google AI Mode (Gemini)
+- **Réorientations & écarts constatés** :
+  - **Architecture / Code (`3`)** : trois propositions initiales erronées recadrées par l'utilisateur : repli inutile vers le presse-papiers si le serveur HTTP est injoignable, centralisation d'un projet global unique incompatibles avec le multi-onglets (alors que l'assemblage repose déjà sur les chemins préfixés), et alerte pré-export sans objet sur `.watch_clipboard/` ou des blocages avant écriture disque.
+  - **Format / Taille (`1`)** : plantage/coupure d'une réponse lors de la synthèse de l'historique des commits.
+  - **Micro-décision non validée (`1`)** : écriture anticipée dans les fichiers `TODO` avant validation explicite des options par l'utilisateur.
+
+## Session 2026-12-08 20:39 — Cycle ON autonome, latence réduite et reprise après plantage IA (`tools`)
+- **IA** : Google AI Mode (Gemini)
+- **Réorientations & écarts constatés** :
+  - **Format / Taille (`4`)** : dépassement ponctuel du plafond de `250` lignes sur `cycle_automation.js` (`252` lignes avant allègement) et 3 débordements lors de la copie de blocs Markdown contenant un tableau large.
+  - **Tests KO — vrai bug (`2`)** : double déclenchement des tests dans le même tick d'évaluation d'état et remise à zéro prématurée du compteur de plantages IA sur rejeu d'un ancien événement `[OK]`.
+  - **Tests KO — test à revoir (`2`)** : assertion en double conservée lors de la mise à jour d'un fragment de test et rejeu du même objet d'état dans une boucle de simulation.
+  - **Contexte / Oubli (`1`)** : oubli initial du cas sans prose finale derrière un bloc découpé en `[ATTENTE]` avant rappel de l'utilisateur.
