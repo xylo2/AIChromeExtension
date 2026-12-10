@@ -132,7 +132,8 @@ if (!window.__gmcInitialized && __gmcSupportedHost) {
     updateIndicators();
     setTimeout(() => { if (__gmcRuntimeAlive() && watcherState?.running) composerUi.mount(els.budgetPill, tokenBudget ? tokenBudget.formatBadgeState().level : "pass"); }, 80);
   }, svgPreview, tokenBudget, () => eventsCtrl?.auto?.notifyManualBlockCopy?.(), () => Boolean(eventsCtrl?.auto?.autoCycleEnabled));
-  const eventHistoryPanel = window.GmcEventHistoryPanelManager ? new window.GmcEventHistoryPanelManager(chatInjector, sendBgMessage, tokenBudget, () => blockManager.resetAutoSuiteQuota()) : null;
+  const eventHistoryPanel = window.GmcEventHistoryPanelManager ? new window.GmcEventHistoryPanelManager(chatInjector, sendBgMessage, tokenBudget, () => blockManager.resetAutoSuiteQuota(), (fp) => testActions.runSingleFileTest(fp)) : null;
+  if (blockManager) blockManager.onRunFileTest = (fp) => testActions.runSingleFileTest(fp);
   const todoPanel = window.GmcTodoPanelManager ? new window.GmcTodoPanelManager(chatInjector, tokenBudget, () => blockManager.resetAutoSuiteQuota(), sendBgMessage) : null;
   updateIndicators = () => {
     const running = Boolean(watcherState?.running);
@@ -171,7 +172,16 @@ if (!window.__gmcInitialized && __gmcSupportedHost) {
   document.addEventListener?.("keydown", (ev) => { if (ev.key === "Enter" && !ev.shiftKey && !ev.ctrlKey && !ev.altKey) { const inp = chatInjector?.findChatInputElement?.(); if (!inp || ev.target === inp || inp.contains?.(ev.target)) clearFileReqOnSend(); } }, true);
   document.addEventListener?.("click", (ev) => { const btn = ev.target?.closest?.("button, [role='button']"); if (btn && !btn.closest?.(".gmc-floating-bar, .gmc-file-req-bar") && /\b(?:envoyer|send|submit|ask|poser)\b/i.test(`${btn.getAttribute?.("aria-label") || ""} ${btn.getAttribute?.("title") || ""} ${btn.textContent || ""}`)) clearFileReqOnSend(); }, true);
   let ownStatusTimer = null;
-  const stopOrphanedInstance = () => { clearInterval(ownStatusTimer); chunkSender?.dispose(); clearTimeout(scanTimer); clearTimeout(settleScanTimer); fileRequestDetector?.resetCache?.(); try { ownObserver.disconnect(); } catch (_e) {} if (uiHelper) uiHelper.cleanupExtensionDom(blockManager); else window.__gmcInitialized = false; };
+  const stopOrphanedInstance = () => {
+    clearInterval(ownStatusTimer);
+    chunkSender?.dispose();
+    clearTimeout(scanTimer);
+    clearTimeout(settleScanTimer);
+    fileRequestDetector?.resetCache?.();
+    try { ownObserver.disconnect(); } catch (_e) {}
+    if (uiHelper) uiHelper.cleanupExtensionDom(blockManager);
+    else window.__gmcInitialized = false;
+  };
   floatingBar.setAttribute("data-gmc-live", "true");
   const refreshState = () => {
     if (!__gmcRuntimeAlive()) { floatingBar.removeAttribute("data-gmc-live"); stopOrphanedInstance(); return; }

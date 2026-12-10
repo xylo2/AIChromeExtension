@@ -16,7 +16,7 @@
   - Fichier découpé : `=== FILE_PART: <chemin> | K/N ===` … `=== END_FILE ===` (assemblage automatique dès que les parties `1..N` sont reçues et contiguës, quel que soit l'ordre d'arrivée ; conservation des fragments `.partK` existants à `N` constant ou lors d'un rehaussement de `N`, et purge uniquement si `N` diminue, sur reset ou sur erreur syntaxique).
   - Suppression : `=== DELETE_FILE: <chemin> ===` (sauvegarde `.prev` avant suppression ; refusée si le fichier est verrouillé).
 - **Contrôles d'intégrité** :
-  - Validation syntaxique immédiate avant écriture (Python via `ast.parse`, JSON via `json.loads`, JavaScript via `node --check`) et détection des troncatures (`...`, `pass` placeholder).
+  - Validation syntaxique immédiate avant écriture (Python via `ast.parse`, JSON via `json.loads`, JavaScript via `node --check`), détection des troncatures (`...`, `pass` placeholder), alerte préventive dès `210` lignes et blocage dur à `250` lignes (`3.73`, `2.2`) avec rappel de vérification de la méthode de comptage (sauts de ligne / outil Python), complétés dans `TestsRunner` par la détection des lignes compactées JS/PY (`3.6`).
   - Sauvegarde automatique `.prev` avant écrasement permettant la restauration ou l'affichage du diff unifié depuis l'extension.
   - Verrouillage par fichier (`.lock`) et mise en quarantaine (`.staged`) des fichiers reçus avant validation manuelle.
 

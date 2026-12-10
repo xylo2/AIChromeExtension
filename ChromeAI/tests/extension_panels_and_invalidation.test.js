@@ -122,7 +122,7 @@ test("Bouton 'git status et fermer' au vert, fermeture sur envoi échec, arrêt 
     setTimeout: () => 1, clearTimeout() {}, setInterval: () => 1, clearInterval() {}
   };
   vm.createContext(sandbox);
-  for (const mod of ["panel_drag_helper.js", "test_panel.js", "test_args_menu.js", "test_actions.js"]) {
+  for (const mod of ["panel_drag_helper.js", "test_panel.js", "test_args_menu.js", "test_actions_helper.js", "test_actions.js"]) {
     vm.runInContext(fs.readFileSync(path.join(EXTENSION_DIR, mod), "utf-8"), sandbox);
   }
 

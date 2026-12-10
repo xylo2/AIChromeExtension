@@ -7,11 +7,12 @@
  */
 class EventHistoryPanelManager {
   /** Initialise les dépendances d'injection, de budget et d'envoi au service worker. */
-  constructor(chatInjector, sendBgMessage, tokenBudget = null, onBeforeSend = null) {
+  constructor(chatInjector, sendBgMessage, tokenBudget = null, onBeforeSend = null, onRunFileTest = null) {
     this.chat = chatInjector;
     this.sendBgMessage = sendBgMessage;
     this.budget = tokenBudget;
     this.onBeforeSend = onBeforeSend;
+    this.onRunFileTest = onRunFileTest;
     this.panelEl = null;
     this.headerEl = null;
     this.listEl = null;
@@ -154,6 +155,9 @@ class EventHistoryPanelManager {
     }
     const btnBox = document.createElement("div"); btnBox.className = "gmc-event-row-actions";
     if (hasPrev) btnBox.appendChild(this.makeRowActionBtn("↩️ Restaurer", "Restaurer la sauvegarde .prev précédente", () => this.triggerEntryAction("RESTORE_FILE_PREV", subj)));
+    if (!isBad && typeof this.onRunFileTest === "function" && /\.(?:py|js)$/i.test(subj)) {
+      btnBox.appendChild(this.makeRowActionBtn("🧪 Tester ce fichier", "Exécuter le test ciblé sur ce fichier", () => this.onRunFileTest(subj)));
+    }
     btnBox.append(
       this.makeRowActionBtn("🔄 Réinitialiser", "Réinitialiser l'état et purger les parties en cache", () => this.triggerEntryAction("RESET_FILE_EVENT", subj)),
       this.makeRowActionBtn("🚫 Ignorer", "Ignorer cette entrée (faux fichier)", () => this.triggerEntryAction("IGNORE_FILE_EVENT", subj)),
@@ -187,6 +191,21 @@ class EventHistoryPanelManager {
     }
   }
 
+  /** Construit les questions et consignes de découpage pour les fichiers dépassant 250 lignes. */
+  buildSizeQuestions(broken) {
+    const out = [];
+    for (const ev of broken) {
+      if (!/^\[TAILLE\]/i.test(String(ev || "").trim())) continue;
+      const file = this.extractEventSubject(ev) || "ce fichier";
+      const count = ev.match(/\((\d+)\s+lignes/i)?.at(1) || "> 250";
+      out.push(`Pourquoi as-tu envoyé le fichier \`${file}\` à ${count} lignes alors que le maximum autorisé est 250 lignes ?`);
+    }
+    if (out.length > 0) {
+      out.push("Vérifie ta méthode de comptage des lignes (compte les sauts de ligne réels ou utilise un outil Python plutôt qu'une estimation), puis découpe les fichiers trop gros en créant des classes dans d'autres fichiers.");
+    }
+    return out;
+  }
+
   /** Transmet à l'IA les fichiers non fonctionnels sans fermer automatiquement la popin. */
   sendNonFunctionalToAi(watcherState) {
     const broken = this.extractNonFunctionalStatuses(this.getLatestByFile(watcherState));
@@ -196,6 +215,7 @@ class EventHistoryPanelManager {
     const dispatchPrompt = (syntaxErr) => {
       const lines = ["Statuts non fonctionnels ou fichiers trop volumineux détectés :", ticks + "text", broken.join("\n"), ticks];
       if (syntaxErr?.file) lines.push(`Détail dans \x60${syntaxErr.file}\x60 (${syntaxErr.message || ""}) :`, ticks + "text", String(syntaxErr.snippet || ""), ticks);
+      lines.push(...this.buildSizeQuestions(broken));
       lines.push("Peux-tu corriger, compléter ou découper les fichiers concernés (max 250 lignes/fichier) ?");
       const prompt = lines.join("\n");
       this.budget?.recordPayload?.(prompt);

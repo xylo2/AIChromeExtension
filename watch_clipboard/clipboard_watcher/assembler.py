@@ -32,6 +32,7 @@ class FileAssembler:
 
     FILE_HEADER_PATTERN: str = r"(?m)^[ \t]*(?:(?:#|//)\s*)?=== (FILE|FILE_PART|DELETE_FILE):\s*(.+?)\s*===[ \t]*"
     MAX_SOURCE_LINES: int = 250
+    WARN_SOURCE_LINES: int = 210
 
     def __init__(self, base_dir: str, config: WatcherConfig) -> None:
         """Initialise les répertoires racine et cache miroir de l'assembleur."""

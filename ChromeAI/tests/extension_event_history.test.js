@@ -32,7 +32,7 @@ test("EventHistoryPanelManager affiche le dernier statut par fichier, le diff .p
     setTimeout: () => 1, clearTimeout() {}
   };
   vm.createContext(sandbox);
-  for (const mod of ["floating_bar_ui.js", "event_history_panel.js", "test_panel.js", "test_actions.js", "content_events.js"]) {
+  for (const mod of ["floating_bar_ui.js", "event_history_panel.js", "test_panel.js", "test_actions_helper.js", "test_actions.js", "content_events.js"]) {
     vm.runInContext(fs.readFileSync(path.join(EXTENSION_DIR, mod), "utf-8"), sandbox);
   }
   const pillSynth = sandbox.window.GmcFloatingBarUiHelper.formatCleanEventPill({ hasSyntaxError: true, lastEvent: "[SYNTAXE] secret_file.py (ligne 1)" });
@@ -69,7 +69,8 @@ test("EventHistoryPanelManager affiche le dernier statut par fichier, le diff .p
       cb({ ok: true, last_event: rem.at(-1) || null, recent_events: rem });
     }
   };
-  const historyPanel = new sandbox.window.GmcEventHistoryPanelManager(fakeChat, sendBg);
+  const testedFiles = [];
+  const historyPanel = new sandbox.window.GmcEventHistoryPanelManager(fakeChat, sendBg, null, null, (fp) => testedFiles.push(fp));
   const els = {
     statusPill: makeNode(), autoSyntaxBtn: makeNode(), autoTestBtn: makeNode(),
     eventPill: makeNode(), testsBtn: makeNode(), rerunFailedBtn: makeNode(),
@@ -95,6 +96,9 @@ test("EventHistoryPanelManager affiche le dernier statut par fichier, le diff .p
   const lastRow = historyPanel.listEl.children.at(2);
   assert.equal(lastRow.children.at(0).textContent, "✅ [COMPLET] a.py (2/2) [🔍 .prev]");
   assert.equal(lastRow.children.at(1).children.at(0).textContent, "↩️ Restaurer");
+  assert.equal(lastRow.children.at(1).children.at(1).textContent, "🧪 Tester ce fichier");
+  lastRow.children.at(1).children.at(1).listeners.click({ stopPropagation() {} });
+  assert.deepEqual(testedFiles, ["a.py"]);
   assert.ok(historyPanel.sendBtnEl.textContent.includes("(2)"));
 
   lastRow.children.at(0).listeners.click({ stopPropagation() {} });
@@ -121,4 +125,13 @@ test("EventHistoryPanelManager affiche le dernier statut par fichier, le diff .p
 
   historyPanel.panelEl.children.at(2).children.at(1).listeners.click({ stopPropagation() {} });
   assert.equal(bodyChildren.length, 0);
+
+  historyPanel.sendNonFunctionalToAi({
+    recentEvents: ["[TAILLE] app/big.py (275 lignes > 250)"],
+    lastEvent: "[TAILLE] app/big.py (275 lignes > 250)"
+  });
+  assert.equal(prompts.length, 1);
+  assert.ok(prompts[0].txt.includes("Pourquoi as-tu envoyé le fichier `app/big.py` à 275 lignes alors que le maximum autorisé est 250 lignes ?"));
+  assert.ok(prompts[0].txt.includes("méthode de comptage des lignes"));
+  assert.ok(prompts[0].txt.includes("créant des classes dans d'autres fichiers"));
 });

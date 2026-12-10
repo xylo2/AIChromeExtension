@@ -1,0 +1,17 @@
+{
+  "agentMode": "accept-edits",
+  "permissions": {
+    "allow": [
+      "read_file(..)",
+      "command(.venv\\Scripts\\python.exe -u -m unittest)",
+      "command(.venv\\Scripts\\python.exe -u run_all_tests.py)",
+      "command(git diff --stat && git log -n 5 --oneline)",
+      "command(node --test ChromeAI/tests/extension_git_docs_workflow.test.js)",
+      "command(Test-Path ..\\TestsRunner)",
+      "command(Get-ChildItem -Path ..\\TestsRunner\\src\\tests_runner -Name)",
+      "command(rg -n \"Tester ce fichier\" .)",
+      "command(rg -n \"FAIL:|ERROR:|->|shortDescription\" ..\\TestsRunner\\src\\tests_runner test_action)",
+      "command(agy --help)"
+    ]
+  }
+}

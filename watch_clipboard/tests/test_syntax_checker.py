@@ -84,6 +84,27 @@ class TestSyntaxCheckerAndIntegration(unittest.TestCase):
             self.assertIsNone(asm.last_syntax_error)
             self.assertTrue(os.path.isfile(os.path.join(tmp_dir, "app", "broken.py")))
 
+    def test_line_limit_warn_210_and_block_250(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp_dir:
+            cfg = WatcherConfig(config_path="missing.ini")
+            asm = FileAssembler(base_dir=tmp_dir, config=cfg)
+
+            body_215 = "\n".join(f"x_{i} = {i}" for i in range(215))
+            asm.process_text(f"=== FILE: app/warn_215.py ===\n{body_215}\n")
+            self.assertIsNotNone(asm.last_event)
+            assert asm.last_event is not None
+            self.assertTrue(asm.last_event.startswith("[OK] app/warn_215.py"))
+            self.assertIn("215 lignes >= 210/250", asm.last_event)
+            self.assertIn("méthode de comptage", asm.last_event)
+
+            body_255 = "\n".join(f"y_{i} = {i}" for i in range(255))
+            asm.process_text(f"=== FILE: app/over_255.py ===\n{body_255}\n")
+            self.assertIsNotNone(asm.last_event)
+            assert asm.last_event is not None
+            self.assertTrue(asm.last_event.startswith("[TAILLE] app/over_255.py"))
+            self.assertIn("255 lignes > 250", asm.last_event)
+            self.assertIn("méthode de comptage", asm.last_event)
+
 
 if __name__ == "__main__":
     unittest.main()

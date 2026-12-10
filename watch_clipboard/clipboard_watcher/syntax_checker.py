@@ -17,6 +17,7 @@ class SyntaxChecker:
     """Vérifie troncatures, syntaxe et plafond de lignes des fichiers assemblés."""
 
     SIZE_CHECK_EXTS: tuple[str, ...] = (".py", ".js", ".css", ".html")
+    WARN_SOURCE_LINES: int = 210
     TRUNC_CHECK_EXTS: tuple[str, ...] = (
         ".py", ".js", ".ts", ".jsx", ".tsx", ".css", ".html", ".sql", ".sh", ".bat", ".ps1",
     )
@@ -74,10 +75,10 @@ class SyntaxChecker:
             for ln_no in range(start, end + 1)
         )
     @classmethod
-    def check_line_limit(
-        cls, target_path: str, rel_display: str, max_lines: int = 250, encoding: str = "utf-8"
+    def count_source_lines(
+        cls, target_path: str, rel_display: str, encoding: str = "utf-8"
     ) -> Optional[int]:
-        """Retourne le nombre de lignes si un fichier applicatif dépasse max_lines."""
+        """Retourne le nombre de lignes d'un fichier applicatif contrôlé, sinon None."""
         parts = [p.lower() for p in rel_display.split("/")]
         fname = parts[-1] if parts else ""
         if "tests" in parts or fname.startswith("test_") or fname.endswith(".test.js"):
@@ -86,10 +87,17 @@ class SyntaxChecker:
             return None
         try:
             with open(target_path, "r", encoding=encoding, errors="replace") as f_in:
-                count = len(f_in.read().splitlines())
-            return count if count > max_lines else None
+                return len(f_in.read().splitlines())
         except OSError:
             return None
+
+    @classmethod
+    def check_line_limit(
+        cls, target_path: str, rel_display: str, max_lines: int = 250, encoding: str = "utf-8"
+    ) -> Optional[int]:
+        """Retourne le nombre de lignes si un fichier applicatif dépasse max_lines."""
+        count = cls.count_source_lines(target_path, rel_display, encoding=encoding)
+        return count if count is not None and count > max_lines else None
 
     @classmethod
     def _check_js_syntax(cls, file_path: str, rel_path: str, source: str) -> Optional[Dict[str, object]]:
@@ -142,14 +150,42 @@ class SyntaxChecker:
         print(safe_msg, flush=flush)
 
     @classmethod
+    def _record_size_status(
+        cls, assembler: Any, target_path: str, rel_display: str, ok_tag: str, ok_detail: str
+    ) -> None:
+        """Contrôle les seuils préventif (210) et bloquant (250) puis journalise l'événement."""
+        encoding: str = assembler.config.encoding
+        line_count = cls.count_source_lines(target_path, rel_display, encoding=encoding)
+        warn_lines: int = getattr(assembler, "WARN_SOURCE_LINES", cls.WARN_SOURCE_LINES)
+        if line_count is not None and line_count > assembler.MAX_SOURCE_LINES:
+            detail_msg: str = (
+                f"{line_count} lignes > {assembler.MAX_SOURCE_LINES} — "
+                "vérifie ta méthode de comptage (sauts de ligne / outil Python)"
+            )
+            assembler._record_event("TAILLE", target_path, detail_msg)
+            cls._safe_print(f"[TAILLE] {target_path} ({detail_msg})")
+            return
+        if line_count is not None and line_count >= warn_lines:
+            warn_msg: str = (
+                f"⚠️ {line_count} lignes >= {warn_lines}/{assembler.MAX_SOURCE_LINES} — "
+                "vérifie ta méthode de comptage (sauts de ligne / outil Python)"
+            )
+            merged_detail: str = f"{ok_detail} | {warn_msg}" if ok_detail else warn_msg
+            assembler._record_event(ok_tag, target_path, merged_detail)
+            cls._safe_print(f"[ALERTE TAILLE] {target_path} ({warn_msg})")
+            return
+        assembler._record_event(ok_tag, target_path, ok_detail)
+        suffix: str = f" ({ok_detail})" if ok_detail else ""
+        cls._safe_print(f"[{ok_tag}] {target_path}{suffix}")
+
+    @classmethod
     def verify_written_file(
         cls, assembler: Any, target_path: str, ok_tag: str = "OK", ok_detail: str = ""
     ) -> None:
         """Exécute la validation syntaxique et taille d'un fichier écrit et met à jour assembler."""
         sep_back: str = chr(92)
         rel_display: str = os.path.relpath(target_path, assembler.base_dir).replace(sep_back, "/")
-        encoding: str = assembler.config.encoding
-        err = cls.check_file(target_path, rel_display, encoding=encoding)
+        err = cls.check_file(target_path, rel_display, encoding=assembler.config.encoding)
         if err is not None:
             assembler._purge_file_cache(rel_display)
             assembler.last_syntax_error = err
@@ -158,11 +194,4 @@ class SyntaxChecker:
             return
         if assembler.last_syntax_error and assembler.last_syntax_error.get("file") == rel_display:
             assembler.last_syntax_error = None
-        over_lines = cls.check_line_limit(target_path, rel_display, assembler.MAX_SOURCE_LINES, encoding)
-        if over_lines is not None:
-            assembler._record_event("TAILLE", target_path, f"{over_lines} lignes > {assembler.MAX_SOURCE_LINES}")
-            cls._safe_print(f"[TAILLE] {target_path} ({over_lines} lignes > {assembler.MAX_SOURCE_LINES})")
-            return
-        assembler._record_event(ok_tag, target_path, ok_detail)
-        suffix: str = f" ({ok_detail})" if ok_detail else ""
-        cls._safe_print(f"[{ok_tag}] {target_path}{suffix}")
+        cls._record_size_status(assembler, target_path, rel_display, ok_tag, ok_detail)

@@ -179,6 +179,10 @@ class BlockControlsUiHelper {
     item.placeholderPurgeBtn = this.createPurgeBtn(item, (it) => mgr.copyAndPurgeSingle(it), (it) => mgr.captureTargetSnapshot?.(it));
     item.batchBtn = this.createCardActionBtn("gmc-batch-purge-btn gmc-header-batch-btn", "📋 Copier & purger", "Copier et purger ce bloc et les suivants", () => mgr.copyAndPurgeFrom(item));
     actionsEl.append(item.toggleBtn, item.downloadBtn, item.verifyBtn, item.placeholderPurgeBtn);
+    if (typeof mgr?.onRunFileTest === "function" && /(?:\.test\.(?:js|mjs|cjs|ts)|(?:^|\/)test_[^/]+\.py)$/i.test(headerName)) {
+      item.testFileBtn = this.createCardActionBtn("gmc-test-file-btn", "🧪 Tester ce fichier", "Exécuter ce fichier de test", () => mgr.onRunFileTest(headerName));
+      actionsEl.appendChild(item.testFileBtn);
+    }
     mainRow.append(labelEl, actionsEl); placeholderEl.append(mainRow, groupListEl); return item;
   }
 

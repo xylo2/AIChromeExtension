@@ -37,7 +37,7 @@ test("TestActionsController gère les options CLI, verrouille --no-clipboard, fa
     setTimeout: () => 1, clearTimeout() {}, setInterval: () => 1, clearInterval() {}
   };
   vm.createContext(sandbox);
-  for (const mod of ["test_panel.js", "test_args_menu.js", "test_actions.js"]) {
+  for (const mod of ["test_panel.js", "test_args_menu.js", "test_actions_helper.js", "test_actions.js"]) {
     vm.runInContext(fs.readFileSync(path.join(EXTENSION_DIR, mod), "utf-8"), sandbox);
   }
   const testsBtn = makeNode("BUTTON");
@@ -126,7 +126,7 @@ test("TestActionsController bloque tout lancement de tests tant qu'un fichier es
     setTimeout: () => 1, clearTimeout() {}, setInterval: () => 1, clearInterval() {}
   };
   vm.createContext(sandbox);
-  for (const mod of ["test_panel.js", "test_args_menu.js", "test_actions.js"]) {
+  for (const mod of ["test_panel.js", "test_args_menu.js", "test_actions_helper.js", "test_actions.js"]) {
     vm.runInContext(fs.readFileSync(path.join(EXTENSION_DIR, mod), "utf-8"), sandbox);
   }
   const testsBtn = makeNode();
@@ -162,4 +162,31 @@ test("TestActionsController bloque tout lancement de tests tant qu'un fichier es
   assert.equal(testsBtn.disabled, false);
   ctrl.startTestExecution(false, true, []);
   assert.equal(bgMsgs.filter((m) => m.type === "START_PROJECT_TESTS").length, 1);
+
+  assert.deepEqual(
+    Array.from(ctrl.extractFailedTestNames("FAIL: test_alpha (mod.TestA) -> Commentaire ignoré\n✖ test_beta (2.1ms)")),
+    ["test_alpha (mod.TestA)", "test_beta"]
+  );
+  assert.deepEqual(
+    Array.from(sandbox.window.GmcTestActionsHelper.stripCoverageArgs(["--no-clipboard", "--coverage-file", "cov.txt", "--coverage-file=x.txt", "-v"])),
+    ["--no-clipboard", "-v"]
+  );
+  const covBtn = makeNode("BUTTON");
+  const covCtrl = new sandbox.window.GmcTestActionsController(
+    { insertTestResults: () => true },
+    (msg, cb) => { bgMsgs.push(msg); if (msg.type === "START_PROJECT_TESTS") cb({ ok: true }); },
+    (btn, _st, lbl) => { if (lbl) btn.textContent = lbl; },
+    { testsBtn: makeNode("BUTTON"), rerunFailedBtn: makeNode("BUTTON"), coverageBtn: covBtn },
+    () => watcherSt,
+    () => {}
+  );
+  covCtrl.finalizeTestRun({ ok: true, passed: false, output: "COUVERTURE GLOBALE : 61.2%\nÉCHEC COUVERTURE < 85%" });
+  assert.equal(covCtrl.isCoverageOnlyFailure, true);
+  assert.equal(covCtrl.lastFailedTests.length, 0);
+  covCtrl.renderCoverageIndicator();
+  assert.equal(covBtn.style.display, "inline-flex");
+  assert.ok(covBtn.textContent.includes("Couverture insuffisante"));
+  covCtrl.runSingleFileTest("watch_clipboard/tests/test_syntax_checker.py");
+  const singleMsg = bgMsgs.filter((m) => m.type === "START_PROJECT_TESTS").at(-1);
+  assert.deepEqual(Array.from(singleMsg.failedTests), ["test_syntax_checker.py"]);
 });
