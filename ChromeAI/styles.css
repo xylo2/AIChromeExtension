@@ -65,8 +65,9 @@
 .gmc-project-select:hover { background: #1e293b; }
 .gmc-floating-bar button:focus-visible, .gmc-project-select:focus-visible { outline: 2px solid #38bdf8; outline-offset: 2px; }
 
-.gmc-composer-quick-group { display: inline-flex; align-items: center; gap: 4px; margin-left: 6px; vertical-align: middle; }
-.gmc-composer-below { display: flex; justify-content: flex-start; margin: 4px 0 0 0; }
+.gmc-composer-quick-group { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 4px; margin-left: 6px; vertical-align: middle; max-width: 100%; }
+.gmc-composer-below { display: flex; flex-wrap: wrap; justify-content: flex-start; align-items: center; gap: 4px; margin: 6px 0 0 0; width: 100%; }
+.gmc-budget-inline-right { margin-left: auto; }
 .gmc-composer-btn {
   display: inline-flex; align-items: center; gap: 3px; height: 26px; padding: 2px 9px;
   border-radius: 999px; border: 1px solid rgba(100, 116, 139, 0.55);

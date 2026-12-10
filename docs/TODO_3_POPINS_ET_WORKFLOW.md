@@ -1,9 +1,11 @@
 # Lot 3 — Ergonomie des popins, tests, workflow Git & jauge T6
 
-- [ ] **3.62 [PURGE CACHE `.watch_clipboard` SUR RÉCEPTION `1/N` À `N` CONSTANT]**
-  (`watch_clipboard/clipboard_watcher/part_assembler.py`, `watch_clipboard/tests/test_part_batch_reset.py`) :
-  - *Constat terrain (2026-12-10)* : lorsqu'un fichier est renvoyé en `1/N` avec le **même `N`** qu'une livraison précédente (`old_sig == new_sig`), `_should_purge_previous_parts` retourne `False` et conserve les anciens `.part2..partN`, déclenchant immédiatement un faux `[COMPLET]` dès la réception de `1/N` avec des fragments périmés.
-  - *Attendus* : purger systématiquement les anciens `.partK` dès qu'une partie `1/N` (`part_num == 1`) est reçue (tout en préservant les parties déjà reçues lors de la réémission d'une partie isolée `k > 1`), et couvrir par test unitaire.
+- [ ] **3.63 [RELANCE TESTS KO — GESTION TESTS NODE.JS & OPTIONS CLI]**
+  (`ChromeAI/test_actions.js`, `ChromeAI/test_args_menu.js`, `TestsRunner`) :
+  - *Constat terrain (2026-12-10)* : lors d'un échec de tests Node.js (`ChromeAI/tests/*.test.js`), `--failed-tests` pré-coche les titres descriptifs complets des tests JS (`✖ ...`) alors que `TestsRunner` / `node --test` ne peut pas relancer ces tests JS via `--failed-tests` (et conserve des options comme `--coverage-file coverage.txt` issues d'un lancement précédent).
+  - *Attendus* :
+    1. Distinguer les échecs Python (`unittest`) des échecs Node.js (`node --test`) ou transmettre un filtre `--test-name-pattern` / chemin de fichier `.test.js` compatible avec `TestsRunner`.
+    2. Éviter d'afficher `--failed-tests` avec des libellés inexploitables ou d'hériter d'un `--coverage-file` parasite lors d'une relance ciblée KO.
 - [ ] **3.60 [BOUTON `📎 Joindre` SANS EFFET PUIS DISPARU]**
   (`ChromeAI/file_request_detector.js`, `ChromeAI/file_attacher.js`,
   `ChromeAI/tests/extension_file_request.test.js`) :
@@ -45,12 +47,6 @@
   - *Micro-décision à trancher avant implémentation* :
     - **Option A (Recommandée)** : remplacer l'action de `Afficher` après purge par **`📄 Voir disque`** (lecture via `READ_SAVED_FILE` / `GET /read-file`) dans une popin mobile déplaçable.
     - **Option B** : masquer/supprimer purement et simplement le bouton `Afficher` dès que le bloc ou la ligne de groupe est marqué comme purgé.
-- [ ] **3.34 [SUPPRESSION BOUTON COMMIT COMPOSER] Retirer `💬 Générer commit` de la barre de conversation**
-  (`ChromeAI/composer_ui.js`, `ChromeAI/composer_buttons.js`, `ChromeAI/content.js`,
-  `ChromeAI/content_events.js`, `ChromeAI/floating_bar_ui.js`,
-  `ChromeAI/tests/extension_git_docs_workflow.test.js`,
-  `ChromeAI/tests/extension_budget_guided.test.js`) :
-  - *Attendus* : supprimer l'action guidée `commit_msg` de `ComposerQuickButtonsManager` et conserver uniquement `💬 Message de commit` dans la barre flottante.
 - [ ] **3.6 [DÉTECTION LIGNES COMPACTÉES JS/PY] Détecter le code compressé pendant les tests**
   (`TestsRunner` / `check_code_rules.py`) :
   - *Attendus* : détecter pendant les tests (Python et JavaScript) toute ligne compactant plusieurs instructions (`;`), les blocs `if/for/while` sans retour à la ligne ou les lignes dépassant un seuil strict de longueur/densité.
@@ -62,10 +58,6 @@
   (`ChromeAI/content.js`, `ChromeAI/background.js`, `ChromeAI/bg_routes.js`,
   `watch_clipboard/clipboard_watcher/http_routes.py`) :
   - *Attendus* : conserver le projet sélectionné par onglet (`sessionStorage`) et rendre `/status` ainsi que l'assemblage strictement agnostiques du projet sélectionné.
-- [ ] **3.33 [COMPOSER CHEVAUCHEMENT] Éviter le chevauchement pastille / boutons rapides**
-  (`ChromeAI/composer_ui.js`, `ChromeAI/styles.css`,
-  `ChromeAI/tests/extension_composer_attacher.test.js`) :
-  - *Attendus* : basculer automatiquement en rangée dédiée `.gmc-composer-below` dès que la largeur est contrainte ou qu'une puce native est présente (`flex-wrap: wrap`).
 - [ ] **3.27 [TESTS CIBLÉS] Bouton d'exécution unitaire depuis le suivi watcher**
   (`ChromeAI/event_history_panel.js`, `ChromeAI/test_actions.js`,
   `watch_clipboard/clipboard_watcher/test_runner_api.py`, `TestsRunner`) :

@@ -20,6 +20,7 @@ test("ComposerQuickButtonsManager affiche l'indicateur de tokens près du micro 
     classList: { set: new Set(), add(c) { this.set.add(c); }, remove(c) { this.set.delete(c); }, toggle(c, f) { f ? this.set.add(c) : this.set.delete(c); }, contains(c) { return this.set.has(c); } },
     getBoundingClientRect() { return { top: this.rectTop, height: 40 }; },
     getAttribute() { return ""; }, closest() { return null; }, remove() { this.removed = true; this.parentElement = null; },
+    appendChild(node) { node.parentElement = this; node.isConnected = true; this.children.push(node); return node; },
     querySelectorAll(sel) {
       if (!sel.includes("button")) return [];
       const res = [];
@@ -64,6 +65,15 @@ test("ComposerQuickButtonsManager affiche l'indicateur de tokens près du micro 
   assert.equal(mgr.tokenPillEl.parentElement, bottomToolbar);
   assert.equal(mgr.tokenPillEl.nextSibling, micBtn);
   assert.equal(composerBox.classList.contains("gmc-composer-budget-green"), true);
+
+  // Cas 3.33 : pièce jointe présente -> micro masqué, seul + présent : la pastille ne doit pas se coller à gauche de +
+  wireParent(bottomToolbar, [plusPillShell]);
+  mgr.mount();
+  assert.equal(bottomToolbar.children.at(0), plusPillShell);
+  assert.equal(mgr.tokenPillEl.parentElement, mgr.groupEl);
+  assert.equal(mgr.tokenPillEl.classList.contains("gmc-budget-inline-right"), true);
+
+  wireParent(bottomToolbar, [plusPillShell, micBtn]);
   budget.recordPayload("x".repeat(1600000));
   mgr.mount();
   assert.equal(composerBox.classList.contains("gmc-composer-budget-orange"), true);
@@ -73,7 +83,6 @@ test("ComposerQuickButtonsManager affiche l'indicateur de tokens près du micro 
   mgr.mount();
   assert.equal(composerBox.classList.contains("gmc-composer-budget-red"), true);
 });
-
 test("ChatInjector protège la saisie utilisateur via file d'attente interactive, bloque micro/+ et gère les pièces jointes", () => {
   const captureListeners = {};
   const scheduledTimers = [];

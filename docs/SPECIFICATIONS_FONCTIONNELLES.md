@@ -13,7 +13,7 @@
   2. **Presse-papiers système** : surveillance continue en mémoire (`win32_clipboard.py` via Win32 natif sous Windows ou `tkinter` sous Unix/macOS) pour la copie manuelle autonome hors extension, avec restauration immédiate du contenu utilisateur précédent.
 - **Format des blocs** :
   - Fichier complet : `=== FILE: <chemin> ===` … `=== END_FILE ===`.
-  - Fichier découpé : `=== FILE_PART: <chemin> | K/N ===` … `=== END_FILE ===` (assemblage automatique dès que les parties `1..N` sont reçues et contiguës ; purge automatique des fragments excédentaires si `N` diminue).
+  - Fichier découpé : `=== FILE_PART: <chemin> | K/N ===` … `=== END_FILE ===` (assemblage automatique dès que les parties `1..N` sont reçues et contiguës ; purge systématique des fragments résiduels dès réception d'un nouveau `1/N`, y compris à `N` constant, et purge des fragments excédentaires si `N` diminue).
   - Suppression : `=== DELETE_FILE: <chemin> ===` (sauvegarde `.prev` avant suppression ; refusée si le fichier est verrouillé).
 - **Contrôles d'intégrité** :
   - Validation syntaxique immédiate avant écriture (Python via `ast.parse`, JSON via `json.loads`, JavaScript via `node --check`) et détection des troncatures (`...`, `pass` placeholder).

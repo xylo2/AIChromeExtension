@@ -29,11 +29,10 @@ const makeNode = (tag = "DIV") => ({
   remove() {}
 });
 
-test("Workflow Git Diff -> Docs & Commit sans fallback en dur et alerte si .md absent", () => {
+test("Workflow Git Diff -> Docs & Commit sans fallback en dur ni bouton Générer commit dans le compositeur", () => {
   const dropped = [];
   const prompts = [];
   const bodyChildren = [];
-  let hasCommitBar = false;
   const sandbox = {
     window: {},
     globalThis: {},
@@ -42,7 +41,7 @@ test("Workflow Git Diff -> Docs & Commit sans fallback en dur et alerte si .md a
     document: {
       body: { appendChild(n) { bodyChildren.push(n); } },
       createElement: makeNode,
-      querySelector: (sel) => (sel === ".gmc-commit-action-bar" && hasCommitBar ? makeNode("DIV") : null),
+      querySelector: () => null,
       querySelectorAll: () => [],
       addEventListener() {}
     },
@@ -72,7 +71,6 @@ test("Workflow Git Diff -> Docs & Commit sans fallback en dur et alerte si .md a
   assert.match(prompts.at(0).txt, /sans générer encore/);
 
   const composer = new sandbox.window.GmcComposerQuickButtonsManager(fakeChat, makeNode("DIV"), makeNode("BUTTON"));
-  assert.equal(composer.resolveGuidedAction({ watcherState: { running: true, lastEvent: "[OK] TODO.md" }, canCommitMsg: true }).id, "commit_msg");
-  hasCommitBar = true;
   assert.equal(composer.resolveGuidedAction({ watcherState: { running: true, lastEvent: "[OK] TODO.md" }, canCommitMsg: true }), null);
+  assert.equal(composer.resolveGuidedAction({ watcherState: { running: true, hasSyntaxError: true } }).id, "fix_syntax");
 });

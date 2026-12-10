@@ -2,8 +2,8 @@
 // Copyright (C) 2026 Utilisateur_A
 
 /**
- * Positionnement des boutons rapides (à gauche près du +), de la pastille tokens
- * (à droite près du micro), suivi des pièces jointes manuelles et teinte progressive.
+ * Positionnement des boutons rapides (à gauche près du + ou sous le compositeur),
+ * de la pastille tokens (à droite près du micro), suivi des pièces jointes et teinte.
  */
 class ComposerQuickButtonsManager {
   /** Initialise la liste d'excuses, le groupe rapide et la pastille tokens. */
@@ -46,21 +46,16 @@ class ComposerQuickButtonsManager {
     this.tokenPillEl.classList?.add("state-" + lvl);
     return lvl;
   }
-  /** Détermine l'action prioritaire suggérée dans la barre de conversation. */
-  resolveGuidedAction({ watcherState, canCommitMsg }) {
+
+  /** Détermine l'action prioritaire suggérée dans la barre de conversation (sans doublon commit). */
+  resolveGuidedAction({ watcherState }) {
     if (!watcherState?.running) return null;
     const rawEv = String(watcherState.lastEvent || "").trim();
     if (watcherState.hasSyntaxError || /^\[SYNTAXE\]/i.test(rawEv)) {
       return { id: "fix_syntax", label: "🚨 Corriger syntaxe", title: "Envoyer l'erreur de syntaxe à l'IA" };
     }
-    if (/^\[(?:ATTENTE|BLOQU[EÉ])\]/i.test(rawEv)) return null;
-    const hasCommitBlock = typeof document !== "undefined" && Boolean(document.querySelector?.(".gmc-commit-action-bar"));
-    if (canCommitMsg && !hasCommitBlock) {
-      return { id: "commit_msg", label: "💬 Générer commit", title: "Demander le message de commit à l'IA" };
-    }
     return null;
   }
-
   /** Indique si la conversation AI est démarrée ou si le compositeur est en bas. */
   hasStartedConversation() {
     const turnSel = "[data-scope-id='turn'], [data-aim-turn], [data-turn-id], message-content, model-response, user-query, .conversation-container, .ds-message, .ds-markdown";
@@ -86,10 +81,11 @@ class ComposerQuickButtonsManager {
     if (rect.height === 0 && document.hidden) return true;
     return rect.height > 0 && (viewH === 0 || rect.top >= viewH * 0.45);
   }
+
   /** Retourne les boutons natifs du compositeur (hors éléments de l'extension). */
   getNativeComposerButtons(box) {
     return Array.from(box?.querySelectorAll?.("button, [role='button']") || []).filter(
-      (btn) => !btn.closest?.(".gmc-composer-quick-group") && !String(btn.className || "").includes("gmc-")
+      (btn) => btn !== this.tokenPillEl && !btn.closest?.(".gmc-composer-quick-group") && !String(btn.className || "").includes("gmc-")
     );
   }
 
@@ -109,8 +105,8 @@ class ComposerQuickButtonsManager {
   }
 
   /** Localise le bouton micro ou envoi natif à droite du compositeur. */
-  findComposerMicButton(box) {
-    const candidates = this.getNativeComposerButtons(box);
+  findComposerMicButton(box, excludedBtn = null) {
+    const candidates = this.getNativeComposerButtons(box).filter((b) => b !== excludedBtn && !b.contains?.(excludedBtn));
     const mic = candidates.find((btn) => /\b(?:micro|microphone|dict[eé]e|voice|vocal|speech|audio)\b/.test(
       `${btn.getAttribute?.("aria-label") || ""} ${btn.getAttribute?.("title") || ""} ${btn.textContent || ""}`.toLowerCase()
     ));
@@ -120,7 +116,6 @@ class ComposerQuickButtonsManager {
     ));
     return send || null;
   }
-
   /** Compte les fichiers joints manuellement dans le compositeur. */
   trackManualAttachments() {
     if (!this.budget || typeof document === "undefined" || this.manualFileListenerBound || typeof document.addEventListener !== "function") return;
@@ -135,6 +130,7 @@ class ComposerQuickButtonsManager {
       this.syncTokenPillDisplay();
     }, true);
   }
+
   /** Applique la teinte progressive (vert/orange/rouge) sur le conteneur plein du compositeur. */
   applyComposerTint(composerBox, level = "pass") {
     if (this.tintedComposerEl && this.tintedComposerEl !== composerBox) {
@@ -148,20 +144,25 @@ class ComposerQuickButtonsManager {
     this.tintedComposerEl = composerBox;
   }
 
-  /** Positionne la pastille budget à droite juste avant le micro ou l'envoi. */
-  mountBudgetPillNearMic(composerBox, pillEl) {
+  /** Positionne la pastille budget à droite sans jamais se coller à gauche du bouton +. */
+  mountBudgetPillNearMic(composerBox, pillEl, plusBtn = null) {
     if (!composerBox || !pillEl) return;
     if (pillEl.style) pillEl.style.display = "inline-flex";
-    const rightBtn = this.findComposerMicButton(composerBox);
-    const allBtns = this.getNativeComposerButtons(composerBox);
-    const rightTarget = rightBtn || (allBtns.length >= 2 ? allBtns.at(-1) : null);
-    if (!rightTarget?.parentElement) return;
-    let anchor = rightTarget;
-    while (anchor.parentElement && anchor.parentElement !== composerBox && anchor.parentElement.children.length <= 1) anchor = anchor.parentElement;
-    if (anchor.parentElement && (pillEl.parentElement !== anchor.parentElement || pillEl.nextSibling !== anchor)) anchor.parentElement.insertBefore(pillEl, anchor);
+    pillEl.classList?.remove("gmc-budget-inline-right");
+    const rightBtn = this.findComposerMicButton(composerBox, plusBtn);
+    const otherBtns = this.getNativeComposerButtons(composerBox).filter((b) => b !== plusBtn && !b.contains?.(plusBtn) && b !== pillEl);
+    const rightTarget = rightBtn || (otherBtns.length >= 1 ? otherBtns.at(-1) : null);
+    if (rightTarget?.parentElement) {
+      let anchor = rightTarget;
+      while (anchor.parentElement && anchor.parentElement !== composerBox && anchor.parentElement.children.length <= 1) anchor = anchor.parentElement;
+      if (anchor.parentElement && (pillEl.parentElement !== anchor.parentElement || pillEl.nextSibling !== anchor)) anchor.parentElement.insertBefore(pillEl, anchor);
+      return;
+    }
+    pillEl.classList?.add("gmc-budget-inline-right");
+    if (pillEl.parentElement !== this.groupEl) this.groupEl.appendChild(pillEl);
   }
 
-  /** Insère le groupe de boutons rapides à côté du bouton +. */
+  /** Insère le groupe de boutons rapides à côté du bouton + ou sous le compositeur. */
   insertQuickGroupNearPlus(box, plusBtn, inputEl) {
     let anchor = plusBtn;
     while (anchor.parentElement && anchor.parentElement !== box && !anchor.parentElement.contains(inputEl)) {
@@ -186,14 +187,14 @@ class ComposerQuickButtonsManager {
       const plusBtn = this.findComposerAttachButton(box, inputEl);
       if (plusBtn && box.contains(plusBtn) && box.contains(inputEl)) {
         if (!firstWithPlus) firstWithPlus = { box, plusBtn };
-        if (this.findComposerMicButton(box) || this.getNativeComposerButtons(box).length >= 2) return { box, plusBtn };
+        if (this.findComposerMicButton(box, plusBtn) || this.getNativeComposerButtons(box).filter((b) => b !== plusBtn && !b.contains?.(plusBtn)).length >= 1) return { box, plusBtn };
       }
       box = box.parentElement;
     }
     return firstWithPlus;
   }
 
-  /** Monte les boutons rapides près du +, teinte le compositeur et place la pastille près du micro. */
+  /** Monte les boutons rapides près du +, teinte le compositeur et place la pastille à droite. */
   mount(externalPill = null, explicitLevel = null) {
     document.querySelectorAll(".gmc-composer-quick-group").forEach((el) => { if (el !== this.groupEl) el.remove?.(); });
     const pillEl = externalPill || this.tokenPillEl;
@@ -207,7 +208,7 @@ class ComposerQuickButtonsManager {
       const lvl = this.syncTokenPillDisplay(explicitLevel);
       if (externalPill && externalPill !== this.tokenPillEl) { externalPill.textContent = this.tokenPillEl.textContent; externalPill.title = this.tokenPillEl.title; }
       this.applyComposerTint(found.box, lvl);
-      this.mountBudgetPillNearMic(found.box, pillEl);
+      this.mountBudgetPillNearMic(found.box, pillEl, found.plusBtn);
       this.insertQuickGroupNearPlus(found.box, found.plusBtn, inputEl);
       return;
     }

@@ -141,6 +141,6 @@ test("ExportMenuManager, TestActionsController, clic pastille budget et Composer
 
   const quickMgr = new sandbox.window.GmcComposerQuickButtonsManager(fakeChat, null, null, budget);
   assert.equal(quickMgr.resolveGuidedAction({ watcherState: { running: true, hasSyntaxError: true } }).id, "fix_syntax");
-  assert.equal(quickMgr.resolveGuidedAction({ watcherState: { running: true }, canCommitMsg: true }).id, "commit_msg");
+  assert.equal(quickMgr.resolveGuidedAction({ watcherState: { running: true }, canCommitMsg: true }), null);
   assert.equal(quickMgr.resolveGuidedAction({ watcherState: { running: true, hasRunTestsClip: true } }), null);
 });

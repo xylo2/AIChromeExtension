@@ -16,16 +16,12 @@ if (!window.GmcComposerQuickButtonsManager) {
       this.groupEl.className = "gmc-composer-quick-group";
     }
 
-    /** Détermine l'action prioritaire suggérée dans la barre de conversation (hors tests). */
-    resolveGuidedAction({ watcherState, canCommitMsg }) {
+    /** Détermine l'action prioritaire suggérée dans la barre de conversation (hors tests/commit). */
+    resolveGuidedAction({ watcherState }) {
       if (!watcherState?.running) return null;
       const rawEv = String(watcherState.lastEvent || "").trim();
       if (watcherState.hasSyntaxError || /^\[SYNTAXE\]/i.test(rawEv)) {
         return { id: "fix_syntax", label: "🚨 Corriger syntaxe", title: "Envoyer l'erreur de syntaxe à l'IA" };
-      }
-      if (/^\[(?:ATTENTE|BLOQU[EÉ])\]/i.test(rawEv)) return null;
-      if (canCommitMsg) {
-        return { id: "commit_msg", label: "💬 Générer commit", title: "Demander le message de commit à l'IA" };
       }
       return null;
     }
