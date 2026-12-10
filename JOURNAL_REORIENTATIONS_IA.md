@@ -36,8 +36,9 @@
 | **2026-12-07 14:30** | ~110 min | Assistant IA Web | `tools` | 7 | 1 | 0 | 1 | 1 | 0 | 0 | 0 | **10** |
 | **2026-12-10 13:07** | ~43 min | Google AI Mode (Gemini) | `tools` | 0 | 2 | 1 | 3 | 3 | 0 | 0 | 0 | **9** |
 | **2026-12-10 13:34** | ~27 min | Google AI Mode (Gemini) | `tools` | 0 | 0 | 2 | 4 | 0 | 0 | 0 | 0 | **6** |
-
-| **Cumul** | — | — | — | **51** | **9** | **21** | **54** | **22** | **4** | **0** | **2** | **163** |
+| **2026-12-10 13:54** | ~20 min | Google AI Mode (Gemini) | `tools` | 0 | 0 | 0 | 2 | 0 | 0 | 0 | 0 | **2** |
+| **2026-12-10 15:39** | ~105 min | Google AI Mode (Gemini) | `tools` | 2 | 1 | 0 | 4 | 0 | 0 | 0 | 0 | **7** |
+| **Cumul** | — | — | — | **53** | **10** | **21** | **60** | **22** | **4** | **0** | **2** | **172** |
 
 
 
@@ -51,6 +52,29 @@
 6. **Code compacté / illisible** : tassement de plusieurs instructions sur une même ligne au détriment de la lisibilité.
 7. **Suppression tests / contournement** : tentative de supprimer un test existant ou d'ajuster artificiellement un seuil au lieu de corriger la cause racine.
 8. **Micro-décision non validée** : choix UX ou fonctionnel tranché sans soumettre d'options nommées (A/B/C) à l'utilisateur.
+
+## Session 2026-12-10 15:39 — Migration Antigravity CLI (`agy`), Policy Engine & exclusions (`.agyignore` / `.geminiignore`) (`tools`, durée : ~105 min)
+- **IA** : Google AI Mode (Gemini) — **Durée** : ~105 min (13:54 – 15:39)
+- **Réorientations & écarts constatés** :
+  - **Non-respect des contraintes de format / taille (`2`)** :
+    1. *Découpage trop volumineux dans `watch_clipboard`* : fragments `FILE_PART` initiaux trop longs ou contenant des sous-blocs de code imbriqués provoquant un statut `[ATTENTE]` ; correction par découpage en 4 fragments courts sans backticks imbriqués.
+    2. *Préfixe racine `tools/` manquant* : génération initiale de `.gemini/policies/securite.toml` sans le préfixe racine `tools/` exigé par `watch_clipboard`.
+  - **Oubli de fichier ou suppression manquante (`1`)** :
+    1. *Doublon de documentation* : création d'un nouveau fichier `docs/GUIDE_GEMINI_CLI.md` au lieu de mettre à jour directement le fichier existant `docs/INSTALLATION_GEMINI_CLI.md` (doublon supprimé après audit du diff).
+  - **Dérive fonctionnelle / UX (`4`)** :
+    1. *Transition vers Antigravity CLI (`agy`)* : intégration de la fin du support gratuit *« Login with Google »* sur Gemini CLI (remplacé par Antigravity CLI depuis le 18 juin 2026) et ajout de la procédure d'installation Windows + enregistrement permanent du `PATH`.
+    2. *Comparatif des modèles et niveaux de réflexion* : ajout du détail des modèles gratuits vs payants d'Antigravity (`Gemini 4 Hydrogen`, `3.8 Flash`, `Neon`, `Carbon`, `Argon`, `Orchestrator`), de l'impact des niveaux (`low` / `medium` / `high`) sur la latence et les quotas, et du tableau d'équivalence avec l'interface Web.
+    3. *Optimisation de la recherche locale (`ripgrep`)* : ajout de l'installation de `rg` via `winget` et du rechargement immédiat du `PATH` PowerShell.
+    4. *Règles d'exclusion et sécurité* : création de `.agyignore`, `.geminiignore` et `.gemini/policies/securite.toml` pour bloquer l'accès à `.watch_clipboard` et autoriser les commandes de test.
+
+
+## Session 2026-12-10 13:54 — Configuration Gemini CLI hybride (`.gemini/settings.json`, `INSTALLATION_GEMINI_CLI.md` & `INSTRUCTIONS_IA.md`) (`tools`, durée : ~20 min)
+- **IA** : Google AI Mode (Gemini) — **Durée** : ~20 min (13:34 – 13:54)
+- **Réorientations & écarts constatés** :
+  - **Dérive fonctionnelle / UX (`2`)** :
+    1. *Compatibilité hybride Web + CLI dans `INSTRUCTIONS_IA.md`* : précision demandée par l'utilisateur pour isoler explicitement les règles `watch_clipboard` (section 2) au seul usage en interface Web sans impacter Gemini CLI.
+    2. *Artefacts de citation numérique dans `docs/INSTALLATION_GEMINI_CLI.md`* : insertion involontaire de marqueurs de source résiduels (retirés avant validation).
+
 
 ## Session 2026-12-10 13:34 — Lot B : conservation des fragments `.partK` (3.68), blocage tests sur `[ATTENTE]` (3.67) & garde-fou pipe EOF (`tools`, durée : ~27 min)
 - **IA** : Google AI Mode (Gemini) — **Durée** : ~27 min (13:07 – 13:34)

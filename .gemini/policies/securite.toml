@@ -1,0 +1,22 @@
+# Politique de sécurité pour Gemini CLI (tools/.gemini/policies/securite.toml)
+
+# 1. Interdiction stricte des commandes destructrices ou de publication distante
+[[rule]]
+toolName = "run_shell_command"
+commandPrefix = ["rm", "del", "git push"]
+decision = "deny"
+priority = 100
+
+# 2. Interdiction stricte d'accéder au répertoire interne .watch_clipboard via le shell
+[[rule]]
+toolName = "run_shell_command"
+argsPattern = ".*\\.watch_clipboard.*"
+decision = "deny"
+priority = 100
+
+# 3. Approbation automatique des commandes de test et de contrôle Git en lecture seule
+[[rule]]
+toolName = "run_shell_command"
+commandPrefix = ["pytest", "python", "node", "npm test", "git status", "git diff"]
+decision = "allow"
+priority = 50

@@ -1,18 +1,3 @@
 {
-  "contextFileName": "INSTRUCTIONS_IA.md",
-  "tools": {
-    "core": [
-      "run_shell_command(pytest)",
-      "run_shell_command(python)",
-      "run_shell_command(node)",
-      "run_shell_command(npm test)",
-      "run_shell_command(git status)",
-      "run_shell_command(git diff)"
-    ],
-    "exclude": [
-      "run_shell_command(rm)",
-      "run_shell_command(del)",
-      "run_shell_command(git push)"
-    ]
-  }
+  "contextFileName": "INSTRUCTIONS_IA.md"
 }
