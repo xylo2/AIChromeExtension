@@ -14,10 +14,10 @@ Suivi centralisé des spécifications validées (consignées dans [`docs/SPECIFI
    - [x] **3.42 / 3.43 / 3.48** : fiabiliser la détection après fermeture d'onglet, sur puces rondes (`•`), paires (`a.py et b.py`), répétitions et formulations variées.
    - [x] **3.46** : exclure les fichiers déjà livrés par l'IA dans le même message (même après purge DOM).
    - [x] **3.54** : empêcher la double pièce jointe lors du tout premier dépôt de la session.
-4. **Lot D — Workflow Git, Journal transactionnel & Commit (`git_panel.js`, `git_commit_ui.js`, `git_api.py`, `todo_panel.js`)** :
-   - **3.72 [JOURNAL TRANSACTIONNEL IDEMPOTENT DANS WORKFLOW GIT]** : reconnaître `=== JOURNAL_ENTRY ===` (bouton `📊 Insérer dans le journal`, mise à jour idempotente par horodatage de début de session avec calcul auto de la durée et recalcul `Cumul`), puis revalidation de la doc avant génération de `=== COMMIT_MESSAGE ===`.
-   - **3.50 / 3.25 / 3.21 / 3.44** : encadrer `=== COMMIT_MESSAGE ===` en bloc de code (`INSTRUCTIONS_IA.md` allégé), sécuriser le périmètre `git commit`, bouton `🔗 Voir CI GitHub` après push et préfixe `<projet>/<chemin>` dans `TODO`.
-   - **3.75 [ACCÉLÉRER `git diff` GROUPÉ DANS `git_api.py`]** : remplacer la boucle `git ls-files --others` fichier par fichier par un seul appel groupé sur `diffable`.
+4. **Lot D — Workflow Git, Journal transactionnel & Commit (`git_panel.js`, `git_commit_ui.js`, `git_api.py`, `todo_panel.js`)** ✅ *(traité le 10/12/2026)* :
+   - [x] **3.72 [JOURNAL TRANSACTIONNEL IDEMPOTENT DANS WORKFLOW GIT]** : reconnaître `=== JOURNAL_ENTRY ===` (bouton `📊 Insérer dans le journal`, mise à jour idempotente par horodatage de début de session avec calcul auto de la durée et recalcul `Cumul`), puis revalidation de la doc avant génération de `=== COMMIT_MESSAGE ===`.
+   - [x] **3.50 / 3.25 / 3.21 / 3.44** : encadrer `=== COMMIT_MESSAGE ===` en bloc de code (`INSTRUCTIONS_IA.md` allégé), sécuriser le périmètre `git commit`, bouton `🔗 Voir CI GitHub` après push et préfixe `<projet>/<chemin>` dans `TODO`.
+   - [x] **3.75 [ACCÉLÉRER `git diff` GROUPÉ DANS `git_api.py`]** : remplacer la boucle `git ls-files --others` fichier par fichier par un seul appel groupé sur `diffable`.
 5. **Lot E — Qualité statique, comptage de lignes & `TestsRunner` (`SyntaxChecker`, `TestsRunner`, `test_actions.js`, `test_args_menu.js`)** :
    - **3.73 / 2.2 [OPTION A VALIDÉE : ALERTE `210` LIGNES + MÉTHODE COMPTAGE]** : avertissement doux dès `210` lignes imposant à l'IA de vérifier sa méthode de comptage (sauts de ligne / outil Python) + blocage dur à `250` lignes ; règles génériques centralisées dans `TestsRunner` et contrôles immédiats dans `watch_clipboard`.
    - **3.58 / 3.6 / 3.63 / 3.57 / 3.27** : demander la cause si `> 250` lignes, bloquer les lignes compactées JS/PY, compatibilité relance KO Node.js (`.test.js`), cas échec couverture et bouton `🧪 Tester ce fichier`.

@@ -163,6 +163,12 @@ class GitCommitUiHelper {
           this.preserveScroll(bar, () => {
             pushBtn.textContent = "✅ Push origin OK"; pushBtn.title = res.output || "Push effectué"; pushBtn.classList.add("state-pass");
             bar.querySelector(".gmc-git-error-box")?.remove();
+            if (res.ci_url && !bar.querySelector(".gmc-git-ci-btn")) {
+              const ciBtn = document.createElement("button"); ciBtn.type = "button"; ciBtn.className = "gmc-git-btn-verify gmc-git-ci-btn";
+              ciBtn.textContent = "🔗 Voir CI GitHub"; ciBtn.title = res.ci_url;
+              ciBtn.addEventListener("click", (ev) => { ev.preventDefault(); ev.stopPropagation(); window.open?.(res.ci_url, "_blank", "noopener"); });
+              bar.appendChild(ciBtn);
+            }
           });
         } else {
           const fullErr = res?.error || "Erreur git push (aucun détail reçu du serveur local).";

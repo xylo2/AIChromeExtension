@@ -185,7 +185,8 @@ class BgMessageRouter {
       STOP_PROJECT_TESTS: () => this.postJson("/run-tests-stop", {}, 8000, "Arrêt tests KO."),
       RUN_PROJECT_TESTS: () => this.runTests(message.injectIntoActiveTab !== false, message.failedTests || [], message.extraArgs || []),
       START_PROJECT_TESTS: () => this.startProjectTests(message.failedTests, message.extraArgs),
-      GIT_PUSH: () => this.postWithProject("/git-push", { remote: message.remote || "origin", branch: message.branch || "HEAD" }, 65000, "Erreur git push.", msgProj)
+      GIT_PUSH: () => this.postWithProject("/git-push", { remote: message.remote || "origin", branch: message.branch || "HEAD" }, 65000, "Erreur git push.", msgProj),
+      JOURNAL_ENTRY: () => this.postWithProject("/journal-entry", { entry: message.entry || "" }, 15000, "Erreur insertion journal.", msgProj)
     };
   }
 

@@ -23,5 +23,4 @@ Consulter `docs/TOOLS_ENVIRONMENT_INTERFACE.md` (ou `../tools/docs/TOOLS_ENVIRON
 * **Balise en 1re ligne** (préfixe racine exact sans `/` ni `..`, ex. `tools/...`) :
   - Fichier complet (≤ 65 lignes) : `=== FILE: Projet/chemin/fichier.ext ===`
   - Fichier découpé (> 65 lignes, en `N` fragments de ≤ 65 lignes) : `=== FILE_PART: Projet/chemin/fichier.ext | 1/N ===`
-  - Message de commit (uniquement sur demande explicite) : `=== COMMIT_MESSAGE ===`
 * **Plafonds anti-troncature** : **≤ 65 lignes par bloc** (viser 45–62), **≤ 88 car./ligne** (code), **max 2 à 3 blocs/réponse**, code intégral sans ellipse (`...`) et livraison complète de `1/N` à `N/N`.

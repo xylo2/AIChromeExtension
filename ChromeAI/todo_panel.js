@@ -134,7 +134,8 @@ class TodoPanelManager {
     if (typeof this.onBeforeSend === "function") this.onBeforeSend();
     const fname = this.filename || "TODO.md";
     const attachName = fname.replace(/[\\/]+/g, "_");
-    const prompt = `Fichier joint (\x60${fname}\x60) — Liste des tâches à réaliser pour ce projet :`;
+    const displayPath = this.projectName && !fname.startsWith(this.projectName + "/") ? `${this.projectName}/${fname}` : fname;
+    const prompt = `Fichier joint (\x60${displayPath}\x60) — Liste des tâches à réaliser pour ce projet :`;
     this.budget?.recordPayload?.(currentText + "\n" + prompt);
     this.chat?.dropFile?.(attachName, currentText, false);
     this.chat?.insertPrompt?.(prompt, {

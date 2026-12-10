@@ -1,2 +1,2 @@
 # 📝 Message de commit final
-Vérifie dans `{filename}` (diff courant et documentation projet joints) que la documentation est bien à jour par rapport aux modifications, puis génère uniquement le **message de commit** correspondant (balise `=== COMMIT_MESSAGE ===`, titre et corps en français).
+Vérifie dans `{filename}` (diff courant et documentation projet joints) que la documentation et le journal sont bien à jour par rapport aux modifications, puis génère uniquement le **message de commit** correspondant en français (titre + corps), **impérativement encadré dans un bloc de code Markdown (` ```text ` … ` ``` `)** commençant par `=== COMMIT_MESSAGE ===` et terminé par `=== END_FILE ===`.

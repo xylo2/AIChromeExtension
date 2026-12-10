@@ -172,8 +172,41 @@ class GitPanelManager {
     }
   }
 
+  /** Détecte les blocs JOURNAL_ENTRY et propose l'insertion idempotente puis la revalidation. */
+  scanJournalBlocks() {
+    for (const pre of document.querySelectorAll("pre")) {
+      if (pre.getAttribute("data-gmc-journal-processed") === "true" || pre.getAttribute("data-gmc-purged") === "true") continue;
+      const rawCode = this.spill.extractRawCode(pre);
+      if (!/^(?:(?:#|\/\/)\s*)?===\s*JOURNAL_ENTRY\s*===\s*$/.test(this.spill.findFirstNonEmptyLine(rawCode))) continue;
+      pre.setAttribute("data-gmc-journal-processed", "true");
+      const bar = document.createElement("div"); bar.className = "gmc-commit-action-bar";
+      const insertBtn = document.createElement("button"); insertBtn.type = "button"; insertBtn.className = "gmc-git-commit-btn gmc-git-journal-btn";
+      insertBtn.textContent = "📊 Insérer dans le journal";
+      const revalBtn = document.createElement("button"); revalBtn.type = "button"; revalBtn.className = "gmc-git-btn-verify gmc-git-revalidate-btn";
+      revalBtn.textContent = "🔄 Revalider la doc";
+      revalBtn.title = "Revalider la documentation et le journal avant génération de COMMIT_MESSAGE";
+      revalBtn.addEventListener("click", (e) => { e.preventDefault(); e.stopPropagation(); revalBtn.blur?.(); this.requestCommitMessageWithContext(); });
+      insertBtn.addEventListener("click", (e) => {
+        e.preventDefault(); e.stopPropagation(); insertBtn.blur?.();
+        if (!this.uiHelper) return;
+        insertBtn.disabled = true; insertBtn.textContent = "⏳ Insertion...";
+        this.uiHelper.sendRuntimeSafe({ type: "JOURNAL_ENTRY", entry: rawCode }, (res) => {
+          if (res?.ok) {
+            insertBtn.textContent = `✅ Journal mis à jour (${res.duration || "OK"})`; insertBtn.classList.add("state-pass");
+            bar.querySelector(".gmc-git-error-box")?.remove();
+          } else {
+            insertBtn.disabled = false; insertBtn.textContent = "❌ Échec journal"; insertBtn.classList.add("state-fail");
+            this.uiHelper.renderErrorBox(bar, "Détail de l'erreur journal", res?.error || "Erreur journal inconnue.");
+          }
+        }, 15000);
+      });
+      bar.append(insertBtn, revalBtn); pre.parentNode.insertBefore(bar, pre.nextSibling);
+    }
+  }
+
   /** Détecte les blocs COMMIT_MESSAGE dans la page et leur attache les boutons Commit/Push. */
   scanCommitBlocks() {
+    this.scanJournalBlocks();
     for (const pre of document.querySelectorAll("pre")) {
       if (pre.getAttribute("data-gmc-commit-processed") === "true" || pre.getAttribute("data-gmc-purged") === "true") continue;
       if (!this.spill.COMMIT_TAG_REGEX.test(this.spill.findFirstNonEmptyLine(this.spill.extractRawCode(pre)))) continue;

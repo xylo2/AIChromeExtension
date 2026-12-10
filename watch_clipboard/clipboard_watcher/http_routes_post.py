@@ -12,6 +12,7 @@ from clipboard_watcher.build_api import PackageBuildRunner
 from clipboard_watcher.export_api import ProjectExportRunner
 from clipboard_watcher.file_request_resolver import RequestedFilesResolver
 from clipboard_watcher.http_routes_tests import handle_run_tests_route
+from clipboard_watcher.journal_api import apply_journal_entry_to_file
 from clipboard_watcher.todo_api import write_project_todo
 
 
@@ -52,6 +53,20 @@ def _handle_post_build_or_export(handler: Any, path: str) -> bool:
         handler._send_json(200 if ok else 500, {"ok": ok, "filename": filename, "content": payload_or_err, "file_count": count, "estimated_tokens": est_tokens, "mode": export_mode} if ok else {"ok": False, "error": payload_or_err})
         return True
     return False
+def _handle_journal_entry_route(handler: Any) -> bool:
+    """Insère de façon idempotente une entrée de session dans JOURNAL_REORIENTATIONS_IA.md."""
+    body_j = handler._read_json_body()
+    proj_j: str = str(body_j.get("project", "")).strip()
+    raw_entry: str = str(body_j.get("entry", body_j.get("content", ""))).strip()
+    tools_dir: str = handler._resolve_target_dir("tools")
+    j_path: str = os.path.join(tools_dir, "JOURNAL_REORIENTATIONS_IA.md")
+    if not os.path.isfile(j_path):
+        j_path = os.path.join(handler._resolve_target_dir(proj_j), "JOURNAL_REORIENTATIONS_IA.md")
+    ok_j, meta_j, err_j = apply_journal_entry_to_file(j_path, raw_entry)
+    handler._send_json(200 if ok_j else 400, {"ok": True, **meta_j} if ok_j else {"ok": False, "error": err_j})
+    return True
+
+
 def _handle_post_git(handler: Any, path: str) -> bool:
     """Traite les routes POST liées aux opérations Git (diff, contexte commit, commit, push)."""
     if path in ("/git-diff", "/git-commit-context"):
@@ -77,9 +92,13 @@ def _handle_post_git(handler: Any, path: str) -> bool:
     if path == "/git-push":
         body_p = handler._read_json_body()
         proj_p: str = str(body_p.get("project", "")).strip()
-        ok_p, out_p = handler._git_commit_and_push("push", remote=str(body_p.get("remote", "origin")), branch=str(body_p.get("branch", "")), project=proj_p)
-        handler._send_json(200 if ok_p else 400, {"ok": ok_p, "output": out_p} if ok_p else {"ok": False, "error": out_p})
+        remote_p: str = str(body_p.get("remote", "origin"))
+        ok_p, out_p = handler._git_commit_and_push("push", remote=remote_p, branch=str(body_p.get("branch", "")), project=proj_p)
+        ci_url: str = handler._git_ops(proj_p).resolve_ci_url(remote_p) if ok_p else ""
+        handler._send_json(200 if ok_p else 400, {"ok": ok_p, "output": out_p, "ci_url": ci_url} if ok_p else {"ok": False, "error": out_p})
         return True
+    if path == "/journal-entry":
+        return _handle_journal_entry_route(handler)
     return False
 
 

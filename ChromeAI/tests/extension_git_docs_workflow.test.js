@@ -89,3 +89,87 @@ test("Workflow Git Diff -> Docs & Commit + pièce jointe contexte sur Générer 
   assert.equal(composer.resolveGuidedAction({ watcherState: { running: true, lastEvent: "[OK] TODO.md" }, canCommitMsg: true }), null);
   assert.equal(composer.resolveGuidedAction({ watcherState: { running: true, hasSyntaxError: true } }).id, "fix_syntax");
 });
+
+test("Lot D : scanJournalBlocks, bouton CI GitHub, bloc code commit et préfixe TODO", () => {
+  const runtimeCalls = [];
+  const openedUrls = [];
+  const prompts = [];
+  const makeEl = (tag) => ({
+    tagName: tag, className: "", textContent: "", title: "", disabled: false, children: [], attrs: {}, listeners: {},
+    classList: { add() {}, remove() {}, toggle() {} },
+    getAttribute(k) { return this.attrs[k] || ""; },
+    setAttribute(k, v) { this.attrs[k] = v; },
+    append(...items) { this.children.push(...items); },
+    appendChild(c) { this.children.push(c); return c; },
+    querySelector() { return null; },
+    addEventListener(ev, fn) { this.listeners[ev] = fn; },
+    blur() {}, remove() {}
+  });
+  const preJournal = makeEl("PRE");
+  preJournal.textContent = "=== JOURNAL_ENTRY ===\nsession_start: 2026-12-10 15:59\n=== END_JOURNAL ===";
+  const parentWrap = makeEl("DIV");
+  parentWrap.insertBefore = (node) => parentWrap.children.push(node);
+  preJournal.parentNode = parentWrap;
+
+  const doc = {
+    body: makeEl("BODY"),
+    createElement: (t) => makeEl(t.toUpperCase()),
+    querySelectorAll: (sel) => (sel === "pre" ? [preJournal] : [])
+  };
+  const sandbox = {
+    window: { open: (u) => openedUrls.push(u) },
+    document: doc,
+    setTimeout() { return 1; },
+    clearTimeout() {},
+    chrome: {
+      runtime: {
+        id: "ext-1",
+        sendMessage(msg, cb) {
+          runtimeCalls.push(msg);
+          if (msg.type === "JOURNAL_ENTRY") cb({ ok: true, duration: "~12 min" });
+          else if (msg.type === "GIT_PUSH") cb({ ok: true, output: "pushed", ci_url: "https://github.com/acme/tools/actions" });
+          else cb({ ok: true, content: "diff" });
+        }
+      }
+    }
+  };
+  vm.createContext(sandbox);
+  for (const mod of ["spill_detector.js", "prompt_templates.js", "git_commit_ui.js", "git_panel.js", "todo_panel.js"]) {
+    vm.runInContext(fs.readFileSync(path.join(EXTENSION_DIR, mod), "utf8"), sandbox);
+  }
+  const tplMgr = new sandbox.window.GmcPromptTemplatesManager();
+  const gvBody = fs.readFileSync(path.join(EXTENSION_DIR, "prompts", "git_verify.md"), "utf8");
+  const gcBody = fs.readFileSync(path.join(EXTENSION_DIR, "prompts", "git_commit_only.md"), "utf8");
+  tplMgr.templates = [
+    { id: "git_verify", content: gvBody },
+    { id: "git_commit_only", content: gcBody }
+  ];
+  assert.match(gvBody, /=== JOURNAL_ENTRY ===/);
+  assert.match(gcBody, /bloc de code Markdown/);
+
+  const fakeChat = { dropFile() {}, insertPrompt(txt) { prompts.push(txt); } };
+  const gitMgr = new sandbox.window.GmcGitPanelManager(new sandbox.window.GmcSpillDetector(), fakeChat, null, tplMgr);
+  gitMgr.scanCommitBlocks();
+  const actionBar = parentWrap.children.at(0);
+  assert.equal(actionBar.children.length, 2);
+  actionBar.children.at(0).listeners.click({ preventDefault() {}, stopPropagation() {} });
+  assert.equal(runtimeCalls.at(0).type, "JOURNAL_ENTRY");
+  assert.match(actionBar.children.at(0).textContent, /~12 min/);
+  actionBar.children.at(1).listeners.click({ preventDefault() {}, stopPropagation() {} });
+  assert.match(prompts.at(0), /Message de commit final/);
+
+  const pushBar = makeEl("DIV");
+  const pushBtn = gitMgr.uiHelper.createPushButton(pushBar, gitMgr);
+  pushBar.appendChild(pushBtn);
+  pushBtn.listeners.click({ preventDefault() {}, stopPropagation() {} });
+  const ciBtn = pushBar.children.find((c) => c.className.includes("gmc-git-ci-btn"));
+  assert.ok(ciBtn);
+  ciBtn.listeners.click({ preventDefault() {}, stopPropagation() {} });
+  assert.equal(openedUrls.at(0), "https://github.com/acme/tools/actions");
+
+  const todoMgr = new sandbox.window.GmcTodoPanelManager(fakeChat, null, null, () => {});
+  todoMgr.projectName = "tools"; todoMgr.filename = "TODO.md";
+  todoMgr.getCurrentContent = () => "- [ ] Tâche";
+  todoMgr.sendToAi();
+  assert.match(prompts.at(-1), /`tools\/TODO\.md`/);
+});

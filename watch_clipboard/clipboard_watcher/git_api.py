@@ -101,12 +101,14 @@ class GitOperations:
             chunks.append("=== GIT STATUS ===\n" + st_proc.stdout.strip())
         if diffable:
             chunks.extend(collect_tracked_diff(git_root, diffable, self._run))
-        for rel in diffable:
-            full_p: str = os.path.join(git_root, rel)
-            ut_proc = self._run(["git", "-c", "safe.directory=*", "ls-files", "--others", "--exclude-standard", "--", rel], cwd=git_root, capture_output=True, text=True, check=False)
-            if ut_proc.stdout.strip() and os.path.isfile(full_p):
-                with open(full_p, "r", encoding="utf-8", errors="replace") as f_ut:
-                    chunks.append(f"=== NOUVEAU FICHIER : {rel} ===\n" + summarize_untracked_test(rel, f_ut.read()))
+            ut_proc = self._run(["git", "-c", "safe.directory=*", "-c", "core.quotepath=false", "ls-files", "--others", "--exclude-standard", "--", *diffable], cwd=git_root, capture_output=True, text=True, encoding="utf-8", errors="replace", check=False)
+            untracked_set = {ln.strip().strip('"').replace("\\", "/") for ln in (ut_proc.stdout or "").splitlines() if ln.strip()}
+            for rel in diffable:
+                if rel.replace("\\", "/") in untracked_set:
+                    full_p: str = os.path.join(git_root, rel)
+                    if os.path.isfile(full_p):
+                        with open(full_p, "r", encoding="utf-8", errors="replace") as f_ut:
+                            chunks.append(f"=== NOUVEAU FICHIER : {rel} ===\n" + summarize_untracked_test(rel, f_ut.read()))
         return True, ("\n\n".join(chunks).strip() or "Modifications sélectionnées sans diff textuel."), ""
 
     def build_commit_context_bundle(self, files: Optional[List[str]] = None) -> Tuple[bool, str, str]:
@@ -153,18 +155,33 @@ class GitOperations:
         if not clean_msg:
             return False, "Message de commit vide."
         safe_files: List[str] = filter_valid_git_paths(git_root, files or [], self._is_within_allowed_roots)
+        if files and not safe_files:
+            return False, "Aucun fichier valide sélectionné pour le commit."
         self._run_precommit_cleanup(git_root, safe_files or None)
         if safe_files:
             self._run(["git", "-c", "safe.directory=*", "reset", "-q"], cwd=git_root, env=env, capture_output=True, timeout=15, check=False)
             add_cmd: List[str] = ["git", "-c", "safe.directory=*", "add", "-A", "--", *safe_files]
+            commit_cmd: List[str] = ["git", "-c", "safe.directory=*", "commit", "-m", clean_msg, "--only", "--", *safe_files]
         else:
             add_cmd = ["git", "-c", "safe.directory=*", "add", "-A"]
+            commit_cmd = ["git", "-c", "safe.directory=*", "commit", "-m", clean_msg]
         add_proc = self._run(add_cmd, cwd=git_root, env=env, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=20, check=False)
         if add_proc.returncode != 0:
             return False, (add_proc.stderr or add_proc.stdout or "Échec de git add.").strip()
-        proc = self._run(["git", "-c", "safe.directory=*", "commit", "-m", clean_msg], cwd=git_root, env=env, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=25, check=False)
+        proc = self._run(commit_cmd, cwd=git_root, env=env, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=25, check=False)
         out: str = (proc.stdout or proc.stderr or "").strip()
         return (True, out) if proc.returncode == 0 else (False, out or "Échec de git commit.")
+
+    def resolve_ci_url(self, remote: str = "origin") -> str:
+        """Déduit l'URL GitHub Actions depuis le remote Git configuré (vide si non GitHub)."""
+        git_root: Optional[str] = self._resolve_root()
+        clean_remote: str = (remote or "origin").strip() or "origin"
+        if not git_root or not re.match(r"^[A-Za-z0-9._-]+$", clean_remote):
+            return ""
+        proc = self._run(["git", "-c", "safe.directory=*", "remote", "get-url", clean_remote], cwd=git_root, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=10, check=False)
+        raw_url: str = (proc.stdout or "").strip() if proc.returncode == 0 else ""
+        m = re.search(r"github\.com[:/]([A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+?)(?:\.git)?/?$", raw_url, re.IGNORECASE)
+        return f"https://github.com/{m.group(1)}/actions" if m else ""
 
     def _execute_push(self, git_root: str, env: Dict[str, str], remote: str, branch: str) -> Tuple[bool, str]:
         """Pousse la branche courante vers le dépôt distant validé."""
