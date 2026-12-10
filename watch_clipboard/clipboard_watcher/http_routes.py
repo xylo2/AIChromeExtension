@@ -8,6 +8,7 @@ import shlex
 import sys
 from typing import Any, Dict, List, Optional
 from urllib.parse import parse_qs, urlparse
+from clipboard_watcher.activity_log import GLOBAL_ACTIVITY_LOG
 from clipboard_watcher.build_api import PackageBuildRunner
 from clipboard_watcher.http_routes_post import handle_post_request  # noqa: F401
 from clipboard_watcher.project_resolver import list_workspace_projects
@@ -48,8 +49,6 @@ def _build_assembler_status_fields(asm: Any) -> Dict[str, Any]:
         "has_path_error": bool(getattr(asm, "last_path_error", None)),
         "has_header_error": bool(getattr(asm, "last_header_error", None)),
     }
-
-
 def _handle_status_get(handler: Any, params: dict) -> None:
     """Retourne l'état courant du service et des outils du projet sélectionné."""
     custom_runner: str = next(iter(params.get("test_runner", [])), "")
@@ -75,6 +74,8 @@ def _handle_status_get(handler: Any, params: dict) -> None:
         **_build_assembler_status_fields(asm),
     }
     handler._send_json(200, payload)
+
+
 def _parse_offset_param(params: dict) -> int:
     """Extrait l'indice offset entier positif depuis les paramètres d'URL."""
     raw_off: str = next(iter(params.get("offset", ["0"])), "0").strip()
@@ -103,8 +104,6 @@ def _dispatch_export_or_git_get(handler: Any, path: str, params: dict, project: 
         handler._send_json(200, snap)
         return True
     return False
-
-
 def _dispatch_file_or_error_get(handler: Any, path: str, params: dict) -> bool:
     """Exécute les routes GET de lecture de fichiers, diff .prev et erreurs récentes."""
     if path == "/diff-file-prev":
@@ -131,6 +130,11 @@ def _dispatch_file_or_error_get(handler: Any, path: str, params: dict) -> bool:
 
 def _dispatch_get_endpoint(handler: Any, path: str, params: dict, project: str) -> bool:
     """Exécute les routes GET spécialisées et retourne True si la route est traitée."""
+    if path == "/activity-log":
+        if next(iter(params.get("clear", [])), "").strip() == "1":
+            GLOBAL_ACTIVITY_LOG.clear()
+        handler._send_json(200, {"ok": True, "entries": GLOBAL_ACTIVITY_LOG.get_entries()})
+        return True
     if path == "/workspace-projects":
         handler._send_json(200, {"ok": True, "root_dir": os.path.realpath(handler.target_dir), "projects": list_workspace_projects(handler.target_dir)})
         return True

@@ -1,70 +1,73 @@
 <!DOCTYPE html>
 <html lang="fr">
 <head>
-  <meta charset="UTF-8">
-  <title>Watch Clipboard & Code Collapser</title>
-  <link rel="stylesheet" href="popup.css">
+  <meta charset="UTF-8" />
+  <title>watch_clipboard</title>
+  <link rel="stylesheet" href="popup.css" />
 </head>
 <body>
-  <div class="header">
-    <span class="title">watch_clipboard</span>
-    <span id="statusPill" class="pill off">HORS LIGNE</span>
-  </div>
-
+  <h1>
+    <span>watch_clipboard</span>
+    <span id="badge" class="status-badge status-off">Arrêté</span>
+  </h1>
   <div class="card">
-    <div id="detailsOnline" style="display: none;">
-      <span class="label">Racine workspace active :</span>
-      <div id="activeTargetDir">-</div>
-      <span class="label" style="margin-top: 6px;">PID processus :</span>
-      <div id="pid">-</div>
-    </div>
-    <div id="detailsOffline">
-      Le script n'est pas lancé. Configure la racine ci-dessous (le projet se choisit ensuite directement dans la page web) :
+    <div id="dirText" class="muted">Dossier : —</div>
+    <div id="lastText" class="muted" style="margin-top:4px;">Dernier assemblage : —</div>
+    <div id="errText" class="muted" style="margin-top:4px;color:#f28b82;"></div>
+    <div id="installHelpBox" class="install-box">
+      <div>Hôte natif non enregistré. Exécuter dans PowerShell :</div>
+      <code id="installCommandText" style="display:block;margin-top:4px;color:#fbbf24;"></code>
     </div>
   </div>
-
+  <div class="row">
+    <button id="startBtn">▶ Démarrer</button>
+    <button id="stopBtn">■ Arrêter</button>
+  </div>
   <div class="card">
-    <div id="configLockNotice" class="lock-notice">
-      🔒 Paramètres verrouillés pendant l'exécution (arrêtez le watcher pour modifier).
-    </div>
-
-    <label class="label" for="rootDirInput">Racine workspace (contenant les projets et tools\watch_clipboard) :</label>
-    <input id="rootDirInput" type="text" placeholder="Ex: C:\git" />
-
-    <label class="label" for="testRunnerInput">Script de tests (défaut : tools/run_tests_clip.py) :</label>
-    <input id="testRunnerInput" type="text" placeholder="tools/run_tests_clip.py" />
-
-    <label class="label" for="extraArgsInput">Options supplémentaires (optionnel) :</label>
-    <input id="extraArgsInput" type="text" placeholder="Ex: --verbose" />
-
-    <span class="label">Équivalent CLI :</span>
-    <div class="cmd-box">
-      <code id="previewCommand" class="cmd-text">python tools\watch_clipboard\watch_clipboard.py .</code>
-      <button id="copyPreviewBtn" class="btn-copy" type="button" title="Copier la commande">Copier</button>
-    </div>
-
-    <div class="actions">
-      <button id="startBtn" class="main-btn btn-start" type="button">Démarrer</button>
-      <button id="stopBtn" class="main-btn btn-stop" type="button" style="display: none;">Arrêter</button>
-      <button id="refreshBtn" class="main-btn btn-refresh" type="button">↻</button>
-    </div>
-
-    <div id="errorBox" class="error"></div>
-
-    <div id="installHelpBox" class="install-help">
-      <div>Clé de registre Windows manquante. Ouvre <strong>PowerShell en tant qu'administrateur</strong> et exécute :</div>
-      <div class="cmd-box">
-        <code id="installCommandText" class="cmd-text">-</code>
-        <button id="copyInstallBtn" class="btn-copy" type="button" title="Copier la commande d'installation">Copier</button>
+    <div class="log-header">
+      <strong style="font-size:12px;">Journal d'activité</strong>
+      <div style="display:flex;gap:4px;">
+        <button id="refreshLogBtn" class="small-btn" title="Rafraîchir">↻</button>
+        <button id="clearLogBtn" class="small-btn" title="Vider">Vider</button>
       </div>
     </div>
+    <div id="activityLogBox" class="log-box">Aucune activité enregistrée.</div>
   </div>
-
-  <div class="footer">
-    <span id="lastCheck">Vérifié : -</span>
-    <span id="footerRootDir">C:\git</span>
+  <div class="card">
+    <strong style="font-size:12px;">Configuration &amp; Diagnostic</strong>
+    <div class="field-group">
+      <label for="customBaseUrl">URL interface IA personnalisée (optionnel)</label>
+      <input id="customBaseUrl" type="text" placeholder="https://..." />
+    </div>
+    <div class="field-group">
+      <label for="testRunner">Script de tests (relatif au projet ou chemin complet)</label>
+      <input id="testRunner" type="text" placeholder="tools/run_tests_clip.py" />
+    </div>
+    <div class="field-group">
+      <label for="extraArgsInput">Options CLI supplémentaires (optionnel)</label>
+      <input id="extraArgsInput" type="text" placeholder="Ex: --verbose" />
+      <code id="previewCommand" class="muted" style="display:block;margin-top:4px;">python tools\watch_clipboard\watch_clipboard.py .</code>
+    </div>
+    <div class="field-group">
+      <label for="autoFixPrompt">Prompt automatique du bouton ⚡ Fix</label>
+      <textarea id="autoFixPrompt" rows="3" placeholder="Voici les erreurs rencontrées..."></textarea>
+    </div>
+    <label class="check-row" for="autoStartWatcher">
+      <input id="autoStartWatcher" type="checkbox" checked />
+      <span>Démarrer automatiquement le watcher à l'ouverture</span>
+    </label>
+    <div class="row" style="margin-top:8px;margin-bottom:0;">
+      <div class="field-group" style="flex:2;margin-top:0;">
+        <label for="diagHost">Hôte local</label>
+        <input id="diagHost" type="text" value="127.0.0.1" />
+      </div>
+      <div class="field-group" style="flex:1;margin-top:0;">
+        <label for="diagPort">Port HTTP</label>
+        <input id="diagPort" type="number" value="18765" />
+      </div>
+    </div>
+    <button id="saveDiagBtn">Enregistrer la configuration</button>
   </div>
-
   <script src="popup_view.js"></script>
   <script src="popup.js"></script>
 </body>

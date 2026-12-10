@@ -108,6 +108,7 @@ class BgNativeHelper {
       }
     );
   }
+
   /** Retourne une fonction autonome sérialisable pour nettoyer le DOM avant réinjection. */
   buildTabResetFunction() {
     return () => {
@@ -126,7 +127,7 @@ class BgNativeHelper {
     };
   }
 
-  /** Réinjecte dynamiquement les scripts et styles sur les onglets Google et DeepSeek ouverts. */
+  /** Injecte les scripts uniquement sur les onglets vierges (évite Identifier already declared). */
   async reinjectContentScripts() {
     if (!chrome.scripting) return;
     const dsApex = ["*://deepseek", "com/*"].join(".");
@@ -137,7 +138,7 @@ class BgNativeHelper {
       "token_budget_storage.js", "token_budget.js", "panel_drag_helper.js", "prompt_templates.js",
       "composer_ui.js", "composer_buttons.js", "export_prompt_helper.js", "export_menu.js",
       "export_chunk_sender.js", "git_commit_ui.js", "git_panel.js", "event_history_panel.js",
-      "todo_panel.js", "test_panel.js", "test_args_menu.js", "test_actions.js",
+      "todo_panel.js", "test_panel.js", "test_args_menu.js", "test_actions_helper.js", "test_actions.js",
       "build_package_runner.js", "svg_sanitizer.js", "svg_preview.js", "suite_banner.js",
       "suite_prompt_detector.js", "block_verifier.js", "block_controls_ui.js",
       "turn_compactor.js", "turn_grouper.js", "block_ack_helper.js", "block_manager.js",
@@ -148,7 +149,11 @@ class BgNativeHelper {
       for (const tab of await chrome.tabs.query({ url: urls })) {
         if (!tab.id) continue;
         try {
-          await chrome.scripting.executeScript({ target: { tabId: tab.id }, func: this.buildTabResetFunction() });
+          const probe = await chrome.scripting.executeScript({
+            target: { tabId: tab.id },
+            func: () => Boolean(window.GmcCodeBlockManager || window.__gmcInitialized)
+          });
+          if (probe?.[0]?.result) continue;
           await chrome.scripting.insertCSS({ target: { tabId: tab.id }, files: ["styles.css"] });
           await chrome.scripting.executeScript({ target: { tabId: tab.id }, files: scripts });
         } catch (_tabErr) {}

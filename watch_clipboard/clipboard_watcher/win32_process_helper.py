@@ -106,6 +106,8 @@ def resolve_python_executable(project_dir: Optional[str] = None) -> str:
         return found_dir
     found: Optional[str] = shutil.which("python.exe") or shutil.which("python")
     return found or sys.executable
+
+
 def _read_win32_process_tree() -> Dict[int, Tuple[int, str]]:
     """Capture l'arbre (PID -> (PPID, exe)) des processus Windows actifs."""
     kernel32 = ctypes.windll.kernel32
@@ -132,7 +134,6 @@ def _read_win32_process_tree() -> Dict[int, Tuple[int, str]]:
     finally:
         kernel32.CloseHandle(snap)
     return procs
-
 def detect_parent_browser_executable(browser_names: Tuple[str, ...]) -> str:
     """Remonte l'arbre des processus parents Win32 pour identifier le navigateur hôte."""
     if os.name != "nt":
@@ -152,6 +153,7 @@ def detect_parent_browser_executable(browser_names: Tuple[str, ...]) -> str:
         pass
     return ""
 
+
 def is_local_port_open(port: int = 18765) -> bool:
     """Vérifie si un serveur écoute déjà sur 127.0.0.1:port."""
     host_ip: str = ".".join(("127", "0", "0", "1"))
@@ -160,6 +162,8 @@ def is_local_port_open(port: int = 18765) -> bool:
             return True
     except OSError:
         return False
+
+
 def probe_healthy_watcher(port: int, tokens: List[str], timeout_sec: float = 2.5) -> bool:
     """Vérifie si une instance saine de watch_clipboard répond sur /status."""
     if not is_local_port_open(port):
@@ -178,6 +182,7 @@ def probe_healthy_watcher(port: int, tokens: List[str], timeout_sec: float = 2.5
             continue
     return False
 
+
 def kill_stale_watcher_processes(script_name: str = "watch_clipboard.py") -> None:
     """Termine sous Windows les processus Python résiduels exécutant watch_clipboard.py."""
     if os.name != "nt" or os.environ.get("WATCH_CLIPBOARD_SKIP_STOP") == "1":
@@ -193,8 +198,11 @@ def kill_stale_watcher_processes(script_name: str = "watch_clipboard.py") -> Non
     except Exception:
         pass
 
+
 def stop_local_watcher_http(port: int, tokens: List[str]) -> None:
     """Envoie POST /shutdown à une instance locale de watch_clipboard et purge les résidus."""
+    if os.environ.get("WATCH_CLIPBOARD_SKIP_STOP") == "1":
+        return
     if is_local_port_open(port):
         host_ip: str = ".".join(("127", "0", "0", "1"))
         opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
@@ -211,6 +219,7 @@ def stop_local_watcher_http(port: int, tokens: List[str]) -> None:
             time.sleep(0.05)
     kill_stale_watcher_processes()
 
+
 def _confirm_browser_closed(browser_exe: str, is_running_fn: Callable[[str], bool], recheck_delay: float = 0.4) -> bool:
     """Confirme par deux sondes successives qu'aucun navigateur Chromium n'est actif."""
     any_active = lambda: bool(browser_exe and is_running_fn(browser_exe)) or (os.name == "nt" and any(is_running_fn(e) for e in KNOWN_BROWSERS))
@@ -218,6 +227,7 @@ def _confirm_browser_closed(browser_exe: str, is_running_fn: Callable[[str], boo
         return False
     time.sleep(recheck_delay)
     return not any_active()
+
 
 def stop_watcher_after_pipe_eof(port: int, tokens: List[str], browser_exe: str, is_running_fn: Callable[[str], bool], grace_sec: float = 5.0) -> bool:
     """Arrête le watcher après EOF du pipe uniquement si le navigateur est réellement fermé."""

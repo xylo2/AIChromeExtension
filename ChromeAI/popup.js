@@ -2,124 +2,147 @@
 // Copyright (C) 2026 Utilisateur_A
 
 /**
- * Contrôleur orienté objet de la fenêtre popup de l'extension ChromeAI.
+ * Contrôleur de la popup Watch Clipboard : état, démarrage/arrêt, journal et diagnostic.
  */
 class WatcherPopupController {
-  /** Initialise les valeurs par défaut et la vue DOM de la popup. */
+  /** Initialise la vue et l'état interne de chargement de configuration. */
   constructor() {
-    this.DEFAULT_ROOT_DIR = "C:\\git";
-    this.DEFAULT_TEST_RUNNER = "tools/run_tests_clip.py";
-    this.CONFIG_INPUT_IDS = ["rootDirInput", "testRunnerInput", "extraArgsInput"];
-    this.view = window.GmcPopupView ? new window.GmcPopupView(this.CONFIG_INPUT_IDS) : null;
-    this.isWatcherRunning = false;
+    this.configLoaded = false;
+    this.view = window.GmcPopupView
+      ? new window.GmcPopupView(["customBaseUrl", "testRunner", "extraArgsInput", "autoFixPrompt", "diagHost", "diagPort"])
+      : null;
   }
 
-  /** Raccourci retournant l'élément DOM correspondant à l'identifiant fourni. */
-  getEl(id) { return document.getElementById(id); }
+  /** Retourne un élément DOM par son identifiant. */
+  el(id) { return typeof document !== "undefined" ? document.getElementById(id) : null; }
 
-  /** Retourne le chemin nettoyé de la racine workspace saisie dans le champ. */
-  getCleanRootDir() { return ((this.getEl("rootDirInput")?.value || "").trim() || this.DEFAULT_ROOT_DIR).replace(/[\\/]+$/, ""); }
-
-  /** Génère la commande d'installation PowerShell de l'hôte Native Messaging. */
-  buildInstallCommand(rootDir) {
-    const cleanRoot = (rootDir || this.DEFAULT_ROOT_DIR).replace(/[\\/]+$/, "");
-    return `python "${cleanRoot}\\tools\\watch_clipboard\\install_native_host.py" ${chrome.runtime.id}`;
+  /** Met à jour l'aperçu de commande CLI si présent dans le DOM. */
+  updatePreviewCommand() {
+    const prevEl = this.el("previewCommand");
+    if (!prevEl) return;
+    const extra = (this.el("extraArgsInput")?.value || "").trim();
+    prevEl.textContent = "python tools\\watch_clipboard\\watch_clipboard.py ." + (extra ? " " + extra : "");
   }
 
-  /** Construit l'aperçu de la ligne de commande CLI équivalente sur la racine. */
-  buildCommandPreview(extraArgs) {
-    const parts = ["python", "tools\\watch_clipboard\\watch_clipboard.py", "."];
-    const cleanExtra = (extraArgs || "").trim();
-    if (cleanExtra) parts.push(cleanExtra);
-    return parts.join(" ");
+  /** Affiche les entrées du journal d'activité dans la zone dédiée. */
+  renderActivityLog(entries) {
+    const box = this.el("activityLogBox");
+    if (!box) return;
+    if (!Array.isArray(entries) || entries.length === 0) {
+      box.textContent = "Aucune activité enregistrée.";
+      return;
+    }
+    box.innerHTML = "";
+    for (const item of entries) {
+      const line = document.createElement("div");
+      line.className = "log-line";
+      const tsSpan = document.createElement("span");
+      tsSpan.className = "log-ts";
+      tsSpan.textContent = `[${item.ts || "--:--:--"}] `;
+      const catSpan = document.createElement("span");
+      const cat = String(item.category || "INFO");
+      catSpan.className = /ERR|BLOCKED|STOP/.test(cat) ? "log-err" : "log-cat";
+      catSpan.textContent = `${cat} `;
+      line.append(tsSpan, catSpan, document.createTextNode(String(item.message || "")));
+      box.appendChild(line);
+    }
+    box.scrollTop = box.scrollHeight;
   }
 
-  /** Met à jour l'aperçu de commande CLI, le pied de page et la commande d'installation. */
-  updateCommandPreview() {
-    const rootDir = this.getCleanRootDir();
-    const extraVal = this.getEl("extraArgsInput")?.value || "";
-    if (this.getEl("footerRootDir")) this.getEl("footerRootDir").textContent = rootDir;
-    if (this.getEl("previewCommand")) this.getEl("previewCommand").textContent = this.buildCommandPreview(extraVal);
-    if (this.getEl("installCommandText")) this.getEl("installCommandText").textContent = this.buildInstallCommand(rootDir);
+  /** Demande au service worker de rafraîchir (ou vider) le journal d'activité. */
+  refreshActivityLog(clear = false) {
+    chrome.runtime?.sendMessage?.({ type: "GET_ACTIVITY_LOG", clear }, (res) => {
+      if (!chrome.runtime?.lastError && res?.ok) this.renderActivityLog(res.entries);
+    });
   }
-
-  /** Verrouille ou déverrouille les champs de configuration de la popup. */
-  setConfigInputsLocked(locked) { this.isWatcherRunning = Boolean(locked); this.view?.setConfigInputsLocked(locked); }
-  /** Attache un bouton de copie rapide vers le presse-papiers. */
-  bindCopyButton(btnId, codeId) { this.view?.bindCopyButton(btnId, codeId); }
-  /** Affiche un message d'erreur dans la popup. */
-  showError(msg) { this.view?.showError(msg); }
-  /** Affiche la commande d'installation de l'hôte natif. */
-  showInstallHelp(installCommand) { this.view?.showInstallHelp(installCommand); }
-  /** Désactive ou réactive les boutons d'action pendant une requête. */
-  setButtonsBusy(busy) { this.view?.setButtonsBusy(busy); }
-  /** Met à jour l'interface de la popup selon le statut retourné par le watcher. */
-  renderState(state) {
-    this.isWatcherRunning = Boolean(state && state.running);
-    this.view?.renderState(state, () => this.updateCommandPreview());
-  }
-
-  /** Envoie un message au service worker en consommant chrome.runtime.lastError. */
-  sendMsgSafe(payload, onDone) {
-    try {
-      chrome.runtime.sendMessage(payload, (res) => {
-        if (chrome.runtime?.lastError) {
-          onDone({ ok: false, error: chrome.runtime.lastError.message || "Erreur extension." });
-          return;
-        }
-        onDone(res);
+  /** Synchronise les badges, boutons, détails d'assemblage et champs de configuration. */
+  render(state) {
+    if (!state) return;
+    this.view?.renderState?.(state, () => this.updatePreviewCommand());
+    const running = Boolean(state.running);
+    const badge = this.el("badge"), startBtn = this.el("startBtn"), stopBtn = this.el("stopBtn");
+    if (badge) {
+      badge.textContent = running ? `Actif (PID ${state.pid || "?"})` : "Arrêté";
+      badge.className = running ? "status-badge status-on" : "status-badge status-off";
+    }
+    if (startBtn) startBtn.disabled = running;
+    if (stopBtn) stopBtn.disabled = !running;
+    const dirText = this.el("dirText"), lastText = this.el("lastText"), errText = this.el("errText");
+    if (dirText) dirText.textContent = `Dossier : ${state.targetDir || state.rootDir || "—"}`;
+    if (lastText) lastText.textContent = state.lastEvent ? `Dernier : ${state.lastEvent}` : "Dernier assemblage : —";
+    if (errText && state.lastError !== undefined) errText.textContent = state.lastError || "";
+    if (!this.configLoaded) {
+      this.configLoaded = true;
+      chrome.storage?.local?.get?.(["customBaseUrl", "savedTestRunner", "savedExtraArgs", "autoFixPrompt", "autoStartWatcher", "diagHost", "diagPort"], (cfg) => {
+        if (this.el("customBaseUrl")) this.el("customBaseUrl").value = cfg?.customBaseUrl || "";
+        if (this.el("testRunner")) this.el("testRunner").value = cfg?.savedTestRunner || state.configuredTestRunner || "";
+        if (this.el("extraArgsInput")) this.el("extraArgsInput").value = cfg?.savedExtraArgs || "";
+        if (this.el("autoFixPrompt")) this.el("autoFixPrompt").value = cfg?.autoFixPrompt || "";
+        if (this.el("autoStartWatcher")) this.el("autoStartWatcher").checked = cfg?.autoStartWatcher !== false;
+        if (this.el("diagHost")) this.el("diagHost").value = cfg?.diagHost || "127.0.0.1";
+        if (this.el("diagPort")) this.el("diagPort").value = String(cfg?.diagPort || 18765);
+        this.updatePreviewCommand();
       });
-    } catch (_err) {
-      onDone({ ok: false, error: "Contexte extension indisponible." });
     }
   }
 
-  /** Déclenche le démarrage natif de watch_clipboard depuis la popup. */
-  handleStartClick() {
-    if (this.isWatcherRunning) return;
-    this.showError(""); this.showInstallHelp(null); this.setButtonsBusy(true);
-    const rootDir = this.getCleanRootDir();
-    const testRunner = (this.getEl("testRunnerInput")?.value || "").trim() || this.DEFAULT_TEST_RUNNER;
-    const extraArgs = (this.getEl("extraArgsInput")?.value || "").trim();
-    chrome.storage.local.set({ savedRootDir: rootDir, savedTargetDir: ".", savedTestRunner: testRunner, savedExtraArgs: extraArgs });
-    this.sendMsgSafe({ type: "START_WATCHER", targetDir: ".", extraArgs }, (res) => {
-      this.setButtonsBusy(false);
-      if (!res || !res.ok) {
-        const detail = (res && (res.error || res.response?.error)) || "Échec du lancement natif.";
-        this.showError(`Erreur : ${detail}`);
-        if (res?.missingHost) this.showInstallHelp(this.buildInstallCommand(rootDir));
-      }
-      if (res?.state) this.renderState(res.state);
+  /** Déclenche le démarrage ou l'arrêt du watcher depuis la popup. */
+  bindLifecycleButtons() {
+    this.el("startBtn")?.addEventListener("click", () => {
+      const startBtn = this.el("startBtn"), errText = this.el("errText");
+      if (startBtn) startBtn.disabled = true;
+      if (errText) errText.textContent = "Démarrage en cours...";
+      const extraArgs = (this.el("extraArgsInput")?.value || "").trim();
+      chrome.runtime?.sendMessage?.({ type: "START_WATCHER", targetDir: ".", extraArgs }, (res) => {
+        if (res?.state) this.render(res.state);
+        else if (startBtn) startBtn.disabled = false;
+        if (errText) errText.textContent = res?.ok ? "" : (res?.error || "Échec du démarrage.");
+        this.view?.showInstallHelp?.(res?.installCommand || null);
+        this.refreshActivityLog(false);
+      });
+    });
+    this.el("stopBtn")?.addEventListener("click", () => {
+      const stopBtn = this.el("stopBtn"), errText = this.el("errText");
+      if (stopBtn) stopBtn.disabled = true;
+      chrome.runtime?.sendMessage?.({ type: "STOP_WATCHER" }, (res) => {
+        if (res) this.render(res.state || res);
+        if (errText) errText.textContent = res?.ok === false ? (res.error || "Échec de l'arrêt.") : "";
+        this.refreshActivityLog(false);
+      });
     });
   }
 
-  /** Enregistre les écouteurs d'événements sur les champs et boutons de la popup. */
+  /** Attache les écouteurs sur le journal et le formulaire de configuration. */
   bindEvents() {
-    const rootInput = this.getEl("rootDirInput"), testRunnerInput = this.getEl("testRunnerInput"), extraInput = this.getEl("extraArgsInput");
-    rootInput?.addEventListener("input", () => { if (!this.isWatcherRunning) { chrome.storage.local.set({ savedRootDir: this.getCleanRootDir() }); this.updateCommandPreview(); } });
-    testRunnerInput?.addEventListener("input", () => { if (!this.isWatcherRunning) chrome.storage.local.set({ savedTestRunner: testRunnerInput.value.trim() || this.DEFAULT_TEST_RUNNER }); });
-    extraInput?.addEventListener("input", () => { if (!this.isWatcherRunning) this.updateCommandPreview(); });
-    this.bindCopyButton("copyPreviewBtn", "previewCommand");
-    this.bindCopyButton("copyInstallBtn", "installCommandText");
-    this.getEl("startBtn")?.addEventListener("click", () => this.handleStartClick());
-    this.getEl("stopBtn")?.addEventListener("click", () => { this.showError(""); this.showInstallHelp(null); this.setButtonsBusy(true); this.sendMsgSafe({ type: "STOP_WATCHER" }, (state) => { this.setButtonsBusy(false); if (state?.ok === false && state.error) this.showError(`Erreur : ${state.error}`); if (state) this.renderState(state); }); });
-    this.getEl("refreshBtn")?.addEventListener("click", () => { this.showError(""); this.sendMsgSafe({ type: "REFRESH_STATUS" }, (state) => { if (state) this.renderState(state); }); });
+    this.bindLifecycleButtons();
+    this.el("extraArgsInput")?.addEventListener("input", () => this.updatePreviewCommand());
+    this.el("refreshLogBtn")?.addEventListener("click", () => this.refreshActivityLog(false));
+    this.el("clearLogBtn")?.addEventListener("click", () => this.refreshActivityLog(true));
+    this.el("saveDiagBtn")?.addEventListener("click", () => {
+      const btn = this.el("saveDiagBtn"), errText = this.el("errText");
+      if (btn) btn.disabled = true;
+      chrome.runtime?.sendMessage?.({
+        type: "SAVE_DIAG_CONFIG", customBaseUrl: this.el("customBaseUrl")?.value || "",
+        testRunner: this.el("testRunner")?.value || "", extraArgs: this.el("extraArgsInput")?.value || "",
+        autoFixPrompt: this.el("autoFixPrompt")?.value || "",
+        autoStartWatcher: this.el("autoStartWatcher") ? this.el("autoStartWatcher").checked : true,
+        diagHost: this.el("diagHost")?.value || "127.0.0.1", diagPort: Number(this.el("diagPort")?.value) || 18765
+      }, (res) => {
+        if (btn) btn.disabled = false;
+        if (res?.state) this.render(res.state);
+        if (errText) { errText.style.color = "#81c995"; errText.textContent = "Configuration enregistrée."; setTimeout(() => { errText.style.color = "#f28b82"; errText.textContent = ""; }, 1500); }
+      });
+    });
   }
 
-  /** Charge les préférences sauvegardées, interroge l'état et lance le rafraîchissement périodique. */
+  /** Initialise l'interface, charge l'état initial et démarre le rafraîchissement périodique. */
   init() {
-    chrome.storage.local.get(["watchClipboardState", "savedRootDir", "savedTestRunner", "savedExtraArgs"], (res) => {
-      if (this.getEl("rootDirInput")) this.getEl("rootDirInput").value = res.savedRootDir || this.DEFAULT_ROOT_DIR;
-      if (this.getEl("testRunnerInput")) this.getEl("testRunnerInput").value = res.savedTestRunner || this.DEFAULT_TEST_RUNNER;
-      if (this.getEl("extraArgsInput")) this.getEl("extraArgsInput").value = res.savedExtraArgs || "";
-      this.updateCommandPreview();
-      if (res.watchClipboardState) this.renderState(res.watchClipboardState);
-    });
-    this.sendMsgSafe({ type: "REFRESH_STATUS" }, (state) => { if (state && typeof state.running === "boolean") this.renderState(state); });
-    const popupPoll = setInterval(() => this.sendMsgSafe({ type: "REFRESH_STATUS" }, (state) => { if (state && typeof state.running === "boolean") this.renderState(state); }), 1500);
-    window.addEventListener("unload", () => clearInterval(popupPoll));
+    this.updatePreviewCommand();
     this.bindEvents();
+    chrome.runtime?.sendMessage?.({ type: "REFRESH_STATUS" }, (st) => this.render(st));
+    this.refreshActivityLog(false);
+    setInterval(() => { chrome.runtime?.sendMessage?.({ type: "REFRESH_STATUS" }, (st) => this.render(st)); this.refreshActivityLog(false); }, 2500);
   }
 }
 window.GmcPopupController = WatcherPopupController;
-if (typeof document !== "undefined") document.addEventListener("DOMContentLoaded", () => new WatcherPopupController().init());
+if (typeof document !== "undefined" && document.getElementById("startBtn")) new WatcherPopupController().init();

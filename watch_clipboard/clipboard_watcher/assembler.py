@@ -6,6 +6,7 @@
 import os
 import re
 from typing import Dict, List, Optional, Set, Tuple
+from clipboard_watcher.activity_log import GLOBAL_ACTIVITY_LOG
 from clipboard_watcher.config import WatcherConfig
 from clipboard_watcher.file_protection import FileProtectionManager
 from clipboard_watcher.part_assembler import (
@@ -22,10 +23,8 @@ from clipboard_watcher.part_assembler import (
 from clipboard_watcher.project_resolver import validate_workspace_rel_path
 from clipboard_watcher.syntax_checker import SyntaxChecker
 
-
 class UnsafePathError(ValueError):
     """Exception levée lorsqu'un chemin extrait du presse-papiers sort du dossier cible."""
-
 
 class FileAssembler:
     """Analyse les blocs du presse-papiers, nettoie, supprime et assemble les fichiers."""
@@ -54,7 +53,6 @@ class FileAssembler:
         self.last_syntax_error: Optional[Dict[str, object]] = None
         self.last_path_error: Optional[Dict[str, object]] = None
         self.last_header_error: Optional[Dict[str, object]] = None
-
     @staticmethod
     def _is_within_dir(candidate: str, roots: List[str]) -> bool:
         """Vérifie qu'un chemin résolu reste strictement sous l'une des racines."""
@@ -105,6 +103,7 @@ class FileAssembler:
         if common != root_dir or candidate == root_dir:
             raise UnsafePathError(f"Tentative de traversée de répertoire bloquée : '{rel_path}'")
         return candidate
+
     def has_file_tags(self, raw: str) -> bool:
         """Indique si le texte brut contient au moins une balise FILE/FILE_PART/DELETE_FILE."""
         clean_raw: str = raw.replace("\u00a0", " ").replace("\r\n", "\n").replace("\r", "\n")
@@ -120,7 +119,6 @@ class FileAssembler:
         if os.path.dirname(candidate) == self.base_dir:
             raise UnsafePathError(f"Le cache partiel doit résider dans {self.temp_dir}")
         return candidate
-
     @staticmethod
     def _extract_event_subject(event_text: str) -> str:
         """Extrait le chemin de fichier d'un événement pour dédupliquer son statut."""
@@ -152,6 +150,7 @@ class FileAssembler:
         rel_display: str = os.path.relpath(target_path, self.base_dir).replace(chr(92), "/")
         raw_ev: str = f"[{tag}] {rel_display}" + (f" ({detail})" if detail else "")
         push_history_event(self, raw_ev)
+        GLOBAL_ACTIVITY_LOG.record(tag, f"{rel_display} ({detail})" if detail else rel_display)
         if tag not in ("OK", "COMPLET", "ATTENTE", "SYNTAXE", "TAILLE"):
             SyntaxChecker._safe_print(raw_ev)
 
@@ -227,6 +226,7 @@ class FileAssembler:
                 invalid_headers.append(header)
                 self._record_processed_header(header)
                 push_history_event(self, blocked_event)
+                GLOBAL_ACTIVITY_LOG.record("BLOCKED", str(exc))
                 SyntaxChecker._safe_print(blocked_event)
         return updated, blocked_event, invalid_headers, touched_files
 
@@ -238,6 +238,7 @@ class FileAssembler:
             err_ev: str = f"[ENTÊTE CASSÉ] {broken_headers[0]}"
             self.last_header_error = {"headers": broken_headers, "message": f"En-tête malformé : '{broken_headers[0]}'"}
             push_history_event(self, err_ev)
+            GLOBAL_ACTIVITY_LOG.record("ERR", err_ev)
             SyntaxChecker._safe_print(err_ev)
             return 0
         parts: List[str] = re.split(self.FILE_HEADER_PATTERN, clean_raw)

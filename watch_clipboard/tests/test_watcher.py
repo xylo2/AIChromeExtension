@@ -27,7 +27,7 @@ class TestClipboardWatcher(unittest.TestCase):
                 watcher_cli = ClipboardWatcher(base_dir=tmp_dir, assembler=assembler, config=cfg)
                 self.assertFalse(watcher_cli._should_exit_with_browser())
 
-            with patch.dict(os.environ, {"WATCH_CLIPBOARD_BROWSER_EXE": "chrome.exe"}):
+            with patch.dict(os.environ, {"WATCH_CLIPBOARD_BROWSER_EXE": "chrome.exe", "WATCH_CLIPBOARD_AUTO_EXIT": "1"}):
                 watcher_browser = ClipboardWatcher(base_dir=tmp_dir, assembler=assembler, config=cfg)
                 watcher_browser._is_process_running = lambda _p: False  # type: ignore[method-assign]
                 self.assertFalse(watcher_browser._should_exit_with_browser())
@@ -38,6 +38,7 @@ class TestClipboardWatcher(unittest.TestCase):
                 self.assertFalse(watcher_browser._should_exit_with_browser())
 
                 watcher_browser._last_browser_check = 0.0
+                watcher_browser._browser_missing_streak = watcher_browser.BROWSER_MISSING_THRESHOLD - 1
                 watcher_browser._is_process_running = lambda _p: False  # type: ignore[method-assign]
                 self.assertTrue(watcher_browser._should_exit_with_browser())
     def test_get_clipboard_text_handles_empty_selection_and_tk_recovery(self) -> None:
@@ -89,6 +90,7 @@ class TestClipboardWatcher(unittest.TestCase):
             script_p = Path(tmp_dir) / "watch_clipboard.py"
             script_p.write_text("# stub\n", encoding="utf-8")
             host = NativeMessagingHost(script_path=str(script_p))
+            host._stop_existing_instance = lambda _port=18765: None  # type: ignore[method-assign]
             with patch("subprocess.Popen", return_value=type("P", (), {"pid": 55})()):
                 res = host._start_watcher_process({"target_dir": "."})
                 self.assertEqual(res["pid"], 55)

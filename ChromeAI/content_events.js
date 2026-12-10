@@ -49,7 +49,6 @@ class ContentEventsController {
     onPrepared(msgPrompt, "");
     chatInjector.insertPrompt(msgPrompt, true);
   }
-
   /** Exécute l'action contextuelle prioritaire affichée près du compositeur (hors tests). */
   executeGuidedAction() {
     const actionId = typeof this.ctx.getGuidedActionId === "function" ? this.ctx.getGuidedActionId() : "";
@@ -60,6 +59,7 @@ class ContentEventsController {
       this.triggerCommitMessageRequest();
     }
   }
+
   /** Demande à l'IA si l'estimation courante du nombre de tokens utilisés est correcte. */
   verifyTokenEstimateWithAi() {
     const { tokenBudget, chatInjector, blockManager, updateIndicators } = this.ctx;
@@ -104,7 +104,6 @@ class ContentEventsController {
       if (st) this.handleStateUpdate(st); else updateIndicators?.();
     });
   }
-
   /** Ouvre ou ferme la popin TODO.md à onglets pour le projet sélectionné. */
   toggleTodoPanel() {
     const { els, todoPanel, sendBgMessage, setBtnState } = this.ctx;
@@ -121,6 +120,7 @@ class ContentEventsController {
       todoPanel.open(res.filename || "TODO.md", res.content || "", proj, res.files || null);
     });
   }
+
   /** Ouvre la popin Git status du projet sélectionné. */
   openGitStatusPanel(ev) {
     ev?.preventDefault?.(); ev?.stopPropagation?.(); ev?.stopImmediatePropagation?.();
@@ -130,7 +130,11 @@ class ContentEventsController {
     const proj = this.getSelectedProject();
     setBtnState(els.gitBtn, "running", "⏳ Git...");
     sendBgMessage({ type: "GIT_STATUS", project: proj }, (res) => {
-      if (!res?.ok) return setBtnState(els.gitBtn, "fail", "❌ Erreur Git");
+      if (!res?.ok) {
+        const errDetail = String(res?.error || "Erreur Git inconnue");
+        if (els.gitBtn) els.gitBtn.title = errDetail;
+        return setBtnState(els.gitBtn, "fail", `❌ ${errDetail.slice(0, 32)}`);
+      }
       const entries = res.entries || [];
       if (entries.length === 0) {
         setBtnState(els.gitBtn, "pass", "✅ Aucun changement");
@@ -150,7 +154,6 @@ class ContentEventsController {
     const proj = this.getSelectedProject();
     sendBgMessage({ type: "EXPORT_FOLDERS" }, (res) => exportMenu.toggle((m, sub, ext) => triggerProjectExport(m, sub, ext), res?.folders || [], proj, res?.extras || []));
   }
-
   /** Affiche une alerte avec la commande d'enregistrement Native Messaging en cas d'échec. */
   static showStartErrorDialog(reply) {
     if (typeof document === "undefined" || !document.body?.appendChild) return;

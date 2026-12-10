@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Utilisateur_A
 
-try {
-  if (typeof importScripts === "function") importScripts("bg_native_helper.js", "bg_routes.js");
-} catch (_err) {}
+if (typeof importScripts === "function") {
+  importScripts("bg_native_helper.js", "bg_routes.js");
+}
 
 /**
  * Service Worker orienté objet pilotant watch_clipboard et la réinjection des onglets.
@@ -162,6 +162,7 @@ class WatcherBackgroundService {
     if (forceBroadcast || this.lastKnownSignature !== sig) { this.lastKnownSignature = sig; await this.broadcastStateToTabs(state); }
     return state;
   }
+
   /** Attend que le watcher atteigne l'état attendu (ON ou OFF). */
   async waitForExpectedState(expectedRunning, maxWaitMs = 8500) {
     const deadline = Date.now() + maxWaitMs;

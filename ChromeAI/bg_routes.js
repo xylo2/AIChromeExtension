@@ -4,10 +4,18 @@
 /**
  * Assistant de requêtes HTTP authentifiées et de routage des messages du Service Worker.
  */
-class BgMessageRouter {
-  /** Initialise le routeur avec la référence au service principal. */
+class GmcBgMessageRouter {
+  /** Initialise le routeur avec la référence au service principal et le journal local. */
   constructor(service) {
     this.svc = service;
+    this.bgLog = [];
+  }
+
+  /** Ajoute une entrée horodatée au journal local de l'extension. */
+  pushLocalEvent(cat, msg) {
+    const ts = new Date().toTimeString().slice(0, 8);
+    this.bgLog.push({ ts, category: `EXT:${cat}`, message: String(msg || "") });
+    if (this.bgLog.length > 80) this.bgLog.shift();
   }
 
   /** Resynchronise le jeton API depuis l'hôte natif lorsqu'un décalage est détecté. */
@@ -25,7 +33,7 @@ class BgMessageRouter {
   async fetchWithTokenFallback(url, options, apiToken) {
     const sendWith = (tok) => fetch(url, {
       ...options,
-      headers: { ...(options.headers || {}), ...(tok ? { "X-Watcher-Token": tok } : {}) }
+      headers: { ...(options?.headers || {}), ...(tok ? { "X-Watcher-Token": tok } : {}) }
     });
     let response = await sendWith(apiToken);
     if (response.status !== 401) return response;
@@ -103,11 +111,6 @@ class BgMessageRouter {
     return this.getJson("/test-runner-args" + (params.length ? "?" + params.join("&") : ""), 6000);
   }
 
-  /** Démarre les tests unitaires en streaming sur le projet actif. */
-  async startProjectTests(failedTests, extraArgs) {
-    return this.postJson("/run-tests-start", await this.buildTestRequestBody(failedTests, extraArgs), 10000);
-  }
-
   /** Exécute les tests de manière synchrone et insère le rapport dans l'onglet actif. */
   async runTests(injectIntoActiveTab = true, failedTests = [], extraArgs = []) {
     const result = await this.postJson("/run-tests", await this.buildTestRequestBody(failedTests, extraArgs), 185000);
@@ -122,18 +125,25 @@ class BgMessageRouter {
     }
     return result;
   }
-  /** Construit les paramètres d'export et de prévisualisation depuis le message. */
-  buildExportArgs(message) {
-    const enc = encodeURIComponent;
-    const subList = Array.isArray(message.subpaths) ? message.subpaths : [];
-    const hasExtras = Array.isArray(message.extras);
-    const extList = hasExtras ? message.extras : [];
-    const prevParams = [];
-    if (subList.length) prevParams.push("subpaths=" + enc(subList.join(",")));
-    if (hasExtras) prevParams.push("extras=" + enc(extList.join(",")));
-    const prevQuery = prevParams.length ? "?" + prevParams.join("&") : "";
-    const exportBody = { mode: message.mode || "full", subpaths: subList, ...(hasExtras ? { extras: extList } : {}) };
-    return { prevQuery, exportBody };
+
+  /** Fusionne le journal serveur (/activity-log) avec les événements locaux de l'extension. */
+  async fetchActivityLog(clear = false) {
+    if (clear) this.bgLog = [];
+    const res = await this.getJson(clear ? "/activity-log?clear=1" : "/activity-log", 5000);
+    const srv = Array.isArray(res?.entries) ? res.entries : [];
+    const merged = [...srv, ...this.bgLog].sort((a, b) => String(a.ts).localeCompare(String(b.ts))).slice(-100);
+    return { ok: true, entries: merged };
+  }
+  /** Enregistre la configuration de diagnostic dans chrome.storage.local. */
+  async saveDiagConfig(msg) {
+    const updates = {
+      savedTestRunner: String(msg.testRunner || "").trim(), savedExtraArgs: String(msg.extraArgs || "").trim(),
+      customBaseUrl: String(msg.customBaseUrl || "").trim(), autoStartWatcher: msg.autoStartWatcher !== false,
+      autoFixPrompt: String(msg.autoFixPrompt || "").trim(), diagHost: String(msg.diagHost || "127.0.0.1").trim(),
+      diagPort: Number(msg.diagPort) || 18765
+    };
+    await chrome.storage.local.set(updates);
+    return { ok: true, state: await this.svc.checkStatus(true) };
   }
 
   /** Construit les routes liées au projet, aux fichiers et aux erreurs du watcher. */
@@ -141,10 +151,14 @@ class BgMessageRouter {
     const enc = encodeURIComponent;
     const todoFile = typeof message.file === "string" && message.file.trim() ? "?file=" + enc(message.file.trim()) : "";
     return {
+      GET_STATUS: () => this.svc.checkStatus(false),
       REFRESH_STATUS: () => this.svc.checkStatus(true),
       SET_ACTIVE_PROJECT: async () => { await chrome.storage.local.set({ activeWorkspaceProject: String(message.project || "").trim() }); return this.svc.checkStatus(true); },
-      START_WATCHER: () => this.svc.startWatcher(".", message.extraArgs),
-      STOP_WATCHER: () => this.svc.stopWatcher(),
+      SET_PROJECT: async () => { await chrome.storage.local.set({ activeWorkspaceProject: String(message.project || "").trim() }); return this.svc.checkStatus(true); },
+      START_WATCHER: () => { this.pushLocalEvent("START", "Démarrage demandé"); return this.svc.startWatcher(".", message.extraArgs); },
+      STOP_WATCHER: () => { this.pushLocalEvent("STOP", "Arrêt demandé"); return this.svc.stopWatcher(); },
+      GET_ACTIVITY_LOG: () => this.fetchActivityLog(Boolean(message.clear)),
+      SAVE_DIAG_CONFIG: () => this.saveDiagConfig(message),
       LIST_WORKSPACE_PROJECTS: () => this.getJson("/workspace-projects", 6000, "Projets indisponibles."),
       LIST_WORKSPACE_FOLDERS: () => (this.svc.nativeHelper ? this.svc.nativeHelper.listWorkspaceFolders(message.rootDir) : Promise.resolve({ ok: false, folders: [] })),
       GET_PROMPT_TEMPLATES: () => this.getWithProject("/prompt-templates", msgProj),
@@ -166,7 +180,12 @@ class BgMessageRouter {
 
   /** Construit les routes liées à l'export, Git, aux tests et au build de package. */
   buildWorkflowRoutes(message, msgProj) {
-    const { prevQuery, exportBody } = this.buildExportArgs(message);
+    const enc = encodeURIComponent;
+    const subList = Array.isArray(message.subpaths) ? message.subpaths : [];
+    const hasExtras = Array.isArray(message.extras);
+    const prevParams = [subList.length && "subpaths=" + enc(subList.join(",")), hasExtras && "extras=" + enc(message.extras.join(","))].filter(Boolean);
+    const prevQuery = prevParams.length ? "?" + prevParams.join("&") : "";
+    const exportBody = { mode: message.mode || "full", subpaths: subList, ...(hasExtras ? { extras: message.extras } : {}) };
     return {
       GET_TEST_RUNNER_ARGS: () => this.getTestRunnerArgs(),
       BUILD_PACKAGE: () => this.postWithProject("/build-package", {}, 185000, "Erreur build_package.py", msgProj),
@@ -184,25 +203,20 @@ class BgMessageRouter {
       POLL_TEST_STREAM: () => this.getJson("/test-stream?offset=" + Number(message.offset || 0), 5000, "Flux KO."),
       STOP_PROJECT_TESTS: () => this.postJson("/run-tests-stop", {}, 8000, "Arrêt tests KO."),
       RUN_PROJECT_TESTS: () => this.runTests(message.injectIntoActiveTab !== false, message.failedTests || [], message.extraArgs || []),
-      START_PROJECT_TESTS: () => this.startProjectTests(message.failedTests, message.extraArgs),
+      START_PROJECT_TESTS: async () => this.postJson("/run-tests-start", await this.buildTestRequestBody(message.failedTests, message.extraArgs), 10000),
       GIT_PUSH: () => this.postWithProject("/git-push", { remote: message.remote || "origin", branch: message.branch || "HEAD" }, 65000, "Erreur git push.", msgProj),
       JOURNAL_ENTRY: () => this.postWithProject("/journal-entry", { entry: message.entry || "" }, 15000, "Erreur insertion journal.", msgProj)
     };
   }
 
-  /** Construit la table de correspondance des actions de messages supportées. */
-  buildRoutes(message) {
-    const msgProj = typeof message.project === "string" ? message.project : null;
-    return { ...this.buildCoreRoutes(message, msgProj), ...this.buildWorkflowRoutes(message, msgProj) };
-  }
-
   /** Route les messages provenant de la popup et des content scripts. */
   handleMessage(message, sendResponse) {
     if (!message) return false;
-    const routes = this.buildRoutes(message);
+    const msgProj = typeof message.project === "string" ? message.project : null;
+    const routes = { ...this.buildCoreRoutes(message, msgProj), ...this.buildWorkflowRoutes(message, msgProj) };
     if (!routes[message.type]) return false;
     routes[message.type]().then(sendResponse);
     return true;
   }
 }
-globalThis.GmcBgMessageRouter = BgMessageRouter;
+globalThis.GmcBgMessageRouter = GmcBgMessageRouter;
