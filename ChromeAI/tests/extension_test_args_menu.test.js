@@ -74,7 +74,6 @@ test("TestActionsController gère les options CLI, verrouille --no-clipboard, fa
   assert.equal(storageData.gmcTestRunnerArgValues["custom.py"].no_clipboard, undefined);
   const startMsg = bgMsgs.find((m) => m.type === "START_PROJECT_TESTS");
   assert.deepEqual(Array.from(startMsg.extraArgs), ["--no-clipboard", "--verbose", "--tag", "smoke"]);
-
   ctrl.panel.close();
   assert.equal(ctrl.panel.panelEl, null);
   testsBtn.listeners.click({ isTrusted: true });
@@ -109,4 +108,58 @@ test("TestActionsController gère les options CLI, verrouille --no-clipboard, fa
   testsBtn.listeners.click({ isTrusted: true });
   assert.equal(ctrl.argsMenu.menuEl, null);
   assert.equal(bgMsgs.filter((m) => m.type === "START_PROJECT_TESTS").length, startsBeforeEmpty + 1);
+});
+
+test("TestActionsController bloque tout lancement de tests tant qu'un fichier est en [ATTENTE]", () => {
+  const makeNode = () => ({
+    tagName: "BUTTON", type: "", className: "", textContent: "", title: "", value: "",
+    checked: false, disabled: false, style: {}, children: [], listeners: {},
+    classList: { set: new Set(), add(c) { this.set.add(c); }, remove(c) { this.set.delete(c); }, toggle(c, f) { f ? this.set.add(c) : this.set.delete(c); } },
+    append(...items) { this.children.push(...items); },
+    appendChild(n) { this.children.push(n); return n; },
+    addEventListener(ev, fn) { this.listeners[ev] = fn; },
+    remove() {}
+  });
+  const sandbox = {
+    window: { innerHeight: 900 },
+    document: { createElement: makeNode, body: { appendChild() {} } },
+    setTimeout: () => 1, clearTimeout() {}, setInterval: () => 1, clearInterval() {}
+  };
+  vm.createContext(sandbox);
+  for (const mod of ["test_panel.js", "test_args_menu.js", "test_actions.js"]) {
+    vm.runInContext(fs.readFileSync(path.join(EXTENSION_DIR, mod), "utf-8"), sandbox);
+  }
+  const testsBtn = makeNode();
+  const rerunFailedBtn = makeNode();
+  const bgMsgs = [];
+  let watcherSt = {
+    running: true,
+    hasRunTestsClip: true,
+    lastEvent: "[OK] tools/README.md",
+    recentEvents: ["[ATTENTE] tools/ChromeAI/test_actions.js (2/6, manque [1, 3, 4, 5, 6])", "[OK] tools/README.md"]
+  };
+  const ctrl = new sandbox.window.GmcTestActionsController(
+    { insertTestResults: () => true },
+    (msg, cb) => { bgMsgs.push(msg); cb?.({ ok: true, args: [] }); },
+    (btn, _st, lbl) => { if (lbl) btn.textContent = lbl; },
+    { testsBtn, rerunFailedBtn, coverageBtn: makeNode() },
+    () => watcherSt,
+    () => {}
+  );
+  ctrl.renderCoverageIndicator();
+  assert.equal(testsBtn.disabled, true);
+  assert.match(testsBtn.title, /test_actions\.js/);
+  ctrl.startTestExecution(false, true, []);
+  assert.equal(bgMsgs.length, 0);
+
+  watcherSt = {
+    running: true,
+    hasRunTestsClip: true,
+    lastEvent: "[COMPLET] tools/ChromeAI/test_actions.js",
+    recentEvents: ["[COMPLET] tools/ChromeAI/test_actions.js"]
+  };
+  ctrl.renderCoverageIndicator();
+  assert.equal(testsBtn.disabled, false);
+  ctrl.startTestExecution(false, true, []);
+  assert.equal(bgMsgs.filter((m) => m.type === "START_PROJECT_TESTS").length, 1);
 });

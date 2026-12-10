@@ -159,7 +159,6 @@ def is_local_port_open(port: int = 18765) -> bool:
             return True
     except OSError:
         return False
-
 def probe_healthy_watcher(port: int, tokens: List[str], timeout_sec: float = 2.5) -> bool:
     """Vérifie si une instance saine de watch_clipboard répond sur /status."""
     if not is_local_port_open(port):
@@ -177,6 +176,7 @@ def probe_healthy_watcher(port: int, tokens: List[str], timeout_sec: float = 2.5
         except Exception:
             continue
     return False
+
 def stop_local_watcher_http(port: int, tokens: List[str]) -> None:
     """Envoie POST /shutdown à une instance locale de watch_clipboard et attend sa fermeture."""
     if not is_local_port_open(port):
@@ -195,7 +195,6 @@ def stop_local_watcher_http(port: int, tokens: List[str]) -> None:
     while time.monotonic() < deadline and is_local_port_open(port):
         time.sleep(0.05)
 
-
 def _is_any_browser_active(browser_exe: str, is_running_fn: Callable[[str], bool]) -> bool:
     """Vérifie si le navigateur ciblé (ou un autre navigateur Chromium connu) est actif."""
     if browser_exe and is_running_fn(browser_exe):
@@ -204,30 +203,17 @@ def _is_any_browser_active(browser_exe: str, is_running_fn: Callable[[str], bool
         return False
     return any(is_running_fn(exe) for exe in KNOWN_BROWSERS)
 
-
-def _confirm_browser_closed(
-    browser_exe: str, is_running_fn: Callable[[str], bool], recheck_delay: float = 0.4
-) -> bool:
+def _confirm_browser_closed(browser_exe: str, is_running_fn: Callable[[str], bool], recheck_delay: float = 0.4) -> bool:
     """Confirme par deux sondes successives que le navigateur est réellement fermé."""
     if _is_any_browser_active(browser_exe, is_running_fn):
         return False
     time.sleep(recheck_delay)
     return not _is_any_browser_active(browser_exe, is_running_fn)
 
-
-def stop_watcher_after_pipe_eof(
-    port: int,
-    tokens: List[str],
-    browser_exe: str,
-    is_running_fn: Callable[[str], bool],
-    grace_sec: float = 5.0,
-) -> bool:
-    """Arrête le watcher après fermeture du pipe uniquement si le navigateur est fermé."""
-    if grace_sec > 0 and not _is_any_browser_active(browser_exe, is_running_fn):
-        time.sleep(min(grace_sec, 1.0))
-    if _confirm_browser_closed(browser_exe, is_running_fn):
-        stop_local_watcher_http(port, tokens)
-        return True
+def stop_watcher_after_pipe_eof(port: int, tokens: List[str], browser_exe: str, is_running_fn: Callable[[str], bool], grace_sec: float = 5.0) -> bool:
+    """Arrête le watcher après EOF du pipe uniquement si le navigateur est réellement fermé."""
+    if _is_any_browser_active(browser_exe, is_running_fn):
+        return False
     if grace_sec > 0:
         time.sleep(grace_sec)
     if _confirm_browser_closed(browser_exe, is_running_fn):

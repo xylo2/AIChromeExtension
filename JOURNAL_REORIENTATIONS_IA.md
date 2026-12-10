@@ -35,7 +35,11 @@
 | **2026-12-07 20:15** | ~95 min | Assistant IA Web | `tools` | 6 | 1 | 0 | 1 | 1 | 1 | 0 | 0 | **10** |
 | **2026-12-07 14:30** | ~110 min | Assistant IA Web | `tools` | 7 | 1 | 0 | 1 | 1 | 0 | 0 | 0 | **10** |
 | **2026-12-10 13:07** | ~43 min | Google AI Mode (Gemini) | `tools` | 0 | 2 | 1 | 3 | 3 | 0 | 0 | 0 | **9** |
-| **Cumul** | — | — | — | **51** | **9** | **19** | **50** | **22** | **4** | **0** | **2** | **157** |
+| **2026-12-10 13:34** | ~27 min | Google AI Mode (Gemini) | `tools` | 0 | 0 | 2 | 4 | 0 | 0 | 0 | 0 | **6** |
+
+| **Cumul** | — | — | — | **51** | **9** | **21** | **54** | **22** | **4** | **0** | **2** | **163** |
+
+
 
 ## Taxonomie des catégories suivies
 
@@ -47,6 +51,19 @@
 6. **Code compacté / illisible** : tassement de plusieurs instructions sur une même ligne au détriment de la lisibilité.
 7. **Suppression tests / contournement** : tentative de supprimer un test existant ou d'ajuster artificiellement un seuil au lieu de corriger la cause racine.
 8. **Micro-décision non validée** : choix UX ou fonctionnel tranché sans soumettre d'options nommées (A/B/C) à l'utilisateur.
+
+## Session 2026-12-10 13:34 — Lot B : conservation des fragments `.partK` (3.68), blocage tests sur `[ATTENTE]` (3.67) & garde-fou pipe EOF (`tools`, durée : ~27 min)
+- **IA** : Google AI Mode (Gemini) — **Durée** : ~27 min (13:07 – 13:34)
+- **Réorientations & écarts constatés** :
+  - **Non-respect découpage <= 75 lignes (`2`)** :
+    1. Débordement de `part_assembler.py | 1/3` (`65` lignes, 3 blocs envoyés simultanément) provoquant un bloc rouge de débordement hors `<pre>`.
+    2. Débordement du dernier bloc `test_actions.js | 4/4` (`> 65` lignes) entraînant une erreur `Unexpected end of input` et obligeant à redécouper en `1/5..5/5`.
+  - **Dérive fonctionnelle / UX / Perte de contexte (`4`)** :
+    1. Livraison initiale incomplète de `ChromeAI/test_actions.js` en `1/5..5/5` omettant les 3 dernières méthodes avant re-numérotation.
+    2. Assemblage cumulé temporaire portant `ChromeAI/test_actions.js` à `344` lignes (`> 250` lignes) avant réduction à `218` lignes.
+    3. Arrêt/redémarrage intempestif de `watch_clipboard` lors de l'ouverture de l'explorateur Windows ou d'une mise en veille du Service Worker Chrome, corrigé dans `win32_process_helper.py` (`stop_watcher_after_pipe_eof`).
+    4. Interruption et chute de couverture (`33,6 %`) lors de l'exécution de la suite de tests pendant le redémarrage du watcher, résolue après stabilisation.
+
 
 ## Session 2026-12-10 13:07 — Correction Lot A (barre Joindre 3.69, stabilité watcher Win64/Git 3.70, arrêt popup 3.71) (`tools`, durée : ~43 min)
 - **IA** : Google AI Mode (Gemini) — **Durée** : ~43 min (12:24 – 13:07)

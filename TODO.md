@@ -7,9 +7,9 @@ Suivi centralisé des spécifications validées (consignées dans [`docs/SPECIFI
    - [x] **3.69 [EXTENSION KO — BARRE `📎 JOINDRE` ABSENTE]** : rétablir l'affichage de la barre `📎 Joindre N fichier(s)` lorsque l'assistant liste des fichiers en puces (`*`/`-`/•) sans balise `<code>` ni slash.
    - [x] **3.70 [REDÉMARRAGE INTEMPESTIF DU WATCHER À LA COPIE]** : corriger la signature `ctypes` 64-bit Win32 (`browser_monitor.py`, `win32_process_helper.py`), enrichir `KNOWN_BROWSERS` et isoler `stdin`/`CREATE_NO_WINDOW` dans `git_api.py`.
    - [x] **3.71 [BOUTON « ARRÊTER » SANS EFFET DANS LA POPUP]** : verrouiller `isStopping` dans `background.js`, remonter l'erreur dans `popup.js` et forcer l'arrêt propre dans `/shutdown` (`http_routes_post.py`).
-2. **Lot B — Assemblage partiel & Garde-fou `[ATTENTE]` (`part_assembler.py`, `test_actions.js`, `cycle_automation.js`)** :
-   - **3.68 [NE PLUS PURGER LES `.partK` SUR `1/N` À `N` CONSTANT]** : ne purger que les fragments excédentaires (`K > N`) lorsque `N` diminue.
-   - **3.67 [BLOQUER LANCEMENT TESTS SI FICHIERS EN `[ATTENTE]`]** : désactiver et bloquer tout lancement de tests (manuel ou `Cycle ON`) tant qu'un fichier est incomplet.
+2. **Lot B — Assemblage partiel & Garde-fou `[ATTENTE]` (`part_assembler.py`, `test_actions.js`, `win32_process_helper.py`)** ✅ *(traité le 10/12/2026)* :
+   - [x] **3.68 [NE PLUS PURGER LES `.partK` SUR `1/N` À `N` CONSTANT]** : ne purger que les fragments excédentaires (`K > N`) lorsque `N` diminue.
+   - [x] **3.67 [BLOQUER LANCEMENT TESTS SI FICHIERS EN `[ATTENTE]`]** : désactiver et bloquer tout lancement de tests tant qu'au moins un fichier est en `[ATTENTE]` dans l'historique du watcher.
 3. **Lot C — Détection fichiers cités & Pièces jointes (`file_request_detector.js`, `file_attacher.js`)** :
    - **3.42 / 3.43 / 3.48** : fiabiliser la détection après fermeture d'onglet, sur puces rondes (`•`), paires (`a.py et b.py`), répétitions et formulations variées.
    - **3.46** : exclure les fichiers déjà livrés par l'IA dans le même message (même après purge DOM).
@@ -17,6 +17,7 @@ Suivi centralisé des spécifications validées (consignées dans [`docs/SPECIFI
 4. **Lot D — Workflow Git, Journal transactionnel & Commit (`git_panel.js`, `git_commit_ui.js`, `git_api.py`, `todo_panel.js`)** :
    - **3.72 [JOURNAL TRANSACTIONNEL IDEMPOTENT DANS WORKFLOW GIT]** : reconnaître `=== JOURNAL_ENTRY ===` (bouton `📊 Insérer dans le journal`, mise à jour idempotente par horodatage de début de session avec calcul auto de la durée et recalcul `Cumul`), puis revalidation de la doc avant génération de `=== COMMIT_MESSAGE ===`.
    - **3.50 / 3.25 / 3.21 / 3.44** : encadrer `=== COMMIT_MESSAGE ===` en bloc de code (`INSTRUCTIONS_IA.md` allégé), sécuriser le périmètre `git commit`, bouton `🔗 Voir CI GitHub` après push et préfixe `<projet>/<chemin>` dans `TODO`.
+   - **3.75 [ACCÉLÉRER `git diff` GROUPÉ DANS `git_api.py`]** : remplacer la boucle `git ls-files --others` fichier par fichier par un seul appel groupé sur `diffable`.
 5. **Lot E — Qualité statique, comptage de lignes & `TestsRunner` (`SyntaxChecker`, `TestsRunner`, `test_actions.js`, `test_args_menu.js`)** :
    - **3.73 / 2.2 [OPTION A VALIDÉE : ALERTE `210` LIGNES + MÉTHODE COMPTAGE]** : avertissement doux dès `210` lignes imposant à l'IA de vérifier sa méthode de comptage (sauts de ligne / outil Python) + blocage dur à `250` lignes ; règles génériques centralisées dans `TestsRunner` et contrôles immédiats dans `watch_clipboard`.
    - **3.58 / 3.6 / 3.63 / 3.57 / 3.27** : demander la cause si `> 250` lignes, bloquer les lignes compactées JS/PY, compatibilité relance KO Node.js (`.test.js`), cas échec couverture et bouton `🧪 Tester ce fichier`.

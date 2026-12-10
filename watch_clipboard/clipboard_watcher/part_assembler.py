@@ -121,17 +121,15 @@ def reset_assembler_event(assembler: Any, subject: str, ignore: bool = False) ->
     if getattr(assembler, "last_header_error", None) is not None:
         assembler.last_header_error = None
     assembler.last_event = assembler.recent_events[-1] if assembler.recent_events else None
-def _should_purge_previous_parts(old_sig: Optional[str], new_sig: str, part_num: int = 1) -> bool:
-    """Détermine s'il faut purger les fragments existants lors d'un nouveau lot ou baisse de N."""
-    if part_num == 1:
-        return True
+def _should_purge_previous_parts(old_sig: Optional[str], new_sig: str) -> bool:
+    """Détermine s'il faut purger les fragments existants uniquement en cas de baisse de N."""
     if old_sig is None or old_sig == new_sig:
         return False
     return int(new_sig) < int(old_sig) if (old_sig.isdigit() and new_sig.isdigit()) else True
 
 
-def _sync_batch_total(temp_base_path: str, total_parts: Optional[int], max_parts: int, part_num: int = 1) -> None:
-    """Met à jour .meta en purgeant sur 1/N ou baisse de N, tout en conservant si new_N > old_N."""
+def _sync_batch_total(temp_base_path: str, total_parts: Optional[int], max_parts: int) -> None:
+    """Met à jour .meta en conservant les .partK existants sauf si new_N < old_N."""
     meta_path, new_sig, old_sig = f"{temp_base_path}.meta", str(total_parts) if total_parts else "", None
     if os.path.isfile(meta_path):
         try:
@@ -139,7 +137,7 @@ def _sync_batch_total(temp_base_path: str, total_parts: Optional[int], max_parts
                 old_sig = mf.read().strip()
         except OSError:
             old_sig = None
-    if _should_purge_previous_parts(old_sig, new_sig, part_num=part_num):
+    if _should_purge_previous_parts(old_sig, new_sig):
         cleanup_excess_parts(temp_base_path, 1, max_parts)
     if new_sig:
         with open(meta_path, "w", encoding="utf-8", newline="\n") as mf:
@@ -159,12 +157,14 @@ def assemble_partial_file(assembler: Any, header: str, clean_code: str) -> None:
     if os.path.isfile(stray_part):
         os.remove(stray_part)
     os.makedirs(os.path.dirname(temp_base_path) or ".", exist_ok=True)
-    _sync_batch_total(temp_base_path, total_parts, assembler.config.max_parts, part_num=part_num)
+    _sync_batch_total(temp_base_path, total_parts, assembler.config.max_parts)
     with open(f"{temp_base_path}.part{part_num}", "w", encoding=assembler.config.encoding, newline="\n") as pf:
         pf.write(clean_code + "\n")
     if total_parts:
         cleanup_excess_parts(temp_base_path, total_parts + 1, assembler.config.max_parts)
     try_assemble_parts(assembler, target_path, temp_base_path, part_num, total_parts)
+
+
 def try_assemble_parts(assembler: Any, target_path: str, temp_base_path: str, part_num: int, total_parts: Optional[int]) -> None:
     """Vérifie la présence de tous les fragments et déclenche l'écriture sécurisée."""
     max_check, assembled, missing = total_parts if total_parts else assembler.config.max_parts, [], []
