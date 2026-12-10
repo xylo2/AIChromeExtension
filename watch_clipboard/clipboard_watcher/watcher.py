@@ -12,10 +12,14 @@ from clipboard_watcher.assembler import FileAssembler
 from clipboard_watcher.browser_monitor import is_process_running
 from clipboard_watcher.config import WatcherConfig
 from clipboard_watcher.syntax_checker import SyntaxChecker
-from clipboard_watcher.win32_clipboard import read_win32_clipboard_text, write_win32_clipboard_text
+from clipboard_watcher.win32_clipboard import (
+    read_win32_clipboard_text,
+    write_win32_clipboard_text,
+)
+
 
 class ClipboardWatcher:
-    """Surveille le presse-papiers, assemble les fichiers et restaure l'ancien contenu."""
+    """Surveille le presse-papiers, assemble et restaure l'ancien contenu."""
 
     STARTUP_GRACE_SECONDS: float = 8.0
     MAX_READ_ERRORS_BEFORE_RESET: int = 3
@@ -35,10 +39,10 @@ class ClipboardWatcher:
         self._started_at: float = time.monotonic()
         self._last_browser_check: float = self._started_at
         self._browser_missing_streak: int = 0
-
     def _is_process_running(self, process_name: str) -> bool:
         """Délègue la vérification d'activité du processus navigateur."""
         return is_process_running(process_name)
+
     def _should_exit_with_browser(self) -> bool:
         """Indique si le watcher doit s'arrêter suite à la fermeture du navigateur."""
         if not self.config.auto_exit_on_browser_close or not self._browser_exe:
@@ -75,7 +79,6 @@ class ClipboardWatcher:
             self._root.update_idletasks()
         except Exception:
             self._recreate_tk_root()
-
     def _recreate_tk_root(self) -> None:
         """Recrée la fenêtre Tk cachée (Unix/macOS ou environnement de test)."""
         if self._root is not None:
@@ -94,6 +97,7 @@ class ClipboardWatcher:
             self._consecutive_read_errors = 0
         except Exception:
             self._root = None
+
     def _get_clipboard_text(self, retries: int = 3) -> Optional[str]:
         """Lit le contenu texte du presse-papiers (Win32 natif ou Tk en repli)."""
         if self._root is None and self._use_win32_clip:
@@ -123,7 +127,6 @@ class ClipboardWatcher:
         if self._consecutive_read_errors >= self.MAX_READ_ERRORS_BEFORE_RESET:
             self._recreate_tk_root()
         return None
-
     def _clear_clipboard_once(self) -> bool:
         """Vide le presse-papiers pour purger tout bloc de code déjà traité."""
         if self._use_win32_clip:
@@ -154,6 +157,7 @@ class ClipboardWatcher:
                 self._root.update()
             except Exception:
                 self._recreate_tk_root()
+
     def _handle_clipboard_text(self, current: str, last_seen: str, saved_user_clip: str) -> tuple[str, str]:
         """Traite un nouveau texte lu dans le presse-papiers et met à jour l'état."""
         if not current:
@@ -177,7 +181,6 @@ class ClipboardWatcher:
             detail: str = getattr(self.assembler, "last_event", None) or "aucun bloc valide ou entrée ignorée"
             SyntaxChecker._safe_print(f"[REJET] Bloc presse-papiers non écrit : {detail}")
         return current, saved_user_clip
-
     def _poll_once(self, last_seen: str, saved_user_clip: str, empty_seq_seen: Optional[int]) -> tuple[str, str, Optional[int], float]:
         """Exécute un cycle de scrutation et retourne le nouvel état et le délai de pause."""
         self._pump_tk_events()
@@ -196,6 +199,7 @@ class ClipboardWatcher:
             self._last_seq_num = seq_num
         last_seen, saved_user_clip = self._handle_clipboard_text(current, last_seen, saved_user_clip)
         return last_seen, saved_user_clip, empty_seq_seen, self.config.poll_interval
+
     def _run_poll_step(self, last_seen: str, saved_user_clip: str, empty_seq_seen: Optional[int]) -> tuple[str, str, Optional[int], float]:
         """Exécute une itération protégée de scrutation avec repli sur erreur presse-papiers."""
         try:

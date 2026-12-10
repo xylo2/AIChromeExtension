@@ -61,7 +61,6 @@ test("FileRequestDetectorManager détecte les chemins cités et dépose le bundl
       content: "--- tools/ChromeAI/bg_routes.js ---\nclass BgMessageRouter {}\n"
     });
   };
-
   const mgr = new sandbox.window.GmcFileRequestDetectorManager(fakeChat, sendBg, null, () => "tools");
   const extracted = Array.from(mgr.extractCandidatePaths(turnEl));
   assert.deepEqual(extracted, ["ChromeAI/bg_routes.js", "file_reader_api.py"]);
@@ -86,6 +85,7 @@ test("FileRequestDetectorManager détecte les chemins cités et dépose le bundl
   assert.equal(dropped.at(0).autoSubmit, false);
   assert.equal(sentMsgs.at(-1).includeTests, true);
 });
+
 test("ChatFileAttacher vérifie la vignette, exempte .gmc-file-req-bar du bouclier et bascule sur le presse-papiers si rejeté", async () => {
   const copiedTexts = [];
   const statusLabels = [];
@@ -148,6 +148,7 @@ test("ChatFileAttacher vérifie la vignette, exempte .gmc-file-req-bar du boucli
   assert.equal(copiedTexts.at(0), "contenu test");
   assert.ok(statusLabels.includes("⚠️ Copié (Ctrl+V pour coller)"));
 });
+
 test("FileRequestDetectorManager exclut les blocs déjà fournis, ré-injecte après re-rendu DOM et supprime après envoi", () => {
   const makeNode = (tag, text = "") => ({
     tagName: tag, textContent: text, className: "", title: "", isConnected: true, children: [],
@@ -184,7 +185,6 @@ test("FileRequestDetectorManager exclut les blocs déjà fournis, ré-injecte ap
   );
   const cands = mgr.extractCandidatePaths(turnEl);
   assert.deepEqual(Array.from(cands), ["a.py", "b.py", "c.py", "d.py", "e.py"]);
-
   mgr.scanLastTurn(true);
   assert.equal(turnEl.children.at(0), mgr.barEl);
   assert.equal(mgr.barEl.children.at(0).textContent, "📄 a.py, b.py, c.py, d.py, e.py");
@@ -199,4 +199,27 @@ test("FileRequestDetectorManager exclut les blocs déjà fournis, ré-injecte ap
   mgr.scanLastTurn(true);
   assert.equal(resolveCalls, 2);
   assert.equal(mgr.barEl, null);
+});
+
+test("FileRequestDetectorManager détecte les fichiers cités en puces sans balise code ni slash", () => {
+  const makeNode = (tag, text = "") => ({
+    tagName: tag, textContent: text, className: "", title: "", isConnected: true, children: [],
+    closest() { return null; },
+    querySelectorAll() { return []; },
+    appendChild(c) { this.children.push(c); return c; },
+    addEventListener() {},
+    remove() { this.isConnected = false; }
+  });
+  const bulletTurn = makeNode("DIV", "Peux-tu me fournir :\n* bg_native_helper.js\n- watcher.py\n• tools/ChromeAI/popup.js");
+  const doc = makeNode("DOCUMENT");
+  doc.querySelectorAll = (sel) => (sel.includes("model-response") ? [bulletTurn] : []);
+  doc.createElement = (t) => makeNode(t.toUpperCase());
+  doc.createTextNode = (t) => ({ nodeType: 3, textContent: t });
+  const sandbox = { window: {}, document: doc, setTimeout(fn) { fn(); return 1; }, clearTimeout() {} };
+  vm.createContext(sandbox);
+  vm.runInContext(fs.readFileSync(path.join(EXTENSION_DIR, "file_request_detector.js"), "utf8"), sandbox);
+  const mgr = new sandbox.window.GmcFileRequestDetectorManager({ dropFile: () => true }, (_m, cb) => cb({ ok: true, found_paths: ["bg_native_helper.js", "watcher.py", "tools/ChromeAI/popup.js"], related_test_paths: [], missing_paths: [] }), null, () => "tools");
+  assert.deepEqual(Array.from(mgr.extractCandidatePaths(bulletTurn)), ["bg_native_helper.js", "watcher.py", "tools/ChromeAI/popup.js"]);
+  mgr.scanLastTurn(true);
+  assert.ok(mgr.barEl);
 });

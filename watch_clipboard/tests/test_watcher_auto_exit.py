@@ -11,7 +11,7 @@ from unittest.mock import patch
 
 from clipboard_watcher.config import WatcherConfig
 from clipboard_watcher.native_host import NativeMessagingHost
-from clipboard_watcher.win32_process_helper import stop_watcher_after_pipe_eof
+from clipboard_watcher.win32_process_helper import detect_parent_browser_executable, stop_watcher_after_pipe_eof
 
 
 class TestWatcherAutoExit(unittest.TestCase):
@@ -44,7 +44,7 @@ class TestWatcherAutoExit(unittest.TestCase):
             with patch("clipboard_watcher.win32_process_helper.os.name", "nt"):
                 self.assertFalse(
                     stop_watcher_after_pipe_eof(
-                        18765, ["tok"], "", lambda exe: exe == "msedge.exe", grace_sec=0.0
+                        18765, ["tok"], "", lambda exe: exe == "comet.exe", grace_sec=0.0
                     )
                 )
                 self.assertEqual(stopped_ports, [])
@@ -52,6 +52,7 @@ class TestWatcherAutoExit(unittest.TestCase):
                     stop_watcher_after_pipe_eof(18765, ["tok"], "", lambda _exe: False, grace_sec=0.0)
                 )
                 self.assertEqual(stopped_ports, [18765])
+
         stopped_ports.clear()
         host = NativeMessagingHost(script_path="watch_clipboard.py")
         host._detect_browser_executable = lambda: "msedge.exe"  # type: ignore[method-assign]
@@ -72,6 +73,7 @@ class TestWatcherAutoExit(unittest.TestCase):
             reply = json.loads(out_raw[4 : 4 + out_len].decode("utf-8"))
             self.assertEqual(reply, {"ok": True, "watching": True, "browser": "msedge.exe"})
             self.assertEqual(stopped_ports, [19876])
+        self.assertIsInstance(detect_parent_browser_executable(("chrome.exe",)), str)
 
 
 if __name__ == "__main__":

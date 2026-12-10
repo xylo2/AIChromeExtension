@@ -16,9 +16,10 @@ class FileRequestDetectorManager {
     this.lastSignature = "";
     this.suppressedSignature = "";
     this.barEl = null;
-    this.LEAF_TURN_SEL = '[data-aim-turn], .pWvJNd, model-response, .ds-markdown, .ds-message';
+    this.LEAF_TURN_SEL = '[data-aim-turn], model-response, .ds-markdown, .ds-message, .pWvJNd';
     this.OUTER_TURN_SEL = '.mZJni, [data-scope-id="turn"], [data-turn-id], message-content';
     this.EXT_RE = /^(?:\.\.[\\/])?(?:[A-Za-z0-9_.-]+[\\/])*[A-Za-z0-9_.-]+\.(?:py|js|ts|jsx|tsx|css|html|json|md|ini|toml|ya?ml|sh|txt)$/i;
+    this.INLINE_FILE_RE = /(?:^|[\s`"'(\[*•:;,-])((?:\.\.[\\/])?(?:[A-Za-z0-9_.-]+[\\/])*[A-Za-z0-9_.-]+\.(?:py|js|ts|jsx|tsx|css|html|json|md|ini|toml|ya?ml|sh|txt))(?=$|[\s`"')\].,:;!?])/gi;
     this.PROVIDED_TAG_RE = /===\s*FILE(?:_PART)?:\s*([^|=\n]+?)(?:\s*\|\s*\d+\/\d+)?\s*===/g;
   }
 
@@ -32,6 +33,7 @@ class FileRequestDetectorManager {
     } catch (_e) {}
     return true;
   }
+
   /** Retourne le dernier conteneur de réponse de l'assistant contenant du texte ou des candidats. */
   findLastAssistantTurn() {
     if (typeof document === "undefined" || typeof document.querySelectorAll !== "function") return null;
@@ -53,7 +55,6 @@ class FileRequestDetectorManager {
     const blocks = Array.from(document.querySelectorAll("main, [role='main']")).filter((el) => !isOwn(el));
     return blocks.length > 0 ? blocks.at(-1) : null;
   }
-
   /** Recense les chemins déjà générés en blocs FILE/FILE_PART par l'IA dans la bulle. */
   collectProvidedBlockPaths(turnEl) {
     const exactLow = new Set();
@@ -78,13 +79,14 @@ class FileRequestDetectorManager {
     }
     return { exactLow, baseLow };
   }
-  /** Extrait les candidats de chemins de fichiers depuis les balises code et le texte. */
+
+  /** Extrait les candidats de chemins de fichiers depuis les balises code, listes et texte. */
   extractCandidatePaths(turnEl) {
     if (!turnEl) return [];
     const seen = new Set();
     const provided = this.collectProvidedBlockPaths(turnEl);
     const addCandidate = (raw) => {
-      const clean = String(raw || "").trim().replace(/^[`"'(\[]+|[`"')\].,:;!?]+$/g, "").replace(/\\/g, "/");
+      const clean = String(raw || "").trim().replace(/^[`"'(\[*•-]+|[`"')\].,:;!?]+$/g, "").replace(/\\/g, "/");
       if (!clean || clean.includes("://") || !this.EXT_RE.test(clean) || /^(?:e\.g|ex|v\d+\.\d+)\./i.test(clean)) return;
       const low = clean.toLowerCase();
       const base = low.split("/").at(-1) || "";
@@ -92,18 +94,24 @@ class FileRequestDetectorManager {
       seen.add(clean);
     };
     if (typeof turnEl.querySelectorAll === "function") {
-      for (const codeNode of Array.from(turnEl.querySelectorAll("code"))) {
-        if (!codeNode.closest?.("pre, .gmc-floating-bar, .gmc-git-panel, .gmc-file-req-bar")) addCandidate(codeNode.textContent || "");
+      for (const codeNode of Array.from(turnEl.querySelectorAll("code, li"))) {
+        if (!codeNode.closest?.("pre, .gmc-floating-bar, .gmc-git-panel, .gmc-file-req-bar")) {
+          const txt = String(codeNode.textContent || "");
+          if (codeNode.tagName === "CODE") addCandidate(txt);
+          this.INLINE_FILE_RE.lastIndex = 0;
+          let m = this.INLINE_FILE_RE.exec(txt);
+          while (m) { addCandidate(m.at(1)); m = this.INLINE_FILE_RE.exec(txt); }
+        }
       }
     }
-    for (const token of String(turnEl.textContent || "").split(/\s+/)) {
-      if (token.includes("/") || token.includes("\\")) addCandidate(token);
-    }
+    const fullText = String(turnEl.textContent || "");
+    this.INLINE_FILE_RE.lastIndex = 0;
+    let mAll = this.INLINE_FILE_RE.exec(fullText);
+    while (mAll) { addCandidate(mAll.at(1)); mAll = this.INLINE_FILE_RE.exec(fullText); }
     const all = Array.from(seen);
     const filtered = all.filter((p) => p.split("/").at(-1)?.toLowerCase() !== "instructions_ia.md");
     return filtered.length > 0 ? filtered : all;
   }
-
   /** Purge le cache de détection et retire la barre lors d'un changement de projet. */
   resetCache() {
     this.lastSignature = "";
@@ -116,6 +124,7 @@ class FileRequestDetectorManager {
     if (suppressCurrent && this.lastSignature) this.suppressedSignature = this.lastSignature;
     if (this.barEl) { this.barEl.remove(); this.barEl = null; }
   }
+
   /** Copie le contenu dans le presse-papiers si le compositeur rejette la pièce jointe. */
   async copyFallbackToClipboard(content) {
     if (window.GmcBlockAckHelper?.writeClipboardSafe) return window.GmcBlockAckHelper.writeClipboardSafe(content);

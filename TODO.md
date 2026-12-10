@@ -3,10 +3,10 @@
 Suivi centralisé des spécifications validées (consignées dans [`docs/SPECIFICATIONS_FONCTIONNELLES.md`](docs/SPECIFICATIONS_FONCTIONNELLES.md)) et regroupées par **lots cohérents d'exécution** afin d'éviter les allers-retours dispersés sur les mêmes fichiers.
 
 ## Ordre d'exécution des lots regroupés
-1. **Lot A — Urgences Extension & Watcher (`ChromeAI/file_request_detector.js`, `watcher.py`, `background.js`, `popup.js`)** :
-   - **3.69 [EXTENSION KO — BARRE `📎 JOINDRE` ABSENTE]** : rétablir l'affichage de la barre `📎 Joindre N fichier(s)` lorsque l'assistant liste des fichiers en puces (`*`/`-`).
-   - **3.70 [REDÉMARRAGE INTEMPESTIF DU WATCHER À LA COPIE]** : diagnostiquer et corriger l'extinction/relance spontanée de `watch_clipboard` lors de la copie de blocs `FILE_PART`.
-   - **3.71 [BOUTON « ARRÊTER » SANS EFFET DANS LA POPUP]** : corriger l'arrêt du démon depuis `popup.js` / `background.js` / `/shutdown`.
+1. **Lot A — Urgences Extension & Watcher (`ChromeAI/file_request_detector.js`, `watcher.py`, `background.js`, `popup.js`)** ✅ *(traité le 10/12/2026)* :
+   - [x] **3.69 [EXTENSION KO — BARRE `📎 JOINDRE` ABSENTE]** : rétablir l'affichage de la barre `📎 Joindre N fichier(s)` lorsque l'assistant liste des fichiers en puces (`*`/`-`/•) sans balise `<code>` ni slash.
+   - [x] **3.70 [REDÉMARRAGE INTEMPESTIF DU WATCHER À LA COPIE]** : corriger la signature `ctypes` 64-bit Win32 (`browser_monitor.py`, `win32_process_helper.py`), enrichir `KNOWN_BROWSERS` et isoler `stdin`/`CREATE_NO_WINDOW` dans `git_api.py`.
+   - [x] **3.71 [BOUTON « ARRÊTER » SANS EFFET DANS LA POPUP]** : verrouiller `isStopping` dans `background.js`, remonter l'erreur dans `popup.js` et forcer l'arrêt propre dans `/shutdown` (`http_routes_post.py`).
 2. **Lot B — Assemblage partiel & Garde-fou `[ATTENTE]` (`part_assembler.py`, `test_actions.js`, `cycle_automation.js`)** :
    - **3.68 [NE PLUS PURGER LES `.partK` SUR `1/N` À `N` CONSTANT]** : ne purger que les fragments excédentaires (`K > N`) lorsque `N` diminue.
    - **3.67 [BLOQUER LANCEMENT TESTS SI FICHIERS EN `[ATTENTE]`]** : désactiver et bloquer tout lancement de tests (manuel ou `Cycle ON`) tant qu'un fichier est incomplet.

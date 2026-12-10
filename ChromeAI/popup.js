@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 Utilisateur_A
+
 /**
  * Contrôleur orienté objet de la fenêtre popup de l'extension ChromeAI.
  */
@@ -13,6 +16,7 @@ class WatcherPopupController {
 
   /** Raccourci retournant l'élément DOM correspondant à l'identifiant fourni. */
   getEl(id) { return document.getElementById(id); }
+
   /** Retourne le chemin nettoyé de la racine workspace saisie dans le champ. */
   getCleanRootDir() { return ((this.getEl("rootDirInput")?.value || "").trim() || this.DEFAULT_ROOT_DIR).replace(/[\\/]+$/, ""); }
 
@@ -49,12 +53,12 @@ class WatcherPopupController {
   showInstallHelp(installCommand) { this.view?.showInstallHelp(installCommand); }
   /** Désactive ou réactive les boutons d'action pendant une requête. */
   setButtonsBusy(busy) { this.view?.setButtonsBusy(busy); }
-
   /** Met à jour l'interface de la popup selon le statut retourné par le watcher. */
   renderState(state) {
     this.isWatcherRunning = Boolean(state && state.running);
     this.view?.renderState(state, () => this.updateCommandPreview());
   }
+
   /** Envoie un message au service worker en consommant chrome.runtime.lastError. */
   sendMsgSafe(payload, onDone) {
     try {
@@ -70,34 +74,35 @@ class WatcherPopupController {
     }
   }
 
+  /** Déclenche le démarrage natif de watch_clipboard depuis la popup. */
+  handleStartClick() {
+    if (this.isWatcherRunning) return;
+    this.showError(""); this.showInstallHelp(null); this.setButtonsBusy(true);
+    const rootDir = this.getCleanRootDir();
+    const testRunner = (this.getEl("testRunnerInput")?.value || "").trim() || this.DEFAULT_TEST_RUNNER;
+    const extraArgs = (this.getEl("extraArgsInput")?.value || "").trim();
+    chrome.storage.local.set({ savedRootDir: rootDir, savedTargetDir: ".", savedTestRunner: testRunner, savedExtraArgs: extraArgs });
+    this.sendMsgSafe({ type: "START_WATCHER", targetDir: ".", extraArgs }, (res) => {
+      this.setButtonsBusy(false);
+      if (!res || !res.ok) {
+        const detail = (res && (res.error || res.response?.error)) || "Échec du lancement natif.";
+        this.showError(`Erreur : ${detail}`);
+        if (res?.missingHost) this.showInstallHelp(this.buildInstallCommand(rootDir));
+      }
+      if (res?.state) this.renderState(res.state);
+    });
+  }
+
   /** Enregistre les écouteurs d'événements sur les champs et boutons de la popup. */
   bindEvents() {
-    const rootInput = this.getEl("rootDirInput");
-    const testRunnerInput = this.getEl("testRunnerInput");
-    const extraInput = this.getEl("extraArgsInput");
+    const rootInput = this.getEl("rootDirInput"), testRunnerInput = this.getEl("testRunnerInput"), extraInput = this.getEl("extraArgsInput");
     rootInput?.addEventListener("input", () => { if (!this.isWatcherRunning) { chrome.storage.local.set({ savedRootDir: this.getCleanRootDir() }); this.updateCommandPreview(); } });
     testRunnerInput?.addEventListener("input", () => { if (!this.isWatcherRunning) chrome.storage.local.set({ savedTestRunner: testRunnerInput.value.trim() || this.DEFAULT_TEST_RUNNER }); });
     extraInput?.addEventListener("input", () => { if (!this.isWatcherRunning) this.updateCommandPreview(); });
     this.bindCopyButton("copyPreviewBtn", "previewCommand");
     this.bindCopyButton("copyInstallBtn", "installCommandText");
-    this.getEl("startBtn")?.addEventListener("click", () => {
-      if (this.isWatcherRunning) return;
-      this.showError(""); this.showInstallHelp(null); this.setButtonsBusy(true);
-      const rootDir = this.getCleanRootDir();
-      const testRunner = (testRunnerInput?.value || "").trim() || this.DEFAULT_TEST_RUNNER;
-      const extraArgs = (extraInput?.value || "").trim();
-      chrome.storage.local.set({ savedRootDir: rootDir, savedTargetDir: ".", savedTestRunner: testRunner, savedExtraArgs: extraArgs });
-      this.sendMsgSafe({ type: "START_WATCHER", targetDir: ".", extraArgs }, (res) => {
-        this.setButtonsBusy(false);
-        if (!res || !res.ok) {
-          const detail = (res && (res.error || res.response?.error)) || "Échec du lancement natif.";
-          this.showError(`Erreur : ${detail}`);
-          if (res?.missingHost) this.showInstallHelp(this.buildInstallCommand(rootDir));
-        }
-        if (res?.state) this.renderState(res.state);
-      });
-    });
-    this.getEl("stopBtn")?.addEventListener("click", () => { this.showError(""); this.showInstallHelp(null); this.setButtonsBusy(true); this.sendMsgSafe({ type: "STOP_WATCHER" }, (state) => { this.setButtonsBusy(false); if (state) this.renderState(state); }); });
+    this.getEl("startBtn")?.addEventListener("click", () => this.handleStartClick());
+    this.getEl("stopBtn")?.addEventListener("click", () => { this.showError(""); this.showInstallHelp(null); this.setButtonsBusy(true); this.sendMsgSafe({ type: "STOP_WATCHER" }, (state) => { this.setButtonsBusy(false); if (state?.ok === false && state.error) this.showError(`Erreur : ${state.error}`); if (state) this.renderState(state); }); });
     this.getEl("refreshBtn")?.addEventListener("click", () => { this.showError(""); this.sendMsgSafe({ type: "REFRESH_STATUS" }, (state) => { if (state) this.renderState(state); }); });
   }
 

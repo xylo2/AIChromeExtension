@@ -57,12 +57,15 @@ test("WatcherPopupController démarre sur la racine et ContentEventsController p
   vm.runInContext(fs.readFileSync(path.join(EXTENSION_DIR, "popup_view.js"), "utf-8"), sandbox);
   vm.runInContext(fs.readFileSync(path.join(EXTENSION_DIR, "popup.js"), "utf-8"), sandbox);
   vm.runInContext(fs.readFileSync(path.join(EXTENSION_DIR, "content_events.js"), "utf-8"), sandbox);
-
   const popup = new sandbox.window.GmcPopupController();
   popup.init();
   assert.equal(domById.previewCommand.textContent, "python tools\\watch_clipboard\\watch_clipboard.py .");
   domById.startBtn.listeners.click();
   assert.equal(sentMsgs.find((m) => m.type === "START_WATCHER")?.targetDir, ".");
+
+  domById.stopBtn.listeners.click();
+  assert.equal(sentMsgs.filter((m) => m.type === "STOP_WATCHER").length, 1);
+
   const projectSelect = makeEl("SELECT");
   const testActions = { lastFailedTests: ["test_old"], lastTestsPassed: true, resetTestsButton() { this.resetCalled = true; } };
   const webMsgs = [];

@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright (C) 2026 Utilisateur_A
 # Vérification de l'activité du processus navigateur parent (Windows et Unix).
 
 """Module browser_monitor.py."""
@@ -24,6 +26,18 @@ class _PROCESSENTRY32W(ctypes.Structure):
     ]
 
 
+def _configure_toolhelp_types(kernel32: object) -> None:
+    """Déclare les signatures ctypes 64-bit pour Toolhelp32."""
+    kernel32.CreateToolhelp32Snapshot.argtypes = [wintypes.DWORD, wintypes.DWORD]  # type: ignore[attr-defined]
+    kernel32.CreateToolhelp32Snapshot.restype = wintypes.HANDLE  # type: ignore[attr-defined]
+    kernel32.Process32FirstW.argtypes = [wintypes.HANDLE, ctypes.POINTER(_PROCESSENTRY32W)]  # type: ignore[attr-defined]
+    kernel32.Process32FirstW.restype = wintypes.BOOL  # type: ignore[attr-defined]
+    kernel32.Process32NextW.argtypes = [wintypes.HANDLE, ctypes.POINTER(_PROCESSENTRY32W)]  # type: ignore[attr-defined]
+    kernel32.Process32NextW.restype = wintypes.BOOL  # type: ignore[attr-defined]
+    kernel32.CloseHandle.argtypes = [wintypes.HANDLE]  # type: ignore[attr-defined]
+    kernel32.CloseHandle.restype = wintypes.BOOL  # type: ignore[attr-defined]
+
+
 def is_process_running(process_name: str) -> bool:
     """Vérifie si au moins un processus portant process_name est actif."""
     if not process_name:
@@ -31,8 +45,9 @@ def is_process_running(process_name: str) -> bool:
     if os.name == "nt":
         try:
             kernel32 = ctypes.windll.kernel32
+            _configure_toolhelp_types(kernel32)
             snap = kernel32.CreateToolhelp32Snapshot(0x00000002, 0)
-            if snap == wintypes.HANDLE(-1).value:
+            if snap == wintypes.HANDLE(-1).value or not snap:
                 return True
             try:
                 entry = _PROCESSENTRY32W()

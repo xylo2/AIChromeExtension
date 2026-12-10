@@ -16,7 +16,8 @@ from typing import Callable, Dict, List, Optional, Tuple
 import urllib.request
 
 KNOWN_BROWSERS: Tuple[str, ...] = (
-    "chrome.exe", "msedge.exe", "brave.exe", "opera.exe", "vivaldi.exe", "chromium.exe",
+    "chrome.exe", "msedge.exe", "brave.exe", "opera.exe", "vivaldi.exe",
+    "chromium.exe", "comet.exe", "arc.exe", "thorium.exe",
 )
 
 
@@ -104,40 +105,51 @@ def resolve_python_executable(project_dir: Optional[str] = None) -> str:
         return found_dir
     found: Optional[str] = shutil.which("python.exe") or shutil.which("python")
     return found or sys.executable
-
+def _read_win32_process_tree() -> Dict[int, Tuple[int, str]]:
+    """Capture l'arbre (PID -> (PPID, exe)) des processus Windows actifs."""
+    kernel32 = ctypes.windll.kernel32
+    kernel32.CreateToolhelp32Snapshot.argtypes = [wintypes.DWORD, wintypes.DWORD]
+    kernel32.CreateToolhelp32Snapshot.restype = wintypes.HANDLE
+    kernel32.Process32FirstW.argtypes = [wintypes.HANDLE, ctypes.POINTER(_PROCESSENTRY32W)]
+    kernel32.Process32FirstW.restype = wintypes.BOOL
+    kernel32.Process32NextW.argtypes = [wintypes.HANDLE, ctypes.POINTER(_PROCESSENTRY32W)]
+    kernel32.Process32NextW.restype = wintypes.BOOL
+    kernel32.CloseHandle.argtypes = [wintypes.HANDLE]
+    kernel32.CloseHandle.restype = wintypes.BOOL
+    snap = kernel32.CreateToolhelp32Snapshot(0x00000002, 0)
+    if snap == wintypes.HANDLE(-1).value or not snap:
+        return {}
+    procs: Dict[int, Tuple[int, str]] = {}
+    try:
+        entry = _PROCESSENTRY32W()
+        entry.dwSize = ctypes.sizeof(_PROCESSENTRY32W)
+        if kernel32.Process32FirstW(snap, ctypes.byref(entry)):
+            while True:
+                procs[int(entry.th32ProcessID)] = (int(entry.th32ParentProcessID), str(entry.szExeFile))
+                if not kernel32.Process32NextW(snap, ctypes.byref(entry)):
+                    break
+    finally:
+        kernel32.CloseHandle(snap)
+    return procs
 
 def detect_parent_browser_executable(browser_names: Tuple[str, ...]) -> str:
     """Remonte l'arbre des processus parents Win32 pour identifier le navigateur hôte."""
     if os.name != "nt":
         return ""
+    all_names: Tuple[str, ...] = tuple(dict.fromkeys([*browser_names, *KNOWN_BROWSERS]))
     try:
-        kernel32 = ctypes.windll.kernel32
-        snap = kernel32.CreateToolhelp32Snapshot(0x00000002, 0)
-        if snap == wintypes.HANDLE(-1).value:
-            return ""
-        procs: Dict[int, Tuple[int, str]] = {}
-        try:
-            entry = _PROCESSENTRY32W()
-            entry.dwSize = ctypes.sizeof(_PROCESSENTRY32W)
-            if kernel32.Process32FirstW(snap, ctypes.byref(entry)):
-                while True:
-                    procs[int(entry.th32ProcessID)] = (int(entry.th32ParentProcessID), str(entry.szExeFile))
-                    if not kernel32.Process32NextW(snap, ctypes.byref(entry)):
-                        break
-        finally:
-            kernel32.CloseHandle(snap)
+        procs: Dict[int, Tuple[int, str]] = _read_win32_process_tree()
         curr_pid: int = os.getpid()
         visited: set[int] = set()
         while curr_pid in procs and curr_pid not in visited:
             visited.add(curr_pid)
             parent_pid, exe_name = procs[curr_pid]
-            if exe_name.lower() in browser_names:
+            if exe_name.lower() in all_names:
                 return exe_name
             curr_pid = parent_pid
     except Exception:
         pass
     return ""
-
 
 def is_local_port_open(port: int = 18765) -> bool:
     """Vérifie si un serveur écoute déjà sur 127.0.0.1:port."""
@@ -147,7 +159,6 @@ def is_local_port_open(port: int = 18765) -> bool:
             return True
     except OSError:
         return False
-
 
 def probe_healthy_watcher(port: int, tokens: List[str], timeout_sec: float = 2.5) -> bool:
     """Vérifie si une instance saine de watch_clipboard répond sur /status."""
@@ -166,8 +177,6 @@ def probe_healthy_watcher(port: int, tokens: List[str], timeout_sec: float = 2.5
         except Exception:
             continue
     return False
-
-
 def stop_local_watcher_http(port: int, tokens: List[str]) -> None:
     """Envoie POST /shutdown à une instance locale de watch_clipboard et attend sa fermeture."""
     if not is_local_port_open(port):

@@ -34,7 +34,9 @@
 | **2026-12-07 23:10** | ~41 min | Assistant IA Web | `tools` | 4 | 1 | 0 | 1 | 0 | 1 | 0 | 0 | **7** |
 | **2026-12-07 20:15** | ~95 min | Assistant IA Web | `tools` | 6 | 1 | 0 | 1 | 1 | 1 | 0 | 0 | **10** |
 | **2026-12-07 14:30** | ~110 min | Assistant IA Web | `tools` | 7 | 1 | 0 | 1 | 1 | 0 | 0 | 0 | **10** |
-| **Cumul** | — | — | — | **51** | **7** | **18** | **47** | **19** | **4** | **0** | **2** | **148** |
+| **2026-12-10 13:07** | ~43 min | Google AI Mode (Gemini) | `tools` | 0 | 2 | 1 | 3 | 3 | 0 | 0 | 0 | **9** |
+| **Cumul** | — | — | — | **51** | **9** | **19** | **50** | **22** | **4** | **0** | **2** | **157** |
+
 ## Taxonomie des catégories suivies
 
 1. **Tests KO (vrai bug)** : test unitaire ou d'intégration en échec révélant une régression ou un défaut réel dans le code applicatif produit.
@@ -45,6 +47,20 @@
 6. **Code compacté / illisible** : tassement de plusieurs instructions sur une même ligne au détriment de la lisibilité.
 7. **Suppression tests / contournement** : tentative de supprimer un test existant ou d'ajuster artificiellement un seuil au lieu de corriger la cause racine.
 8. **Micro-décision non validée** : choix UX ou fonctionnel tranché sans soumettre d'options nommées (A/B/C) à l'utilisateur.
+
+## Session 2026-12-10 13:07 — Correction Lot A (barre Joindre 3.69, stabilité watcher Win64/Git 3.70, arrêt popup 3.71) (`tools`, durée : ~43 min)
+- **IA** : Google AI Mode (Gemini) — **Durée** : ~43 min (12:24 – 13:07)
+- **Réorientations & écarts constatés** :
+  - **Tests KO — test à revoir (`2`)** :
+    1. Condition ajoutée dans `stop_watcher_after_pipe_eof` invalidant l'assertion existante à `browser_exe=""` dans `test_watcher_auto_exit.py` avant alignement.
+    2. Seuil `BROWSER_MISSING_THRESHOLD = 3` mettant en échec l'assertion à un seul contrôle dans `test_watcher.py`, ramené à `1` après correction de la signature `ctypes` 64-bit dans `browser_monitor.py`.
+  - **Non-respect découpage <= 75 lignes (`1`)** : première livraison de `watcher.py | 1/4` et `2/4` à `68` et `72` lignes provoquant un repli/avalement dans Google AI Mode, corrigée en redécoupant en `1/5..5/5` (`<= 52` lignes).
+  - **Dérive fonctionnelle / UX (`3`)** :
+    1. Demande redondante d'un fichier log déjà transmis dans le tour précédent avant vérification des pièces jointes.
+    2. Dépassement temporaire de `background.js` (`255` lignes > `250`, ramené à `236` lignes) et avertissements de longueur sur `detect_parent_browser_executable` et `bindEvents` (`> 35` lignes).
+    3. Sous-processus `git` héritant du `stdin` Native Messaging sous Windows et coupant le pipe lors de `/git-commit-context`, corrigé dans `git_api.py`.
+  - **Plantages IA (`3`)** : débordement lors de l'envoi de deux blocs `watcher.py` > 65 lignes et deux interruptions de génération côté fournisseur lors de la mise à jour du journal complet.
+
 
 ## Session 2026-12-10 12:24 — Recensement extension KO (`📎 Joindre` / `Arrêter` / watcher), récupération journal complet & regroupement TODO en lots (`tools`, durée : ~32 min)
 - **IA** : Assistant IA Web — **Durée** : ~32 min (11:52 – 12:24)
