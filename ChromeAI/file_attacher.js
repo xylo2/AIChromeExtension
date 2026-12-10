@@ -20,7 +20,7 @@ class ChatFileAttacher {
   /** Extrait le bouton natif et ses attributs textuels hors UI de l'extension. */
   readNativeControlMeta(el) {
     const btn = el?.closest ? (el.closest("button, [role='button']") || el) : el;
-    const ownSel = ".gmc-floating-bar, .gmc-git-panel, .gmc-composer-quick-group, .gmc-placeholder";
+    const ownSel = ".gmc-floating-bar, .gmc-git-panel, .gmc-composer-quick-group, .gmc-placeholder, .gmc-file-req-bar";
     if (!btn || btn.closest?.(ownSel)) return null;
     const meta = [
       btn.getAttribute?.("aria-label") || "", btn.getAttribute?.("title") || "",
@@ -62,7 +62,7 @@ class ChatFileAttacher {
   installGlobalShield() {
     if (typeof document === "undefined" || document.__gmcGlobalMicShieldInstalled || typeof document.addEventListener !== "function") return;
     document.__gmcGlobalMicShieldInstalled = true;
-    const ownSel = ".gmc-floating-bar, .gmc-git-panel, .gmc-composer-quick-group, .gmc-placeholder, .gmc-code-header-btn, .gmc-batch-purge-btn, .gmc-commit-action-bar, .gmc-prompt-queue-pill";
+    const ownSel = ".gmc-floating-bar, .gmc-git-panel, .gmc-composer-quick-group, .gmc-placeholder, .gmc-code-header-btn, .gmc-batch-purge-btn, .gmc-commit-action-bar, .gmc-prompt-queue-pill, .gmc-file-req-bar";
     const armOnOwnUi = (ev) => { if (ev?.target?.closest?.(ownSel)) this.armShield(2500); };
     const blockNativeControls = (ev) => {
       const now = Date.now();
@@ -146,6 +146,7 @@ class ChatFileAttacher {
     this.dismissPlusMenu(plusBtn);
     return found;
   }
+
   /** Tente un dépôt glisser-déposer ou collage presse-papiers sur le compositeur. */
   dispatchFallbackDropOrPaste(inputEl, composerEl, dt) {
     for (const target of [inputEl, inputEl?.parentElement, composerEl, document.body].filter(Boolean)) {

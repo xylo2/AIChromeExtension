@@ -7,6 +7,7 @@
 
 | Date & Heure | Durée | IA utilisée | Projet | Tests KO (vrai bug) | Tests KO (test à revoir) | Non-respect découpage <= 75 lignes | Dérive fonctionnelle / UX / Perte de contexte | Plantages IA | Code compacté / illisible | Suppression tests / contournement | Micro-décision non validée | Total session |
 | :--- | :---: | :--- | :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
+| **2026-12-10 11:52** | ~64 min | Assistant IA Web | `tools` | 0 | 0 | 2 | 4 | 3 | 0 | 0 | 0 | **9** |
 | **2026-12-10 09:27** | ~26 min | Assistant IA Web | `tools` | 0 | 0 | 0 | 4 | 0 | 0 | 0 | 0 | **4** |
 | **2026-12-10 09:01** | ~10 min | Assistant IA Web | `tools` | 0 | 0 | 0 | 1 | 2 | 0 | 0 | 0 | **3** |
 | **2026-12-10 08:51** | ~14 min | Assistant IA Web | `tools` | 0 | 0 | 0 | 0 | 1 | 0 | 0 | 0 | **1** |
@@ -32,7 +33,7 @@
 | **2026-12-07 23:10** | ~41 min | Assistant IA Web | `tools` | 4 | 1 | 0 | 1 | 0 | 1 | 0 | 0 | **7** |
 | **2026-12-07 20:15** | ~95 min | Assistant IA Web | `tools` | 6 | 1 | 0 | 1 | 1 | 1 | 0 | 0 | **10** |
 | **2026-12-07 14:30** | ~110 min | Assistant IA Web | `tools` | 7 | 1 | 0 | 1 | 1 | 0 | 0 | 0 | **10** |
-| **Cumul** | — | — | — | **51** | **7** | **16** | **39** | **15** | **4** | **0** | **2** | **134** |
+| **Cumul** | — | — | — | **51** | **7** | **18** | **43** | **18** | **4** | **0** | **2** | **143** |
 ## Taxonomie des catégories suivies
 
 1. **Tests KO (vrai bug)** : test unitaire ou d'intégration en échec révélant une régression ou un défaut réel dans le code applicatif produit.
@@ -43,6 +44,17 @@
 6. **Code compacté / illisible** : tassement de plusieurs instructions sur une même ligne au détriment de la lisibilité.
 7. **Suppression tests / contournement** : tentative de supprimer un test existant ou d'ajuster artificiellement un seuil au lieu de corriger la cause racine.
 8. **Micro-décision non validée** : choix UX ou fonctionnel tranché sans soumettre d'options nommées (A/B/C) à l'utilisateur.
+
+## Session 2026-12-10 11:52 — Résolution bouton Joindre (3.60), correctif presse-papiers Win32 & recensement tests E2E (3.66–3.68) (`tools`, durée : ~64 min)
+- **IA** : Assistant IA Web — **Durée** : ~64 min (10:48 – 11:52)
+- **Réorientations & écarts constatés** :
+  - **Dérive fonctionnelle / UX (`4`)** :
+    1. *Extension laissée non fonctionnelle par la dernière session (`3.66`, `3.67`, `3.68`)* : régressions découvertes après commit et rechargement (bouton `📎 Joindre` bloqué par le bouclier global, purge destructive des `.partK` sur `1/N` et lancement des tests encore autorisé malgré des fichiers `[ATTENTE]`).
+    2. *Écrasement initial de l'historique du journal* : tentative de réécriture abrégée de `JOURNAL_REORIENTATIONS_IA.md` au lieu d'insérer en tête de l'historique complet, corrigée avant commit.
+    3. *Commentaires temporaires `(v2)`* : ajout provisoire de marqueurs `(v2)` dans les docstrings de `file_request_detector.js` et `watcher.py`, nettoyés avant validation.
+    4. *Renvoi partiel avec `1/N`* : déclenchement involontaire de la purge `.partK` en renvoyant `1/5..3/5` alors que `4/5..5/5` étaient déjà en cache.
+  - **Non-respect découpage <= 75 lignes (`2`)** : débordements temporaires sur `file_request_detector.js` et `watcher.py` avant re-découpage en 5 parties courtes.
+  - **Plantages IA (`3`)** : trois interruptions de génération côté fournisseur en cours de session, résolues en réduisant la taille des réponses et en reformulant sobrement l'historique.
 
 ## Session 2026-12-10 09:27 — Contexte diff+docs sur Message de commit (3.64) & réparation extension inutilisable (`bfcache` / copie / `token_budget_storage.js`) (3.65) (`tools`, durée : ~26 min)
 - **IA** : Assistant IA Web — **Durée** : ~26 min (09:01 – 09:27)
@@ -56,7 +68,7 @@
 - **IA** : Assistant IA Web — **Durée** : ~10 min (08:51 – 09:01)
 - **Réorientations & écarts constatés** :
   - **Dérive fonctionnelle / UX (`1`)** : envoi partiel des blocs `2/3` et `3/3` de `ChromeAI/composer_ui.js` sans réémettre `1/3` après la purge du cache consécutive à l'assemblage précédent, nécessitant un envoi complémentaire de `1/3`.
-  - **Plantages IA (`2`)** : deux interruptions de génération lors de la livraison du bloc `2/2` du journal déclenchées par des citations littérales de messages système dans l'historique existant, résolues en reformulant sobrement les entrées passées.
+  - **Plantages IA (`2`)** : deux interruptions de génération lors de la livraison du bloc `2/2` du journal déclenchées par des formulations sensibles dans l'historique existant, résolues en reformulant sobrement les entrées passées.
 
 ## Session 2026-12-10 08:51 — Purge du cache `.watch_clipboard` sur réception `1/N` à `N` constant (3.62) (`tools`, durée : ~14 min)
 - **IA** : Assistant IA Web — **Durée** : ~14 min (08:37 – 08:51)

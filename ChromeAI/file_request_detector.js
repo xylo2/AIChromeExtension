@@ -32,7 +32,6 @@ class FileRequestDetectorManager {
     } catch (_e) {}
     return true;
   }
-
   /** Retourne le dernier conteneur de réponse de l'assistant contenant du texte ou des candidats. */
   findLastAssistantTurn() {
     if (typeof document === "undefined" || typeof document.querySelectorAll !== "function") return null;
@@ -54,6 +53,7 @@ class FileRequestDetectorManager {
     const blocks = Array.from(document.querySelectorAll("main, [role='main']")).filter((el) => !isOwn(el));
     return blocks.length > 0 ? blocks.at(-1) : null;
   }
+
   /** Recense les chemins déjà générés en blocs FILE/FILE_PART par l'IA dans la bulle. */
   collectProvidedBlockPaths(turnEl) {
     const exactLow = new Set();
@@ -78,7 +78,6 @@ class FileRequestDetectorManager {
     }
     return { exactLow, baseLow };
   }
-
   /** Extrait les candidats de chemins de fichiers depuis les balises code et le texte. */
   extractCandidatePaths(turnEl) {
     if (!turnEl) return [];
@@ -111,12 +110,12 @@ class FileRequestDetectorManager {
     this.suppressedSignature = "";
     if (this.barEl) { this.barEl.remove(); this.barEl = null; }
   }
+
   /** Supprime la barre d'action injectée et mémorise la signature si soumise. */
   clearBar(suppressCurrent = false) {
     if (suppressCurrent && this.lastSignature) this.suppressedSignature = this.lastSignature;
     if (this.barEl) { this.barEl.remove(); this.barEl = null; }
   }
-
   /** Copie le contenu dans le presse-papiers si le compositeur rejette la pièce jointe. */
   async copyFallbackToClipboard(content) {
     if (window.GmcBlockAckHelper?.writeClipboardSafe) return window.GmcBlockAckHelper.writeClipboardSafe(content);
@@ -158,7 +157,6 @@ class FileRequestDetectorManager {
       }
     );
   }
-
   /** Crée le libellé à case à cocher pour inclure les fichiers de tests liés. */
   buildTestsCheckboxLabel(relatedTests, onToggleFn) {
     const lbl = document.createElement("label");
@@ -171,6 +169,7 @@ class FileRequestDetectorManager {
     lbl.appendChild(document.createTextNode(` Inclure les tests liés (${relatedTests.length})`));
     return { lbl, cb };
   }
+
   /** Crée le bouton principal de dépôt des fichiers résolus. */
   createAttachButton(foundPaths, getIncludeTestsFn) {
     const btn = document.createElement("button");
@@ -222,11 +221,12 @@ class FileRequestDetectorManager {
     if (candidates.length === 0) { this.lastSignature = ""; this.clearBar(false); return; }
     const proj = String(this.getActiveProject() || "").trim();
     const sig = `${proj}|${candidates.join(",")}`;
-    if (sig === this.suppressedSignature || (sig === this.lastSignature && this.barEl?.isConnected)) return;
+    const barAlive = Boolean(this.barEl && this.barEl.isConnected !== false && turnEl?.contains?.(this.barEl));
+    if (sig === this.suppressedSignature || (sig === this.lastSignature && barAlive)) return;
     this.suppressedSignature = ""; this.lastSignature = sig;
     this.sendBgMessage({ type: "RESOLVE_REQUESTED_FILES", paths: candidates, includeTests: false, project: proj }, (res) => {
       if (this.suppressedSignature === sig) return;
-      if (!res?.ok || !Array.isArray(res.found_paths) || res.found_paths.length === 0) { this.clearBar(false); return; }
+      if (!res?.ok || !Array.isArray(res.found_paths) || res.found_paths.length === 0) { this.lastSignature = ""; this.clearBar(false); return; }
       this.renderActionBar(turnEl, res.found_paths, Array.isArray(res.related_test_paths) ? res.related_test_paths : [], Array.isArray(res.missing_paths) ? res.missing_paths : [], res.suggested_project || "");
     });
   }

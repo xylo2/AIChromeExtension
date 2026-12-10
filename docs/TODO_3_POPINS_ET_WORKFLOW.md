@@ -1,18 +1,25 @@
 # Lot 3 — Ergonomie des popins, tests, workflow Git & jauge T6
 
+- [ ] **3.68 [NE PLUS PURGER LES PARTIES DÉJÀ REÇUES SUR `1/N` (`part_assembler.py`)]**
+  (`watch_clipboard/clipboard_watcher/part_assembler.py`,
+  `watch_clipboard/tests/test_part_assembler.py`, `docs/SPECIFICATIONS_FONCTIONNELLES.md`) :
+  - *Constat terrain (2026-12-10)* : la purge automatique de tous les `.partK` existants dès réception de `part_num == 1` (`1/N`) à `total_parts` inchangé provoque une perte de fragments lorsqu'une partie est renvoyée ou reçue hors séquence (obligeant à redonner inutilement `2..N`).
+  - *Attendus* : supprimer la purge sur `part_num == 1` à `N` constant ; ne purger que les fragments excédentaires (`K > N`) lorsque `N` diminue, et mettre à jour `SPECIFICATIONS_FONCTIONNELLES.md` ainsi que les tests unitaires.
+- [ ] **3.67 [BLOQUER LANCEMENT TESTS SI FICHIERS EN `[ATTENTE]`]**
+  (`ChromeAI/test_actions.js`, `ChromeAI/floating_bar_ui.js`,
+  `ChromeAI/cycle_automation.js`, `ChromeAI/tests/extension_test_args_menu.test.js`) :
+  - *Constat terrain (2026-12-10)* : il reste possible de déclencher `🧪 Lancer les tests` alors que des fichiers sont encore en cours d'assemblage (`[ATTENTE]` dans le watcher), ce qui lance les tests sur un état disque incomplet.
+  - *Attendus* : désactiver et bloquer tout lancement de tests (manuel ou automatique `Cycle ON`) tant qu'au moins un fichier est en statut `[ATTENTE]` dans l'état du watcher, en affichant un message explicite listant le(s) fichier(s) incomplets.
+- [ ] **3.66 [TESTS D'INTÉGRATION E2E / RECHARGEMENT EXTENSION CHROME]**
+  (`ChromeAI/tests/`, `tools/pyproject.toml`, `TestsRunner`) :
+  - *Constat terrain (2026-12-10)* : régulièrement en fin de session, tous les tests unitaires passent au vert (`Tests OK`), mais après commit et rechargement de l'extension dans le navigateur, l'extension se révèle cassée en conditions réelles (Service Worker, communication `content.js` <-> `background.js`, `chrome.storage` / invalidation de contexte, cycle de vie `bfcache`, gestion du presse-papiers et Native Messaging).
+  - *Conclusion & attendus* : les tests unitaires isolés à base de mocks trop permissifs sont insuffisants pour détecter les régressions d'intégration de l'extension. Mettre en place une suite de tests d'intégration réalistes (ex. chargement réel de `ChromeAI/` dans Chromium via Playwright/Puppeteer ou harnais multi-contextes exécutant l'ensemble des scripts dans l'ordre exact de `manifest.json`) exécutable avant commit.
 - [ ] **3.63 [RELANCE TESTS KO — GESTION TESTS NODE.JS & OPTIONS CLI]**
   (`ChromeAI/test_actions.js`, `ChromeAI/test_args_menu.js`, `TestsRunner`) :
   - *Constat terrain (2026-12-10)* : lors d'un échec de tests Node.js (`ChromeAI/tests/*.test.js`), `--failed-tests` pré-coche les titres descriptifs complets des tests JS (`✖ ...`) alors que `TestsRunner` / `node --test` ne peut pas relancer ces tests JS via `--failed-tests` (et conserve des options comme `--coverage-file coverage.txt` issues d'un lancement précédent).
   - *Attendus* :
     1. Distinguer les échecs Python (`unittest`) des échecs Node.js (`node --test`) ou transmettre un filtre `--test-name-pattern` / chemin de fichier `.test.js` compatible avec `TestsRunner`.
     2. Éviter d'afficher `--failed-tests` avec des libellés inexploitables ou d'hériter d'un `--coverage-file` parasite lors d'une relance ciblée KO.
-- [ ] **3.60 [BOUTON `📎 Joindre` SANS EFFET PUIS DISPARU]**
-  (`ChromeAI/file_request_detector.js`, `ChromeAI/file_attacher.js`,
-  `ChromeAI/tests/extension_file_request.test.js`) :
-  - *Constat terrain (2026-12-10)* : au clic sur `📎 Joindre N fichier(s)` généré par `FileRequestDetectorManager`, aucun fichier n'a été déposé dans le compositeur et au tour suivant le bouton avait disparu.
-  - *Attendus* :
-    1. Vérifier pourquoi `attachResolvedBundle` / `dropFileVerified` n'a pas déposé le fichier ni affiché de message d'erreur/repli presse-papiers visible.
-    2. Vérifier pourquoi `scanLastTurn` a perdu ou supprimé la barre au tour suivant (`lastSignature` / `suppressedSignature` / re-rendu DOM Google AI Mode) et couvrir par test unitaire.
 - [ ] **3.59 [CYCLE ON — LIMITE DE QUOTA HORAIRE IA (OPTION A VALIDÉE : REPRISE HH:MM + DÉLAI 2s)]**
   (`ChromeAI/cycle_directives.js`, `ChromeAI/cycle_automation.js`,
   `ChromeAI/suite_banner.js`, `ChromeAI/tests/extension_cycle_google_ai.test.js`) :

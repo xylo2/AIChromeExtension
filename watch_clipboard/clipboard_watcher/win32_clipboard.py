@@ -40,15 +40,15 @@ def _configure_win32_types() -> tuple[object, object]:
     return user32, kernel32
 
 
-def _open_clipboard_with_retry(user32: object, retries: int = 4) -> bool:
+def _open_clipboard_with_retry(user32: object, retries: int = 12) -> bool:
     """Tente d'ouvrir le presse-papiers Win32 avec de courts délais si verrouillé."""
     for attempt in range(retries):
         if user32.OpenClipboard(None):  # type: ignore[attr-defined]
             return True
         if attempt < retries - 1:
-            time.sleep(0.015)
+            time.sleep(0.02)
     return False
-def read_win32_clipboard_text(retries: int = 4) -> Optional[str]:
+def read_win32_clipboard_text(retries: int = 12) -> Optional[str]:
     """Lit le texte Unicode du presse-papiers Windows via l'API Win32 native."""
     if os.name != "nt":
         return None
@@ -75,7 +75,7 @@ def read_win32_clipboard_text(retries: int = 4) -> Optional[str]:
         return None
 
 
-def write_win32_clipboard_text(text: str, retries: int = 4) -> bool:
+def write_win32_clipboard_text(text: str, retries: int = 12) -> bool:
     """Écrit une chaîne Unicode dans le presse-papiers Windows via l'API Win32."""
     if os.name != "nt":
         return False

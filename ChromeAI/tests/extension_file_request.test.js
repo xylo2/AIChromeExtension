@@ -86,7 +86,7 @@ test("FileRequestDetectorManager détecte les chemins cités et dépose le bundl
   assert.equal(dropped.at(0).autoSubmit, false);
   assert.equal(sentMsgs.at(-1).includeTests, true);
 });
-test("ChatFileAttacher vérifie la vignette et bascule sur le presse-papiers si rejeté", async () => {
+test("ChatFileAttacher vérifie la vignette, exempte .gmc-file-req-bar du bouclier et bascule sur le presse-papiers si rejeté", async () => {
   const copiedTexts = [];
   const statusLabels = [];
   let lazyInput = null;
@@ -128,6 +128,8 @@ test("ChatFileAttacher vérifie la vignette et bascule sur le presse-papiers si 
     }
   };
   const attacher = new sandbox.window.GmcChatFileAttacher(fakeInjector);
+  const reqBarBtn = { tagName: "BUTTON", textContent: "📎 Joindre 2 fichier(s)", closest: (s) => (String(s).includes(".gmc-file-req-bar") ? { className: "gmc-file-req-bar" } : null) };
+  assert.equal(attacher.isAttachOrPlusButton(reqBarBtn), false);
   const ok = await attacher.dropFileVerified("requested_files.txt", "contenu test");
   assert.equal(plusClicked, 1);
   assert.equal(ok, false);
@@ -146,7 +148,7 @@ test("ChatFileAttacher vérifie la vignette et bascule sur le presse-papiers si 
   assert.equal(copiedTexts.at(0), "contenu test");
   assert.ok(statusLabels.includes("⚠️ Copié (Ctrl+V pour coller)"));
 });
-test("FileRequestDetectorManager affiche tous les fichiers, exclut les blocs FILE déjà fournis et supprime la barre après envoi", () => {
+test("FileRequestDetectorManager exclut les blocs déjà fournis, ré-injecte après re-rendu DOM et supprime après envoi", () => {
   const makeNode = (tag, text = "") => ({
     tagName: tag, textContent: text, className: "", title: "", isConnected: true, children: [],
     closest() { return null; },
@@ -186,9 +188,15 @@ test("FileRequestDetectorManager affiche tous les fichiers, exclut les blocs FIL
   mgr.scanLastTurn(true);
   assert.equal(turnEl.children.at(0), mgr.barEl);
   assert.equal(mgr.barEl.children.at(0).textContent, "📄 a.py, b.py, c.py, d.py, e.py");
+
+  mgr.barEl.isConnected = false;
+  mgr.scanLastTurn(true);
+  assert.equal(resolveCalls, 2);
+  assert.equal(mgr.barEl.isConnected, true);
+
   mgr.clearBar(true);
   assert.equal(mgr.barEl, null);
   mgr.scanLastTurn(true);
-  assert.equal(resolveCalls, 1);
+  assert.equal(resolveCalls, 2);
   assert.equal(mgr.barEl, null);
 });
