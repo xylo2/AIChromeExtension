@@ -9,7 +9,7 @@ class GitPanelManager {
     this.onVerifySubmitted = onVerifySubmitted;
     this.promptTemplates = promptTemplates || (window.GmcPromptTemplatesManager ? new window.GmcPromptTemplatesManager() : null);
     this.uiHelper = window.GmcGitCommitUiHelper ? new window.GmcGitCommitUiHelper(chatInjector) : null;
-    this.panelEl = null; this.lastValidatedFiles = [];
+    this.panelEl = null; this.lastValidatedFiles = new Array();
     this.micGuardUntil = 0;
   }
 
@@ -30,7 +30,7 @@ class GitPanelManager {
       if (Date.now() > this.micGuardUntil || !isNativeMicControl(ev.target)) return;
       ev.preventDefault?.(); ev.stopPropagation?.(); ev.stopImmediatePropagation?.(); ev.target?.blur?.();
     };
-    for (const evtName of ["pointerdown", "mousedown", "click", "focusin"]) {
+    for (const evtName of new Array("pointerdown", "mousedown", "click", "focusin")) {
       document.addEventListener(evtName, guardHandler, true);
     }
   }
@@ -94,7 +94,7 @@ class GitPanelManager {
     this.close();
     this.armHostMicGuard(2500);
     const panel = document.createElement("div"); panel.className = "gmc-git-panel";
-    for (const evtName of ["pointerdown", "mousedown", "click", "keydown", "keyup"]) {
+    for (const evtName of new Array("pointerdown", "mousedown", "click", "keydown", "keyup")) {
       panel.addEventListener(evtName, (e) => e.stopPropagation());
     }
     const header = document.createElement("div"); header.className = "gmc-git-panel-header";
@@ -115,21 +115,25 @@ class GitPanelManager {
     diffOnlyBtn.title = "Transmettre uniquement le diff à l'IA sans demander de mise à jour documentaire ni de commit";
     const commitBtn = document.createElement("button"); commitBtn.type = "button"; commitBtn.className = "gmc-git-btn-validate"; commitBtn.textContent = "📝 Diff -> Docs & Commit";
     commitBtn.title = "Réparer les URLs, vérifier le diff et mettre à jour la documentation avant commit";
-    const allBtns = [diffOnlyBtn, commitBtn];
+    const allBtns = new Array(diffOnlyBtn, commitBtn);
     diffOnlyBtn.addEventListener("click", (e) => { e.preventDefault(); e.stopPropagation(); diffOnlyBtn.blur?.(); this.submitSelection(checkboxes, diffOnlyBtn, allBtns, "diff"); });
     commitBtn.addEventListener("click", (e) => { e.preventDefault(); e.stopPropagation(); commitBtn.blur?.(); this.submitSelection(checkboxes, commitBtn, allBtns, "commit"); });
     actions.append(closeBtn, diffOnlyBtn, commitBtn); panel.append(header, list, actions); document.body.appendChild(panel);
     window.GmcPanelDragHelper?.attach?.(panel, header, "git_panel");
     this.panelEl = panel;
   }
-  /** Génère le diff des fichiers cochés (après réparation URLs serveur), le joint et ferme la popin. */
+  /** Génère le diff des fichiers cochés, le joint et ferme la popin. */
   submitSelection(checkboxes, triggerBtn, actionBtns, mode) {
-    const selected = checkboxes.filter((c) => c.checked).map((c) => c.dataset.path); if (selected.length === 0) return;
-    this.lastValidatedFiles = [...selected]; if (chrome.storage?.local?.set) chrome.storage.local.set({ savedGitSelectedFiles: this.lastValidatedFiles });
-    const origLabels = actionBtns.map((b) => b.textContent); actionBtns.forEach((b) => { b.disabled = true; }); triggerBtn.textContent = "⏳ Diff en cours...";
+    const selected = checkboxes.filter((c) => c.checked).map((c) => c.dataset.path);
+    if (selected.length === 0) return;
+    this.lastValidatedFiles = new Array(...selected);
+    if (chrome.storage?.local?.set) chrome.storage.local.set({ savedGitSelectedFiles: this.lastValidatedFiles });
+    const origLabels = actionBtns.map((b) => b.textContent);
+    actionBtns.forEach((b) => { b.disabled = true; });
+    triggerBtn.textContent = "⏳ Diff en cours...";
     chrome.runtime.sendMessage({ type: "GIT_DIFF_SELECTED", files: selected }, (res) => {
       actionBtns.forEach((b, i) => { b.disabled = false; b.textContent = origLabels.at(i); });
-      if (!res?.ok) { triggerBtn.textContent = "❌ Erreur diff"; return; }
+      if (chrome.runtime?.lastError || !res?.ok) { triggerBtn.textContent = "❌ Erreur diff"; return; }
       const prompt = mode === "verify" ? this.buildVerifyPrompt(selected, res.filename || "git_changes.diff.txt") : this.buildCommitPrompt(selected, res.filename || "git_changes.diff.txt", mode);
       if (!prompt) { triggerBtn.textContent = "⚠️ .md manquant"; return; }
       const diffName = res.filename || "git_changes.diff.txt", diffContent = String(res.content || res.diff || "");
@@ -168,10 +172,10 @@ class GitPanelManager {
         this.uiHelper.preserveScroll(bar, () => { commitBtn.disabled = true; commitBtn.textContent = "⏳ Commit en cours..."; }, scrollSnap);
         try { await navigator.clipboard.writeText(msgText); } catch (_err) {}
         this.uiHelper.restoreScrollState(scrollSnap);
-        let filesToCommit = this.lastValidatedFiles; if (filesToCommit.length === 0 && chrome.storage?.local?.get && chrome.runtime?.id) { try { filesToCommit = (await chrome.storage.local.get("savedGitSelectedFiles")).savedGitSelectedFiles || []; } catch (_e) {} }
+        let filesToCommit = this.lastValidatedFiles; if (filesToCommit.length === 0 && chrome.storage?.local?.get && chrome.runtime?.id) { try { filesToCommit = (await chrome.storage.local.get("savedGitSelectedFiles")).savedGitSelectedFiles || new Array(); } catch (_e) {} }
         this.uiHelper.sendRuntimeSafe({ type: "GIT_COMMIT", message: msgText, files: filesToCommit }, (res) => {
           if (res?.ok) {
-            this.lastValidatedFiles = []; if (chrome.storage?.local?.remove) chrome.storage.local.remove("savedGitSelectedFiles").catch?.(() => {});
+            this.lastValidatedFiles = new Array(); if (chrome.storage?.local?.remove) chrome.storage.local.remove("savedGitSelectedFiles").catch?.(() => {});
             this.uiHelper.preserveScroll(bar, () => { commitBtn.textContent = "✅ Commit effectué"; commitBtn.classList.add("state-pass"); bar.querySelector(".gmc-git-error-box")?.remove(); this.attachPostCommitButtons(bar); }, scrollSnap);
           } else {
             this.uiHelper.preserveScroll(bar, () => { commitBtn.disabled = false; commitBtn.textContent = "❌ Échec git commit"; commitBtn.classList.add("state-fail"); }, scrollSnap);

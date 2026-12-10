@@ -1,12 +1,23 @@
 # Lot 3 — Ergonomie des popins, tests, workflow Git & jauge T6
 
-- [ ] **3.59 [CYCLE ON — LIMITE DE QUOTA HORAIRE IA (À DISCUTER AVANT TRAITEMENT)]**
+- [ ] **3.62 [PURGE CACHE `.watch_clipboard` SUR RÉCEPTION `1/N` À `N` CONSTANT]**
+  (`watch_clipboard/clipboard_watcher/part_assembler.py`, `watch_clipboard/tests/test_part_batch_reset.py`) :
+  - *Constat terrain (2026-12-10)* : lorsqu'un fichier est renvoyé en `1/N` avec le **même `N`** qu'une livraison précédente (`old_sig == new_sig`), `_should_purge_previous_parts` retourne `False` et conserve les anciens `.part2..partN`, déclenchant immédiatement un faux `[COMPLET]` dès la réception de `1/N` avec des fragments périmés.
+  - *Attendus* : purger systématiquement les anciens `.partK` dès qu'une partie `1/N` (`part_num == 1`) est reçue (tout en préservant les parties déjà reçues lors de la réémission d'une partie isolée `k > 1`), et couvrir par test unitaire.
+- [ ] **3.60 [BOUTON `📎 Joindre` SANS EFFET PUIS DISPARU]**
+  (`ChromeAI/file_request_detector.js`, `ChromeAI/file_attacher.js`,
+  `ChromeAI/tests/extension_file_request.test.js`) :
+  - *Constat terrain (2026-12-10)* : au clic sur `📎 Joindre N fichier(s)` généré par `FileRequestDetectorManager`, aucun fichier n'a été déposé dans le compositeur et au tour suivant le bouton avait disparu.
+  - *Attendus* :
+    1. Vérifier pourquoi `attachResolvedBundle` / `dropFileVerified` n'a pas déposé le fichier ni affiché de message d'erreur/repli presse-papiers visible.
+    2. Vérifier pourquoi `scanLastTurn` a perdu ou supprimé la barre au tour suivant (`lastSignature` / `suppressedSignature` / re-rendu DOM Google AI Mode) et couvrir par test unitaire.
+- [ ] **3.59 [CYCLE ON — LIMITE DE QUOTA HORAIRE IA (OPTION A VALIDÉE : REPRISE HH:MM + DÉLAI 2s)]**
   (`ChromeAI/cycle_directives.js`, `ChromeAI/cycle_automation.js`,
   `ChromeAI/suite_banner.js`, `ChromeAI/tests/extension_cycle_google_ai.test.js`) :
   - *Constat terrain (2026-12-09)* : l'interface Google AI Mode affiche un blocage de quota horaire (*« Profitez d'un accès étendu au Mode IA — Votre limite d'utilisation sera réinitialisée à HH:MM CET »* / *« You've reached the request limit for AI responses right now »*).
-  - *Attendus (micro-décision à discuter avant implémentation)* :
-    1. Détecter le message de limite horaire et extraire l'heure de réinitialisation annoncée (`HH:MM`).
-    2. Programmer une reprise automatique à l'heure annoncée (avec compte à rebours visible et bouton d'annulation) et trancher l'opportunité d'une temporisation minimale entre tours `Cycle ON`.
+  - *Décision validée (Option A)* :
+    1. Détecter le message de limite horaire et extraire l'heure de réinitialisation annoncée (`HH:MM`, avec marge de sécurité de `+15 s`).
+    2. Programmer une reprise automatique à l'heure annoncée (avec compte à rebours visible et bouton d'annulation) et appliquer une temporisation minimale de `2 s` entre deux envois automatiques consécutifs de `Cycle ON`.
 - [ ] **3.58 [PROMPT DÉPASSEMENT 250 LIGNES — DEMANDER LA CAUSE]**
   (`ChromeAI/event_history_panel.js`, `ChromeAI/tests/extension_event_history.test.js`) :
   - *Attendus* : lorsqu'un prompt est envoyé à l'IA pour un fichier dépassant `250` lignes (`[TAILLE]`), inclure explicitement la question : *« Pourquoi as-tu envoyé un fichier à XX lignes alors que le maximum autorisé est 250 lignes ? »*.

@@ -2,15 +2,17 @@
 // Copyright (C) 2026 Utilisateur_A
 
 /**
- * Injection de prompts, file d'attente interactive, pièces jointes et boucliers UI natifs.
+ * Injection de prompts, file d'attente, pièces jointes et boucliers UI natifs.
  */
 class ChatInjector {
-  /** Initialise le marqueur triple backtick, le file attacher, la file d'attente et les boucliers. */
+  /** Initialise le marqueur triple backtick, le file attacher, la file et les boucliers. */
   constructor() {
     this.TRIPLE_BACKTICK = "\x60\x60\x60";
     this.attacher = window.GmcChatFileAttacher ? new window.GmcChatFileAttacher(this) : null;
     this.promptQueue = window.GmcPromptQueueHelper ? new window.GmcPromptQueueHelper(this) : null;
     this.HISTORY_TURN_SELECTOR = 'user-query, model-response, [data-scope-id="turn"], [data-aim-turn], [data-turn-id], .mZJni, .ds-message';
+    this._cachedInputEl = null;
+    this._cachedInputAt = 0;
     this.installGlobalMicShield();
   }
 
@@ -23,7 +25,7 @@ class ChatInjector {
   /** Mémorise le compteur initial de puces de fichiers dans le compositeur. */
   set baselineAttachmentCount(v) { if (this.attacher) this.attacher.baselineAttachmentCount = v; }
 
-  /** Vérifie qu'un élément DOM est connecté, visible et possède une surface non nulle. */
+  /** Vérifie qu'un élément DOM est connecté, visible et a une surface non nulle. */
   isElementVisible(el) {
     if (!el || !el.isConnected) return false;
     const rect = el.getBoundingClientRect();
@@ -43,7 +45,7 @@ class ChatInjector {
   /** Délègue l'installation de la capture globale des contrôles natifs. */
   installGlobalMicShield() { this.attacher?.installGlobalShield(); }
 
-  /** Recherche tous les nœuds correspondant au sélecteur, y compris dans les Shadow DOM. */
+  /** Recherche tous les nœuds correspondant au sélecteur (y compris Shadow DOM). */
   queryDeepAll(selector, root = document) {
     const results = Array.from(root.querySelectorAll(selector));
     for (const host of root.querySelectorAll("*")) {
@@ -52,21 +54,21 @@ class ChatInjector {
     return results;
   }
 
-  /** Indique si un nœud est situé à l'intérieur d'un tour passé de l'historique. */
+  /** Indique si un nœud est situé dans un tour passé de l'historique. */
   isInsideHistoryTurn(el) {
     return Boolean(el?.closest?.(this.HISTORY_TURN_SELECTOR));
   }
-  /** Localise la zone de saisie active du chat en excluant les tours de l'historique. */
+  /** Localise la zone de saisie active avec cache court anti-saturation CPU. */
   findChatInputElement() {
-    const selectors = [
+    const now = Date.now();
+    if (this._cachedInputEl && (now - this._cachedInputAt) < 350 && this._cachedInputEl.isConnected && !this._cachedInputEl.disabled && !this._cachedInputEl.readOnly && this.isElementVisible(this._cachedInputEl)) {
+      return this._cachedInputEl;
+    }
+    const selectors = new Array(
       "textarea#chat-input", "textarea.ds-scroll-area",
       'rich-textarea div[contenteditable="true"]', 'div[contenteditable="true"][role="textbox"]',
-      'div[contenteditable="true"][role="combobox"]', 'div[contenteditable="true"][aria-label*="question" i]',
-      'div[contenteditable="true"][aria-label*="poser" i]', 'div[contenteditable="true"][aria-label*="prompt" i]',
-      'div[contenteditable="true"][aria-label*="message" i]', 'textarea[aria-label*="question" i]',
-      'textarea[placeholder*="question" i]', 'textarea[placeholder*="deepseek" i]',
-      'div[contenteditable="true"]', "textarea"
-    ];
+      'div[contenteditable="true"][role="combobox"]', 'div[contenteditable="true"]', "textarea"
+    );
     let fallbackEl = null;
     for (const sel of selectors) {
       const matches = this.queryDeepAll(sel);
@@ -75,27 +77,29 @@ class ChatInjector {
         if (!el || el.disabled || el.readOnly) continue;
         if (el.closest?.(".gmc-floating-bar, .gmc-git-panel") || this.isInsideHistoryTurn(el)) continue;
         if (!this.isElementVisible(el)) continue;
-        if (el.getBoundingClientRect().top >= window.innerHeight * 0.25) return el;
+        if (el.getBoundingClientRect().top >= window.innerHeight * 0.25) {
+          this._cachedInputEl = el; this._cachedInputAt = now; return el;
+        }
         if (!fallbackEl) fallbackEl = el;
       }
     }
+    this._cachedInputEl = fallbackEl; this._cachedInputAt = now;
     return fallbackEl;
   }
 
-  /** Indique si un bouton natif doit être ignoré lors de la recherche du bouton d'envoi. */
+  /** Indique si un bouton natif doit être ignoré lors de la recherche d'envoi. */
   isBlockedNativeControl(btn) {
     return this.isVoiceOrMicButton(btn) || this.isAttachOrPlusButton(btn) || this.isEditPromptButton(btn);
   }
 
-  /** Recherche le bouton d'envoi actif associé à la zone de saisie en excluant micro, + et édition. */
+  /** Recherche le bouton d'envoi actif associé à la zone de saisie. */
   findSubmitButton(inputEl) {
-    const keywords = ["envoyer", "send", "submit", "valider", "ask", "poser", "rechercher", "mode ia", "ai mode"];
+    const keywords = new Array("envoyer", "send", "submit", "valider", "ask", "poser", "rechercher", "mode ia", "ai mode");
     const matchesBtn = (btn) => {
       if (!btn || (btn.className && String(btn.className).includes("gmc-")) || this.isBlockedNativeControl(btn)) return false;
-      if (this.isInsideHistoryTurn(btn)) return false;
-      if (btn.disabled || btn.getAttribute("aria-disabled") === "true" || !this.isElementVisible(btn)) return false;
+      if (this.isInsideHistoryTurn(btn) || btn.disabled || btn.getAttribute("aria-disabled") === "true" || !this.isElementVisible(btn)) return false;
       if (btn.getAttribute("type") === "submit") return true;
-      const meta = [btn.getAttribute("aria-label") || "", btn.getAttribute("title") || "", btn.getAttribute("data-testid") || "", btn.textContent || ""].join(" ").toLowerCase();
+      const meta = new Array(btn.getAttribute("aria-label") || "", btn.getAttribute("title") || "", btn.getAttribute("data-testid") || "", btn.textContent || "").join(" ").toLowerCase();
       return keywords.some((kw) => meta.includes(kw));
     };
     let container = inputEl ? inputEl.parentElement : document.body;
@@ -136,11 +140,11 @@ class ChatInjector {
     return ready;
   }
 
-  /** Extrait le texte brut actuellement saisi dans le champ de chat (espaces préservés). */
+  /** Extrait le texte brut actuellement saisi dans le champ de chat. */
   getRawInputText(inputEl) { return !inputEl ? "" : (inputEl.tagName === "TEXTAREA" ? String(inputEl.value || "") : String(inputEl.textContent || "")); }
   /** Extrait le texte nettoyé actuellement saisi dans le champ de chat. */
   getInputText(inputEl) { return this.getRawInputText(inputEl).trim(); }
-  /** Donne le focus à l'élément sans provoquer de défilement automatique de la page. */
+  /** Donne le focus à l'élément sans provoquer de défilement automatique. */
   focusWithoutScroll(el) { if (el && typeof el.focus === "function") { try { el.focus({ preventScroll: true }); } catch (_e) { el.focus(); } } }
 
   /** Remplace le contenu du champ de saisie et notifie les écouteurs réactifs. */
@@ -171,7 +175,7 @@ class ChatInjector {
     targetInput.dispatchEvent(new KeyboardEvent("keyup", enterInit));
     return true;
   }
-  /** Ré-injecte le texte attendu si une transition SPA a vidé le champ avant envoi. */
+  /** Ré-injecte le texte attendu si une transition SPA a vidé le champ. */
   restoreClearedPromptIfNeeded(targetInput, expectedPrompt) {
     if (!targetInput || !expectedPrompt || this.getInputText(targetInput) !== "") return false;
     if (window.GmcPromptQueueHelper?.isPromptAlreadyInHistory?.(expectedPrompt, this.HISTORY_TURN_SELECTOR)) return true;
@@ -240,8 +244,6 @@ class ChatInjector {
   }
 
   /** Encapsule un rapport de tests dans un bloc Markdown et l'insère dans le chat. */
-  insertTestResults(textToInsert, autoSubmit = false) {
-    return this.insertPrompt("Résultats des tests :\n" + this.TRIPLE_BACKTICK + "text\n" + textToInsert + "\n" + this.TRIPLE_BACKTICK + "\n", autoSubmit);
-  }
+  insertTestResults(textToInsert, autoSubmit = false) { return this.insertPrompt("Résultats des tests :\n" + this.TRIPLE_BACKTICK + "text\n" + textToInsert + "\n" + this.TRIPLE_BACKTICK + "\n", autoSubmit); }
 }
 window.GmcChatInjector = ChatInjector;

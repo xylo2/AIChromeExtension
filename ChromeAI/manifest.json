@@ -18,7 +18,7 @@
   },
   "content_scripts": [
     {
-      "matches": ["<all_urls>"],
+      "matches": ["*://*.google.com/*", "*://*.google.fr/*", "*://*.deepseek.com/*", "*://deepseek.com/*"],
       "all_frames": false,
       "js": [
         "spill_heuristics.js", "spill_detector.js", "prompt_queue_ui.js",

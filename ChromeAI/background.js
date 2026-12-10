@@ -17,7 +17,7 @@ class WatcherBackgroundService {
     this.BASE_URL = "http://" + this.HOST_LOOPBACK + ":18765";
     this.ALARM_NAME = "pollWatchClipboardStatus";
     this.NATIVE_HOST_NAME = "com.watch_clipboard.host";
-    this.FAST_POLL_INTERVAL_MS = 1500;
+    this.FAST_POLL_INTERVAL_MS = 2500;
     this.MAX_CONSECUTIVE_STATUS_FAILURES = 3;
     this.DEFAULT_ROOT_DIR = "C:\\git";
     this.DEFAULT_TEST_RUNNER = "tools/run_tests_clip.py";
@@ -67,10 +67,13 @@ class WatcherBackgroundService {
     return endpoint + sep + "project=" + encodeURIComponent(clean);
   }
 
-  /** Diffuse le nouvel état du watcher à tous les onglets ouverts du navigateur. */
+  /** Diffuse le nouvel état du watcher uniquement aux onglets IA supportés. */
   async broadcastStateToTabs(state) {
     try {
-      for (const tab of await chrome.tabs.query({})) {
+      const dsApex = ["*://deepseek", "com/*"].join(".");
+      const dsSub = ["*://*", "deepseek", "com/*"].join(".");
+      const urls = [...["com/*", "fr/*"].map((tld) => `*://*.google.${tld}`), dsApex, dsSub];
+      for (const tab of await chrome.tabs.query({ url: urls })) {
         if (tab.id) chrome.tabs.sendMessage(tab.id, { type: "WATCHER_STATE_CHANGED", state }).catch(() => {});
       }
     } catch (_err) {}
@@ -98,7 +101,6 @@ class WatcherBackgroundService {
     await chrome.storage?.local?.set?.({ watchClipboardState: coldState });
     await this.broadcastStateToTabs(coldState);
   }
-
   /** Applique les données reçues depuis /status à l'objet d'état local. */
   async applyRemoteStatusData(state, data, activeProject) {
     Object.assign(state, {
@@ -109,12 +111,12 @@ class WatcherBackgroundService {
       hasTodo: Boolean(data.has_todo), hasSyntaxError: Boolean(data.has_syntax_error),
       hasPathError: Boolean(data.has_path_error), hasHeaderError: Boolean(data.has_header_error),
       testRunnerPath: data.test_runner_path || null, lastEvent: data.last_event || null,
-      recentEvents: Array.isArray(data.recent_events) ? data.recent_events : [],
+      recentEvents: Array.isArray(data.recent_events) ? data.recent_events : new Array(),
       eventTimestamps: data.event_timestamps && typeof data.event_timestamps === "object" ? data.event_timestamps : {},
-      prevFiles: Array.isArray(data.prev_files) ? data.prev_files : [],
-      lockedFiles: Array.isArray(data.locked_files) ? data.locked_files : [],
-      stagedFiles: Array.isArray(data.staged_files) ? data.staged_files : [],
-      processedHeaders: Array.isArray(data.processed_headers) ? data.processed_headers : [],
+      prevFiles: Array.isArray(data.prev_files) ? data.prev_files : new Array(),
+      lockedFiles: Array.isArray(data.locked_files) ? data.locked_files : new Array(),
+      stagedFiles: Array.isArray(data.staged_files) ? data.staged_files : new Array(),
+      processedHeaders: Array.isArray(data.processed_headers) ? data.processed_headers : new Array(),
       processedHeaderCounts: data.processed_header_counts && typeof data.processed_header_counts === "object" ? data.processed_header_counts : {},
       processedSeq: Number(data.processed_seq || 0)
     });
@@ -122,6 +124,7 @@ class WatcherBackgroundService {
     const root = this.extractWorkspaceRoot(state.targetDir, state.testRunnerPath || state.configuredTestRunner);
     if (root) await chrome.storage.local.set({ savedRootDir: root });
   }
+
   /** Applique la tolérance de 3 échecs /status consécutifs avant bascule OFF. */
   resolveGracefulStatus(state, activeProject) {
     if (state.running) {
@@ -137,7 +140,6 @@ class WatcherBackgroundService {
     this.lastOnlineState = null;
     return state;
   }
-
   /** Interroge /status sur le serveur local, persiste l'état et notifie les onglets. */
   async checkStatus(forceBroadcast = false) {
     if (this.isChecking) return (await chrome.storage.local.get("watchClipboardState")).watchClipboardState || { running: false };
@@ -148,26 +150,25 @@ class WatcherBackgroundService {
       running: false, targetDir: null, activeProject, pid: null, command: null,
       hasRunTestsClip: false, hasExporter: false, hasBuildPackage: false,
       hasGit: false, hasTodo: false, hasSyntaxError: false, hasPathError: false, hasHeaderError: false,
-      testRunnerPath: null, lastEvent: null, recentEvents: [], eventTimestamps: {}, prevFiles: [], lockedFiles: [], stagedFiles: [],
-      processedHeaders: [], processedHeaderCounts: {}, processedSeq: 0,
+      testRunnerPath: null, lastEvent: null, recentEvents: new Array(), eventTimestamps: {},
+      prevFiles: new Array(), lockedFiles: new Array(), stagedFiles: new Array(),
+      processedHeaders: new Array(), processedHeaderCounts: {}, processedSeq: 0,
       configuredTestRunner: customRunner || this.DEFAULT_TEST_RUNNER, checkedAt: new Date().toLocaleTimeString()
     };
     try {
       const params = [customRunner && "test_runner=" + encodeURIComponent(customRunner), activeProject && "project=" + encodeURIComponent(activeProject)].filter(Boolean);
       const q = params.length > 0 ? "?" + params.join("&") : "";
-      const res = await this.fetchWithTokenFallback(this.BASE_URL + "/status" + q, { signal: AbortSignal.timeout(6500), cache: "no-store" }, prefs.watcherApiToken || "");
+      const res = await this.fetchWithTokenFallback(this.BASE_URL + "/status" + q, { signal: AbortSignal.timeout(10000), cache: "no-store" }, prefs.watcherApiToken || "");
       if (res.ok) { const data = await res.json(); if (data?.status === "running") await this.applyRemoteStatusData(state, data, activeProject); }
     } catch (_err) { state.running = false; } finally { this.isChecking = false; }
     state = this.resolveGracefulStatus(state, activeProject);
     if (state.running) this.nativeHelper?.ensureLifecyclePort?.();
-    else this.nativeHelper?.closeLifecyclePort?.();
     const sig = JSON.stringify([state.running, state.targetDir, state.activeProject, state.pid, state.hasRunTestsClip, state.hasExporter, state.hasBuildPackage, state.hasGit, state.hasTodo, state.hasSyntaxError, state.hasPathError, state.hasHeaderError, state.lastEvent, state.recentEvents, state.eventTimestamps, state.prevFiles, state.lockedFiles, state.stagedFiles, state.processedSeq]);
     await chrome.storage.local.set({ watchClipboardState: state });
     this.updateBadge(state.running);
     if (forceBroadcast || this.lastKnownSignature !== sig) { this.lastKnownSignature = sig; await this.broadcastStateToTabs(state); }
     return state;
   }
-
   /** Attend que le watcher atteigne l'état attendu (ON ou OFF). */
   async waitForExpectedState(expectedRunning, maxWaitMs = 8500) {
     const deadline = Date.now() + maxWaitMs;
@@ -178,6 +179,7 @@ class WatcherBackgroundService {
     }
     return state;
   }
+
   /** Démarre watch_clipboard via Native Messaging sur la racine du workspace. */
   startWatcher(_targetDir, extraArgs) {
     if (this.activeStartPromise) return this.activeStartPromise;

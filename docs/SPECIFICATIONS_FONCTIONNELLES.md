@@ -9,7 +9,7 @@
 
 ### 1.1 Protocoles d'ingestion
 - **Double canal** :
-  1. **HTTP direct** (`POST /process-clipboard`, canal principal depuis l'extension Chrome) : envoi direct de la charge utile sans écriture dans le presse-papiers système (`BlockAckHelper.sendDirectAndConfirm`), avec acquittement monotone sur `processed_seq` et `processed_header_counts`.
+  1. **HTTP direct** (`POST /process-clipboard`, canal principal depuis l'extension Chrome) : envoi direct de la charge utile sans écriture dans le presse-papiers système (`BlockAckHelper.copyAndConfirmBeforePurge`), avec acquittement monotone sur `processed_seq` et `processed_header_counts`.
   2. **Presse-papiers système** : surveillance continue en mémoire (`win32_clipboard.py` via Win32 natif sous Windows ou `tkinter` sous Unix/macOS) pour la copie manuelle autonome hors extension, avec restauration immédiate du contenu utilisateur précédent.
 - **Format des blocs** :
   - Fichier complet : `=== FILE: <chemin> ===` … `=== END_FILE ===`.
@@ -27,24 +27,14 @@
 
 ## 2. Barre flottante, popins et workflow Git (`ChromeAI`)
 
+- **Sobriété CPU & cycle de vie (`3.61`)** : injection des content scripts restreinte aux domaines IA supportés (`google.com`, `google.fr`, `deepseek.com`), diffusion ciblée de l'état par le Service Worker (`2,5 s`, timeout `10 s`) sans sondage HTTP redondant depuis chaque onglet, maintenance locale suspendue sur onglet masqué (`4 s`), cache court (`350 ms`) sur `ChatInjector.findChatInputElement`, consommation systématique de `chrome.runtime.lastError` (`popup.js`, `git_panel.js`) et maintien du port `watch_lifecycle` durant les pics de charge tests.
 - **Barre flottante** : affiche l'état du watcher (`Watcher actif` / `Démarrer watcher`), les bascules `Fix ON/OFF` et `Cycle ON/OFF`, le sélecteur de projet, les actions `Nouveau chat`, `TODO`, `Exporter le projet`, `Modifications Git`, `Lancer les tests`, `Relancer les tests KO (N)`, la pastille de statut watcher et `Purger DOM`.
 - **Détection & regroupement des blocs** : `SpillDetector`, `TurnGrouperHelper` et `CodeBlockManager` regroupent tous les blocs `FILE` / `FILE_PART` / `DELETE_FILE` d'un même tour en une carte unique, rattachent les débordements Markdown jusqu'à `=== END_FILE ===` (carte rouge en cas de débordement) et ne purgent le DOM qu'après acquittement confirmé du watcher.
-- **Popins mobiles déplaçables et redimensionnables** (`PanelDragHelper`) :
-  - `Suivi d'assemblage` (`event_history_panel.js`) : statut par fichier, diff `.prev`, cadenas `🔒/🔓`, badge `.staged`, restauration et purge.
-  - `Modifications Git` (`git_panel.js`) : sélection granulaire des fichiers, diff unifié, génération du message de commit, `git commit` et `git push`.
-  - `Exporter le projet` (`export_menu.js`) : filtrage par dossiers et type d'export (`Code + Tests + Docs`, `Code + Tests`, `Code uniquement`, `Tests uniquement`), prévisualisation de volume et découpage multi-lots.
-  - `Sortie tests` (`test_panel.js`) : streaming temps réel des logs, bascule synthèse/détail, aperçu des artefacts générés et arrêt de processus.
-  - `TODO` (`todo_panel.js`) : édition locale multi-onglets sans passer par l'IA et envoi ciblé d'un fichier TODO.
+- **Popins mobiles déplaçables et redimensionnables** (`PanelDragHelper`) : `Suivi d'assemblage` (`event_history_panel.js`), `Modifications Git` (`git_panel.js`), `Exporter le projet` (`export_menu.js`), `Sortie tests` (`test_panel.js`) et `TODO` (`todo_panel.js`).
 - **Compositeur** : jauge de budget tokens, détection des fichiers cités par l'IA (`FileRequestDetectorManager` avec bouton `📎 Joindre N fichier(s)`, suggestion `🔄 Basculer vers <Projet>` et purge automatique du cache au changement de projet), file d'attente interactive pendant la frappe utilisateur et insertion sécurisée des pièces jointes (`ChatFileAttacher`).
-
----
 
 ## 3. Cycle automatique et auto-correction (`CycleAutomationHelper`)
 
 - **Armement & stabilisation (`3.40`)** : `Cycle ON` reste en attente (`⏸️ Cycle (1er bloc)`) jusqu'à la première copie manuelle d'un bloc ; avant toute copie automatique, `areBlocksStabilized` attend la fermeture effective (`=== END_FILE ===`) du dernier bloc hors streaming, relance un balayage s'il reste des blocs non purgés et arme un watchdog (`4.5 s`) sur `isCopyInProgress`.
-- **Priorité d'évaluation des directives & verrouillage par tour (`3.51`–`3.53`)** : `CycleDirectivesHelper.resolveTurnAction` calcule une empreinte stable du dernier tour assistant (`computeAssistantTurnSnapshot`) garantissant au maximum **1 seul `Continue`** (`lastContinueTurnKey`) et **1 seul crédit** (`lastTurnQuotaKey`) par tour réel de conversation (réarmable sur nouvelle copie manuelle) :
-  1. `ai_crash` : relance automatique en cas d'erreur de génération IA (plafond à `4` essais consécutifs).
-  2. `continue` : envoi automatique de `Continue` dès qu'un fichier découpé est en `[ATTENTE]` ou que l'assistant invite à continuer / propose de livrer la suite des fichiers ou parties (prioritaire sur `resend_inquiry` et `tests`).
-  3. `resend_inquiry` : réponse autonome listant les fragments `[ATTENTE]` manquants lorsque l'assistant demande quelle partie manque.
-  4. `tests` : lancement automatique des tests une fois tous les blocs assemblés et valides (`[OK]`, y compris après livraison documentaire `.md` avec invite de tests), avec arrêt automatique au vert ou au `4e` échec consécutif (`Cycle OFF`).
+- **Priorité d'évaluation des directives & verrouillage par tour (`3.51`–`3.53`)** : `CycleDirectivesHelper.resolveTurnAction` calcule une empreinte stable du dernier tour assistant (`computeAssistantTurnSnapshot`) garantissant au maximum **1 seul `Continue`** (`lastContinueTurnKey`) et **1 seul crédit** (`lastTurnQuotaKey`) par tour réel de conversation (réarmable sur nouvelle copie manuelle) : `ai_crash` (max 4), `continue`, `resend_inquiry`, `tests` (arrêt au vert ou au 4e échec consécutif).
 - **Garde-fous** : arrêt automatique à `75 %` du budget de contexte, plafond de `12` tours automatiques consécutifs et arrêt immédiat en cas de fichier corrompu après copie d'un bloc rouge (`handleCorruptRedFile`).

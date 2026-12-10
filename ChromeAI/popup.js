@@ -55,6 +55,20 @@ class WatcherPopupController {
     this.isWatcherRunning = Boolean(state && state.running);
     this.view?.renderState(state, () => this.updateCommandPreview());
   }
+  /** Envoie un message au service worker en consommant chrome.runtime.lastError. */
+  sendMsgSafe(payload, onDone) {
+    try {
+      chrome.runtime.sendMessage(payload, (res) => {
+        if (chrome.runtime?.lastError) {
+          onDone({ ok: false, error: chrome.runtime.lastError.message || "Erreur extension." });
+          return;
+        }
+        onDone(res);
+      });
+    } catch (_err) {
+      onDone({ ok: false, error: "Contexte extension indisponible." });
+    }
+  }
 
   /** Enregistre les écouteurs d'événements sur les champs et boutons de la popup. */
   bindEvents() {
@@ -73,7 +87,7 @@ class WatcherPopupController {
       const testRunner = (testRunnerInput?.value || "").trim() || this.DEFAULT_TEST_RUNNER;
       const extraArgs = (extraInput?.value || "").trim();
       chrome.storage.local.set({ savedRootDir: rootDir, savedTargetDir: ".", savedTestRunner: testRunner, savedExtraArgs: extraArgs });
-      chrome.runtime.sendMessage({ type: "START_WATCHER", targetDir: ".", extraArgs }, (res) => {
+      this.sendMsgSafe({ type: "START_WATCHER", targetDir: ".", extraArgs }, (res) => {
         this.setButtonsBusy(false);
         if (!res || !res.ok) {
           const detail = (res && (res.error || res.response?.error)) || "Échec du lancement natif.";
@@ -83,8 +97,8 @@ class WatcherPopupController {
         if (res?.state) this.renderState(res.state);
       });
     });
-    this.getEl("stopBtn")?.addEventListener("click", () => { this.showError(""); this.showInstallHelp(null); this.setButtonsBusy(true); chrome.runtime.sendMessage({ type: "STOP_WATCHER" }, (state) => { this.setButtonsBusy(false); if (state) this.renderState(state); }); });
-    this.getEl("refreshBtn")?.addEventListener("click", () => { this.showError(""); chrome.runtime.sendMessage({ type: "REFRESH_STATUS" }, (state) => { if (state) this.renderState(state); }); });
+    this.getEl("stopBtn")?.addEventListener("click", () => { this.showError(""); this.showInstallHelp(null); this.setButtonsBusy(true); this.sendMsgSafe({ type: "STOP_WATCHER" }, (state) => { this.setButtonsBusy(false); if (state) this.renderState(state); }); });
+    this.getEl("refreshBtn")?.addEventListener("click", () => { this.showError(""); this.sendMsgSafe({ type: "REFRESH_STATUS" }, (state) => { if (state) this.renderState(state); }); });
   }
 
   /** Charge les préférences sauvegardées, interroge l'état et lance le rafraîchissement périodique. */
@@ -96,8 +110,8 @@ class WatcherPopupController {
       this.updateCommandPreview();
       if (res.watchClipboardState) this.renderState(res.watchClipboardState);
     });
-    chrome.runtime.sendMessage({ type: "REFRESH_STATUS" }, (state) => { if (state) this.renderState(state); });
-    const popupPoll = setInterval(() => chrome.runtime.sendMessage({ type: "REFRESH_STATUS" }, (state) => { if (state) this.renderState(state); }), 1000);
+    this.sendMsgSafe({ type: "REFRESH_STATUS" }, (state) => { if (state && typeof state.running === "boolean") this.renderState(state); });
+    const popupPoll = setInterval(() => this.sendMsgSafe({ type: "REFRESH_STATUS" }, (state) => { if (state && typeof state.running === "boolean") this.renderState(state); }), 1500);
     window.addEventListener("unload", () => clearInterval(popupPoll));
     this.bindEvents();
   }

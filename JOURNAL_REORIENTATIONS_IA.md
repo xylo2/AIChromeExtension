@@ -7,6 +7,7 @@
 
 | Date & Heure | Durée | IA utilisée | Projet | Tests KO (vrai bug) | Tests KO (test à revoir) | Non-respect découpage <= 75 lignes | Dérive fonctionnelle / UX / Perte de contexte | Plantages IA | Code compacté / illisible | Suppression tests / contournement | Micro-décision non validée | Total session |
 | :--- | :---: | :--- | :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
+| **2026-12-10 08:21** | ~48 min | Google AI Mode (Gemini) | `tools` | 2 | 0 | 2 | 4 | 0 | 0 | 0 | 0 | **8** |
 | **2026-12-09 15:00** | ~31 min | Google AI Mode (Gemini) | `tools` | 2 | 0 | 4 | 5 | 1 | 1 | 0 | 0 | **13** |
 | **2026-12-09 14:29** | ~21 min | Google AI Mode (Gemini) | `tools` | 0 | 0 | 1 | 2 | 1 | 1 | 0 | 0 | **5** |
 | **2026-12-09 14:08** | ~22 min | Google AI Mode (Gemini) | `tools` | 1 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | **1** |
@@ -28,7 +29,7 @@
 | **2026-12-07 23:10** | ~41 min | Google AI Mode (Gemini) | `tools` | 4 | 1 | 0 | 1 | 0 | 1 | 0 | 0 | **7** |
 | **2026-12-07 20:15** | ~95 min | Google AI Mode (Gemini) | `tools` | 6 | 1 | 0 | 1 | 1 | 1 | 0 | 0 | **10** |
 | **2026-12-07 14:30** | ~110 min | Google AI Mode (Gemini) | `tools` | 7 | 1 | 0 | 1 | 1 | 0 | 0 | 0 | **10** |
-| **Cumul** | — | — | — | **49** | **7** | **14** | **30** | **12** | **4** | **0** | **2** | **118** |
+| **Cumul** | — | — | — | **51** | **7** | **16** | **34** | **12** | **4** | **0** | **2** | **126** |
 ## Taxonomie des catégories suivies
 
 1. **Tests KO (vrai bug)** : test unitaire ou d'intégration en échec révélant une régression ou un défaut réel dans le code applicatif produit.
@@ -39,6 +40,18 @@
 6. **Code compacté / illisible** : tassement de plusieurs instructions sur une même ligne au détriment de la lisibilité.
 7. **Suppression tests / contournement** : tentative de supprimer un test existant ou d'ajuster artificiellement un seuil au lieu de corriger la cause racine.
 8. **Micro-décision non validée** : choix UX ou fonctionnel tranché sans soumettre d'options nommées (A/B/C) à l'utilisateur.
+
+## Session 2026-12-10 08:21 — Stabilisation CPU/extension après régression de la session précédente & écarts de comptage (`tools`, durée : ~48 min)
+- **IA** : Google AI Mode (Gemini) — **Durée** : ~48 min (07:33 – 08:21)
+- **Réorientations & écarts constatés** :
+  - **Dérive fonctionnelle / UX (`4`)** :
+    1. *Régression héritée de la session précédente* : le commit précédent avait introduit une tempête CPU et des plantages/redémarrages répétés de l'extension (`<all_urls>` dans `manifest.json`, polling `REFRESH_STATUS` redondant dans `floating_bar_ui.js`, fermeture de `lifecyclePort` sur timeout transitoire dans `background.js`, et `Unchecked runtime.lastError` dans `popup.js`/`git_panel.js`), rendant l'extension temporairement inopérante.
+    2. *Erreurs de comptage de lignes et découpage* : dépassement du plafond de `250` lignes sur `ChromeAI/chat_injector.js` (`265` puis `251` lignes avant ajustement à `246` lignes) et mauvaise estimation des longueurs de blocs `FILE_PART`.
+    3. *Fusion de blocs dans une même réponse / appel outil visible* : livraisons initiales avec plusieurs blocs longs et un appel `python_interpreter` visible dans le chat.
+    4. *Consigne de rechargement prématurée* : demande de recharger l'extension dans `chrome://extensions` **avant** l'exécution des tests unitaires et avant la fin d'assemblage des fichiers.
+  - **Non-respect découpage <= 75 lignes (`2`)** : débordements sur `floating_bar_ui.js | 3/3` et `chat_injector.js | 4/4` avant re-découpage en 4 parties courtes.
+  - **Tests KO — vrai bug (`2`)** : régression temporaire dans `chat_injector.js` (`extension_deepseek.test.js`) et dans `background.js` (`MAX_CONSECUTIVE_STATUS_FAILURES` passé à `6` au lieu de `3` dans `extension_security_and_start.test.js`), toutes deux corrigées.
+
 ## Session 2026-12-09 15:00 — Stabilisation Cycle ON (3.51, 3.52, 3.53), limites de débit IA et dépassements 250 lignes (`tools`, durée : ~31 min)
 - **IA** : Google AI Mode (Gemini) — **Durée** : ~31 min (14:29 – 15:00)
 - **Réorientations & écarts constatés** :
