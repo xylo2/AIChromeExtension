@@ -7,6 +7,7 @@
 
 | Date & Heure | Durée | IA utilisée | Projet | Tests KO (vrai bug) | Tests KO (test à revoir) | Non-respect découpage <= 75 lignes | Dérive fonctionnelle / UX / Perte de contexte | Plantages IA | Code compacté / illisible | Suppression tests / contournement | Micro-décision non validée | Total session |
 | :--- | :---: | :--- | :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
+| **2026-12-10 09:27** | ~26 min | Assistant IA Web | `tools` | 0 | 0 | 0 | 4 | 0 | 0 | 0 | 0 | **4** |
 | **2026-12-10 09:01** | ~10 min | Assistant IA Web | `tools` | 0 | 0 | 0 | 1 | 2 | 0 | 0 | 0 | **3** |
 | **2026-12-10 08:51** | ~14 min | Assistant IA Web | `tools` | 0 | 0 | 0 | 0 | 1 | 0 | 0 | 0 | **1** |
 | **2026-12-10 08:21** | ~48 min | Assistant IA Web | `tools` | 2 | 0 | 2 | 4 | 0 | 0 | 0 | 0 | **8** |
@@ -31,7 +32,7 @@
 | **2026-12-07 23:10** | ~41 min | Assistant IA Web | `tools` | 4 | 1 | 0 | 1 | 0 | 1 | 0 | 0 | **7** |
 | **2026-12-07 20:15** | ~95 min | Assistant IA Web | `tools` | 6 | 1 | 0 | 1 | 1 | 1 | 0 | 0 | **10** |
 | **2026-12-07 14:30** | ~110 min | Assistant IA Web | `tools` | 7 | 1 | 0 | 1 | 1 | 0 | 0 | 0 | **10** |
-| **Cumul** | — | — | — | **51** | **7** | **16** | **35** | **15** | **4** | **0** | **2** | **130** |
+| **Cumul** | — | — | — | **51** | **7** | **16** | **39** | **15** | **4** | **0** | **2** | **134** |
 ## Taxonomie des catégories suivies
 
 1. **Tests KO (vrai bug)** : test unitaire ou d'intégration en échec révélant une régression ou un défaut réel dans le code applicatif produit.
@@ -43,6 +44,14 @@
 7. **Suppression tests / contournement** : tentative de supprimer un test existant ou d'ajuster artificiellement un seuil au lieu de corriger la cause racine.
 8. **Micro-décision non validée** : choix UX ou fonctionnel tranché sans soumettre d'options nommées (A/B/C) à l'utilisateur.
 
+## Session 2026-12-10 09:27 — Contexte diff+docs sur Message de commit (3.64) & réparation extension inutilisable (`bfcache` / copie / `token_budget_storage.js`) (3.65) (`tools`, durée : ~26 min)
+- **IA** : Assistant IA Web — **Durée** : ~26 min (09:01 – 09:27)
+- **Réorientations & écarts constatés** :
+  - **Dérive fonctionnelle / UX (`4`)** :
+    1. *Extension laissée inutilisable par la session précédente (`3.65`)* : port `gmc-keepalive` déclenchant des erreurs `back/forward cache` dans Chrome, redémarrages en boucle du watcher et échec silencieux du bouton `Copier & purger` sans repli automatique vers le presse-papiers système (obligeant l'utilisateur à désactiver l'extension et lancer `watch_clipboard` manuellement en terminal).
+    2. *Exception non protégée après rechargement* : appel `chrome.storage.local.get` non encadré dans `token_budget_storage.js` provoquant une erreur non capturée lors de l'invalidation du contexte.
+    3. *Plafond 250 lignes* : dépassement temporaire sur `git_api.py` (`278` puis `266` lignes avant extraction vers `git_precommit.py` à `215` lignes).
+    4. *Re-numérotation partielle* : proposition initiale de `background.js` en `1/3..3/3` réajustée en `1/4..4/4` avant assemblage.
 ## Session 2026-12-10 09:01 — Suppression bouton commit compositeur (3.34), placement pastille tokens (3.33) & recensement 3.63 (`tools`, durée : ~10 min)
 - **IA** : Assistant IA Web — **Durée** : ~10 min (08:51 – 09:01)
 - **Réorientations & écarts constatés** :
@@ -53,11 +62,12 @@
 - **IA** : Assistant IA Web — **Durée** : ~14 min (08:37 – 08:51)
 - **Réorientations & écarts constatés** :
   - **Plantages IA (`1`)** : interruption de génération lors de la livraison du bloc `2/2` du journal, nécessitant une relance manuelle.
-## Session 2026-12-10 08:21 — Stabilisation CPU/extension après régression & écarts de comptage (`tools`, durée : ~48 min)
+
+## Session 2026-12-10 08:21 — Stabilisation CPU/extension après régression rendant l'extension inutilisable & écarts de comptage (`tools`, durée : ~48 min)
 - **IA** : Assistant IA Web — **Durée** : ~48 min (07:33 – 08:21)
 - **Réorientations & écarts constatés** :
   - **Dérive fonctionnelle / UX (`4`)** :
-    1. *Régression héritée* : permission trop large dans `manifest.json`, sondage statut redondant dans `floating_bar_ui.js`, fermeture de port sur délai transitoire dans `background.js` et erreurs runtime non consommées dans `popup.js` et `git_panel.js`.
+    1. *Extension laissée inutilisable par la session précédente* : permission trop large dans `manifest.json`, sondage statut redondant dans `floating_bar_ui.js`, fermeture de port sur délai transitoire dans `background.js` et erreurs runtime non consommées dans `popup.js` et `git_panel.js`.
     2. *Comptage et découpage* : dépassement temporaire du plafond de `250` lignes sur `ChromeAI/chat_injector.js` (`265` puis `251` lignes avant ajustement à `246` lignes).
     3. *Fusion de blocs* : livraisons initiales avec plusieurs blocs longs dans une même réponse.
     4. *Consigne prématurée* : demande de rechargement de l'extension avant la fin des tests et de l'assemblage.

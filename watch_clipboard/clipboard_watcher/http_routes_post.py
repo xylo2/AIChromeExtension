@@ -44,11 +44,15 @@ def _handle_post_build_or_export(handler: Any, path: str) -> bool:
         return True
     return False
 def _handle_post_git(handler: Any, path: str) -> bool:
-    """Traite les routes POST liées aux opérations Git (diff avec fix URLs, commit, push)."""
-    if path == "/git-diff":
+    """Traite les routes POST liées aux opérations Git (diff, contexte commit, commit, push)."""
+    if path in ("/git-diff", "/git-commit-context"):
         body_g = handler._read_json_body()
         proj_g: str = str(body_g.get("project", "")).strip()
         selected_files: List[str] = [str(x) for x in body_g.get("files")] if isinstance(body_g.get("files"), list) else []
+        if path == "/git-commit-context":
+            ok_c, ctx_txt, err_c = handler._git_ops(proj_g).build_commit_context_bundle(selected_files or None)
+            handler._send_json(200 if ok_c else 400, {"ok": True, "filename": "git_commit_context.txt", "content": ctx_txt, "estimated_tokens": ProjectExportRunner.estimate_tokens(ctx_txt)} if ok_c else {"ok": False, "error": err_c})
+            return True
         if selected_files and hasattr(handler, "_git_repair_and_read"):
             handler._git_repair_and_read(selected_files, project=proj_g)
         ok_d, diff_txt, err_d = handler._git_diff_selected(selected_files, project=proj_g)

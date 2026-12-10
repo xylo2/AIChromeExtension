@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Copyright (C) 2026 Utilisateur_A
-"""Nettoyage pré-commit et génération de diff compact pour GitOperations."""
+"""Nettoyage pré-commit, diff compact et collecte de documentation projet."""
 
 import fnmatch
 import os
@@ -126,8 +126,55 @@ def collect_tracked_diff(
         if wt_proc.stdout.strip():
             chunks.append("=== GIT DIFF (WORKING TREE) ===\n" + wt_proc.stdout.strip())
     return chunks
+def collect_project_docs_sections(
+    target_dir: str, is_within_roots_fn: Callable[[str, List[str]], bool]
+) -> List[str]:
+    """Lit les fichiers Markdown de documentation du projet pour vérification."""
+    base_real: str = os.path.realpath(target_dir)
+    proj_name: str = os.path.basename(base_real) or "."
+    doc_candidates: List[str] = ["TODO.md", "JOURNAL_REORIENTATIONS_IA.md"]
+    for sub in ("docs", "doc"):
+        sub_dir: str = os.path.join(base_real, sub)
+        if os.path.isdir(sub_dir):
+            for fn in sorted(os.listdir(sub_dir)):
+                if fn.lower().endswith(".md"):
+                    doc_candidates.append(f"{sub}/{fn}")
+    sections: List[str] = []
+    for rel_doc in doc_candidates:
+        full_doc: str = os.path.realpath(os.path.join(base_real, rel_doc))
+        if os.path.isfile(full_doc) and is_within_roots_fn(full_doc, [base_real]):
+            with open(full_doc, "r", encoding="utf-8", errors="replace") as f_doc:
+                sections.append(f"--- {proj_name}/{rel_doc} ---\n{f_doc.read()}")
+    return sections
 
 
+def format_git_push_diagnostic(raw_output: str) -> str:
+    """Extrait le diagnostic principal et un conseil d'un échec push."""
+    lines: List[str] = [ln.strip() for ln in raw_output.splitlines() if ln.strip()]
+    if not lines:
+        return "Échec de git push (sortie vide)."
+    prefixes: Tuple[str, ...] = ("fatal:", "error:", "! [", "remote: error", "permission denied")
+    important: List[str] = [ln for ln in lines if any(ln.lower().startswith(p) for p in prefixes)]
+    summary: str = " | ".join(important[:2]) if important else lines[-1]
+    low_out: str = raw_output.lower()
+    if "terminal prompts disabled" in low_out or "could not read username" in low_out:
+        summary += "\nConseil : exécutez `git config --global credential.helper manager` dans un terminal."
+    return f"{summary}\n\nSortie complète Git :\n{raw_output.strip()}" if len(lines) > 1 else summary
+
+
+def read_repaired_files_sections(
+    base_root: str, safe_files: List[str]
+) -> Tuple[List[str], List[str]]:
+    """Lit le contenu des fichiers réparés existants sur disque."""
+    sections: List[str] = []
+    read_paths: List[str] = []
+    for rel in safe_files:
+        full_p: str = os.path.realpath(os.path.join(base_root, rel))
+        if os.path.isfile(full_p):
+            with open(full_p, "r", encoding="utf-8", errors="replace") as f_in:
+                sections.append(f"--- {rel} ---\n{f_in.read()}")
+            read_paths.append(rel)
+    return sections, read_paths
 def _list_untracked_or_modified(git_root: str, run_fn: Callable[..., Any]) -> List[str]:
     """Retourne les chemins relatifs non supprimés de git status --porcelain."""
     st_p = run_fn(

@@ -178,6 +178,7 @@ class BgMessageRouter {
       EXPORT_PROJECT: () => this.postWithProject("/export-project", exportBody, 65000, "Erreur export.", msgProj),
       GIT_STATUS: () => this.getWithProject("/git-status", msgProj),
       GIT_DIFF_SELECTED: () => this.postWithProject("/git-diff", { files: Array.isArray(message.files) ? message.files : [] }, 25000, "Erreur diff.", msgProj),
+      GIT_COMMIT_CONTEXT: () => this.postWithProject("/git-commit-context", { files: Array.isArray(message.files) ? message.files : [] }, 25000, "Erreur contexte commit.", msgProj),
       GIT_REPAIR_AND_READ: () => this.postWithProject("/git-repair-and-read", { files: Array.isArray(message.files) ? message.files : [] }, 20000, "Erreur réparation URLs.", msgProj),
       GIT_COMMIT: () => this.postWithProject("/git-commit", { action: "commit", message: message.message || "", files: Array.isArray(message.files) ? message.files : [] }, 30000, "Erreur commit.", msgProj),
       POLL_TEST_STREAM: () => this.getJson("/test-stream?offset=" + Number(message.offset || 0), 5000, "Flux KO."),

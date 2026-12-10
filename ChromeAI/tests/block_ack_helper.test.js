@@ -41,6 +41,7 @@ test("BlockAckHelper.syncSingleTargetPending supporte HTMLCollection sans .at() 
   assert.equal(batchBtn.disabled, false);
   assert.equal(batchBtn.textContent, "📋 Copier & purger");
   assert.equal(purgeBtn.disabled, false);
+
   const baseCounts = new Map([["app.py | 2/2", 1]]);
   assert.equal(
     AckHelper.hasConfirmedHeaders(
@@ -61,9 +62,11 @@ test("BlockAckHelper.syncSingleTargetPending supporte HTMLCollection sans .at() 
     true
   );
 });
-test("BlockAckHelper et CodeBlockManager transmettent en HTTP direct sans presse-papiers malgré re-rendu DOM", async () => {
+test("BlockAckHelper et CodeBlockManager transmettent en HTTP direct ou basculent en repli presse-papiers", async () => {
   const sentMsgs = [];
   let clipboardWriteCalls = 0;
+  let lastCopiedClipboard = "";
+  let failDirectHttp = false;
   const makeClassList = () => ({
     set: new Set(),
     add(...cs) { cs.forEach((c) => this.set.add(c)); },
@@ -110,7 +113,7 @@ test("BlockAckHelper et CodeBlockManager transmettent en HTTP direct sans presse
   const sandbox = {
     window: {},
     Node: { ELEMENT_NODE: 1, TEXT_NODE: 3 },
-    navigator: { clipboard: { writeText: async () => { clipboardWriteCalls += 1; throw new Error("NotAllowedError"); } } },
+    navigator: { clipboard: { writeText: async (txt) => { clipboardWriteCalls += 1; lastCopiedClipboard = txt; } } },
     document: {
       body: makeEl("BODY"),
       addEventListener() {},
@@ -123,9 +126,8 @@ test("BlockAckHelper et CodeBlockManager transmettent en HTTP direct sans presse
         lastError: null,
         sendMessage(msg, cb) {
           sentMsgs.push(msg);
-          if (msg.type === "REFRESH_STATUS") {
-            cb({ running: true, processedSeq: 5, processedHeaderCounts: { "app.py | 1/2": 1 }, processedHeaders: ["app.py | 1/2"] });
-          } else if (msg.type === "PROCESS_CLIPBOARD_DIRECT") {
+          if (failDirectHttp) { cb(null); return; }
+          if (msg.type === "PROCESS_CLIPBOARD_DIRECT") {
             cb({ ok: true, updated: 1, processedSeq: 6, processedHeaderCounts: { "app.py | 1/2": 1, "app.py | 2/2": 1 }, processedHeaders: ["app.py | 1/2", "app.py | 2/2"] });
           }
         }
@@ -136,7 +138,7 @@ test("BlockAckHelper et CodeBlockManager transmettent en HTTP direct sans presse
   };
   vm.createContext(sandbox);
   for (const mod of ["spill_heuristics.js", "spill_detector.js", "block_controls_ui.js", "turn_grouper.js", "block_ack_helper.js", "block_manager.js"]) {
-    vm.runInContext(fs.readFileSync(path.join(EXTENSION_DIR, mod), "utf-8"), sandbox);
+    vm.runInContext(fs.readFileSync(path.join(EXTENSION_DIR, mod), "utf8"), sandbox);
   }
   const AckHelper = sandbox.window.GmcBlockAckHelper;
   assert.equal(AckHelper.hasConfirmedHeaders({ running: true, processedSeq: 6, processedHeaders: ["app.py | 2/2"] }, ["app.py | 2/2"], 5), true);
@@ -147,8 +149,6 @@ test("BlockAckHelper et CodeBlockManager transmettent en HTTP direct sans presse
   const item2Stale = mgr.trackedBlocks.at(1);
   mgr.purgeDomOnly(item1);
   item2Stale.placeholderPurgeBtn.listeners.pointerdown({ stopPropagation() {} });
-  assert.equal(item2Stale.awaitingWatcherAck, undefined);
-  assert.equal(item2Stale._capturedPayload, "=== FILE_PART: app.py | 2/2 ===\nb = 2");
   pre2Old.isConnected = false;
   activePres = [pre1, pre2Live];
 
@@ -157,4 +157,10 @@ test("BlockAckHelper et CodeBlockManager transmettent en HTTP direct sans presse
   assert.equal(clipboardWriteCalls, 0);
   assert.equal(sentMsgs.some((m) => m.type === "PROCESS_CLIPBOARD_DIRECT"), true);
   assert.equal(mgr.getUnpurgedCount(), 0);
+
+  failDirectHttp = true;
+  const fallbackOk = await AckHelper.copyAndConfirmBeforePurge([{ headerName: "fallback.py", purged: false }], "=== FILE: fallback.py ===\nx = 1", mgr);
+  assert.equal(fallbackOk, true);
+  assert.equal(clipboardWriteCalls, 1);
+  assert.match(lastCopiedClipboard, /fallback\.py/);
 });

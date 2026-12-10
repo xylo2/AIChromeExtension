@@ -28,8 +28,7 @@ const makeNode = (tag = "DIV") => ({
   addEventListener(ev, fn) { this.listeners[ev] = fn; },
   remove() {}
 });
-
-test("Workflow Git Diff -> Docs & Commit sans fallback en dur ni bouton Générer commit dans le compositeur", () => {
+test("Workflow Git Diff -> Docs & Commit + pièce jointe contexte sur Générer commit", () => {
   const dropped = [];
   const prompts = [];
   const bodyChildren = [];
@@ -45,7 +44,19 @@ test("Workflow Git Diff -> Docs & Commit sans fallback en dur ni bouton Génére
       querySelectorAll: () => [],
       addEventListener() {}
     },
-    chrome: { storage: { local: { set() {}, remove() {} } }, runtime: { id: "ext-test", sendMessage(_msg, cb) { cb?.({ ok: true, content: "diff --git a/x b/x" }); } } },
+    chrome: {
+      storage: { local: { set() {}, remove() {} } },
+      runtime: {
+        id: "ext-test",
+        sendMessage(msg, cb) {
+          if (msg.type === "GIT_COMMIT_CONTEXT") {
+            cb?.({ ok: true, filename: "git_commit_context.txt", content: "=== GIT STATUS ===\nM TODO.md\n\n--- tools/TODO.md ---\n# TODO" });
+            return;
+          }
+          cb?.({ ok: true, content: "diff --git a/x b/x" });
+        }
+      }
+    },
     setTimeout() { return 1; },
     clearTimeout() {}
   };
@@ -68,7 +79,11 @@ test("Workflow Git Diff -> Docs & Commit sans fallback en dur ni bouton Génére
   assert.equal(docsBtn.textContent, "📝 Diff -> Docs & Commit");
   docsBtn.listeners.click({ preventDefault() {}, stopPropagation() {} });
   assert.match(prompts.at(0).txt, /toute la documentation impactée/);
-  assert.match(prompts.at(0).txt, /sans générer encore/);
+
+  gitMgr.requestCommitMessageWithContext();
+  assert.equal(dropped.at(-1).name, "git_commit_context.txt");
+  assert.match(dropped.at(-1).content, /--- tools\/TODO\.md ---/);
+  assert.match(prompts.at(-1).txt, /git_commit_context\.txt/);
 
   const composer = new sandbox.window.GmcComposerQuickButtonsManager(fakeChat, makeNode("DIV"), makeNode("BUTTON"));
   assert.equal(composer.resolveGuidedAction({ watcherState: { running: true, lastEvent: "[OK] TODO.md" }, canCommitMsg: true }), null);

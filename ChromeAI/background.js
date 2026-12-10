@@ -169,6 +169,7 @@ class WatcherBackgroundService {
     if (forceBroadcast || this.lastKnownSignature !== sig) { this.lastKnownSignature = sig; await this.broadcastStateToTabs(state); }
     return state;
   }
+
   /** Attend que le watcher atteigne l'état attendu (ON ou OFF). */
   async waitForExpectedState(expectedRunning, maxWaitMs = 8500) {
     const deadline = Date.now() + maxWaitMs;
@@ -230,7 +231,9 @@ class WatcherBackgroundService {
     chrome.alarms.create(this.ALARM_NAME, { periodInMinutes: 0.5 });
     refresh();
     chrome.runtime.onConnect?.addListener((port) => {
-      if (port?.name === "gmc-keepalive") port.onDisconnect?.addListener?.(() => {});
+      if (port?.name === "gmc-keepalive") {
+        port.onDisconnect?.addListener?.(() => { void chrome.runtime?.lastError; });
+      }
     });
     chrome.runtime.onInstalled.addListener(() => boot(true));
     chrome.runtime.onStartup.addListener(() => boot(false));

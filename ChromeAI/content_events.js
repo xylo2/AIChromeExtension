@@ -32,20 +32,32 @@ class ContentEventsController {
   /** Évalue les blocs scannés lorsque le cycle automatique complet est actif. */
   processScannedBlocks() { this.auto?.processScannedBlocks(this.ctx.blockManager); }
 
+  /** Exécute la demande de message de commit avec pièce jointe diff + documentation. */
+  triggerCommitMessageRequest() {
+    const { blockManager, chatInjector, gitManager, tokenBudget, sendBgMessage } = this.ctx;
+    const onPrepared = (prompt, ctxBody) => {
+      blockManager?.resetAutoSuiteQuota?.();
+      tokenBudget?.recordPayload?.(prompt + (ctxBody ? "\n" + ctxBody : ""));
+      this.ctx.clearCommitMsgFlag?.();
+    };
+    if (typeof gitManager?.requestCommitMessageWithContext === "function") {
+      gitManager.requestCommitMessageWithContext(sendBgMessage, onPrepared);
+      return;
+    }
+    const msgPrompt = gitManager.buildCommitMessageOnlyPrompt();
+    if (!msgPrompt) return;
+    onPrepared(msgPrompt, "");
+    chatInjector.insertPrompt(msgPrompt, true);
+  }
+
   /** Exécute l'action contextuelle prioritaire affichée près du compositeur (hors tests). */
   executeGuidedAction() {
     const actionId = typeof this.ctx.getGuidedActionId === "function" ? this.ctx.getGuidedActionId() : "";
-    const { blockManager, chatInjector, gitManager, tokenBudget } = this.ctx;
     if (actionId === "fix_syntax") {
       this.auto?.resetSyntaxAttempts(this.ctx.getWatcherState()?.lastEvent || "");
       this.auto?.sendSyntaxErrorToAi();
     } else if (actionId === "commit_msg") {
-      const msgPrompt = gitManager.buildCommitMessageOnlyPrompt();
-      if (!msgPrompt) return;
-      blockManager.resetAutoSuiteQuota();
-      tokenBudget?.recordPayload(msgPrompt);
-      chatInjector.insertPrompt(msgPrompt, true);
-      this.ctx.clearCommitMsgFlag();
+      this.triggerCommitMessageRequest();
     }
   }
   /** Demande à l'IA si l'estimation courante du nombre de tokens utilisés est correcte. */
@@ -92,6 +104,7 @@ class ContentEventsController {
       if (st) this.handleStateUpdate(st); else updateIndicators?.();
     });
   }
+
   /** Ouvre ou ferme la popin TODO.md à onglets pour le projet sélectionné. */
   toggleTodoPanel() {
     const { els, todoPanel, sendBgMessage, setBtnState } = this.ctx;
@@ -108,7 +121,6 @@ class ContentEventsController {
       todoPanel.open(res.filename || "TODO.md", res.content || "", proj, res.files || null);
     });
   }
-
   /** Ouvre la popin Git status du projet sélectionné. */
   openGitStatusPanel(ev) {
     ev?.preventDefault?.(); ev?.stopPropagation?.(); ev?.stopImmediatePropagation?.();
@@ -138,6 +150,7 @@ class ContentEventsController {
     const proj = this.getSelectedProject();
     sendBgMessage({ type: "EXPORT_FOLDERS" }, (res) => exportMenu.toggle((m, sub, ext) => triggerProjectExport(m, sub, ext), res?.folders || [], proj, res?.extras || []));
   }
+
   /** Affiche une alerte avec la commande d'enregistrement Native Messaging en cas d'échec. */
   static showStartErrorDialog(reply) {
     if (typeof document === "undefined" || !document.body?.appendChild) return;
@@ -204,18 +217,14 @@ class ContentEventsController {
 
   /** Attache tous les écouteurs de clics de la barre flottante. */
   bindAll() {
-    const { els, blockManager, chatInjector, gitManager, testActions, eventHistoryPanel, tokenBudget, promptTemplates } = this.ctx;
+    const { els, blockManager, chatInjector, testActions, eventHistoryPanel, promptTemplates } = this.ctx;
     this.auto?.loadPrefs(); this.bindAutoToggles();
     els.projectSelect?.addEventListener("change", () => this.switchActiveProject(els.projectSelect.value));
     els.budgetPill?.addEventListener("click", () => this.verifyTokenEstimateWithAi());
     els.newChatBtn?.addEventListener("click", () => this.openFreshChat());
     els.guidedBtn?.addEventListener("click", () => this.executeGuidedAction());
     els.statusPill?.addEventListener("click", () => this.startWatcherFromPill());
-    els.commitMsgBtn?.addEventListener("click", () => {
-      const p = gitManager.buildCommitMessageOnlyPrompt();
-      if (!p) return;
-      blockManager.resetAutoSuiteQuota(); tokenBudget?.recordPayload(p); chatInjector.insertPrompt(p, true); this.ctx.clearCommitMsgFlag();
-    });
+    els.commitMsgBtn?.addEventListener("click", () => this.triggerCommitMessageRequest());
     els.eventPill?.addEventListener("click", (e) => { e?.preventDefault?.(); e?.stopPropagation?.(); eventHistoryPanel?.toggle(() => this.ctx.getWatcherState()); });
     els.yesBtn?.addEventListener("click", () => { blockManager.resetAutoSuiteQuota(); chatInjector.insertPrompt("Oui", true); });
     els.nextBtn?.addEventListener("click", () => { blockManager.resetAutoSuiteQuota(); chatInjector.insertPrompt("Continue", true); });

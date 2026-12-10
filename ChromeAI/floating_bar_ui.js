@@ -75,7 +75,6 @@ class FloatingBarUiHelper {
     if (els.projectSelect.parentElement !== serviceRow) serviceRow.appendChild(els.projectSelect);
     return { floatingBar, serviceRow, projectRow, testsRow, domRow, els };
   }
-
   /** Attache les boutons rapides près du compositeur (Continue, jamais Suite seul). */
   static attachQuickButtons(composerUi, els) {
     const mkQuick = (cls, text, title = "", hidden = false) => {
@@ -114,6 +113,7 @@ class FloatingBarUiHelper {
       document.body.appendChild(floatingBar);
     }
   }
+
   /** Synchronise la visibilité des boutons, badges et rangées de la barre flottante. */
   static syncBarVisibility(ctx) {
     const { floatingBar, projectRow, testsRow, domRow, els, watcherState, isStartingWatcher, tokenBudget, blockManager, canRequestCommitMsg, todoPanel, testActions, eventsCtrl, eventHistoryPanel } = ctx;
@@ -168,32 +168,24 @@ class FloatingBarUiHelper {
     toggleRow(testsRow, new Array(els.testsBtn, els.rerunFailedBtn, els.testLogBtn, els.coverageBtn));
     toggleRow(domRow, new Array(els.eventPill, els.purgeBtn));
   }
-  /** Attache les écouteurs Chrome/DOM de cycle de vie (sans tempête REFRESH_STATUS). */
+  /** Attache les écouteurs Chrome/DOM de cycle de vie (sans port bfcache ni tempête status). */
   static bindPageLifecycle(opts) {
     const { isAlive, eventsCtrl, chatInjector, getWatcherState, refreshState, scanAll, floatingBar, stopOrphanedInstance, tokenBudget, updateIndicators, composerUi, chunkSender } = opts;
-    let keepAlivePort = null;
-    const ensureSwPort = () => {
-      if (!isAlive() || keepAlivePort || typeof chrome?.runtime?.connect !== "function") return;
-      try {
-        const p = chrome.runtime.connect({ name: "gmc-keepalive" });
-        keepAlivePort = p;
-        p.onDisconnect?.addListener?.(() => { if (keepAlivePort === p) keepAlivePort = null; });
-      } catch (_err) { keepAlivePort = null; }
-    };
+    let isPageCached = false;
     if (isAlive()) {
-      ensureSwPort();
       try {
-        chrome.storage?.onChanged?.addListener((changes, area) => { if (isAlive() && area === "local" && changes.watchClipboardState?.newValue) eventsCtrl.handleStateUpdate(changes.watchClipboardState.newValue); });
-        chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => { if (!isAlive()) return; if (msg?.type === "WATCHER_STATE_CHANGED" && msg.state) eventsCtrl.handleStateUpdate(msg.state); if (msg?.type === "INSERT_TEST_RESULT" && msg.output) sendResponse({ inserted: chatInjector.insertTestResults(msg.output, false) }); });
+        chrome.storage?.onChanged?.addListener((changes, area) => { if (isAlive() && !isPageCached && area === "local" && changes.watchClipboardState?.newValue) eventsCtrl.handleStateUpdate(changes.watchClipboardState.newValue); });
+        chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => { if (!isAlive() || isPageCached) return; if (msg?.type === "WATCHER_STATE_CHANGED" && msg.state) eventsCtrl.handleStateUpdate(msg.state); if (msg?.type === "INSERT_TEST_RESULT" && msg.output) sendResponse({ inserted: chatInjector.insertTestResults(msg.output, false) }); });
       } catch (_err) {}
     }
-    document.addEventListener("visibilitychange", () => { if (isAlive() && !document.hidden) { ensureSwPort(); refreshState(); if (getWatcherState()?.running) scanAll(true); } });
-    window.addEventListener("focus", () => { if (isAlive()) { ensureSwPort(); refreshState(); if (getWatcherState()?.running) scanAll(true); } });
+    window.addEventListener("pagehide", () => { isPageCached = true; });
+    window.addEventListener("pageshow", () => { isPageCached = false; if (isAlive()) { refreshState(); if (getWatcherState()?.running) scanAll(true); } });
+    document.addEventListener("visibilitychange", () => { if (isAlive() && !isPageCached && !document.hidden) { refreshState(); if (getWatcherState()?.running) scanAll(true); } });
+    window.addEventListener("focus", () => { if (isAlive() && !isPageCached) { refreshState(); if (getWatcherState()?.running) scanAll(true); } });
     let lastKey = tokenBudget ? tokenBudget.getConversationKey() : "";
     const timer = setInterval(() => {
       if (!isAlive()) { floatingBar.removeAttribute("data-gmc-live"); stopOrphanedInstance(); return; }
-      if (typeof document !== "undefined" && document.hidden) return;
-      ensureSwPort();
+      if (isPageCached || (typeof document !== "undefined" && document.hidden)) return;
       FloatingBarUiHelper.ensureBarAttached(floatingBar);
       const curKey = tokenBudget ? tokenBudget.getConversationKey() : "";
       if (curKey !== lastKey) { lastKey = curKey; tokenBudget?.syncFromStorage(() => updateIndicators()); scanAll(true); chunkSender?.checkPendingFreshExport(); }

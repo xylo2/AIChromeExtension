@@ -56,8 +56,8 @@ class GitPanelManager {
   }
 
   /** Construit le prompt depuis prompts/git_commit_only.md (alerte si absent). */
-  buildCommitMessageOnlyPrompt() {
-    return this.renderTemplateStrict("git_commit_only", {});
+  buildCommitMessageOnlyPrompt(contextFilename = "git_commit_context.txt") {
+    return this.renderTemplateStrict("git_commit_only", { filename: contextFilename });
   }
   /** Retourne le prompt de diff seul ou d'analyse avec mise à jour documentaire. */
   buildCommitPrompt(selectedFiles, diffFilename, mode = "commit") {
@@ -143,6 +143,23 @@ class GitPanelManager {
       this.close();
       if (typeof this.onVerifySubmitted === "function") this.onVerifySubmitted(isDocsFlow);
     });
+  }
+
+  /** Récupère le diff courant et la documentation projet, les joint et demande le message de commit. */
+  requestCommitMessageWithContext(sendBgMessage, onPrepared = null) {
+    const files = Array.isArray(this.lastValidatedFiles) ? this.lastValidatedFiles : [];
+    const dispatch = (res) => {
+      const ctxName = res?.filename || "git_commit_context.txt";
+      const ctxBody = res?.ok ? String(res.content || "") : "";
+      const prompt = this.buildCommitMessageOnlyPrompt(ctxName);
+      if (!prompt) return;
+      if (typeof onPrepared === "function") onPrepared(prompt, ctxBody);
+      if (ctxBody && typeof this.chat?.dropFile === "function") this.chat.dropFile(ctxName, ctxBody, false);
+      this.chat?.insertPrompt?.(prompt, ctxBody ? { minDelayMs: 1500, maxWaitMs: 7000, waitForFile: ctxName } : true);
+    };
+    if (typeof sendBgMessage === "function") { sendBgMessage({ type: "GIT_COMMIT_CONTEXT", files }, dispatch); return; }
+    if (chrome?.runtime?.sendMessage) { chrome.runtime.sendMessage({ type: "GIT_COMMIT_CONTEXT", files }, (r) => { void chrome.runtime?.lastError; dispatch(r); }); return; }
+    dispatch(null);
   }
 
   /** Injecte les boutons post-commit (Push, Nouveau chat & Exporter). */

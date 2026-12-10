@@ -3,7 +3,7 @@
 
 /**
  * Garantie d'en-tête FILE / DELETE_FILE, transfert HTTP direct vers watch_clipboard
- * et acquittement avant purge DOM.
+ * et acquittement avant purge DOM (avec repli presse-papiers automatique).
  */
 class BlockAckHelper {
   /** Normalise un en-tête FILE, FILE_PART ou DELETE_FILE. */
@@ -40,7 +40,8 @@ class BlockAckHelper {
     const tag = hdr.includes("|") ? `=== FILE_PART: ${hdr} ===` : `=== FILE: ${hdr} ===`;
     return body ? `${tag}\n${body}` : tag;
   }
-  /** Copie text dans le presse-papiers uniquement en mode autonome sans runtime. */
+
+  /** Copie text dans le presse-papiers en mode autonome ou en repli HTTP. */
   static async writeClipboardSafe(text) {
     const payload = String(text || "");
     if (!payload) return false;
@@ -66,7 +67,6 @@ class BlockAckHelper {
       return false;
     }
   }
-
   /** Met à jour l'état visuel transitoire du bouton batch et des lignes visibles. */
   static syncSingleTargetPending(item, pendingText) {
     const isPending = Boolean(pendingText);
@@ -99,6 +99,7 @@ class BlockAckHelper {
       if (item && !item.purged) BlockAckHelper.syncSingleTargetPending(item, pendingText);
     }
   }
+
   /** Extrait la table normalisée des compteurs d'occurrences d'en-têtes reçus. */
   static extractHeaderCountsMap(statusObj) {
     const raw = statusObj?.processedHeaderCounts || statusObj?.processed_header_counts;
@@ -139,7 +140,7 @@ class BlockAckHelper {
     });
   }
 
-  /** Transmet directement le payload via POST /process-clipboard et confirme la réception. */
+  /** Transmet directement le payload via POST /process-clipboard avec repli presse-papiers. */
   static async copyAndConfirmBeforePurge(targets, combinedPayload, mgr) {
     const valid = (Array.isArray(targets) ? targets : new Array()).filter((it) => it && !mgr.isItemPurged(it));
     if (valid.length === 0 || !combinedPayload) return false;
@@ -151,25 +152,25 @@ class BlockAckHelper {
       BlockAckHelper.updateTargetsPending(valid, "");
       return true;
     }
-    const beforeSt = await BlockAckHelper.sendRuntime({ type: "REFRESH_STATUS" }, 3500);
+    const beforeSt = await BlockAckHelper.sendRuntime({ type: "REFRESH_STATUS" }, 2000);
     if (beforeSt && beforeSt.running === false) {
+      const fbOffline = await BlockAckHelper.writeClipboardSafe(combinedPayload);
       BlockAckHelper.updateTargetsPending(valid, "");
-      mgr.refreshAllBlockControls();
-      return false;
+      return fbOffline;
     }
     const baseSeq = Number(beforeSt?.processedSeq ?? beforeSt?.processed_seq ?? 0);
     const baseCounts = BlockAckHelper.extractHeaderCountsMap(beforeSt);
-    const directRes = await BlockAckHelper.sendRuntime({ type: "PROCESS_CLIPBOARD_DIRECT", text: combinedPayload }, 5000);
+    const directRes = await BlockAckHelper.sendRuntime({ type: "PROCESS_CLIPBOARD_DIRECT", text: combinedPayload }, 4500);
     const confirmed = Boolean(directRes && directRes.ok !== false && (BlockAckHelper.hasConfirmedHeaders({ ...directRes, running: true, directProcessed: true }, expected, baseSeq, baseCounts) || Number(directRes.updated || 0) >= expected.length));
+    if (confirmed) { BlockAckHelper.updateTargetsPending(valid, ""); return true; }
+    const fallbackCopied = await BlockAckHelper.writeClipboardSafe(combinedPayload);
     BlockAckHelper.updateTargetsPending(valid, "");
-    if (!confirmed) {
-      for (const it of valid) {
-        const failMsg = `⚠️ ${it.headerName} — Watcher hors ligne ou transfert KO`;
-        if (it.labelEl) it.labelEl.textContent = failMsg;
-      }
-      mgr.refreshAllBlockControls();
+    for (const it of valid) {
+      const msg = fallbackCopied ? `📋 ${it.headerName} — Copié dans le presse-papiers (repli)` : `⚠️ ${it.headerName} — Watcher hors ligne ou transfert KO`;
+      if (it.labelEl) it.labelEl.textContent = msg;
     }
-    return confirmed;
+    mgr.refreshAllBlockControls();
+    return fallbackCopied;
   }
 }
 window.GmcBlockAckHelper = BlockAckHelper;
