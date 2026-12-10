@@ -9,7 +9,7 @@ from clipboard_watcher.config import WatcherConfig
 
 
 class TestPartBatchReset(unittest.TestCase):
-    """Vérifie le rehaussement dynamique de N, la réutilisation des .partK et la purge sur baisse."""
+    """Vérifie le rehaussement dynamique de N, la purge sur 1/N et la réutilisation des .partK."""
 
     def test_changing_total_parts_purges_stale_parts_before_assembly(self) -> None:
         with tempfile.TemporaryDirectory() as tmp_dir:
@@ -34,7 +34,6 @@ class TestPartBatchReset(unittest.TestCase):
             with open(target_file, "r", encoding="utf-8") as f_new:
                 final_txt = f_new.read()
             self.assertEqual(final_txt, "NEW_1 = 1\nNEW_2 = 2\nNEW_3 = 3\n")
-
     def test_increasing_total_parts_keeps_existing_parts_and_allows_partial_patch(self) -> None:
         with tempfile.TemporaryDirectory() as tmp_dir:
             cfg = WatcherConfig(config_path="missing.ini")
@@ -55,6 +54,31 @@ class TestPartBatchReset(unittest.TestCase):
             asm.process_text("=== FILE_PART: app/grow.py | 2/4 ===\nP2 = 200\n")
             with open(target_file, "r", encoding="utf-8") as f_patched:
                 self.assertEqual(f_patched.read(), "P1 = 1\nP2 = 200\nP3 = 3\nP4 = 4\n")
+
+    def test_receiving_part_1_with_same_total_purges_stale_parts(self) -> None:
+        """Réception de 1/N avec N inchangé purge les anciens .part2..partN (3.62)."""
+        with tempfile.TemporaryDirectory() as tmp_dir:
+            cfg = WatcherConfig(config_path="missing.ini")
+            asm = FileAssembler(base_dir=tmp_dir, config=cfg)
+
+            for idx in range(1, 4):
+                asm.process_text(f"=== FILE_PART: app/same.py | {idx}/3 ===\nV1_{idx} = {idx}\n")
+
+            target_file = os.path.join(tmp_dir, "app", "same.py")
+            with open(target_file, "r", encoding="utf-8") as f_v1:
+                self.assertEqual(f_v1.read(), "V1_1 = 1\nV1_2 = 2\nV1_3 = 3\n")
+
+            asm.process_text("=== FILE_PART: app/same.py | 1/3 ===\nV2_1 = 10\n")
+            assert asm.last_event is not None
+            self.assertTrue(asm.last_event.startswith("[ATTENTE]"))
+            self.assertIn("manque [2, 3]", asm.last_event)
+            with open(target_file, "r", encoding="utf-8") as f_unmodified:
+                self.assertEqual(f_unmodified.read(), "V1_1 = 1\nV1_2 = 2\nV1_3 = 3\n")
+
+            asm.process_text("=== FILE_PART: app/same.py | 2/3 ===\nV2_2 = 20\n")
+            asm.process_text("=== FILE_PART: app/same.py | 3/3 ===\nV2_3 = 30\n")
+            with open(target_file, "r", encoding="utf-8") as f_v2:
+                self.assertEqual(f_v2.read(), "V2_1 = 10\nV2_2 = 20\nV2_3 = 30\n")
 
 
 if __name__ == "__main__":
