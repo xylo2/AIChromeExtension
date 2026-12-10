@@ -1,8 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Copyright (C) 2026 Utilisateur_A
-# Routage des requêtes HTTP POST du serveur local watch_clipboard.
+"""Routage des requêtes HTTP POST du serveur local watch_clipboard."""
 
-"""Module http_routes_post.py."""
 import os
 import signal
 import threading
@@ -58,10 +57,10 @@ def _handle_journal_entry_route(handler: Any) -> bool:
     body_j = handler._read_json_body()
     proj_j: str = str(body_j.get("project", "")).strip()
     raw_entry: str = str(body_j.get("entry", body_j.get("content", ""))).strip()
-    tools_dir: str = handler._resolve_target_dir("tools")
+    tools_dir: str = handler._resolve_project_dir("tools")
     j_path: str = os.path.join(tools_dir, "JOURNAL_REORIENTATIONS_IA.md")
     if not os.path.isfile(j_path):
-        j_path = os.path.join(handler._resolve_target_dir(proj_j), "JOURNAL_REORIENTATIONS_IA.md")
+        j_path = os.path.join(handler._resolve_project_dir(proj_j), "JOURNAL_REORIENTATIONS_IA.md")
     ok_j, meta_j, err_j = apply_journal_entry_to_file(j_path, raw_entry)
     handler._send_json(200 if ok_j else 400, {"ok": True, **meta_j} if ok_j else {"ok": False, "error": err_j})
     return True
@@ -100,8 +99,6 @@ def _handle_post_git(handler: Any, path: str) -> bool:
     if path == "/journal-entry":
         return _handle_journal_entry_route(handler)
     return False
-
-
 def _handle_restore_or_lock(handler: Any, path: str) -> bool:
     """Gère la restauration .prev et le verrouillage manuel 🔒/🔓."""
     if path not in ("/restore-file-prev", "/toggle-file-lock"):
@@ -122,6 +119,8 @@ def _handle_restore_or_lock(handler: Any, path: str) -> bool:
     staged_files: List[str] = asm.list_recent_staged_files() if hasattr(asm, "list_recent_staged_files") else []
     handler._send_json(200 if ok_op else 400, {"ok": ok_op, "locked": locked_state, "message": msg_op, "error": "" if ok_op else msg_op, "last_event": getattr(asm, "last_event", None), "recent_events": list(getattr(asm, "recent_events", [])), "prev_files": prev_files, "locked_files": locked_files, "staged_files": staged_files})
     return True
+
+
 def _handle_post_file_event(handler: Any, path: str) -> bool:
     """Traite la sauvegarde TODO, la restauration/verrou, la résolution IA et reset/ignore."""
     if _handle_restore_or_lock(handler, path):

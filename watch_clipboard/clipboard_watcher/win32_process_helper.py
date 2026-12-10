@@ -10,6 +10,7 @@ import json
 import os
 import shutil
 import socket
+import subprocess
 import sys
 import time
 from typing import Callable, Dict, List, Optional, Tuple
@@ -177,42 +178,50 @@ def probe_healthy_watcher(port: int, tokens: List[str], timeout_sec: float = 2.5
             continue
     return False
 
-def stop_local_watcher_http(port: int, tokens: List[str]) -> None:
-    """Envoie POST /shutdown à une instance locale de watch_clipboard et attend sa fermeture."""
-    if not is_local_port_open(port):
+def kill_stale_watcher_processes(script_name: str = "watch_clipboard.py") -> None:
+    """Termine sous Windows les processus Python résiduels exécutant watch_clipboard.py."""
+    if os.name != "nt" or os.environ.get("WATCH_CLIPBOARD_SKIP_STOP") == "1":
         return
-    host_ip: str = ".".join(("127", "0", "0", "1"))
-    opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
-    for tok in dict.fromkeys([*tokens, ""]):
-        headers: Dict[str, str] = {"Content-Type": "application/json", **({"X-Watcher-Token": tok} if tok else {})}
-        req = urllib.request.Request(f"http://{host_ip}:{port}/shutdown", data=b"{}", headers=headers, method="POST")
-        try:
-            with opener.open(req, timeout=1.0):
-                break
-        except Exception:
-            continue
-    deadline: float = time.monotonic() + 3.0
-    while time.monotonic() < deadline and is_local_port_open(port):
-        time.sleep(0.05)
+    no_win: int = getattr(subprocess, "CREATE_NO_WINDOW", 0x08000000)
+    ps_cmd: str = (
+        f"Get-CimInstance Win32_Process -Filter \"Name='python.exe' OR Name='pythonw.exe'\" | "
+        f"Where-Object {{ $_.ProcessId -ne {os.getpid()} -and $_.CommandLine -like '*{script_name}*' }} | "
+        f"ForEach-Object {{ Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }}"
+    )
+    try:
+        subprocess.run(["powershell", "-NoProfile", "-Command", ps_cmd], capture_output=True, timeout=4.0, creationflags=no_win)
+    except Exception:
+        pass
 
-def _is_any_browser_active(browser_exe: str, is_running_fn: Callable[[str], bool]) -> bool:
-    """Vérifie si le navigateur ciblé (ou un autre navigateur Chromium connu) est actif."""
-    if browser_exe and is_running_fn(browser_exe):
-        return True
-    if os.name != "nt":
-        return False
-    return any(is_running_fn(exe) for exe in KNOWN_BROWSERS)
+def stop_local_watcher_http(port: int, tokens: List[str]) -> None:
+    """Envoie POST /shutdown à une instance locale de watch_clipboard et purge les résidus."""
+    if is_local_port_open(port):
+        host_ip: str = ".".join(("127", "0", "0", "1"))
+        opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+        for tok in dict.fromkeys([*tokens, ""]):
+            headers: Dict[str, str] = {"Content-Type": "application/json", **({"X-Watcher-Token": tok} if tok else {})}
+            req = urllib.request.Request(f"http://{host_ip}:{port}/shutdown", data=b"{}", headers=headers, method="POST")
+            try:
+                with opener.open(req, timeout=1.0):
+                    break
+            except Exception:
+                continue
+        deadline: float = time.monotonic() + 2.5
+        while time.monotonic() < deadline and is_local_port_open(port):
+            time.sleep(0.05)
+    kill_stale_watcher_processes()
 
 def _confirm_browser_closed(browser_exe: str, is_running_fn: Callable[[str], bool], recheck_delay: float = 0.4) -> bool:
-    """Confirme par deux sondes successives que le navigateur est réellement fermé."""
-    if _is_any_browser_active(browser_exe, is_running_fn):
+    """Confirme par deux sondes successives qu'aucun navigateur Chromium n'est actif."""
+    any_active = lambda: bool(browser_exe and is_running_fn(browser_exe)) or (os.name == "nt" and any(is_running_fn(e) for e in KNOWN_BROWSERS))
+    if any_active():
         return False
     time.sleep(recheck_delay)
-    return not _is_any_browser_active(browser_exe, is_running_fn)
+    return not any_active()
 
 def stop_watcher_after_pipe_eof(port: int, tokens: List[str], browser_exe: str, is_running_fn: Callable[[str], bool], grace_sec: float = 5.0) -> bool:
     """Arrête le watcher après EOF du pipe uniquement si le navigateur est réellement fermé."""
-    if _is_any_browser_active(browser_exe, is_running_fn):
+    if not _confirm_browser_closed(browser_exe, is_running_fn, recheck_delay=0.0):
         return False
     if grace_sec > 0:
         time.sleep(grace_sec)

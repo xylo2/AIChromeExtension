@@ -1,8 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Copyright (C) 2026 Utilisateur_A
-# Résolution sécurisée des fichiers cités par l'IA et de leurs tests associés.
+"""Résolution sécurisée des fichiers cités par l'IA et de leurs tests associés."""
 
-"""Module file_request_resolver.py."""
 from collections import Counter
 import os
 import re
@@ -152,7 +151,6 @@ class RequestedFilesResolver:
             (r, a) for r, a in search_pool
             if r not in already_rel and TEST_FILE_RE.search(os.path.basename(r)) and self._test_matches_stems(r, a, stems)
         ]
-
     def _test_matches_stems(self, rel_p: str, abs_p: str, stems: Set[str]) -> bool:
         """Vérifie si un fichier de tests cible un des modules résolus."""
         base_low: str = os.path.basename(rel_p).lower()
@@ -165,23 +163,28 @@ class RequestedFilesResolver:
             return False
         return any(re.search(rf"\b{re.escape(s)}\b", head) for s in stems)
 
-    def _build_bundle_content(self, final_files: List[Tuple[str, str]]) -> str:
-        """Concatène les fichiers résolus au format d'export consolidé."""
+    def _build_bundle_content(self, final_files: List[Tuple[str, str]]) -> Tuple[str, List[str], List[str]]:
+        """Concatène les fichiers résolus existants et signale ceux disparus du disque."""
         sections: List[str] = []
+        valid_rels: List[str] = []
+        missing_rels: List[str] = []
         for rel_p, abs_p in final_files:
-            with open(abs_p, "r", encoding="utf-8", errors="replace") as f_in:
-                sections.append(f"--- {rel_p} ---\n{f_in.read().rstrip(chr(10))}\n")
-        return "\n".join(sections)
+            if not os.path.isfile(abs_p):
+                missing_rels.append(rel_p)
+                continue
+            try:
+                with open(abs_p, "r", encoding="utf-8", errors="replace") as f_in:
+                    sections.append(f"--- {rel_p} ---\n{f_in.read().rstrip(chr(10))}\n")
+                valid_rels.append(rel_p)
+            except OSError:
+                missing_rels.append(rel_p)
+        return "\n".join(sections), valid_rels, missing_rels
 
-    def resolve_and_bundle(self, candidates: List[str], include_tests: bool = False) -> Dict[str, Any]:
-        """Résout les chemins demandés (avec repli inter-projets) et assemble leur contenu."""
-        indexed: List[Tuple[str, str]] = self._collect_all_files()
+    def _resolve_candidates_map(
+        self, candidates: List[str], indexed: List[Tuple[str, str]], proj_prefix: str
+    ) -> Tuple[List[Tuple[str, str]], List[str]]:
+        """Apparie chaque candidat sur le projet actif puis en repli sur les projets frères."""
         sibling_indexed: Optional[List[Tuple[str, str]]] = None
-        proj_prefix: str = (
-            os.path.relpath(self.project_real, self.workspace_real).replace("\\", "/")
-            if self.project_real != self.workspace_real and self._is_within_roots(self.project_real, [self.workspace_real])
-            else ""
-        )
         resolved_map: Dict[str, str] = {}
         missing: List[str] = []
         for cand in candidates:
@@ -192,18 +195,27 @@ class RequestedFilesResolver:
                 matches = self._match_single_candidate(raw_str, sibling_indexed, "")
             if not matches:
                 missing.append(raw_str)
-                continue
             for rel_p, abs_p in matches:
                 resolved_map[rel_p] = abs_p
-        resolved_list: List[Tuple[str, str]] = list(resolved_map.items())
+        return list(resolved_map.items()), missing
+
+    def resolve_and_bundle(self, candidates: List[str], include_tests: bool = False) -> Dict[str, Any]:
+        """Résout les chemins demandés (avec repli inter-projets) et assemble leur contenu."""
+        indexed: List[Tuple[str, str]] = self._collect_all_files()
+        is_subproj: bool = self.project_real != self.workspace_real and self._is_within_roots(self.project_real, [self.workspace_real])
+        proj_prefix: str = os.path.relpath(self.project_real, self.workspace_real).replace("\\", "/") if is_subproj else ""
+        resolved_list, missing = self._resolve_candidates_map(candidates, indexed, proj_prefix)
         related_tests: List[Tuple[str, str]] = self._find_related_tests(resolved_list, indexed)
         final_files: List[Tuple[str, str]] = list(resolved_list) + (related_tests if include_tests else [])
+        bundle_txt, valid_rels, missing_read = self._build_bundle_content(final_files)
+        missing_set: Set[str] = set(missing_read)
+        found_clean: List[str] = [r for r, _ in resolved_list if r not in missing_set]
         return {
             "ok": True,
-            "found_paths": [r for r, _ in resolved_list],
-            "related_test_paths": [r for r, _ in related_tests],
-            "missing_paths": missing,
-            "suggested_project": self._detect_suggested_project(resolved_list, proj_prefix),
-            "file_count": len(final_files),
-            "content": self._build_bundle_content(final_files),
+            "found_paths": found_clean,
+            "related_test_paths": [r for r, _ in related_tests if r not in missing_set],
+            "missing_paths": missing + [r for r in missing_read if r not in missing],
+            "suggested_project": self._detect_suggested_project([(r, a) for r, a in resolved_list if r not in missing_set], proj_prefix),
+            "file_count": len(valid_rels),
+            "content": bundle_txt,
         }

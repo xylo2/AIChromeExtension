@@ -5,13 +5,18 @@
  * Fonctions utilitaires pures pour TestActionsController (extraction KO, couverture, filtres CLI).
  */
 class TestActionsHelper {
+  /** Retire le préfixe horaire optionnel HH:MM:SS d'un événement watcher. */
+  static stripEventTimestamp(rawEv) {
+    return String(rawEv || "").trim().replace(/^\d{2}:\d{2}:\d{2}\s+/, "");
+  }
+
   /** Recense tous les fichiers encore en [ATTENTE] dans l'historique du watcher. */
   static collectPendingIncompleteFiles(st) {
     const latest = new Map();
     const history = Array.isArray(st?.recentEvents) ? st.recentEvents : [];
     const list = st?.lastEvent ? [...history, st.lastEvent] : history;
     for (const rawEv of list) {
-      const clean = String(rawEv || "").trim();
+      const clean = TestActionsHelper.stripEventTimestamp(rawEv);
       const m = clean.match(/^\[[^\]]+\]\s+([^\s(]+)/);
       if (m) latest.set(m.at(1), clean);
     }
@@ -49,7 +54,6 @@ class TestActionsHelper {
     return /(?:COUVERTURE|COVERAGE)[^.\n]*(?:INSUFFISANTE|<|SOUS|SEUIL|ÉCHEC|ECHEC)/i.test(clean)
       || /ÉCHEC\s+COUVERTURE/i.test(clean);
   }
-
   /** Extrait le pourcentage numérique global depuis le rapport de couverture. */
   static parseCoveragePercent(reportText) {
     const m = String(reportText || "").match(/COUVERTURE GLOBALE\s*:\s*([0-9]+(?:\.[0-9]+)?)%/i);
@@ -65,7 +69,7 @@ class TestActionsHelper {
 
   /** Indique si l'événement concerne un fichier de code (exclut .md, .markdown, .txt, .rst). */
   static isCodeFileEvent(eventStr, nonCodeExtRe) {
-    const clean = String(eventStr || "").trim();
+    const clean = TestActionsHelper.stripEventTimestamp(eventStr);
     if (!clean || /^\[(?:ATTENTE|BLOQU[EÉ]|ENT[ÊE]TE CASS[ÉE])\]/i.test(clean)) return false;
     const m = clean.match(/^\[[^\]]+\]\s+([^\s(]+)/);
     return Boolean(m && m.at(1) && !nonCodeExtRe.test(m.at(1)));

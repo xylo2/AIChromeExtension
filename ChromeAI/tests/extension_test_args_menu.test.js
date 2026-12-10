@@ -106,10 +106,11 @@ test("TestActionsController gère les options CLI, verrouille --no-clipboard, fa
   argSpecsReply = [];
   const startsBeforeEmpty = bgMsgs.filter((m) => m.type === "START_PROJECT_TESTS").length;
   testsBtn.listeners.click({ isTrusted: true });
+  assert.notEqual(ctrl.argsMenu.menuEl, null);
+  ctrl.argsMenu.menuEl.children.at(2).children.at(1).listeners.click({ stopPropagation() {} });
   assert.equal(ctrl.argsMenu.menuEl, null);
   assert.equal(bgMsgs.filter((m) => m.type === "START_PROJECT_TESTS").length, startsBeforeEmpty + 1);
 });
-
 test("TestActionsController bloque tout lancement de tests tant qu'un fichier est en [ATTENTE]", () => {
   const makeNode = () => ({
     tagName: "BUTTON", type: "", className: "", textContent: "", title: "", value: "",

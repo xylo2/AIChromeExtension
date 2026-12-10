@@ -2,11 +2,14 @@
 // Copyright (C) 2026 Utilisateur_A
 
 /**
- * Gestion du cycle d'exécution des tests unitaires, relance des tests KO et couverture.
+ * Gestion du cycle d'exécution des tests unitaires, relance KO et couverture.
  */
 class TestActionsController {
   /** Initialise les contrôles de tests, le panneau de logs et les écouteurs. */
-  constructor(chatInjector, sendBgMessage, setBtnState, buttons, getWatcherState, onRefreshUi, budgetManager = null, onOpenGitStatus = null) {
+  constructor(
+    chatInjector, sendBgMessage, setBtnState, buttons,
+    getWatcherState, onRefreshUi, budgetManager = null, onOpenGitStatus = null
+  ) {
     this.chat = chatInjector;
     this.sendBgMessage = sendBgMessage;
     this.setBtnState = setBtnState;
@@ -31,37 +34,67 @@ class TestActionsController {
     this.lastFailedTests = [];
     this.isTargetedRun = false;
     this.lastExtraArgs = [];
-    this.argsMenu = window.GmcTestArgsMenuManager ? new window.GmcTestArgsMenuManager() : null;
+    this.argsMenu = window.GmcTestArgsMenuManager
+      ? new window.GmcTestArgsMenuManager() : null;
     this.panel = new window.GmcTestOutputPanelManager(
-      chatInjector,
-      () => this.sendBgMessage({ type: "STOP_PROJECT_TESTS" }, () => {}),
-      () => this.resetTestsButton(),
-      onOpenGitStatus
+      chatInjector, () => this.sendBgMessage({ type: "STOP_PROJECT_TESTS" }, () => {}),
+      () => this.resetTestsButton(), onOpenGitStatus
     );
     this.bindEvents();
   }
-
   /** Recense tous les fichiers encore en [ATTENTE] dans l'historique du watcher. */
-  collectPendingIncompleteFiles(st) { return window.GmcTestActionsHelper.collectPendingIncompleteFiles(st); }
-  /** Extrait les noms techniques des tests en échec depuis un rapport Python ou Node.js. */
-  extractFailedTestNames(reportText) { return window.GmcTestActionsHelper.extractFailedTestNames(reportText); }
-  /** Tronque un rapport volumineux avant insertion dans le prompt pour économiser les tokens. */
-  truncateReportForPrompt(reportText) { return window.GmcTestActionsHelper.truncateReportForPrompt(reportText, this.MAX_PROMPT_REPORT_CHARS); }
-  /** Indique si l'événement concerne un fichier de code (exclut .md, .markdown, .txt, .rst). */
-  isCodeFileEvent(eventStr) { return window.GmcTestActionsHelper.isCodeFileEvent(eventStr, this.NON_CODE_EXT_RE); }
-  /** Extrait le pourcentage numérique global depuis le rapport de couverture. */
-  parseCoveragePercent(reportText) { return window.GmcTestActionsHelper.parseCoveragePercent(reportText); }
-  /** Construit les surcharges transitoires d'options CLI pour une relance ciblée KO. */
-  buildFailedOverrides(argSpecs, failedList) { return window.GmcTestActionsHelper.buildFailedOverrides(argSpecs, failedList); }
-  /** Extrait les tests KO effectivement cochés dans extraArgs ou repli sur fallbackList. */
-  resolveChosenFailedTests(extraArgs, fallbackList) { return window.GmcTestActionsHelper.resolveChosenFailedTests(extraArgs, fallbackList, this.argsMenu); }
+  collectPendingIncompleteFiles(st) {
+    return window.GmcTestActionsHelper
+      ? window.GmcTestActionsHelper.collectPendingIncompleteFiles(st) : [];
+  }
 
+  /** Extrait les noms techniques des tests en échec depuis un rapport. */
+  extractFailedTestNames(reportText) {
+    return window.GmcTestActionsHelper
+      ? window.GmcTestActionsHelper.extractFailedTestNames(reportText) : [];
+  }
+
+  /** Tronque un rapport volumineux avant insertion dans le prompt. */
+  truncateReportForPrompt(reportText) {
+    return window.GmcTestActionsHelper
+      ? window.GmcTestActionsHelper.truncateReportForPrompt(
+        reportText, this.MAX_PROMPT_REPORT_CHARS
+      ) : String(reportText || "");
+  }
+
+  /** Indique si l'événement concerne un fichier de code. */
+  isCodeFileEvent(eventStr) {
+    return window.GmcTestActionsHelper
+      ? window.GmcTestActionsHelper.isCodeFileEvent(
+        eventStr, this.NON_CODE_EXT_RE
+      ) : false;
+  }
+
+  /** Extrait le pourcentage numérique global depuis le rapport de couverture. */
+  parseCoveragePercent(reportText) {
+    return window.GmcTestActionsHelper
+      ? window.GmcTestActionsHelper.parseCoveragePercent(reportText) : null;
+  }
+
+  /** Construit les surcharges transitoires d'options CLI pour une relance KO. */
+  buildFailedOverrides(argSpecs, failedList) {
+    return window.GmcTestActionsHelper
+      ? window.GmcTestActionsHelper.buildFailedOverrides(argSpecs, failedList) : {};
+  }
+
+  /** Extrait les tests KO effectivement cochés dans extraArgs. */
+  resolveChosenFailedTests(extraArgs, fallbackList) {
+    return window.GmcTestActionsHelper
+      ? window.GmcTestActionsHelper.resolveChosenFailedTests(
+        extraArgs, fallbackList, this.argsMenu
+      ) : [...(fallbackList || [])];
+  }
   /** Détecte un statut non fonctionnel ou fichier incomplet bloquant les tests. */
   getBlockingStatusReason() {
     const st = this.getWatcherState?.();
     if (!st) return "";
-    const pendingFiles = this.collectPendingIncompleteFiles(st);
-    if (pendingFiles.length > 0) return `fichier(s) incomplet(s) en [ATTENTE] : ${pendingFiles.join(", ")}`;
+    const pending = this.collectPendingIncompleteFiles(st);
+    if (pending.length > 0) return `fichier(s) incomplet(s) en [ATTENTE] : ${pending.join(", ")}`;
     const ev = String(st.lastEvent || "").trim();
     if (st.hasSyntaxError || /^\[SYNTAXE\]/i.test(ev)) return ev || "Erreur de syntaxe détectée";
     if (st.hasHeaderError || /^\[ENT[ÊE]TE CASS[ÉE]\]/i.test(ev)) return ev || "En-tête FILE/FILE_PART cassé";
@@ -72,24 +105,36 @@ class TestActionsController {
   /** Réinitialise le libellé et l'état visuel du bouton principal des tests. */
   resetTestsButton() {
     this.setBtnState(this.testsBtn, null, "🧪 Lancer les tests");
-    if (this.rerunFailedBtn) this.setBtnState(this.rerunFailedBtn, null, `🎯 Relancer les tests KO (${this.lastFailedTests.length})`);
+    if (this.rerunFailedBtn) {
+      this.setBtnState(this.rerunFailedBtn, null, `🎯 Relancer les tests KO (${this.lastFailedTests.length})`);
+    }
   }
 
   /** Calcule une empreinte normalisée d'un rapport d'échec pour éviter les doublons. */
-  computeFailureSignature(reportText) { return String(reportText || "").replace(/\s+/g, " ").trim().slice(0, 400); }
+  computeFailureSignature(reportText) {
+    return String(reportText || "").replace(/\s+/g, " ").trim().slice(0, 400);
+  }
+
   /** Indique si un échec de tests non encore résolu est mémorisé. */
   hasPendingFailure() { return Boolean(this.lastFailureReport && !this.lastTestsPassed); }
+
   /** Retourne la liste des tests KO mémorisés lors de la dernière exécution. */
   getFailedTests() { return [...this.lastFailedTests]; }
 
-  /** Réinitialise l'état du bouton principal sur nouveau code tout en préservant les tests KO. */
+  /** Indique si la fenêtre d'options CLI est actuellement affichée. */
+  isArgsMenuOpen() {
+    const el = this.argsMenu?.menuEl;
+    return Boolean(el && el.isConnected !== false && (typeof document?.body?.contains !== "function" || document.body.contains(el)));
+  }
+
+  /** Réinitialise l'état du bouton principal sur nouveau code tout en préservant les KO. */
   invalidateOnNewFiles() {
     const curEv = this.getWatcherState()?.lastEvent ?? null;
     if (!curEv || curEv === this.lastObservedFileEvent) return;
     this.lastObservedFileEvent = curEv;
     if (!this.isCodeFileEvent(curEv)) return;
-    const hasCompletedRun = Boolean(this.lastTestsPassed || this.lastFailureReport || this.panel.fullReport);
-    if (!hasCompletedRun || this.panel.isRunning || curEv === this.lastRunEventSnapshot) return;
+    const hasRun = Boolean(this.lastTestsPassed || this.lastFailureReport || this.panel.fullReport);
+    if (!hasRun || this.panel.isRunning || curEv === this.lastRunEventSnapshot) return;
     this.lastTestsPassed = false; this.isCoverageOnlyFailure = false; this.lastPassedEventSnapshot = null;
     this.lastUncoveredReport = ""; this.lastCoveragePercent = null;
     this.lastSentFailureSig = ""; this.lastFailureEventSnapshot = null; this.lastFailureReport = "";
@@ -97,7 +142,6 @@ class TestActionsController {
     this.panel.passed = false; this.panel.hasFinished = false; this.panel.wasStopped = false;
     this.panel.close(); this.resetTestsButton(); this.renderCoverageIndicator();
   }
-
   /** Met à jour l'affichage des boutons de tests, couverture et relance KO. */
   renderCoverageIndicator() {
     const st = this.getWatcherState(), active = Boolean(st?.running && st.hasRunTestsClip);
@@ -122,13 +166,8 @@ class TestActionsController {
     const isFull = !this.isCoverageOnlyFailure && pct !== null && pct >= 100;
     this.coverageBtn.classList.toggle("state-pass", isFull);
     this.coverageBtn.classList.toggle("state-fail", this.isCoverageOnlyFailure || (pct !== null && pct < 70));
-    if (this.isCoverageOnlyFailure) {
-      this.coverageBtn.textContent = `📊 Couverture insuffisante${pct !== null ? ` (${pct.toFixed(1)}%)` : ""}`;
-      this.coverageBtn.title = "Envoyer à l'IA le bilan de couverture insuffisante";
-      return;
-    }
-    this.coverageBtn.textContent = isFull ? "✅ Couv. 100.0%" : `📊 Couverture de tests${pct !== null ? ` (${pct.toFixed(1)}%)` : ""}`;
-    this.coverageBtn.title = isFull ? "Toutes les lignes exécutables mesurées sont couvertes par les tests" : "Envoyer à l'IA le bilan de couverture";
+    this.coverageBtn.textContent = this.isCoverageOnlyFailure ? `📊 Couverture insuffisante${pct !== null ? ` (${pct.toFixed(1)}%)` : ""}` : (isFull ? "✅ Couv. 100.0%" : `📊 Couverture de tests${pct !== null ? ` (${pct.toFixed(1)}%)` : ""}`);
+    this.coverageBtn.title = this.isCoverageOnlyFailure ? "Envoyer à l'IA le bilan de couverture insuffisante" : (isFull ? "Toutes les lignes exécutables mesurées sont couvertes par les tests" : "Envoyer à l'IA le bilan de couverture");
   }
 
   /** Met à jour en direct le compteur d'avancement des tests. */
@@ -142,34 +181,29 @@ class TestActionsController {
   }
 
   /** Déclenche l'exécution ciblée d'un seul fichier de test ou nom de test. */
-  runSingleFileTest(fileTarget) {
-    const clean = String(fileTarget || "").trim().split("/").pop();
-    if (!clean) return;
-    this.startTestExecution(false, true, ["--no-clipboard"], [clean]);
-  }
+  runSingleFileTest(fileTarget) { const clean = String(fileTarget || "").trim().split("/").pop(); if (clean) this.startTestExecution(false, true, ["--no-clipboard"], [clean]); }
 
-  /** Interroge les options CLI du script et ouvre la fenêtre d'options si disponible. */
-  openTestArgsOrStart(isTrustedClick = true, onlyFailed = false) {
+  /** Interroge les options CLI du script (avec 1 repli) et ouvre la fenêtre d'options. */
+  openTestArgsOrStart(isTrustedClick = true, onlyFailed = false, retryCount = 0) {
     if (this.getBlockingStatusReason()) { this.renderCoverageIndicator(); return; }
     if (this.testsBtn.disabled || this.panel.isRunning) { if (!this.panel.panelEl) this.panel.toggle(); return; }
     const targetFailed = onlyFailed ? this.getFailedTests() : [];
-    if ((onlyFailed && targetFailed.length === 0) || this.argsMenu?.menuEl) return;
+    if (onlyFailed && targetFailed.length === 0) return;
+    if (this.isArgsMenuOpen()) return;
+    if (this.argsMenu) this.argsMenu.close();
     if (!this.argsMenu) { this.startTestExecution(onlyFailed, isTrustedClick, []); return; }
+    if (isTrustedClick) this.resetTestsButton();
     const activeProj = String(this.getWatcherState?.()?.activeProject || "").trim();
     this.sendBgMessage({ type: "GET_TEST_RUNNER_ARGS" }, (res) => {
-      if (this.argsMenu.menuEl) return;
+      if (this.isArgsMenuOpen()) return;
       const specs = Array.isArray(res?.args) ? res.args : [];
-      if (!res?.ok || specs.length === 0) { this.startTestExecution(onlyFailed, isTrustedClick, []); return; }
+      if (!res?.ok && retryCount < 1) { setTimeout(() => this.openTestArgsOrStart(isTrustedClick, onlyFailed, retryCount + 1), 250); return; }
       const sName = res?.script || "tests", overrides = this.buildFailedOverrides(specs, targetFailed);
-      const launch = (savedMap) => {
-        const cleanSaved = onlyFailed ? { ...savedMap, coverage_file: "" } : savedMap;
-        this.argsMenu.open(sName, specs, cleanSaved, (chosen) => this.startTestExecution(onlyFailed, isTrustedClick, chosen), activeProj, overrides);
-      };
+      const launch = (savedMap) => this.argsMenu.open(sName, specs, onlyFailed ? { ...savedMap, coverage_file: "" } : savedMap, (chosen) => this.startTestExecution(onlyFailed, isTrustedClick, chosen), activeProj, overrides);
       if (typeof chrome !== "undefined" && chrome.storage?.local?.get) chrome.storage.local.get("gmcTestRunnerArgValues", (st) => launch(st?.gmcTestRunnerArgValues?.[sName] || {}));
       else launch({});
     });
   }
-
   /** Démarre l'exécution de la suite de tests (complète ou ciblée KO) avec extraArgs. */
   startTestExecution(onlyFailed = false, isTrustedClick = true, extraArgs = null, explicitTargets = null) {
     if (this.getBlockingStatusReason()) { this.renderCoverageIndicator(); return; }
@@ -179,7 +213,7 @@ class TestActionsController {
     if (Array.isArray(extraArgs)) this.lastExtraArgs = [...extraArgs];
     const baseExtra = Array.isArray(extraArgs) ? extraArgs : this.lastExtraArgs;
     const targetFailed = Array.isArray(explicitTargets) ? explicitTargets : (onlyFailed ? this.resolveChosenFailedTests(baseExtra, rawFailed) : []);
-    const activeExtra = (onlyFailed || Array.isArray(explicitTargets)) ? window.GmcTestActionsHelper.stripCoverageArgs(baseExtra) : baseExtra;
+    const activeExtra = (onlyFailed || Array.isArray(explicitTargets)) && window.GmcTestActionsHelper ? window.GmcTestActionsHelper.stripCoverageArgs(baseExtra) : baseExtra;
     if (onlyFailed && targetFailed.length === 0) return;
     if (isTrustedClick) { this.lastSentFailureSig = ""; this.lastFailureEventSnapshot = null; }
     this.lastFailureReport = ""; this.isCoverageOnlyFailure = false;
@@ -224,7 +258,7 @@ class TestActionsController {
     this.isTargetedRun = false; this.lastFailureReport = finalReport;
     const parsedFailed = this.extractFailedTestNames(finalReport);
     this.lastFailedTests = parsedFailed;
-    this.isCoverageOnlyFailure = window.GmcTestActionsHelper.isCoverageOnlyFailure(finalReport, parsedFailed);
+    this.isCoverageOnlyFailure = window.GmcTestActionsHelper ? window.GmcTestActionsHelper.isCoverageOnlyFailure(finalReport, parsedFailed) : false;
     if (this.isCoverageOnlyFailure) { this.lastUncoveredReport = String(res.uncovered || finalReport).trim(); this.lastCoveragePercent = this.parseCoveragePercent(this.lastUncoveredReport); }
     this.resetTestsButton();
     if (haltedByCycleLimit) { this.setBtnState(this.testsBtn, "fail", "⏸️ Cycle arrêté (4 KO)"); this.onRefreshUi(); return; }

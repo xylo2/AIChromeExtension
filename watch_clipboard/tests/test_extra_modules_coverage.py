@@ -59,7 +59,6 @@ class TestExtraModulesCoverage(unittest.TestCase):
                 handler.wfile = io.BytesIO()
                 handler.do_POST()
                 self.assertIn(b"introuvable", handler.wfile.getvalue())
-
     def test_native_host_and_watcher_remaining_branches(self) -> None:
         """Vérifie le démarrage de watcher via native_host et les replis Win32."""
         with tempfile.TemporaryDirectory() as tmp_dir:
@@ -69,6 +68,7 @@ class TestExtraModulesCoverage(unittest.TestCase):
             sc = tools_dir / "watch_clipboard.py"
             sc.write_text("# stub\n", encoding="utf-8")
             host = NativeMessagingHost(script_path=str(sc))
+            host._stop_existing_instance = lambda _port=18765: None  # type: ignore[method-assign]
             self.assertEqual(host.work_dir, str(root))
 
             with patch("os.name", "nt"), patch.object(sys, "_base_executable", "", create=True), patch.object(

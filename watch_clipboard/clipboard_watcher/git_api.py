@@ -17,6 +17,7 @@ from clipboard_watcher.git_precommit import (
     summarize_untracked_test,
 )
 
+
 class GitOperations:
     """Encapsule les opérations Git locales (status, diff -U2, commit, push)."""
 
@@ -34,14 +35,16 @@ class GitOperations:
         self._raw_run = run_fn
 
     def _run(self, cmd: List[str], **kwargs: Any) -> Any:
-        """Exécute git sans hériter de stdin/console pour préserver le pipe natif."""
+        """Exécute git en processus isolé pour préserver le pipe et le watcher."""
         if self._raw_run is subprocess.run:
             kwargs.setdefault("stdin", subprocess.DEVNULL)
             env: Dict[str, str] = dict(kwargs.get("env") or os.environ)
             env.setdefault("GIT_TERMINAL_PROMPT", "0")
             kwargs["env"] = env
             if os.name == "nt":
-                kwargs.setdefault("creationflags", getattr(subprocess, "CREATE_NO_WINDOW", 0x08000000))
+                no_win = getattr(subprocess, "CREATE_NO_WINDOW", 0x08000000)
+                new_grp = getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0x00000200)
+                kwargs.setdefault("creationflags", no_win | new_grp)
         return self._raw_run(cmd, **kwargs)
     def _resolve_root(self) -> Optional[str]:
         """Résout la racine du dépôt Git en utilisant la surcharge éventuelle."""
@@ -86,6 +89,7 @@ class GitOperations:
                 if rel_path:
                     entries.append({"status": raw_line[:2].strip() or "M", "path": rel_path.replace("\\", "/")})
         return True, entries, ""
+
     def diff_selected(self, files: List[str]) -> Tuple[bool, str, str]:
         """Génère le diff unifié compact (-U2) et le contenu des nouveaux fichiers."""
         git_root: Optional[str] = self._resolve_root()
@@ -110,7 +114,6 @@ class GitOperations:
                         with open(full_p, "r", encoding="utf-8", errors="replace") as f_ut:
                             chunks.append(f"=== NOUVEAU FICHIER : {rel} ===\n" + summarize_untracked_test(rel, f_ut.read()))
         return True, ("\n\n".join(chunks).strip() or "Modifications sélectionnées sans diff textuel."), ""
-
     def build_commit_context_bundle(self, files: Optional[List[str]] = None) -> Tuple[bool, str, str]:
         """Consolide le diff courant et la documentation projet pour vérification avant commit."""
         git_root: Optional[str] = self._resolve_root()
@@ -134,6 +137,7 @@ class GitOperations:
     def format_push_error(raw_output: str) -> str:
         """Extrait le diagnostic principal et un conseil d'un échec push."""
         return format_git_push_diagnostic(raw_output)
+
     def _run_precommit_cleanup(self, git_root: str, target_files: Optional[List[str]] = None) -> None:
         """Nettoie les fins de ligne et espaces traînants sur les fichiers ciblés."""
         normalize_modified_text_files(git_root, self._run, self._is_within_allowed_roots, target_files)

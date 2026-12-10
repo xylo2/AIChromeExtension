@@ -166,7 +166,8 @@ class NativeMessagingHost:
         if os.name == "nt":
             no_win = getattr(subprocess, "CREATE_NO_WINDOW", 0x08000000)
             new_grp = getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0x00000200)
-            kwargs["creationflags"] = no_win | new_grp
+            brk_job = getattr(subprocess, "CREATE_BREAKAWAY_FROM_JOB", 0x01000000)
+            kwargs["creationflags"] = no_win | new_grp | brk_job
         else:
             kwargs["start_new_session"] = True
         return kwargs
@@ -175,16 +176,15 @@ class NativeMessagingHost:
         """Démarre watch_clipboard.py en processus détaché sans fenêtre console."""
         if not os.path.isfile(self.script_path):
             return {"ok": False, "error": f"Script introuvable : {self.script_path}"}
+        if self._is_healthy_instance_running() and not message.get("force_restart"):
+            return {"ok": True, "already_running": True, "work_dir": self.work_dir}
         if os.environ.get("WATCH_CLIPBOARD_SKIP_STOP") != "1":
-            if self._is_healthy_instance_running() and not message.get("force_restart"):
-                return {"ok": True, "already_running": True, "work_dir": self.work_dir}
             self._stop_existing_instance()
         target_dir: str = str(message.get("target_dir", ".")).strip() or "."
-        extra_args: str = str(message.get("extra_args", "")).strip()
         api_token: str = str(message.get("api_token", "")).strip()
         allowed_origin: str = str(message.get("allowed_origin", "")).strip()
         self._save_session_token(api_token)
-        cmd: List[str] = self._build_command(target_dir=target_dir, extra_args=extra_args)
+        cmd: List[str] = self._build_command(target_dir=target_dir, extra_args=str(message.get("extra_args", "")).strip())
         env: Dict[str, str] = {**os.environ, "PYTHONUTF8": "1", "PYTHONIOENCODING": "utf-8"}
         if api_token:
             env["WATCH_CLIPBOARD_TOKEN"] = api_token

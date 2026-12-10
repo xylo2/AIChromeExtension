@@ -67,7 +67,6 @@ class TestCoverageBoost(unittest.TestCase):
             with patch.object(sys, "argv", ["install_native_host.py"]), self.assertRaises(SystemExit):
                 import install_native_host
                 install_native_host.main()
-
     def test_native_messaging_host_actions(self) -> None:
         """Vérifie ping, unknown et start dans NativeMessagingHost."""
         with tempfile.TemporaryDirectory() as tmp_dir:
@@ -75,6 +74,7 @@ class TestCoverageBoost(unittest.TestCase):
             with open(script_p, "w", encoding="utf-8") as f_s:
                 f_s.write("# stub\n")
             host = NativeMessagingHost(script_path=script_p)
+            host._stop_existing_instance = lambda _port=18765: None  # type: ignore[method-assign]
             sent: list[dict] = []
             host.send_message = sent.append  # type: ignore[method-assign]
 
