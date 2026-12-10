@@ -14,8 +14,11 @@ Consulter `docs/TOOLS_ENVIRONMENT_INTERFACE.md` (ou `../tools/docs/TOOLS_ENVIRON
 * **Lisibilité & sécurité** : zéro minification/tassement sur une ligne, boucles explicites plutôt que compréhensions imbriquées, `flush=True` / `-u` dans les tests. Concaténer les URLs avec sous-domaine, éviter les index numériques entre crochets et toute donnée réelle.
 * **Licence, langues & couverture** : en-tête **GNU GPL v3**, dépendances compatibles uniquement en import paresseux, validation `os.path.realpath`. Identifiants en **anglais**, docstrings/commentaires obligatoires et commits en **français**. Respecter `mocks <= assertions` dans les tests et **≥ 85 % de couverture**.
 
-## 2. Format des blocs (`watch_clipboard` — UNIQUEMENT en interface Web)
-> **Note CLI :** Si tu disposes d'outils d'édition directe sur disque (ex. Gemini CLI), **ignore intégralement cette section 2** et modifie les fichiers directement.
+## 2. Mode Agent / CLI (`agy` & Gemini CLI)
+* **Planification & transparence en direct** : avant toute lecture ou édition sur disque, expliquer **en une phrase courte** dans le chat ce qui est recherché ou modifié et pourquoi, afin d'éviter un défilement silencieux d'appels d'outils. Pour tout chantier multi-fichiers, rédiger un plan d'exécution concis (checklist des étapes et fichiers visés) et attendre validation avant d'éditer.
+* **Édition directe** : lorsque des outils d'édition directe sur disque sont disponibles, modifier les fichiers directement et **ignorer intégralement la section 3**.
+
+## 3. Format des blocs (`watch_clipboard` — UNIQUEMENT en interface Web)
 * **Encadrement** : encadrer chaque fichier/fragment dans un bloc Markdown (langage `text` pour les `.md` ou tout fichier contenant des balises `FILE`), avec `=== END_FILE ===` **à l'extérieur** du bloc, et construire les triples backticks dynamiquement (`chr(96) * 3` / `String.fromCharCode(96).repeat(3)`).
 * **Balise en 1re ligne** (préfixe racine exact sans `/` ni `..`, ex. `tools/...`) :
   - Fichier complet (≤ 65 lignes) : `=== FILE: Projet/chemin/fichier.ext ===`
