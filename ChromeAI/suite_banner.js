@@ -16,6 +16,7 @@ class SuiteBannerHelper {
     this.autoSentSuiteForTurn = null;
     this.consecutiveAutoSuiteCount = 0;
     this.pendingSuiteTimer = null;
+    this.quotaResumeTimer = null;
     this.bindUserTypingCancelsAutoSuite();
   }
 
@@ -88,8 +89,52 @@ class SuiteBannerHelper {
     }
   }
 
-  /** Affiche un compte à rebours annulable avant l'envoi automatique de « Continue ». */
-  show(delayMs, onCancel) {
+  /** Formate une durée restante en secondes ou en mm:ss / hh:mm:ss. */
+  formatCountdown(remainingMs) {
+    const ms = Math.max(0, remainingMs);
+    if (ms < 60000) return `${Math.max(0.1, ms / 1000).toFixed(1)}s`;
+    const totalSec = Math.ceil(ms / 1000);
+    const hrs = Math.floor(totalSec / 3600);
+    const mins = Math.floor((totalSec % 3600) / 60);
+    const secs = totalSec % 60;
+    const pad = (n) => String(n).padStart(2, "0");
+    return hrs > 0 ? `${hrs}h${pad(mins)}m${pad(secs)}s` : `${pad(mins)}m${pad(secs)}s`;
+  }
+
+  /** Émet une notification navigateur discrète si l'utilisateur l'a autorisée. */
+  notifyPause(body) {
+    if (typeof Notification !== "undefined" && Notification.permission === "granted") {
+      try { new Notification("Cycle automatique en pause", { body }); } catch (_e) {}
+    }
+  }
+
+  /** Annule toute reprise programmée suite à une pause de quota horaire. */
+  cancelQuotaResume() {
+    if (this.quotaResumeTimer) {
+      clearTimeout(this.quotaResumeTimer);
+      this.quotaResumeTimer = null;
+    }
+    this.hide();
+  }
+
+  /** Programme une reprise automatique avec compte à rebours visible et bouton Annuler. */
+  scheduleQuotaResume(delayMs, labelHHMM, onResume, onCancel) {
+    this.cancelQuotaResume();
+    const prefix = labelHHMM ? `⏸️ Quota horaire — reprise auto à ${labelHHMM}` : "⏸️ Quota horaire atteint";
+    this.notifyPause(prefix);
+    this.show(delayMs, () => {
+      this.cancelQuotaResume();
+      if (typeof onCancel === "function") onCancel();
+    }, (remMs) => `${prefix} (${this.formatCountdown(remMs)})…`);
+    this.quotaResumeTimer = setTimeout(() => {
+      this.quotaResumeTimer = null;
+      this.hide();
+      if (typeof onResume === "function") onResume();
+    }, delayMs);
+  }
+
+  /** Affiche un compte à rebours annulable avant l'envoi automatique ou la reprise. */
+  show(delayMs, onCancel, formatLabel = null) {
     this.hide();
     if (typeof document === "undefined" || !document.createElement || !document.body?.appendChild) return;
     const banner = document.createElement("div");
@@ -109,8 +154,10 @@ class SuiteBannerHelper {
     const deadline = Date.now() + delayMs;
     const updateLabel = () => {
       this.positionAboveComposer(banner);
-      const sec = Math.max(0.1, (deadline - Date.now()) / 1000).toFixed(1);
-      label.textContent = `⏳ Envoi auto de « Continue » dans ${sec}s…`;
+      const remMs = deadline - Date.now();
+      label.textContent = typeof formatLabel === "function"
+        ? formatLabel(remMs)
+        : `⏳ Envoi auto de « Continue » dans ${Math.max(0.1, remMs / 1000).toFixed(1)}s…`;
     };
     updateLabel();
     this.countdownTimer = setInterval(updateLabel, 200);

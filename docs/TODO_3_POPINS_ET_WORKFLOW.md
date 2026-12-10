@@ -24,7 +24,7 @@
 - [x] **3.63 [RELANCE TESTS KO — GESTION TESTS NODE.JS & OPTIONS CLI]**
   (`ChromeAI/test_actions.js`, `ChromeAI/test_args_menu.js`, `TestsRunner`) :
   - *Attendus* : distinguer les échecs Python (`unittest`) des échecs Node.js (`node --test`) ou transmettre un filtre `--test-name-pattern` / chemin `.test.js` compatible avec `TestsRunner`, et éviter d'hériter d'un `--coverage-file` parasite lors d'une relance ciblée KO.
-- [ ] **3.59 [CYCLE ON — LIMITE DE QUOTA HORAIRE IA (OPTION A VALIDÉE : REPRISE HH:MM + DÉLAI 2s)]**
+- [x] **3.59 [CYCLE ON — LIMITE DE QUOTA HORAIRE IA (OPTION A VALIDÉE : REPRISE HH:MM + DÉLAI 2s)]**
   (`ChromeAI/cycle_directives.js`, `ChromeAI/cycle_automation.js`,
   `ChromeAI/suite_banner.js`, `ChromeAI/tests/extension_cycle_google_ai.test.js`) :
   - *Décision validée (Option A)* :
@@ -36,10 +36,10 @@
 - [x] **3.57 [RELANCER TESTS KO — CAS ÉCHEC COUVERTURE]**
   (`ChromeAI/test_actions.js`, `ChromeAI/tests/extension_test_args_menu.test.js`) :
   - *Attendus* : lorsque les tests échouent uniquement sur un seuil de couverture (`coverage`), adapter ou remplacer le bouton `🎯 Relancer les tests KO (1)` inexploitable afin de permettre d'ouvrir la couverture ou de relancer la campagne complète.
-- [ ] **3.56 [CYCLE ON — QUESTION PERTINENCE TESTS AU VERT]**
+- [x] **3.56 [CYCLE ON — QUESTION PERTINENCE TESTS AU VERT]**
   (`ChromeAI/cycle_automation.js`, `ChromeAI/tests/extension_cycle_google_ai.test.js`) :
   - *Attendus* : lorsque les tests automatiques déclenchés par `Cycle ON` passent au vert (`Tests OK`), envoyer automatiquement à l'IA un prompt du type *« Les tests sont OK. Les tests sont-ils pertinents ? »* avant de repasser `Cycle OFF`.
-- [ ] **3.55 [CYCLE ON — CONSIGNE CONTINUE AU 1ER TOUR]**
+- [x] **3.55 [CYCLE ON — CONSIGNE CONTINUE AU 1ER TOUR]**
   (`ChromeAI/cycle_automation.js`, `ChromeAI/cycle_directives.js`,
   `ChromeAI/tests/extension_cycle_google_ai.test.js`) :
   - *Attendus* : lors du **tout premier** envoi `Continue` déclenché automatiquement par `Cycle ON` dans une session, accompagner `Continue` d'une consigne demandant à l'IA d'inviter systématiquement à un `Continue` lorsqu'il lui reste d'autres fichiers ou parties à livrer.
@@ -61,4 +61,4 @@
   - *Attendus* : détecter pendant les tests (Python et JavaScript) toute ligne compactant plusieurs instructions (`;`), les blocs `if/for/while` sans retour à la ligne ou les lignes dépassant un seuil strict de longueur/densité.
 - [ ] **3.42 / 3.43 / 3.46 / 3.48 [DETECTION FICHIERS CITES]** (`ChromeAI/file_request_detector.js`, `ChromeAI/content.js`, `watch_clipboard/clipboard_watcher/file_request_resolver.py`) : fiabiliser la barre `📎 Joindre N fichier(s)` après fermeture d'onglet, sur puces rondes (`•`), paires (`a.py et b.py`), formulations variées/répétées et exclure les fichiers déjà livrés dans le même message.
 - [ ] **3.44 [CHEMIN FICHIER BOUTON TODO]** (`ChromeAI/todo_panel.js`) : préfixer explicitement `<projet>/<chemin_relatif>` dans le message joint depuis `📝 TODO`.
-- [ ] **3.39 / 3.25 / 3.20 / 3.21 / 3.13 / 3.4–3.12** : projet isolé par onglet (`sessionStorage`), périmètre exact `git commit`, notification pause `Cycle ON`, bouton `🔗 Voir CI GitHub`, calibration jauge tokens + pièces jointes et ergonomie des popins. *(3.27 traité)*
+- [ ] **3.39 / 3.25 / 3.21 / 3.13 / 3.4–3.12** : projet isolé par onglet (`sessionStorage`), périmètre exact `git commit`, bouton `🔗 Voir CI GitHub`, calibration jauge tokens + pièces jointes et ergonomie des popins. *(3.20 et 3.27 traités)*

@@ -70,32 +70,39 @@ test("Cycle automatique complet (1re copie manuelle, streaming, budget 75%, 12 t
   const okState = { running: true, hasGit: true, hasRunTestsClip: true, hasSyntaxError: false, lastEvent: "[OK] clean.py", recentEvents: ["[OK] clean.py"] };
   proseText = "Réponds Continue pour recevoir la partie suivante.";
   ctrl.handleStateUpdate(okState);
-  assert.deepEqual(prompts.at(-1), { txt: "Continue", auto: true });
+  assert.ok(prompts.at(-1).txt.startsWith("Continue (et pour tes livraisons suivantes"));
+  assert.equal(prompts.at(-1).auto, true);
 
   proseText = "gui_widgets.py et gui_table_helpers.py sont livrés. Répondez Continuer pour recevoir AnonVault/doc_anonymizer/gui_pages_filters.py (dernier fichier du Lot 1).";
   ctrl.handleStateUpdate({ ...okState, lastEvent: "[OK] gui_table_helpers.py", recentEvents: ["[OK] gui_table_helpers.py"] });
   assert.equal(testsClicked, 0);
+  timers.at(-1)();
   assert.deepEqual(prompts.at(-1), { txt: "Continue", auto: true });
 
   proseText = "Veux-tu que je passe à tools/ChromeAI/helper.js ?";
   ctrl.handleStateUpdate({ ...okState, lastEvent: "[OK] step2.py", recentEvents: ["[OK] step2.py"] });
+  timers.at(-1)();
   assert.deepEqual(prompts.at(-1), { txt: "Continue", auto: true });
 
   proseText = "";
   ctrl.handleStateUpdate({ ...okState, lastEvent: "[ATTENTE] silent_part.py (1/3, manque [2, 3])", recentEvents: ["[ATTENTE] silent_part.py (1/3, manque [2, 3])"] });
+  timers.at(-1)();
   assert.deepEqual(prompts.at(-1), { txt: "Continue", auto: true });
 
   proseText = "Quel fragment ou partie manque-t-il pour terminer ?";
   ctrl.handleStateUpdate({ ...okState, lastEvent: "[ATTENTE] part.py (1/2, manque [2])", recentEvents: ["[ATTENTE] part.py (1/2, manque [2])"] });
+  timers.at(-1)();
   assert.ok(prompts.at(-1).txt.includes("part.py"));
 
   proseText = "As-tu bien reçu toutes les parties ou dois-je renvoyer un bloc ?";
   ctrl.handleStateUpdate({ ...okState, lastEvent: "[COMPLET] part.py (2/2)", recentEvents: ["[COMPLET] part.py (2/2)"] });
+  timers.at(-1)();
   assert.ok(prompts.at(-1).txt.includes("rien ne manque"));
 
   proseText = "Tu peux maintenant lancer les tests.";
   ctrl.handleStateUpdate({ ...okState, lastEvent: "[ATTENTE] part.py (1/2, manque [2])", recentEvents: ["[ATTENTE] part.py (1/2, manque [2])"] });
   assert.equal(testsClicked, 0);
+  timers.at(-1)();
   assert.deepEqual(prompts.at(-1), { txt: "Continue", auto: true });
 
   proseText = "Tous les fichiers sont prêts, tu peux maintenant lancer les tests.";
@@ -106,6 +113,7 @@ test("Cycle automatique complet (1re copie manuelle, streaming, budget 75%, 12 t
   ctrl.handleStateUpdate({ ...okState, lastEvent: "[OK] auto_impl.py", recentEvents: ["[OK] auto_impl.py"] });
   assert.equal(testsClicked, 2);
   ctrl.auto.cycle.onAutoTestRunResult(true);
+  assert.equal(prompts.at(-1).txt, "Les tests sont OK. Les tests sont-ils pertinents ?");
   assert.equal(ctrl.auto.autoCycleEnabled, false);
   assert.equal(els.autoTestBtn.textContent, "🔄 Cycle OFF");
 
@@ -114,6 +122,7 @@ test("Cycle automatique complet (1re copie manuelle, streaming, budget 75%, 12 t
   proseText = "Il semble qu'aucune réponse ne soit disponible pour cette recherche. Essayez de demander autre chose.";
   for (let crashIdx = 1; crashIdx <= 4; crashIdx += 1) {
     ctrl.handleStateUpdate({ ...okState });
+    if (crashIdx > 1) timers.at(-1)();
     assert.equal(ctrl.auto.autoCycleEnabled, true);
     assert.ok(prompts.at(-1).txt.includes(`${crashIdx}/4`));
   }

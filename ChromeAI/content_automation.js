@@ -113,7 +113,8 @@ class ContentAutomationHelper {
     }
     if (els.autoTestBtn) {
       const armed = Boolean(this.cycle?.armedByManualCopy);
-      els.autoTestBtn.textContent = !this.autoCycleEnabled ? "🔄 Cycle OFF" : (armed ? "🔄 Cycle ON" : "⏸️ Cycle (1er bloc)");
+      const paused = Boolean(this.cycle?.quotaPausedUntil > Date.now());
+      els.autoTestBtn.textContent = !this.autoCycleEnabled ? "🔄 Cycle OFF" : (paused ? "⏸️ Cycle (Quota)" : (armed ? "🔄 Cycle ON" : "⏸️ Cycle (1er bloc)"));
       els.autoTestBtn.title = !this.autoCycleEnabled ? "Activer le cycle automatique (démarrera après votre 1re copie manuelle)" : (armed ? "Cycle automatique actif" : "En attente de votre première copie manuelle d'un bloc");
       els.autoTestBtn.setAttribute?.("aria-pressed", String(this.autoCycleEnabled));
       els.autoTestBtn.classList.toggle("state-pass", this.autoCycleEnabled && armed);

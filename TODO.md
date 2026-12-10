@@ -21,8 +21,8 @@ Suivi centralisé des spécifications validées (consignées dans [`docs/SPECIFI
 5. **Lot E — Qualité statique, comptage de lignes & `TestsRunner` (`SyntaxChecker`, `TestsRunner`, `test_actions.js`, `test_args_menu.js`)** ✅ *(traité le 10/12/2026)* :
    - [x] **3.73 / 2.2 [OPTION A VALIDÉE : ALERTE `210` LIGNES + MÉTHODE COMPTAGE]** : avertissement doux dès `210` lignes imposant à l'IA de vérifier sa méthode de comptage (sauts de ligne / outil Python) + blocage dur à `250` lignes ; règles génériques centralisées dans `TestsRunner` et contrôles immédiats dans `watch_clipboard`.
    - [x] **3.58 / 3.6 / 3.63 / 3.57 / 3.27** : demander la cause si `> 250` lignes (et rappeler le découpage en classes), bloquer les lignes compactées JS/PY, relance KO avec noms techniques et sans `--coverage-file` parasite, cas échec couverture et bouton `🧪 Tester ce fichier`.
-6. **Lot F — Automatisation `Cycle ON` & Quota horaire (`cycle_directives.js`, `cycle_automation.js`, `suite_banner.js`)** :
-   - **3.59 / 3.55 / 3.56 / 3.20** : reprise auto à `HH:MM` sur quota horaire + délai min `2 s`, consigne `Continue` au 1er tour, question de pertinence des tests au vert avant `Cycle OFF`, et notifications de pause avec compte à rebours.
+6. **Lot F — Automatisation `Cycle ON` & Quota horaire (`cycle_directives.js`, `cycle_automation.js`, `suite_banner.js`)** ✅ *(traité le 10/12/2026)* :
+   - [x] **3.59 / 3.55 / 3.56 / 3.20** : reprise auto à `HH:MM` sur quota horaire + délai min `2 s`, consigne `Continue` au 1er tour, question de pertinence des tests au vert avant `Cycle OFF`, et notifications de pause avec compte à rebours.
 7. **Lot G — Tests d'intégration E2E, Onglets & UI (`ChromeAI/tests/`, `content.js`, `token_budget.js`, `block_controls_ui.js`)** :
    - **3.66 [OPTION C VALIDÉE : HARNAIS NODE MULTI-CONTEXTES + PLAYWRIGHT E2E]** : chargement réel de `manifest.json` + serveur HTTP en CI et suite Chromium réel avant commit.
    - **3.39 / 3.49 / 3.13 / 3.4–3.12** : projet isolé par onglet (`sessionStorage`), aperçu disque après purge DOM, calibration tokens + pièces jointes et ergonomie des popins.

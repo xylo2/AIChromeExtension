@@ -5,6 +5,47 @@
  * Analyse de la réponse IA, détection de streaming et collecte des fichiers en attente.
  */
 class CycleDirectivesHelper {
+  /** Initialise les compteurs internes de temporisation et de pause quota. */
+  constructor() {
+    this.MIN_AUTO_SEND_INTERVAL_MS = 2000;
+    this.lastAutoSendAt = 0;
+    this.autoSendDelayTimer = null;
+    this.quotaResumeTimer = null;
+  }
+
+  /** Annule les minuteurs d'envoi différé et de reprise quota en cours. */
+  clearTimers() {
+    this.lastAutoSendAt = 0;
+    if (this.autoSendDelayTimer) { clearTimeout(this.autoSendDelayTimer); this.autoSendDelayTimer = null; }
+    if (this.quotaResumeTimer) { clearTimeout(this.quotaResumeTimer); this.quotaResumeTimer = null; }
+  }
+
+  /** Envoie un prompt au chat en respectant un délai minimal de 2 s entre envois auto. */
+  dispatchPrompt(ctx, prompt, isEnabledFn, immediate = false) {
+    if (this.autoSendDelayTimer) { clearTimeout(this.autoSendDelayTimer); this.autoSendDelayTimer = null; }
+    const sendNow = () => {
+      this.lastAutoSendAt = Date.now();
+      ctx.blockManager?.resetAutoSuiteQuota?.();
+      ctx.tokenBudget?.recordPayload?.(prompt);
+      ctx.chatInjector?.insertPrompt?.(prompt, true);
+    };
+    const elapsed = this.lastAutoSendAt > 0 ? (Date.now() - this.lastAutoSendAt) : this.MIN_AUTO_SEND_INTERVAL_MS;
+    if (immediate || elapsed >= this.MIN_AUTO_SEND_INTERVAL_MS) { sendNow(); return; }
+    this.autoSendDelayTimer = setTimeout(() => { this.autoSendDelayTimer = null; if (isEnabledFn()) sendNow(); }, this.MIN_AUTO_SEND_INTERVAL_MS - elapsed);
+  }
+
+  /** Programme la reprise après quota horaire (via bannière ou minuteur interne). */
+  scheduleQuotaPause(prose, suiteHelper, onResume, onCancel) {
+    const res = this.detectQuotaReset(prose);
+    if (!res || res.delayMs <= 0) return 0;
+    if (suiteHelper?.scheduleQuotaResume) suiteHelper.scheduleQuotaResume(res.delayMs, res.labelHHMM, onResume, onCancel);
+    else {
+      if (this.quotaResumeTimer) clearTimeout(this.quotaResumeTimer);
+      this.quotaResumeTimer = setTimeout(() => { this.quotaResumeTimer = null; onResume(); }, res.delayMs);
+    }
+    return res.resetAtMs;
+  }
+
   /** Détecte si l'IA est encore en train de générer sa réponse dans le DOM. */
   isAssistantStreaming() {
     if (typeof document === "undefined" || typeof document.querySelectorAll !== "function") return false;
@@ -115,10 +156,34 @@ class CycleDirectivesHelper {
     return Boolean(hasQuestion && (mentionsFile || invitesNext));
   }
 
-  /** Détermine la directive attendue par l'IA ('ai_crash', 'continue', 'resend_inquiry', 'tests' ou ''). */
+  /** Détecte une limite de quota horaire et extrait l'heure de réinitialisation (HH:MM + 15s). */
+  detectQuotaReset(prose, nowMs = Date.now()) {
+    const raw = String(prose || "").trim();
+    if (!raw) return null;
+    const clean = raw.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+    const isQuota = /(?:limite\s+horaire|quota\s+horaire|limite\s+(?:de\s+)?(?:requetes|messages|utilisation)|hourly\s+limit|usage\s+limit|rate\s+limit|trop\s+de\s+requetes|too\s+many\s+requests|reessayer\s+a|try\s+again\s+at|resets?\s+at|reinitialis\w*\s+a)/i.test(clean);
+    if (!isQuota) return null;
+    const m = raw.match(/\b(\d{1,2})\s*[:hH]\s*(\d{2})(?:\s*(am|pm))?\b/i);
+    if (!m) return { resetAtMs: 0, delayMs: 0, labelHHMM: "" };
+    let hh = Number(m[1]);
+    const mm = Number(m[2]);
+    const ampm = String(m[3] || "").toLowerCase();
+    if (ampm === "pm" && hh < 12) hh += 12;
+    if (ampm === "am" && hh === 12) hh = 0;
+    if (hh < 0 || hh > 23 || mm < 0 || mm > 59) return { resetAtMs: 0, delayMs: 0, labelHHMM: "" };
+    const target = new Date(nowMs);
+    target.setHours(hh, mm, 15, 0);
+    if (target.getTime() <= nowMs) target.setDate(target.getDate() + 1);
+    const delayMs = Math.max(15000, target.getTime() - nowMs);
+    const labelHHMM = `${String(hh).padStart(2, "0")}:${String(mm).padStart(2, "0")}`;
+    return { resetAtMs: target.getTime(), delayMs, labelHHMM };
+  }
+
+  /** Détermine la directive attendue par l'IA ('quota_limit', 'ai_crash', 'continue', 'resend_inquiry', 'tests' ou ''). */
   detectDirective(prose) {
     const raw = String(prose || "").trim();
     if (!raw) return "";
+    if (this.detectQuotaReset(raw)) return "quota_limit";
     const noAccents = raw.normalize("NFD").replace(/[\u0300-\u036f]/g, "");
     const clean = noAccents.toLowerCase().replace(/[^a-z0-9\s?.\/_-]+/g, " ").replace(/\s+/g, " ").trim();
     if (!clean) return "";
@@ -136,10 +201,10 @@ class CycleDirectivesHelper {
     const turnSnap = this.computeAssistantTurnSnapshot();
     const turnKey = turnSnap.key || `ev:${prose.slice(-120)}`;
     const pendingList = this.collectPendingIncompleteFiles(st);
-    const action = (detected === "ai_crash" || detected === "resend_inquiry") ? detected
+    const action = (detected === "quota_limit" || detected === "ai_crash" || detected === "resend_inquiry") ? detected
       : (detected === "continue" || pendingList.length > 0 ? "continue" : (detected || (hasVerifiedCode ? "tests" : "")));
     const sig = `${action}${action === "ai_crash" ? `:${crashCount}` : ""}:${turnKey}:${pendingList.join(",")}`;
-    return { action, turnKey, pendingList, sig };
+    return { action, turnKey, pendingList, sig, prose };
   }
 
   /** Construit le prompt Continue (avec consigne explicite au 1er envoi du cycle). */
