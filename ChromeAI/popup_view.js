@@ -5,15 +5,15 @@
  * Rendu DOM et interactions visuelles de la popup ChromeAI.
  */
 class WatcherPopupView {
-  /** Mémorise les identifiants des champs de configuration verrouillables de la popup. */
+  /** Mémorise les identifiants des champs verrouillables de la popup. */
   constructor(configInputIds) {
     this.CONFIG_INPUT_IDS = configInputIds;
   }
 
-  /** Raccourci retournant l'élément DOM correspondant à l'identifiant fourni. */
+  /** Raccourci retournant l'élément DOM correspondant à l'identifiant. */
   getEl(id) { return document.getElementById(id); }
 
-  /** Verrouille ou déverrouille les champs de configuration selon l'état d'exécution. */
+  /** Verrouille ou déverrouille les champs selon l'état d'exécution. */
   setConfigInputsLocked(locked) {
     const isLocked = Boolean(locked);
     for (const id of this.CONFIG_INPUT_IDS) {
@@ -28,11 +28,10 @@ class WatcherPopupView {
   /** Affiche ou masque l'encadré de message d'erreur dans la popup. */
   showError(msg) {
     const box = this.getEl("errText") || this.getEl("errorBox");
-    if (!box) return;
-    box.textContent = msg || "";
+    if (box) box.textContent = msg || "";
   }
 
-  /** Affiche la commande PowerShell d'enregistrement de l'hôte natif si manquant. */
+  /** Affiche la commande PowerShell d'enregistrement de l'hôte natif. */
   showInstallHelp(installCommand) {
     const helpBox = this.getEl("installHelpBox");
     if (!helpBox) return;
@@ -42,7 +41,7 @@ class WatcherPopupView {
     helpBox.style.display = "block";
   }
 
-  /** Met à jour les boutons Démarrer/Arrêter et l'aide d'installation selon l'état. */
+  /** Met à jour les boutons Démarrer/Arrêter et l'aide d'installation. */
   renderState(state) {
     const running = Boolean(state && state.running);
     this.setConfigInputsLocked(running);

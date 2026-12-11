@@ -11,6 +11,10 @@
   - *Décision validée (Option A)* :
     1. Remplacer l'action du bouton `Afficher` dès qu'un bloc (individuel ou ligne de groupe) est purgé du DOM par **`📄 Voir disque`**.
     2. Au clic sur `📄 Voir disque`, interroger `READ_SAVED_FILE` (`GET /read-file`) et afficher le contenu réel assemblé sur disque dans une popin mobile déplaçable (`PanelDragHelper`).
+- [ ] **3.76 [PERTE DE LA SORTIE DES TESTS LORS DU PREMIER MESSAGE D'UNE CONVERSATION]**
+  (`ChromeAI/test_actions.js`, `ChromeAI/test_panel.js`, `ChromeAI/chat_injector.js`) :
+  - *Problème* : lorsque les tests échouent et que le résultat KO est envoyé automatiquement comme **premier message** d'une nouvelle conversation (Google AI Mode `/search` -> redirection SPA vers le fil), la redirection efface le rapport ou ferme le panneau `Sortie tests` avant que l'IA ne le reçoive, faisant perdre la sortie des tests.
+  - *Attendus* : persister le dernier rapport d'échec dans `chrome.storage.local` (ou réinjecter / rouvrir `📋 Sortie tests` après la redirection initiale) afin de ne jamais perdre la trace complète des tests KO.
 - [ ] **3.39 / 3.13 / 3.4–3.12 [ISOLATION ONGLET, CALIBRATION TOKENS & ERGONOMIE POPINS]**
   (`ChromeAI/content.js`, `ChromeAI/token_budget.js`, `ChromeAI/panel_drag_helper.js`) :
   - *Attendus* :

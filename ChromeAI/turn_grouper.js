@@ -3,7 +3,7 @@
 
 /**
  * Regroupement visuel des blocs de code d'un même tour de conversation,
- * rendu des lignes de groupe, bascule d'affichage et mémorisation des purges.
+ * rendu des lignes de groupe, purge DOM, bascule d'affichage et mémorisation.
  */
 class TurnBlockGrouperHelper {
   /** Initialise la table de suivi des blocs déjà purgés par conteneur de tour. */
@@ -27,6 +27,45 @@ class TurnBlockGrouperHelper {
   getPurgedMessageForTurn(turnRoot, sig) {
     if (!turnRoot || typeof turnRoot !== "object" || !sig) return null;
     return this.purgedBlocksByTurn.get(turnRoot)?.get(sig) || null;
+  }
+
+  /** Rapatrie le code débordé dans le <pre> et masque les nœuds débordés hors carte. */
+  reintegrateSpilledIntoPre(item, combinedCode) {
+    if (!item?.el || !Array.isArray(item.spilledNodes) || item.spilledNodes.length === 0) return;
+    for (const node of item.spilledNodes) {
+      node.classList?.add("gmc-spilled-hidden");
+    }
+    if (!item.isVirtualSegment && combinedCode && !item.spilledMerged) {
+      const codeNode = item.el.tagName === "CODE" ? item.el : (item.el.querySelector?.("code") || item.el);
+      codeNode.textContent = combinedCode;
+      item.spilledMerged = true;
+    }
+  }
+  /** Applique la purge DOM sur un bloc suivi tout en préservant les frères virtuels. */
+  applyDomPurge(item, customMessage, purgeDomNode = true) {
+    const { el, labelEl, purgeButtons, verifyBtn, batchBtn, headerName, spilledNodes } = item;
+    item.purged = true;
+    item.purgeMessage = customMessage;
+    item._capturedPayload = "";
+    if (purgeDomNode) {
+      const codeNode = el.tagName === "CODE" ? el : (el.querySelector("code") || el);
+      codeNode.textContent = headerName ? `${headerName} — ${customMessage}` : customMessage;
+      el.setAttribute("data-gmc-purged", "true");
+      el.classList.add("gmc-purged-code", "gmc-collapsed-code");
+    }
+    (spilledNodes || []).forEach((n) => n.remove());
+    item.spilledNodes = [];
+    if (labelEl) labelEl.textContent = `✅ ${headerName || "Bloc"} — ${customMessage}`;
+    (purgeButtons || []).forEach((btn) => {
+      btn.disabled = true;
+      btn.classList.add("gmc-purged-btn");
+    });
+    if (batchBtn?.style) {
+      batchBtn.disabled = true;
+      batchBtn.style.display = "none";
+    }
+    if (verifyBtn && !verifyBtn.disabled) verifyBtn.title = "Vérifier ce bloc avec l'IA";
+    return true;
   }
 
   /** Remonte le DOM pour trouver le conteneur de carte propre au bloc secondaire. */
@@ -94,7 +133,7 @@ class TurnBlockGrouperHelper {
         const mLines = mCode ? mCode.split("\n").length : 0;
         const mSpill = Boolean(m.spilledNodes?.length > 0);
         m.hasSpill = mSpill;
-        controlsUi.reintegrateSpilledIntoPre(m, mCode);
+        this.reintegrateSpilledIntoPre(m, mCode);
         const mSvg = controlsUi.isSvgCapableBadge(controlsUi.detectFileTypeBadge(m.headerName)) && Boolean(controlsUi.svgPreview?.hasSvg(mCode));
         if (mSvg && controlsUi.svgPreview?.bindHoverTarget) controlsUi.svgPreview.bindHoverTarget(row, () => mgr.extractSingleItemCode(m));
         row.classList?.toggle("gmc-row-spilled", mSpill);
@@ -110,7 +149,6 @@ class TurnBlockGrouperHelper {
       item.groupListEl.appendChild(row);
     }
   }
-
   /** Bascule l'affichage d'un bloc (seul ou membre secondaire d'une carte groupée). */
   toggleBlockDisplay(item, mgr) {
     const collapsed = item.el.classList.toggle("gmc-collapsed-code");

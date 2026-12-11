@@ -17,10 +17,10 @@ const JS_MODULES = [
   "test_panel.js", "test_args_menu.js", "test_actions_helper.js", "test_actions.js",
   "build_package_runner.js", "svg_sanitizer.js", "svg_preview.js",
   "suite_banner.js", "suite_prompt_detector.js", "block_verifier.js",
-  "block_controls_ui.js", "turn_compactor.js", "turn_grouper.js",
-  "block_ack_helper.js", "block_manager.js", "file_request_detector.js",
-  "floating_bar_ui.js", "cycle_directives.js", "cycle_automation.js",
-  "content_automation.js", "content_events.js", "content.js"
+  "block_header_helper.js", "block_controls_ui.js", "turn_compactor.js", "turn_grouper.js",
+  "block_ack_helper.js", "block_manager.js",
+  "file_request_detector.js", "floating_bar_ui.js", "cycle_directives.js",
+  "cycle_automation.js", "content_automation.js", "content_events.js", "content.js"
 ];
 
 test("manifest.json déclare les permissions et tous les modules", () => {
@@ -33,7 +33,10 @@ test("manifest.json déclare les permissions et tous les modules", () => {
 });
 
 test("chaque module respecte les règles d'affichage web", () => {
-  const extra = ["bg_native_helper.js", "bg_routes.js", "background.js", "popup_view.js", "popup.js"];
+  const extra = [
+    "bg_native_helper.js", "bg_status_helper.js", "bg_routes.js",
+    "background.js", "popup_view.js", "popup.js"
+  ];
   for (const mod of [...JS_MODULES, ...extra]) {
     const code = fs.readFileSync(path.join(EXTENSION_DIR, mod), "utf-8");
     assert.equal(code.includes("\x60\x60\x60"), false, "Triple backtick dans " + mod);
@@ -108,9 +111,9 @@ test("SpillDetector, CodeBlockManager, GitPanelManager et Popup fonctionnent", a
     "spill_heuristics.js", "spill_detector.js", "file_attacher.js", "chat_injector.js",
     "token_budget_storage.js", "token_budget.js", "prompt_templates.js",
     "export_prompt_helper.js", "export_menu.js", "git_commit_ui.js", "git_panel.js",
-    "suite_banner.js", "suite_prompt_detector.js", "block_verifier.js", "block_controls_ui.js",
-    "turn_compactor.js", "turn_grouper.js", "block_ack_helper.js", "block_manager.js",
-    "cycle_automation.js", "content_events.js", "popup_view.js", "popup.js"
+    "suite_banner.js", "suite_prompt_detector.js", "block_verifier.js", "block_header_helper.js",
+    "block_controls_ui.js", "turn_compactor.js", "turn_grouper.js", "block_ack_helper.js",
+    "block_manager.js", "cycle_automation.js", "content_events.js", "popup_view.js", "popup.js"
   ]) {
     vm.runInContext(fs.readFileSync(path.join(EXTENSION_DIR, mod), "utf-8"), sandbox);
   }

@@ -16,6 +16,28 @@ PART_SPEC_RE = re.compile(r"^\d+\s*(?:/\s*\d+)?$")
 END_FILE_LINE_RE = re.compile(r"(?m)^[ \t]*(?:(?:#|//)\s*)?=== END_FILE ===[ \t]*$")
 
 
+def sanitize_chrome_manifest_wildcards(raw_text: str) -> str:
+    """Restaure les motifs wildcard ChromeAI altérés par le filtre navigateur."""
+    if '"content_scripts"' not in raw_text:
+        return raw_text
+    scheme: str = "*://"
+    g_com: str = ".".join(("google", "com"))
+    g_fr: str = ".".join(("google", "fr"))
+    ds_root: str = ".".join(("deepseek", "com"))
+    patterns: List[str] = [
+        f'"{scheme}*.{g_com}/*"',
+        f'"{scheme}*.{g_fr}/*"',
+        f'"{scheme}{ds_root}/*"',
+        f'"{scheme}*.{ds_root}/*"',
+    ]
+    cleaned: str = re.sub(
+        r'"matches"\s*:\s*\[[^\]]*\]',
+        f'"matches": [{", ".join(patterns)}]',
+        raw_text,
+    )
+    return cleaned.replace(f"{scheme}https://", scheme)
+
+
 def clean_block_lines(raw_block: str, strip_lang_tags: List[str]) -> str:
     """Retire les marqueurs de fin, les clôtures Markdown et les espaces superflus."""
     truncated: str = next(iter(END_FILE_LINE_RE.split(raw_block, maxsplit=1)), "")
@@ -27,9 +49,8 @@ def clean_block_lines(raw_block: str, strip_lang_tags: List[str]) -> str:
             lines = lines[1:]
     if lines and lines[-1].strip().startswith(fence):
         lines = lines[:-1]
-    return "\n".join(ln.rstrip() for ln in lines).rstrip()
-
-
+    body: str = "\n".join(ln.rstrip() for ln in lines).rstrip()
+    return sanitize_chrome_manifest_wildcards(body)
 def find_broken_headers(clean_raw: str) -> List[str]:
     """Détecte les lignes d'en-tête FILE / FILE_PART / DELETE_FILE malformées."""
     broken: List[str] = []
@@ -58,6 +79,8 @@ def parse_part_info(part_info: str) -> Tuple[int, Optional[int]]:
         num_str, tot_str = [x.strip() for x in part_info.split("/", 1)]
         return int(num_str), int(tot_str)
     return int(part_info), None
+
+
 def cleanup_excess_parts(temp_base_path: str, start: int, end: int) -> None:
     """Supprime les anciens fragments résiduels et leur métadonnée de découpage."""
     for n in range(start, end + 1):
@@ -89,8 +112,6 @@ def push_history_event(assembler: Any, event_text: str) -> None:
         active_subs = {assembler._extract_event_subject(ev) for ev in assembler.recent_events}
         for stale in [k for k in assembler.event_timestamps if k not in active_subs]:
             del assembler.event_timestamps[stale]
-
-
 def finalize_batch_events(assembler: Any, updated: int, blocked_event: Optional[str], invalid_headers: List[str], touched: set[str]) -> None:
     """Met à jour last_path_error et le compteur d'événements après un lot traité."""
     assembler.last_path_error = {"headers": invalid_headers, "allowed_projects": list_workspace_projects(assembler.base_dir), "message": blocked_event or ""} if invalid_headers else (None if updated > 0 else assembler.last_path_error)
@@ -121,6 +142,8 @@ def reset_assembler_event(assembler: Any, subject: str, ignore: bool = False) ->
     if getattr(assembler, "last_header_error", None) is not None:
         assembler.last_header_error = None
     assembler.last_event = assembler.recent_events[-1] if assembler.recent_events else None
+
+
 def _should_purge_previous_parts(old_sig: Optional[str], new_sig: str) -> bool:
     """Détermine s'il faut purger les fragments existants uniquement en cas de baisse de N."""
     if old_sig is None or old_sig == new_sig:

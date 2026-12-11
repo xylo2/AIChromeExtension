@@ -54,7 +54,7 @@ function createDomSandbox(initialPres = []) {
   let activePres = initialPres;
   const sandbox = { window: {}, Node: { ELEMENT_NODE: 1, TEXT_NODE: 3 }, navigator: { clipboard: { writeText: async (t) => { copiedText = t; } } }, document: { body: makeEl("BODY"), addEventListener() {}, createElement: makeEl, querySelectorAll: (sel) => (sel === "pre" ? activePres : []) }, setTimeout: () => {}, clearTimeout: () => {} };
   vm.createContext(sandbox);
-  for (const mod of ["spill_heuristics.js", "spill_detector.js", "suite_banner.js", "suite_prompt_detector.js", "block_verifier.js", "block_controls_ui.js", "turn_compactor.js", "turn_grouper.js", "block_manager.js"]) {
+  for (const mod of ["spill_heuristics.js", "spill_detector.js", "suite_banner.js", "suite_prompt_detector.js", "block_verifier.js", "block_header_helper.js", "block_controls_ui.js", "turn_compactor.js", "turn_grouper.js", "block_ack_helper.js", "block_manager.js"]) {
     vm.runInContext(fs.readFileSync(path.join(EXTENSION_DIR, mod), "utf-8"), sandbox);
   }
   return { sandbox, makeEl, fakeChat: { dropFile: (name, content) => droppedFiles.push({ name, content }), insertPrompt: (txt, auto) => { sentPrompts.push({ txt, auto }); return true; } }, getCopied: () => copiedText, droppedFiles, sentPrompts, setActivePres: (p) => { activePres = p; } };
@@ -117,7 +117,6 @@ test("SpillDetector rattache le Markdown avant END_FILE, colore la ligne de grou
   endMarker2.appendChild({ nodeType: 3, textContent: "=== END_FILE ===" });
   turnEl.append(card1, spilledList, endMarker1, card2, endMarker2);
   setActivePres([pre1, pre2]);
-
   const mgr = new sandbox.window.GmcCodeBlockManager(new sandbox.window.GmcSpillDetector(), fakeChat);
   mgr.scan(false);
   const lead = mgr.trackedBlocks.at(0), lastMember = mgr.trackedBlocks.at(1);
@@ -132,6 +131,7 @@ test("SpillDetector rattache le Markdown avant END_FILE, colore la ligne de grou
   assert.equal(mgr.isItemPurged(lead), false);
   assert.equal(mgr.getUnpurgedCount(), 1);
 });
+
 test("CodeBlockManager scinde les blocs fusionnés dans un seul <pre> et absorbe les lignes isolées jusqu'à === END_FILE ===", async () => {
   const { sandbox, makeEl, fakeChat, getCopied, setActivePres } = createDomSandbox();
   const turnEl = makeEl("MODEL-RESPONSE");

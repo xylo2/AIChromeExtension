@@ -6,7 +6,7 @@
  * et la réinjection contrôlée des onglets.
  */
 if (typeof importScripts === "function") {
-  importScripts("bg_native_helper.js", "bg_routes.js");
+  importScripts("bg_native_helper.js", "bg_status_helper.js", "bg_routes.js");
 }
 
 class WatcherBackgroundService {
@@ -29,25 +29,16 @@ class WatcherBackgroundService {
     this.lastKnownSignature = "";
     this.isChecking = false;
     this.isStopping = false;
-    this.activeStartPromise = null;
     this.consecutiveStatusFailures = 0;
     this.lastOnlineState = null;
   }
 
   /** Déduit la racine du workspace parent à partir du chemin cible actif. */
   extractWorkspaceRoot(fullPath, runnerPath = "") {
-    if (!fullPath || typeof fullPath !== "string") return null;
-    const normalized = fullPath.replace(/[\\/]+$/, "");
-    const parts = normalized.split(/[\\/]/).filter(Boolean);
-    if (parts.length <= 1) return normalized || null;
-    const runnerClean = String(runnerPath || "").replace(/\\/g, "/");
-    const subMatch = runnerClean.match(/^([^/]+)\/run_tests_clip\.py$/i);
-    const tailName = parts.at(-1) || "";
-    if (subMatch && tailName.toLowerCase() === subMatch.at(1).toLowerCase()) {
-      const idx = normalized.lastIndexOf(tailName);
-      if (idx > 0) return normalized.slice(0, idx).replace(/[\\/]+$/, "") || null;
+    if (globalThis.GmcBgStatusHelper) {
+      return globalThis.GmcBgStatusHelper.extractWorkspaceRoot(fullPath, runnerPath);
     }
-    return normalized || null;
+    return fullPath ? String(fullPath).replace(/[\\/]+$/, "") : null;
   }
 
   /** Lit le jeton d'authentification HTTP stocké localement par l'extension. */
@@ -76,15 +67,23 @@ class WatcherBackgroundService {
       const dsSub = ["*://*", "deepseek", "com/*"].join(".");
       const urls = [...["com/*", "fr/*"].map((tld) => `*://*.google.${tld}`), dsApex, dsSub];
       for (const tab of await chrome.tabs.query({ url: urls })) {
-        if (tab.id) chrome.tabs.sendMessage(tab.id, { type: "WATCHER_STATE_CHANGED", state }).catch(() => {});
+        if (tab.id) {
+          chrome.tabs.sendMessage(tab.id, { type: "WATCHER_STATE_CHANGED", state }).catch(() => {});
+        }
       }
-    } catch (_err) {}
+    } catch (_err) {
+      // Ignorer les erreurs d'onglets inactifs
+    }
   }
 
   /** Délègue l'appel HTTP avec resynchronisation du jeton au routeur dédié. */
   async fetchWithTokenFallback(url, options, apiToken) {
     if (this.router) return this.router.fetchWithTokenFallback(url, options, apiToken);
-    return fetch(url, { ...options, headers: { ...(options.headers || {}), ...(apiToken ? { "X-Watcher-Token": apiToken } : {}) } });
+    const headers = {
+      ...(options.headers || {}),
+      ...(apiToken ? { "X-Watcher-Token": apiToken } : {})
+    };
+    return fetch(url, { ...options, headers });
   }
 
   /** Met à jour le texte (ON/OFF) et la couleur du badge de l'icône d'extension. */
@@ -103,30 +102,18 @@ class WatcherBackgroundService {
     await chrome.storage?.local?.set?.({ watchClipboardState: coldState });
     await this.broadcastStateToTabs(coldState);
   }
-
   /** Applique les données reçues depuis /status à l'objet d'état local. */
   async applyRemoteStatusData(state, data, activeProject) {
-    Object.assign(state, {
-      running: true, targetDir: data.target_dir || "", activeProject: data.active_project ?? activeProject,
-      pid: data.pid || null, command: data.command || null,
-      hasRunTestsClip: Boolean(data.has_run_tests_clip), hasExporter: Boolean(data.has_exporter),
-      hasBuildPackage: Boolean(data.has_build_package), hasGit: Boolean(data.has_git),
-      hasTodo: Boolean(data.has_todo), hasSyntaxError: Boolean(data.has_syntax_error),
-      hasPathError: Boolean(data.has_path_error), hasHeaderError: Boolean(data.has_header_error),
-      testRunnerPath: data.test_runner_path || null, lastEvent: data.last_event || null,
-      recentEvents: Array.isArray(data.recent_events) ? data.recent_events : new Array(),
-      eventTimestamps: data.event_timestamps && typeof data.event_timestamps === "object" ? data.event_timestamps : {},
-      prevFiles: Array.isArray(data.prev_files) ? data.prev_files : new Array(),
-      lockedFiles: Array.isArray(data.locked_files) ? data.locked_files : new Array(),
-      stagedFiles: Array.isArray(data.staged_files) ? data.staged_files : new Array(),
-      processedHeaders: Array.isArray(data.processed_headers) ? data.processed_headers : new Array(),
-      processedHeaderCounts: data.processed_header_counts && typeof data.processed_header_counts === "object" ? data.processed_header_counts : {},
-      processedSeq: Number(data.processed_seq || 0)
-    });
-    if (data.configured_test_runner) state.configuredTestRunner = data.configured_test_runner;
-    const root = this.extractWorkspaceRoot(state.targetDir, state.testRunnerPath || state.configuredTestRunner);
-    if (root) await chrome.storage.local.set({ savedRootDir: root });
+    if (globalThis.GmcBgStatusHelper) {
+      await globalThis.GmcBgStatusHelper.applyRemoteStatusData(state, data, activeProject);
+      return;
+    }
+    state.running = true;
+    state.targetDir = data.target_dir || "";
+    state.activeProject = data.active_project ?? activeProject;
+    state.pid = data.pid || null;
   }
+
   /** Applique la tolérance de 3 échecs /status consécutifs avant bascule OFF. */
   resolveGracefulStatus(state, activeProject) {
     if (state.running) {
@@ -152,22 +139,20 @@ class WatcherBackgroundService {
     const prefs = await chrome.storage.local.get(["savedTestRunner", "watcherApiToken", "activeWorkspaceProject"]);
     const customRunner = (prefs.savedTestRunner || "").trim();
     const activeProject = (prefs.activeWorkspaceProject || "").trim();
-    let state = {
-      running: false, targetDir: null, activeProject, pid: null, command: null,
-      hasRunTestsClip: false, hasExporter: false, hasBuildPackage: false,
-      hasGit: false, hasTodo: false, hasSyntaxError: false, hasPathError: false, hasHeaderError: false,
-      testRunnerPath: null, lastEvent: null, recentEvents: new Array(), eventTimestamps: {},
-      prevFiles: new Array(), lockedFiles: new Array(), stagedFiles: new Array(),
-      processedHeaders: new Array(), processedHeaderCounts: {}, processedSeq: 0,
-      configuredTestRunner: customRunner || this.DEFAULT_TEST_RUNNER, checkedAt: new Date().toLocaleTimeString()
-    };
+    let state = globalThis.GmcBgStatusHelper
+      ? globalThis.GmcBgStatusHelper.createDefaultState(activeProject, customRunner, this.DEFAULT_TEST_RUNNER)
+      : { running: false, targetDir: null, activeProject, checkedAt: new Date().toLocaleTimeString() };
     try {
       const params = [
         customRunner && "test_runner=" + encodeURIComponent(customRunner),
         activeProject && "project=" + encodeURIComponent(activeProject)
       ].filter(Boolean);
       const q = params.length > 0 ? "?" + params.join("&") : "";
-      const res = await this.fetchWithTokenFallback(this.BASE_URL + "/status" + q, { signal: AbortSignal.timeout(10000), cache: "no-store" }, prefs.watcherApiToken || "");
+      const res = await this.fetchWithTokenFallback(
+        this.BASE_URL + "/status" + q,
+        { signal: AbortSignal.timeout(10000), cache: "no-store" },
+        prefs.watcherApiToken || ""
+      );
       if (res.ok) {
         const data = await res.json();
         if (data?.status === "running") await this.applyRemoteStatusData(state, data, activeProject);
@@ -179,7 +164,7 @@ class WatcherBackgroundService {
     }
     state = this.resolveGracefulStatus(state, activeProject);
     if (state.running && !this.isStopping) this.nativeHelper?.ensureLifecyclePort?.();
-    const sig = JSON.stringify([state.running, state.targetDir, state.activeProject, state.pid, state.hasRunTestsClip, state.hasExporter, state.hasBuildPackage, state.hasGit, state.hasTodo, state.hasSyntaxError, state.hasPathError, state.hasHeaderError, state.lastEvent, state.recentEvents, state.eventTimestamps, state.prevFiles, state.lockedFiles, state.stagedFiles, state.processedSeq]);
+    const sig = globalThis.GmcBgStatusHelper ? globalThis.GmcBgStatusHelper.computeSignature(state) : String(state.running);
     await chrome.storage.local.set({ watchClipboardState: state });
     this.updateBadge(state.running);
     if (forceBroadcast || this.lastKnownSignature !== sig) {
@@ -200,44 +185,21 @@ class WatcherBackgroundService {
   }
 
   /** Démarre watch_clipboard via Native Messaging sur la racine du workspace. */
-  startWatcher(_targetDir, extraArgs) {
-    if (this.activeStartPromise) return this.activeStartPromise;
-    this.activeStartPromise = (async () => {
-      try {
-        const current = await this.checkStatus(false);
-        if (current?.running) return { ok: true, alreadyRunning: true, state: current };
-        const apiToken = this.nativeHelper ? this.nativeHelper.generateSessionToken() : "";
-        await chrome.storage.local.set({ watcherApiToken: apiToken });
-        return await new Promise((resolve) => {
-          this.nativeHelper.sendStartNativeMessage(".", extraArgs, apiToken, async (res) => {
-            if (!res.ok) { await chrome.storage.local.remove("watcherApiToken"); resolve(res); return; }
-            const finalState = await this.waitForExpectedState(true, 8500);
-            if (finalState?.running) await chrome.storage.local.set({ watcherApiToken: apiToken });
-            resolve({ ok: true, response: res.response, state: finalState });
-          });
-        });
-      } finally { this.activeStartPromise = null; }
-    })();
-    return this.activeStartPromise;
+  startWatcher(targetDir, extraArgs) {
+    if (!this.nativeHelper) return Promise.resolve({ ok: false, error: "Assistant natif indisponible." });
+    if (typeof this.nativeHelper.startWatcherFlow === "function") {
+      return this.nativeHelper.startWatcherFlow(this, targetDir, extraArgs);
+    }
+    return new Promise((resolve) => {
+      this.nativeHelper.sendStartNativeMessage(String(targetDir || "."), extraArgs, "", resolve);
+    });
   }
 
   /** Arrête le serveur local watch_clipboard via POST /shutdown. */
   async stopWatcher() {
-    this.isStopping = true;
-    this.nativeHelper?.closeLifecyclePort?.();
-    let stopError = "";
-    try {
-      const tok = await this.getApiToken();
-      const res = await this.fetchWithTokenFallback(this.BASE_URL + "/shutdown", { method: "POST", signal: AbortSignal.timeout(2500) }, tok);
-      if (res && !res.ok && res.status !== 404) stopError = "HTTP " + res.status + " lors de l'arrêt.";
-    } catch (err) { stopError = err?.message || "Serveur local injoignable."; }
-    this.consecutiveStatusFailures = this.MAX_CONSECUTIVE_STATUS_FAILURES;
-    this.lastOnlineState = null;
+    if (this.nativeHelper?.stopWatcherFlow) return this.nativeHelper.stopWatcherFlow(this);
     await chrome.storage.local.remove("watcherApiToken");
-    const finalState = await this.waitForExpectedState(false, 2500);
-    this.isStopping = false;
-    if (finalState?.running) return { ...finalState, ok: false, error: stopError || "Le processus watch_clipboard est toujours actif." };
-    return { ...finalState, ok: true };
+    return this.waitForExpectedState(false, 2500);
   }
 
   /** Délègue le routage des messages au routeur dédié. */
@@ -257,7 +219,9 @@ class WatcherBackgroundService {
     chrome.alarms.create(this.ALARM_NAME, { periodInMinutes: 0.5 });
     refresh();
     chrome.runtime.onConnect?.addListener((port) => {
-      if (port?.name === "gmc-keepalive") port.onDisconnect?.addListener?.(() => { void chrome.runtime?.lastError; });
+      if (port?.name === "gmc-keepalive") {
+        port.onDisconnect?.addListener?.(() => { void chrome.runtime?.lastError; });
+      }
     });
     chrome.runtime.onInstalled.addListener(() => boot(true));
     chrome.runtime.onStartup.addListener(() => boot(false));
@@ -269,4 +233,6 @@ class WatcherBackgroundService {
   }
 }
 globalThis.GmcBackgroundService = WatcherBackgroundService;
-if (typeof chrome !== "undefined" && chrome.runtime?.id) new WatcherBackgroundService().start();
+if (typeof chrome !== "undefined" && chrome.runtime?.id) {
+  new WatcherBackgroundService().start();
+}

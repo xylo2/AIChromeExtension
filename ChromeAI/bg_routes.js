@@ -136,7 +136,9 @@ class GmcBgMessageRouter {
   }
   /** Enregistre la configuration de diagnostic dans chrome.storage.local. */
   async saveDiagConfig(msg) {
+    const cleanRoot = String(msg.savedRootDir || msg.rootDir || "").trim();
     const updates = {
+      ...(cleanRoot && cleanRoot !== "." ? { savedRootDir: cleanRoot } : {}),
       savedTestRunner: String(msg.testRunner || "").trim(), savedExtraArgs: String(msg.extraArgs || "").trim(),
       customBaseUrl: String(msg.customBaseUrl || "").trim(), autoStartWatcher: msg.autoStartWatcher !== false,
       autoFixPrompt: String(msg.autoFixPrompt || "").trim(), diagHost: String(msg.diagHost || "127.0.0.1").trim(),
@@ -155,7 +157,7 @@ class GmcBgMessageRouter {
       REFRESH_STATUS: () => this.svc.checkStatus(true),
       SET_ACTIVE_PROJECT: async () => { await chrome.storage.local.set({ activeWorkspaceProject: String(message.project || "").trim() }); return this.svc.checkStatus(true); },
       SET_PROJECT: async () => { await chrome.storage.local.set({ activeWorkspaceProject: String(message.project || "").trim() }); return this.svc.checkStatus(true); },
-      START_WATCHER: () => { this.pushLocalEvent("START", "Démarrage demandé"); return this.svc.startWatcher(".", message.extraArgs); },
+      START_WATCHER: () => { this.pushLocalEvent("START", "Démarrage demandé"); return this.svc.startWatcher(message.targetDir || ".", message.extraArgs); },
       STOP_WATCHER: () => { this.pushLocalEvent("STOP", "Arrêt demandé"); return this.svc.stopWatcher(); },
       GET_ACTIVITY_LOG: () => this.fetchActivityLog(Boolean(message.clear)),
       SAVE_DIAG_CONFIG: () => this.saveDiagConfig(message),
@@ -177,7 +179,6 @@ class GmcBgMessageRouter {
       RESOLVE_REQUESTED_FILES: () => this.postWithProject("/resolve-requested-files", { paths: Array.isArray(message.paths) ? message.paths : [], include_tests: Boolean(message.includeTests) }, 10000, "Résolution fichiers KO.", msgProj)
     };
   }
-
   /** Construit les routes liées à l'export, Git, aux tests et au build de package. */
   buildWorkflowRoutes(message, msgProj) {
     const enc = encodeURIComponent;

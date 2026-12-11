@@ -5,9 +5,7 @@
 """Module native_host.py."""
 import json
 import os
-import shlex
 import struct
-import subprocess
 import sys
 from typing import Any, Dict, List, Optional
 
@@ -16,9 +14,15 @@ if _PKG_PARENT not in sys.path:
     sys.path.insert(0, _PKG_PARENT)
 
 from clipboard_watcher.browser_monitor import is_process_running  # noqa: E402
+from clipboard_watcher.native_host_process import (  # noqa: E402
+    build_watcher_command,
+    load_session_token,
+    resolve_native_work_dir,
+    save_session_token,
+    spawn_detached_watcher,
+)
 from clipboard_watcher.win32_process_helper import (  # noqa: E402
     detect_parent_browser_executable,
-    is_bare_windowsapps_alias,
     is_local_port_open,
     probe_healthy_watcher,
     resolve_python_executable,
@@ -44,18 +48,10 @@ class NativeMessagingHost:
             watcher_dir: str = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
             script_path = os.path.join(watcher_dir, "watch_clipboard.py")
         self.script_path: str = os.path.abspath(script_path)
-        self.work_dir: str = self._resolve_work_dir()
+        self.work_dir: str = resolve_native_work_dir(self.script_path)
         native_dir: str = os.path.join(os.path.dirname(self.script_path), ".native_host")
         self.token_cache_path: str = os.path.join(native_dir, "session_token.txt")
         self.stderr_log_path: str = os.path.join(native_dir, "watch_clipboard_stderr.log")
-    def _resolve_work_dir(self) -> str:
-        """Déduit la racine de travail (workspace parent de tools/watch_clipboard)."""
-        script_dir: str = os.path.dirname(self.script_path)
-        repo_dir: str = os.path.dirname(script_dir)
-        if os.path.basename(repo_dir).lower() == "tools":
-            return os.path.dirname(repo_dir)
-        return repo_dir
-
     def _resolve_python_executable(self) -> str:
         """Résout l'exécutable Python console adapté à l'environnement."""
         return resolve_python_executable(project_dir=os.path.dirname(self.script_path))
@@ -66,23 +62,11 @@ class NativeMessagingHost:
 
     def _save_session_token(self, api_token: str) -> None:
         """Enregistre le jeton de session HTTP dans .native_host/session_token.txt."""
-        clean: str = api_token.strip()
-        os.makedirs(os.path.dirname(self.token_cache_path), exist_ok=True)
-        if clean:
-            with open(self.token_cache_path, "w", encoding="utf-8", newline="\n") as f_tok:
-                f_tok.write(clean + "\n")
-        elif os.path.isfile(self.token_cache_path):
-            os.remove(self.token_cache_path)
+        save_session_token(self.token_cache_path, api_token)
 
     def _load_session_token(self) -> str:
         """Relit le jeton de session HTTP enregistré sur disque."""
-        try:
-            if os.path.isfile(self.token_cache_path):
-                with open(self.token_cache_path, "r", encoding="utf-8") as f_tok:
-                    return f_tok.read().strip()
-        except OSError:
-            pass
-        return ""
+        return load_session_token(self.token_cache_path)
 
     def _is_healthy_instance_running(self, port: int = 18765) -> bool:
         """Vérifie si un serveur watch_clipboard actif répond déjà sur le port local."""
@@ -94,38 +78,14 @@ class NativeMessagingHost:
         tok: str = self._load_session_token()
         stop_local_watcher_http(port, [tok] if tok else [])
 
-    def _open_stderr_log(self) -> Any:
-        """Ouvre le journal stderr de démarrage du démon en mode ajout."""
-        try:
-            os.makedirs(os.path.dirname(self.stderr_log_path), exist_ok=True)
-            return open(self.stderr_log_path, "a", encoding="utf-8")
-        except OSError:
-            return subprocess.DEVNULL
     def _build_command(self, target_dir: str = ".", extra_args: str = "") -> List[str]:
         """Construit la ligne de commande complète pour démarrer watch_clipboard.py."""
-        py_exe: str = self._resolve_python_executable()
-        raw_target: str = target_dir.strip().rstrip("\\/") or "."
-        cmd: List[str] = ["python", "-u", self.script_path, raw_target] if is_bare_windowsapps_alias(py_exe) else [py_exe, "-u", self.script_path, raw_target]
-        if extra_args:
-            cmd.extend(shlex.split(extra_args, posix=(os.name != "nt")))
-        return cmd
-
-    def _build_spawn_kwargs(self, env: Dict[str, str], err_stream: Any) -> Dict[str, Any]:
-        """Prépare les options subprocess.Popen détachées selon l'OS."""
-        kwargs: Dict[str, Any] = {
-            "cwd": self.work_dir,
-            "env": env,
-            "stdin": subprocess.DEVNULL,
-            "stdout": subprocess.DEVNULL,
-            "stderr": err_stream,
-        }
-        if os.name == "nt":
-            no_win = getattr(subprocess, "CREATE_NO_WINDOW", 0x08000000)
-            new_grp = getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0x00000200)
-            kwargs["creationflags"] = no_win | new_grp
-        else:
-            kwargs["start_new_session"] = True
-        return kwargs
+        return build_watcher_command(
+            self.script_path,
+            py_exe=self._resolve_python_executable(),
+            target_dir=target_dir,
+            extra_args=extra_args,
+        )
 
     def list_workspace_folders(self, root_dir: str) -> Dict[str, Any]:
         """Liste les sous-dossiers projets présents sous root_dir."""
@@ -134,13 +94,17 @@ class NativeMessagingHost:
             return {"ok": False, "folders": [], "root_dir": base, "error": f"Dossier introuvable : {base}"}
         try:
             folders: List[str] = sorted(
-                (name for name in os.listdir(base) if name not in self.IGNORED_FOLDERS and not name.startswith(".") and os.path.isdir(os.path.join(base, name))),
+                (
+                    name for name in os.listdir(base)
+                    if name not in self.IGNORED_FOLDERS
+                    and not name.startswith(".")
+                    and os.path.isdir(os.path.join(base, name))
+                ),
                 key=str.lower,
             )
             return {"ok": True, "folders": folders, "root_dir": base}
         except OSError as exc:
             return {"ok": False, "folders": [], "root_dir": base, "error": str(exc)}
-
     def _start_watcher_process(self, message: Dict[str, Any]) -> Dict[str, Any]:
         """Démarre watch_clipboard.py en processus détaché sans fenêtre console."""
         if not os.path.isfile(self.script_path):
@@ -162,13 +126,11 @@ class NativeMessagingHost:
         browser_exe: str = self._detect_browser_executable()
         if browser_exe:
             env["WATCH_CLIPBOARD_BROWSER_EXE"] = browser_exe
-        err_stream = self._open_stderr_log()
-        try:
-            proc = subprocess.Popen(cmd, **self._build_spawn_kwargs(env, err_stream))
-        finally:
-            if err_stream is not subprocess.DEVNULL:
-                err_stream.close()
-        return {"ok": True, "pid": proc.pid, "api_token": api_token, "work_dir": self.work_dir}
+        res: Dict[str, Any] = spawn_detached_watcher(cmd, self.work_dir, env, self.stderr_log_path)
+        if res.get("ok"):
+            res["api_token"] = api_token
+        return res
+
     def read_message(self) -> Optional[Dict[str, Any]]:
         """Lit un message JSON préfixé par sa longueur uint32 sur sys.stdin.buffer."""
         raw_len: bytes = sys.stdin.buffer.read(4)
@@ -198,8 +160,7 @@ class NativeMessagingHost:
         if action == "get_token":
             return {"ok": True, "api_token": self._load_session_token()}
         if action == "status":
-            port: int = int(msg.get("port", 18765))
-            return {"ok": True, "running": is_local_port_open(port)}
+            return {"ok": True, "running": is_local_port_open(int(msg.get("port", 18765)))}
         if action == "list_folders":
             return self.list_workspace_folders(str(msg.get("root_dir", "")))
         if action == "start":
@@ -207,8 +168,7 @@ class NativeMessagingHost:
         if action == "watch_lifecycle":
             browser_exe: str = self._detect_browser_executable()
             self.send_message({"ok": True, "watching": True, "browser": browser_exe})
-            port = int(msg.get("port", 18765))
-            grace: float = float(msg.get("grace_sec", 5.0))
+            port, grace = int(msg.get("port", 18765)), float(msg.get("grace_sec", 5.0))
             while sys.stdin.buffer.read(4):
                 pass
             tok: str = self._load_session_token()

@@ -192,7 +192,6 @@ async function startRealStatusServer(workspaceDir, apiToken = "e2e-tok-99") {
   };
   return { port, apiToken, stop };
 }
-
 /** Charge manifest.json, BackgroundService et tous les scripts de l'extension. */
 async function createIntegratedExtensionEnv(opts = {}) {
   const wsDir = fs.mkdtempSync(path.join(os.tmpdir(), "gmc_e2e_ws_"));
@@ -257,7 +256,7 @@ async function createIntegratedExtensionEnv(opts = {}) {
     }
   };
   vm.createContext(sandbox);
-  for (const bgMod of ["bg_native_helper.js", "bg_routes.js", "background.js"]) {
+  for (const bgMod of ["bg_native_helper.js", "bg_status_helper.js", "bg_routes.js", "background.js"]) {
     vm.runInContext(fs.readFileSync(path.join(EXTENSION_DIR, bgMod), "utf8"), sandbox, { filename: bgMod });
   }
   sandbox.chrome.runtime.id = "e2e-ext-id";
