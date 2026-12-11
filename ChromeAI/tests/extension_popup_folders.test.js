@@ -9,12 +9,12 @@ const vm = require("node:vm");
 
 const EXTENSION_DIR = path.resolve(__dirname, "..");
 
-test("WatcherPopupController démarre sur la racine et ContentEventsController pilote le sélecteur projet web", () => {
+test("WatcherPopupController configure rootDirInput et ContentEventsController pilote le projet web", () => {
   const domById = {};
   const sentMsgs = [];
   const makeEl = (tag, id = "") => {
     const el = {
-      tagName: tag, id, value: "", textContent: "", title: "", disabled: false,
+      tagName: tag, id, value: "", textContent: "", title: "", disabled: false, checked: true,
       style: {}, options: [], children: [], listeners: {},
       classList: { set: new Set(), toggle(c, f) { f ? this.set.add(c) : this.set.delete(c); } },
       appendChild(opt) { this.options.push(opt); this.children.push(opt); },
@@ -25,28 +25,37 @@ test("WatcherPopupController démarre sur la racine et ContentEventsController p
   };
 
   for (const [id, tag] of [
-    ["rootDirInput", "INPUT"], ["testRunnerInput", "INPUT"], ["extraArgsInput", "INPUT"],
-    ["previewCommand", "CODE"], ["footerRootDir", "SPAN"], ["installCommandText", "CODE"],
-    ["installHelpBox", "DIV"], ["errorBox", "DIV"],
-    ["configLockNotice", "DIV"], ["startBtn", "BUTTON"], ["stopBtn", "BUTTON"], ["refreshBtn", "BUTTON"]
+    ["rootDirInput", "INPUT"], ["customBaseUrl", "INPUT"], ["testRunner", "INPUT"],
+    ["extraArgsInput", "INPUT"], ["autoFixPrompt", "TEXTAREA"], ["autoStartWatcher", "INPUT"],
+    ["diagHost", "INPUT"], ["diagPort", "INPUT"], ["previewCommand", "CODE"],
+    ["installCommandText", "CODE"], ["installHelpBox", "DIV"], ["errText", "DIV"],
+    ["dirText", "DIV"], ["lastText", "DIV"], ["badge", "SPAN"], ["activityLogBox", "DIV"],
+    ["startBtn", "BUTTON"], ["stopBtn", "BUTTON"], ["saveDiagBtn", "BUTTON"]
   ]) makeEl(tag, id);
 
   const savedStorage = {};
   const sandbox = {
     window: { addEventListener() {} },
-    document: { getElementById: (id) => domById[id] || null, createElement: (tag) => makeEl(tag), addEventListener() {} },
+    document: {
+      getElementById: (id) => domById[id] || null,
+      createElement: (tag) => makeEl(tag),
+      createTextNode: (t) => ({ textContent: t }),
+      addEventListener() {}
+    },
     chrome: {
       runtime: {
         id: "ext-123",
+        lastError: null,
         sendMessage(msg, cb) {
           sentMsgs.push(msg);
-          if (msg.type === "START_WATCHER") cb({ ok: true, state: { running: true, targetDir: "C:\\git", checkedAt: "12:00:01" } });
+          if (msg.type === "START_WATCHER") cb({ ok: true, state: { running: true, targetDir: msg.targetDir, checkedAt: "12:00:01" } });
           else if (msg.type === "REFRESH_STATUS") cb({ running: false, checkedAt: "12:00:00" });
+          else if (msg.type === "GET_ACTIVITY_LOG") cb({ ok: true, entries: [] });
         }
       },
       storage: {
         local: {
-          get: (_keys, cb) => cb({ savedRootDir: "C:\\git", watchClipboardState: { running: false } }),
+          get: (_keys, cb) => cb({ customRootDir: "D:\\workspace", watchClipboardState: { running: false } }),
           set: (obj) => Object.assign(savedStorage, obj)
         }
       }
@@ -59,9 +68,10 @@ test("WatcherPopupController démarre sur la racine et ContentEventsController p
   vm.runInContext(fs.readFileSync(path.join(EXTENSION_DIR, "content_events.js"), "utf-8"), sandbox);
   const popup = new sandbox.window.GmcPopupController();
   popup.init();
-  assert.equal(domById.previewCommand.textContent, "python tools\\watch_clipboard\\watch_clipboard.py .");
+  assert.equal(domById.rootDirInput.value, "D:\\workspace");
+  assert.equal(domById.previewCommand.textContent, "python tools\\watch_clipboard\\watch_clipboard.py D:\\workspace");
   domById.startBtn.listeners.click();
-  assert.equal(sentMsgs.find((m) => m.type === "START_WATCHER")?.targetDir, ".");
+  assert.equal(sentMsgs.find((m) => m.type === "START_WATCHER")?.targetDir, "D:\\workspace");
 
   domById.stopBtn.listeners.click();
   assert.equal(sentMsgs.filter((m) => m.type === "STOP_WATCHER").length, 1);

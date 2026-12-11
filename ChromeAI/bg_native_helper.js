@@ -194,11 +194,22 @@ class BgNativeHelper {
       : { ...finalState, ok: true };
   }
 
-  /** Réinjecte les content scripts sur un onglet IA précis s'il n'est pas déjà lié. */
+  /** Réinjecte les content scripts sur un onglet IA précis si son runtimeId diffère. */
   async injectTabIfNeeded(tabId, scripts) {
+    const runtimeId = typeof chrome !== "undefined" ? String(chrome.runtime?.id || "") : "";
     const probe = await chrome.scripting.executeScript({
       target: { tabId },
-      func: () => Boolean(window.GmcCodeBlockManager || window.__gmcInitialized)
+      args: [runtimeId],
+      func: (expectedId) => {
+        const sameLive = window.__gmcInitialized === true
+          && Boolean(expectedId)
+          && window.__gmcRuntimeId === expectedId;
+        if (sameLive) return true;
+        window.__gmcInitialized = false;
+        window.__gmcRuntimeId = null;
+        document.querySelectorAll(".gmc-floating-bar, .gmc-composer-quick-group, .gmc-budget-pill, .gmc-file-req-bar").forEach((n) => n.remove());
+        return false;
+      }
     });
     if (probe?.[0]?.result) return;
     await chrome.scripting.insertCSS({ target: { tabId }, files: ["styles.css"] });

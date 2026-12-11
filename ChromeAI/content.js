@@ -19,8 +19,15 @@ const __gmcRuntimeAlive = () => {
   }
 };
 
-if (!window.__gmcInitialized && __gmcSupportedHost) {
+const __gmcCurRuntimeId = __gmcRuntimeAlive() ? String(chrome.runtime.id) : "";
+const __gmcAlreadyLive = Boolean(
+  window.__gmcInitialized === true
+  && (!__gmcCurRuntimeId || window.__gmcRuntimeId === __gmcCurRuntimeId)
+);
+
+if (!__gmcAlreadyLive && __gmcSupportedHost) {
   window.__gmcInitialized = true;
+  window.__gmcRuntimeId = __gmcCurRuntimeId || null;
   if (window.__gmcObserver) {
     try { window.__gmcObserver.disconnect(); } catch (_e) {}
   }
@@ -173,14 +180,10 @@ if (!window.__gmcInitialized && __gmcSupportedHost) {
   document.addEventListener?.("click", (ev) => { const btn = ev.target?.closest?.("button, [role='button']"); if (btn && !btn.closest?.(".gmc-floating-bar, .gmc-file-req-bar") && /\b(?:envoyer|send|submit|ask|poser)\b/i.test(`${btn.getAttribute?.("aria-label") || ""} ${btn.getAttribute?.("title") || ""} ${btn.textContent || ""}`)) clearFileReqOnSend(); }, true);
   let ownStatusTimer = null;
   const stopOrphanedInstance = () => {
-    clearInterval(ownStatusTimer);
-    chunkSender?.dispose();
-    clearTimeout(scanTimer);
-    clearTimeout(settleScanTimer);
-    fileRequestDetector?.resetCache?.();
+    clearInterval(ownStatusTimer); chunkSender?.dispose(); clearTimeout(scanTimer); clearTimeout(settleScanTimer); fileRequestDetector?.resetCache?.();
     try { ownObserver.disconnect(); } catch (_e) {}
-    if (uiHelper) uiHelper.cleanupExtensionDom(blockManager);
-    else window.__gmcInitialized = false;
+    window.__gmcRuntimeId = null;
+    if (uiHelper) uiHelper.cleanupExtensionDom(blockManager); else window.__gmcInitialized = false;
   };
   floatingBar.setAttribute("data-gmc-live", "true");
   const refreshState = () => {

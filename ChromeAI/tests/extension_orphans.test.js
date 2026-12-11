@@ -46,14 +46,30 @@ test("aucun fichier .js ou .css orphelin dans ChromeAI et syntaxe JS valide", ()
   assert.deepEqual(orphans, [], `Fichiers orphelins détectés dans ChromeAI : ${orphans.join(", ")}`);
 });
 
-test("BgNativeHelper.reinjectContentScripts passe une fonction sérialisable valide à executeScript", async () => {
+test("BgNativeHelper.reinjectContentScripts réinjecte uniquement si runtimeId diffère", async () => {
   const executedFns = [];
+  const injectedFiles = [];
+  let staleRemoved = 0;
+  const pageWin = { __gmcInitialized: true, __gmcRuntimeId: "old-ext-id" };
   const sandbox = {
     globalThis: {},
+    window: pageWin,
+    document: {
+      querySelectorAll: () => [{ remove() { staleRemoved += 1; } }]
+    },
     chrome: {
+      runtime: { id: "new-ext-id" },
       tabs: { query: async () => [{ id: 42 }] },
       scripting: {
-        executeScript: async (opts) => { if (opts.func) executedFns.push(opts.func); },
+        executeScript: async (opts) => {
+          if (opts.func) {
+            executedFns.push(opts.func);
+            const res = opts.func(...(opts.args || []));
+            return [{ result: res }];
+          }
+          if (opts.files) injectedFiles.push(...opts.files);
+          return [];
+        },
         insertCSS: async () => {}
       }
     }
@@ -61,7 +77,15 @@ test("BgNativeHelper.reinjectContentScripts passe une fonction sérialisable val
   vm.createContext(sandbox);
   vm.runInContext(fs.readFileSync(path.join(EXTENSION_DIR, "bg_native_helper.js"), "utf-8"), sandbox);
   const helper = new sandbox.globalThis.GmcBgNativeHelper("com.watch_clipboard.host", "C:\\git");
+
   await helper.reinjectContentScripts();
   assert.equal(executedFns.length, 1);
-  new vm.Script(`(${executedFns.at(0).toString()})()`, { filename: "reinject_func.js" });
+  assert.equal(staleRemoved, 1);
+  assert.ok(injectedFiles.includes("content.js"));
+
+  injectedFiles.length = 0;
+  pageWin.__gmcInitialized = true;
+  pageWin.__gmcRuntimeId = "new-ext-id";
+  await helper.reinjectContentScripts();
+  assert.equal(injectedFiles.length, 0);
 });
