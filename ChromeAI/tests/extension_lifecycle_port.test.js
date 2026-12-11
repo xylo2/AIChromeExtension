@@ -9,7 +9,7 @@ const vm = require("node:vm");
 
 const EXTENSION_DIR = path.resolve(__dirname, "..");
 
-test("WatcherBackgroundService maintient watch_lifecycle (5s) et gmc-keepalive (3.35, 3.41)", async () => {
+test("WatcherBackgroundService maintient watch_lifecycle au vert et le ferme dès OFF (3.35, 3.41)", async () => {
   const storage = {};
   const ports = [];
   const postedMsgs = [];
@@ -85,6 +85,9 @@ test("WatcherBackgroundService maintient watch_lifecycle (5s) et gmc-keepalive (
   assert.equal(ports.length, 2);
 
   running = false;
-  await bg.stopWatcher();
+  for (let i = 0; i < 6; i += 1) {
+    await bg.checkStatus(true);
+  }
   assert.equal(ports.at(1).disconnected, true);
+  assert.equal(bg.nativeHelper.shouldKeepLifecyclePort, false);
 });

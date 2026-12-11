@@ -51,13 +51,24 @@ class SyntaxChecker:
                 }
         return None
     @staticmethod
-    def _find_node() -> Optional[str]:
-        """Recherche le binaire Node.js dans l'environnement Python ou le PATH."""
-        py_dir: Path = Path(sys.executable).resolve().parent
-        for cand in (py_dir / "node.exe", py_dir / "node"):
-            if cand.is_file():
-                return str(cand)
-        return shutil.which("node.exe") or shutil.which("node")
+    def _is_nodeenv_wrapper(node_path: str) -> bool:
+        """Indique si node_path est un wrapper Python nodeenv (générateur de processus)."""
+        norm: str = str(node_path or "").replace("\\", "/").lower()
+        if not norm:
+            return False
+        if "/.venv/" in norm or "/venv/" in norm:
+            return True
+        py_dir: str = str(Path(sys.executable).resolve().parent).replace("\\", "/").lower()
+        return os.path.dirname(norm) == py_dir
+
+    @classmethod
+    def _find_node(cls) -> Optional[str]:
+        """Recherche un binaire Node.js natif (exclut les wrappers nodeenv lents)."""
+        for name in ("node.exe", "node"):
+            found: Optional[str] = shutil.which(name)
+            if found and not cls._is_nodeenv_wrapper(found):
+                return found
+        return None
 
     @staticmethod
     def _extract_context(source: str, error_line: Optional[int], radius: int = 5) -> str:
@@ -99,12 +110,50 @@ class SyntaxChecker:
         count = cls.count_source_lines(target_path, rel_display, encoding=encoding)
         return count if count is not None and count > max_lines else None
     @classmethod
+    def _check_js_delimiters_fast(cls, rel_path: str, source: str) -> Optional[Dict[str, object]]:
+        """Contrôle rapide en Python pur de l'équilibre des délimiteurs JS sans sous-processus."""
+        pairs = {"(": ")", "[": "]", "{": "}"}
+        closers = {")": "(", "]": "[", "}": "{"}
+        stack: List[tuple[str, int]] = []
+        in_str: str = ""
+        escape: bool = False
+        line_no: int = 1
+        for ch in source:
+            if ch == "\n":
+                line_no += 1
+                if in_str in ("'", '"'):
+                    in_str = ""
+                escape = False
+                continue
+            if in_str:
+                if escape:
+                    escape = False
+                elif ch == "\\":
+                    escape = True
+                elif ch == in_str:
+                    in_str = ""
+                continue
+            if ch in ("'", '"', "`"):
+                in_str = ch
+            elif ch in pairs:
+                stack.append((ch, line_no))
+            elif ch in closers:
+                if not stack or stack[-1][0] != closers[ch]:
+                    return {"file": rel_path, "line": line_no, "message": f"Délimiteur '{ch}' inattendu (ligne {line_no})", "snippet": cls._extract_context(source, line_no)}
+                stack.pop()
+        if stack:
+            open_ch, open_ln = stack[-1]
+            return {"file": rel_path, "line": open_ln, "message": f"Bloc '{open_ch}' non fermé (ligne {open_ln})", "snippet": cls._extract_context(source, open_ln)}
+        return None
+
+    @classmethod
     def _check_js_syntax(cls, file_path: str, rel_path: str, source: str) -> Optional[Dict[str, object]]:
-        """Contrôle la syntaxe d'un fichier JavaScript via node --check."""
+        """Contrôle la syntaxe JS via node natif ou validation lexicale rapide en Python."""
         node_bin: Optional[str] = cls._find_node()
         if not node_bin:
-            return None
-        proc = subprocess.run([node_bin, "--check", file_path], capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=10, check=False)
+            return cls._check_js_delimiters_fast(rel_path, source)
+        no_win: int = getattr(subprocess, "CREATE_NO_WINDOW", 0x08000000) if os.name == "nt" else 0
+        proc = subprocess.run([node_bin, "--check", file_path], capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=10, check=False, creationflags=no_win)
         if proc.returncode == 0:
             return None
         raw_err: str = ((proc.stderr or "") + "\n" + (proc.stdout or "")).strip()
@@ -154,9 +203,7 @@ class SyntaxChecker:
             pass
 
     @classmethod
-    def _record_size_status(
-        cls, assembler: Any, target_path: str, rel_display: str, ok_tag: str, ok_detail: str
-    ) -> None:
+    def _record_size_status(cls, assembler: Any, target_path: str, rel_display: str, ok_tag: str, ok_detail: str) -> None:
         """Contrôle les seuils préventif (210) et bloquant (250) puis journalise l'événement."""
         encoding: str = assembler.config.encoding
         line_count = cls.count_source_lines(target_path, rel_display, encoding=encoding)
@@ -177,9 +224,7 @@ class SyntaxChecker:
         cls._safe_print(f"[{ok_tag}] {target_path}{suffix}")
 
     @classmethod
-    def verify_written_file(
-        cls, assembler: Any, target_path: str, ok_tag: str = "OK", ok_detail: str = ""
-    ) -> None:
+    def verify_written_file(cls, assembler: Any, target_path: str, ok_tag: str = "OK", ok_detail: str = "") -> None:
         """Exécute la validation syntaxique et taille d'un fichier écrit et met à jour assembler."""
         sep_back: str = chr(92)
         rel_display: str = os.path.relpath(target_path, assembler.base_dir).replace(sep_back, "/")

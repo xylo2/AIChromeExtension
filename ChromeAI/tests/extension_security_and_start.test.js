@@ -93,8 +93,7 @@ test("WatcherBackgroundService purge le jeton si l'hôte natif échoue au démar
   assert.equal(res.ok, false);
   assert.equal(storage.watcherApiToken, undefined);
 });
-
-test("WatcherBackgroundService absorbe 2 timeouts /status transitoires avant de passer OFF", async () => {
+test("WatcherBackgroundService absorbe 5 timeouts /status transitoires avant de passer OFF", async () => {
   const storage = {};
   let serverReachable = true;
   const sandbox = {
@@ -131,11 +130,11 @@ test("WatcherBackgroundService absorbe 2 timeouts /status transitoires avant de 
   assert.equal(sOnline.running, true);
 
   serverReachable = false;
-  const sFail1 = await bg.checkStatus(false);
-  const sFail2 = await bg.checkStatus(false);
-  assert.equal(sFail1.running, true);
-  assert.equal(sFail2.running, true);
+  for (let i = 0; i < 5; i += 1) {
+    const sTransient = await bg.checkStatus(false);
+    assert.equal(sTransient.running, true);
+  }
 
-  const sFail3 = await bg.checkStatus(false);
-  assert.equal(sFail3.running, false);
+  const sFinal = await bg.checkStatus(false);
+  assert.equal(sFinal.running, false);
 });

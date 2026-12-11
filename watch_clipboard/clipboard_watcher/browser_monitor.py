@@ -7,6 +7,7 @@ import ctypes
 from ctypes import wintypes
 import os
 import subprocess
+from typing import Iterable
 
 
 class _PROCESSENTRY32W(ctypes.Structure):
@@ -38,9 +39,10 @@ def _configure_toolhelp_types(kernel32: object) -> None:
     kernel32.CloseHandle.restype = wintypes.BOOL  # type: ignore[attr-defined]
 
 
-def is_process_running(process_name: str) -> bool:
-    """Vérifie si au moins un processus portant process_name est actif."""
-    if not process_name:
+def any_process_running(process_names: Iterable[str]) -> bool:
+    """Vérifie en un seul instantané système si au moins un processus cible est actif."""
+    targets_low: set[str] = {str(n).strip().lower() for n in process_names if str(n).strip()}
+    if not targets_low:
         return True
     if os.name == "nt":
         try:
@@ -52,10 +54,9 @@ def is_process_running(process_name: str) -> bool:
             try:
                 entry = _PROCESSENTRY32W()
                 entry.dwSize = ctypes.sizeof(_PROCESSENTRY32W)
-                target_low: str = process_name.lower()
                 if kernel32.Process32FirstW(snap, ctypes.byref(entry)):
                     while True:
-                        if str(entry.szExeFile).lower() == target_low:
+                        if str(entry.szExeFile).lower() in targets_low:
                             return True
                         if not kernel32.Process32NextW(snap, ctypes.byref(entry)):
                             break
@@ -64,8 +65,20 @@ def is_process_running(process_name: str) -> bool:
                 kernel32.CloseHandle(snap)
         except Exception:
             return True
+    return any(_is_unix_process_running(name) for name in targets_low)
+
+
+def _is_unix_process_running(process_name: str) -> bool:
+    """Vérifie sous Unix/macOS si un processus porte process_name."""
     try:
         res = subprocess.run(["pgrep", "-f", process_name], capture_output=True, check=False)
         return res.returncode == 0
     except Exception:
         return True
+
+
+def is_process_running(process_name: str) -> bool:
+    """Vérifie si au moins un processus portant process_name est actif."""
+    if not process_name:
+        return True
+    return any_process_running([process_name])

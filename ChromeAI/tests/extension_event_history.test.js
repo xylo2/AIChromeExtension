@@ -32,7 +32,7 @@ test("EventHistoryPanelManager affiche le dernier statut par fichier, le diff .p
     setTimeout: () => 1, clearTimeout() {}
   };
   vm.createContext(sandbox);
-  for (const mod of ["floating_bar_ui.js", "event_history_panel.js", "test_panel.js", "test_actions_helper.js", "test_actions.js", "content_events.js"]) {
+  for (const mod of ["floating_bar_ui.js", "event_history_panel.js", "test_panel.js", "test_actions_helper.js", "test_runner_launcher.js", "test_actions.js", "content_events.js"]) {
     vm.runInContext(fs.readFileSync(path.join(EXTENSION_DIR, mod), "utf-8"), sandbox);
   }
   const pillSynth = sandbox.window.GmcFloatingBarUiHelper.formatCleanEventPill({ hasSyntaxError: true, lastEvent: "[SYNTAXE] secret_file.py (ligne 1)" });

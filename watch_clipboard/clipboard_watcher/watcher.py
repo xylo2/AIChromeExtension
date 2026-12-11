@@ -8,7 +8,7 @@ import time
 from typing import Any, List, Optional
 from clipboard_watcher.activity_log import GLOBAL_ACTIVITY_LOG
 from clipboard_watcher.assembler import FileAssembler
-from clipboard_watcher.browser_monitor import is_process_running
+from clipboard_watcher.browser_monitor import any_process_running, is_process_running
 from clipboard_watcher.clipboard_backend import ClipboardBackend
 from clipboard_watcher.config import WatcherConfig
 from clipboard_watcher.syntax_checker import SyntaxChecker
@@ -20,8 +20,8 @@ class ClipboardWatcher:
 
     STARTUP_GRACE_SECONDS: float = 15.0
     MAX_READ_ERRORS_BEFORE_RESET: int = 3
-    IDLE_BACKOFF_AFTER_SEC: float = 5.0
-    IDLE_MAX_INTERVAL_SEC: float = 0.5
+    IDLE_BACKOFF_AFTER_SEC: float = 4.0
+    IDLE_MAX_INTERVAL_SEC: float = 1.0
 
     def __init__(
         self, base_dir: str, assembler: FileAssembler, config: WatcherConfig
@@ -40,12 +40,19 @@ class ClipboardWatcher:
         self._browser_missing_since: Optional[float] = None
         self._saw_browser_at_start: bool = False
     def _is_any_browser_running(self) -> bool:
-        """Indique si le navigateur parent ou un navigateur connu est actif."""
-        if self._browser_exe and self._is_process_running(self._browser_exe):
-            return True
+        """Vérifie en un seul instantané système si un navigateur suivi est actif."""
+        if getattr(self, "_is_process_running", None) != ClipboardWatcher._is_process_running.__get__(self, ClipboardWatcher):
+            if self._browser_exe and self._is_process_running(self._browser_exe):
+                return True
+            if os.name == "nt":
+                return any(self._is_process_running(exe) for exe in KNOWN_BROWSERS)
+            return False
+        targets: List[str] = []
+        if self._browser_exe:
+            targets.append(self._browser_exe)
         if os.name == "nt":
-            return any(self._is_process_running(exe) for exe in KNOWN_BROWSERS)
-        return False
+            targets.extend(KNOWN_BROWSERS)
+        return any_process_running(targets) if targets else False
 
     def _should_exit_with_browser(self) -> bool:
         """Arrête le démon uniquement s'il a été lancé par l'extension et qu'un navigateur suivi ferme."""
@@ -59,7 +66,7 @@ class ClipboardWatcher:
         if timeout_sec <= 0.0:
             return False
         now: float = time.monotonic()
-        if now - self._started_at < self.STARTUP_GRACE_SECONDS or now - self._last_browser_check < 3.0:
+        if now - self._started_at < self.STARTUP_GRACE_SECONDS or now - self._last_browser_check < 5.0:
             return False
         self._last_browser_check = now
         if self._is_any_browser_running():
@@ -84,6 +91,7 @@ class ClipboardWatcher:
     def _is_process_running(self, process_name: str) -> bool:
         """Délègue la vérification d'activité du processus navigateur."""
         return is_process_running(process_name)
+
     def _resolve_browser_close_timeout(self) -> float:
         """Retourne le délai d'arrêt (en secondes) après fermeture du navigateur."""
         raw_env: str = os.environ.get("WATCH_CLIPBOARD_BROWSER_CLOSE_TIMEOUT", "").strip()
@@ -133,6 +141,7 @@ class ClipboardWatcher:
             return last_seen, saved_user_clip
         if not self.assembler.has_file_tags(current):
             return (last_seen, saved_user_clip) if current == last_seen else (current, current)
+        self._last_activity_at = time.monotonic()
         prev_seq: int = int(getattr(self.assembler, "processed_seq", 0))
         try:
             updated_count: int = self.assembler.process_text(current)
@@ -158,6 +167,7 @@ class ClipboardWatcher:
     def _poll_once(self, last_seen: str, saved_user_clip: str, empty_seq_seen: Optional[int]) -> tuple[str, str, Optional[int], float]:
         """Exécute un cycle de scrutation avec backoff anti-boucle sur verrou presse-papiers."""
         self._pump_tk_events()
+        base_delay: float = max(0.001, float(self.config.poll_interval))
         seq_num: Optional[int] = self._get_win32_sequence_number()
         if seq_num is not None and seq_num == self._last_seq_num and empty_seq_seen is None:
             return last_seen, saved_user_clip, None, self._compute_poll_delay()
@@ -166,14 +176,13 @@ class ClipboardWatcher:
             if seq_num is not None and empty_seq_seen == seq_num:
                 self._last_seq_num = seq_num
                 return last_seen, saved_user_clip, None, self._compute_poll_delay()
-            return last_seen, saved_user_clip, seq_num, 0.08
+            return last_seen, saved_user_clip, seq_num, max(base_delay, 0.08)
         if current == "":
             if seq_num is not None and empty_seq_seen != seq_num:
-                return last_seen, saved_user_clip, seq_num, 0.05
+                return last_seen, saved_user_clip, seq_num, max(base_delay, 0.05)
             if seq_num is not None:
                 self._last_seq_num = seq_num
             return last_seen, saved_user_clip, None, self._compute_poll_delay()
-        self._last_activity_at = time.monotonic()
         last_seen, saved_user_clip = self._handle_clipboard_text(current, last_seen, saved_user_clip)
         if seq_num is not None:
             self._last_seq_num = self._get_win32_sequence_number() or seq_num

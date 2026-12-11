@@ -6,6 +6,7 @@ Suivi chronologique des sessions de développement assistées par IA sur l'espac
 
 | Date & Heure | Durée | IA utilisée | Projet | Tests KO (vrai bug) | Tests KO (test à revoir) | Non-respect découpage <= 75 lignes | Dérive fonctionnelle / UX / Perte de contexte | Plantages IA | Code compacté / illisible | Suppression tests / contournement | Micro-décision non validée | Total session |
 | :--- | :---: | :--- | :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
+| **2026-12-11 20:18** | ~29 min | Gemini (Interface Web) | `tools` | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | **0** |
 | **2026-12-11 08:10** | ~40 min | Google AI Mode (Gemini) | `tools` | 0 | 3 | 1 | 1 | 0 | 0 | 0 | 0 | **5** |
 | **2026-12-11 07:45** | ~22 min | Google AI Mode (Gemini) | `tools` | 0 | 0 | 0 | 2 | 0 | 0 | 0 | 0 | **2** |
 | **2026-12-11 07:30** | ~15 min | Google AI Mode (Gemini) | `tools` | 0 | 2 | 1 | 3 | 0 | 1 | 0 | 0 | **7** |
@@ -52,7 +53,8 @@ Suivi chronologique des sessions de développement assistées par IA sur l'espac
 | **2026-12-11 16:13** | ~9 min | Google AI Mode (Gemini) | `tools` | 0 | 1 | 0 | 0 | 0 | 0 | 0 | 0 | **1** |
 | **2026-12-11 16:44** | ~31 min | Google AI Mode (Gemini) | `tools` | 0 | 2 | 0 | 4 | 0 | 0 | 0 | 1 | **7** |
 | **2026-12-11 18:10** | ~34 min | Google AI Mode (Gemini) | `tools` | 0 | 1 | 0 | 0 | 0 | 0 | 0 | 0 | **1** |
-| **Cumul** | — | — | — | **55** | **22** | **27** | **81** | **29** | **5** | **1** | **2** | **222** |
+| **2026-12-11 20:18** | ~89 min | Gemini (Interface Web) | `tools` | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | **0** |
+| **Cumul** | — | — | — | **55** | **33** | **35** | **93** | **29** | **7** | **1** | **3** | **256** |
 
 ## Taxonomie des catégories suivies
 1. **Tests KO (vrai bug)** : test unitaire ou d'intégration en échec révélant une régression ou un défaut réel dans le code applicatif produit.
@@ -64,6 +66,17 @@ Suivi chronologique des sessions de développement assistées par IA sur l'espac
 7. **Suppression tests / contournement** : tentative de supprimer un test existant ou d'ajuster artificiellement un seuil au lieu de corriger la cause racine.
 8. **Micro-décision non validée** : choix UX ou fonctionnel tranché sans soumettre d'options nommées (A/B/C) à l'utilisateur.
 
+## Session 2026-12-11 20:18 — Élimination emballement CPU nodeenv, instantané unique Win32, fermeture watch_lifecycle sur OFF et stabilisation lancement tests (`tools`, durée : ~89 min, ~620k tokens)
+- **IA** : Gemini (Interface Web) — **Durée** : ~89 min (`20:18` – `21:47`) — **Tokens consommés** : ~620 000 tokens (~345k contexte initial + ~275k échanges)
+- **Réorientations & écarts constatés** :
+  - Aucun écart constaté : diagnostic des 6 processus Python hors Chrome (wrappers `nodeenv` lancés par `syntax_checker.py`, sondes `Toolhelp32` multiples et réinitialisation de l'activité sur formats non-texte), élimination des 2 processus Python sous Chrome à `OFF` (fermeture immédiate de `watch_lifecycle`), mise en cache AST de `script_args_inspector.py`, extraction de `TestRunnerLauncherHelper` (`test_runner_launcher.js`) et enrichissement du TODO (`3.86` à `3.88`).
+  - **Bilan fin de session** : **100 % des tests unitaires Python, Node.js et contrôles statiques passent au vert**.
+
+
+## Session 2026-12-11 20:18 — Élimination emballement CPU nodeenv, instantané unique Win32 et fermeture watch_lifecycle sur OFF (`tools`, durée : ~29 min)
+- **IA** : Gemini (Interface Web) — **Durée** : ~29 min
+- **Réorientations & écarts constatés** :
+  - Aucun écart constaté : diagnostic précis des 6 processus Python hors Chrome (wrappers nodeenv lancés par syntax_checker.py + sondes Toolhelp32 multiples) et des 2 processus Python sous Chrome (reconnexion permanente de watch_lifecycle même à OFF), validation par micro-décision Option A et mise au vert immédiate de l'ensemble des tests.
 ## Session 2026-12-11 18:10 — Remise au vert 64/64 tests, audit bugs/ergonomie/architecture & documentation pré-commit (`tools`, durée : ~34 min, ~415k tokens)
 - **IA** : Google AI Mode (Gemini) — **Durée** : ~34 min (`18:10` – `18:44`) — **Tokens consommés** : ~415 000 tokens (~345k contexte initial + ~70k échanges)
 - **Réorientations & écarts constatés** :

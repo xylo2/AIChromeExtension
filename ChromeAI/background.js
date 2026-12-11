@@ -17,7 +17,7 @@ class WatcherBackgroundService {
     this.ALARM_NAME = "pollWatchClipboardStatus";
     this.NATIVE_HOST_NAME = "com.watch_clipboard.host";
     this.FAST_POLL_INTERVAL_MS = 2500;
-    this.MAX_CONSECUTIVE_STATUS_FAILURES = 3;
+    this.MAX_CONSECUTIVE_STATUS_FAILURES = 6;
     this.DEFAULT_ROOT_DIR = "C:\\git";
     this.DEFAULT_TEST_RUNNER = "tools/run_tests_clip.py";
     this.nativeHelper = globalThis.GmcBgNativeHelper
@@ -98,10 +98,12 @@ class WatcherBackgroundService {
     this.lastKnownSignature = "";
     this.consecutiveStatusFailures = this.MAX_CONSECUTIVE_STATUS_FAILURES;
     this.lastOnlineState = null;
+    this.nativeHelper?.closeLifecyclePort?.();
     this.updateBadge(false);
     await chrome.storage?.local?.set?.({ watchClipboardState: coldState });
     await this.broadcastStateToTabs(coldState);
   }
+
   /** Applique les données reçues depuis /status à l'objet d'état local. */
   async applyRemoteStatusData(state, data, activeProject) {
     if (globalThis.GmcBgStatusHelper) {
@@ -113,8 +115,7 @@ class WatcherBackgroundService {
     state.activeProject = data.active_project ?? activeProject;
     state.pid = data.pid || null;
   }
-
-  /** Applique la tolérance de 3 échecs /status consécutifs avant bascule OFF. */
+  /** Applique la tolérance de 6 échecs /status consécutifs avant bascule OFF. */
   resolveGracefulStatus(state, activeProject) {
     if (state.running) {
       this.consecutiveStatusFailures = 0;
@@ -166,6 +167,7 @@ class WatcherBackgroundService {
     }
     state = this.resolveGracefulStatus(state, activeProject);
     if (state.running && !this.isStopping) this.nativeHelper?.ensureLifecyclePort?.();
+    else this.nativeHelper?.closeLifecyclePort?.();
     const sig = globalThis.GmcBgStatusHelper ? globalThis.GmcBgStatusHelper.computeSignature(state) : String(state.running);
     if (explicitProject === null) {
       await chrome.storage.local.set({ watchClipboardState: state });

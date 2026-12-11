@@ -5,7 +5,7 @@
 import ast
 import importlib.util
 import os
-from typing import Any, Dict, List, Set
+from typing import Any, Dict, List, Set, Tuple
 
 HELP_FLAGS: Set[str] = {"-h", "--help"}
 BOOL_ACTIONS: Set[str] = {"store_true", "store_false", "count"}
@@ -15,6 +15,7 @@ MANAGED_DEFAULTS: Dict[str, Any] = {
     "--coverage-file": "<auto>",
     "--failed-tests": "",
 }
+_ARGS_AST_CACHE: Dict[Tuple[str, float], List[Dict[str, Any]]] = {}
 
 
 def _extract_const_str(node: ast.AST) -> str:
@@ -107,8 +108,6 @@ def _collect_options_from_tree(
         if argv_opt["name"] not in seen_names:
             seen_names.add(argv_opt["name"])
             options.append(argv_opt)
-
-
 def _delegates_to_tests_runner(tree: ast.AST) -> bool:
     """Indique si le script importe run_cli ou le package tests_runner."""
     for node in ast.walk(tree):
@@ -153,24 +152,33 @@ def _resolve_tests_runner_files(script_path: str) -> List[str]:
 
 
 def inspect_python_script_args(script_path: str) -> List[Dict[str, Any]]:
-    """Analyse un script Python via AST (et tests_runner s'il y délègue)."""
+    """Analyse un script Python via AST avec cache (chemin, mtime)."""
     if not script_path or not os.path.isfile(script_path):
         return []
+    real_p: str = os.path.realpath(script_path)
     try:
-        with open(script_path, "r", encoding="utf-8", errors="replace") as f_src:
+        mtime: float = os.path.getmtime(real_p)
+    except OSError:
+        mtime = 0.0
+    cached = _ARGS_AST_CACHE.get((real_p, mtime))
+    if cached is not None:
+        return [dict(item) for item in cached]
+    try:
+        with open(real_p, "r", encoding="utf-8", errors="replace") as f_src:
             source: str = f_src.read()
-        tree: ast.AST = ast.parse(source, filename=script_path)
+        tree: ast.AST = ast.parse(source, filename=real_p)
     except (OSError, SyntaxError):
         return []
     options: List[Dict[str, Any]] = []
     seen_names: Set[str] = set()
     _collect_options_from_tree(tree, options, seen_names)
     if _delegates_to_tests_runner(tree):
-        for pkg_file in _resolve_tests_runner_files(script_path):
+        for pkg_file in _resolve_tests_runner_files(real_p):
             try:
                 with open(pkg_file, "r", encoding="utf-8", errors="replace") as f_pkg:
                     pkg_tree: ast.AST = ast.parse(f_pkg.read(), filename=pkg_file)
                 _collect_options_from_tree(pkg_tree, options, seen_names)
             except (OSError, SyntaxError):
                 continue
+    _ARGS_AST_CACHE[(real_p, mtime)] = [dict(item) for item in options]
     return options

@@ -287,7 +287,7 @@ test("Parcours métier 5 : Résilience cycle de vie Service Worker (EOF pipe) et
     testCtrl.openTestArgsOrStart(true, false, 1);
     await new Promise((r) => setTimeout(r, 80));
     assert.equal(testCtrl.argsMenu.menuEl, null);
-    assert.equal(testsBtn.textContent, "❌ Watcher hors ligne");
+    assert.equal(testsBtn.textContent, "🧪 Lancer les tests");
   } finally {
     await env.cleanup();
   }

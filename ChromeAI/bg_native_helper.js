@@ -34,7 +34,7 @@ class BgNativeHelper {
     return Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("");
   }
 
-  /** Ouvre un port Native Messaging persistant pour signaler l'état de l'extension. */
+  /** Ouvre un port Native Messaging persistant uniquement tant que le watcher est actif. */
   ensureLifecyclePort() {
     this.shouldKeepLifecyclePort = true;
     if (this.lifecyclePort || !chrome.runtime?.connectNative) return;
@@ -48,19 +48,20 @@ class BgNativeHelper {
           this.shouldKeepLifecyclePort = false;
           return;
         }
-        if (!this.shouldKeepLifecyclePort) return;
-        if (this.lifecycleReconnectTimer) clearTimeout(this.lifecycleReconnectTimer);
+        if (!this.shouldKeepLifecyclePort || this.lifecycleReconnectTimer) return;
         this.lifecycleReconnectTimer = setTimeout(() => {
           this.lifecycleReconnectTimer = null;
-          if (this.shouldKeepLifecyclePort) this.ensureLifecyclePort();
-        }, 1200);
+          if (this.shouldKeepLifecyclePort && !this.lifecyclePort) {
+            this.ensureLifecyclePort();
+          }
+        }, 4500);
       });
       port.postMessage?.({ action: "watch_lifecycle", port: 18765, grace_sec: 5.0 });
     } catch (_err) {
       this.lifecyclePort = null;
     }
   }
-  /** Ferme proprement le port persistant de cycle de vie. */
+  /** Ferme proprement le port persistant de cycle de vie et libère le processus hôte. */
   closeLifecyclePort() {
     this.shouldKeepLifecyclePort = false;
     if (this.lifecycleReconnectTimer) {

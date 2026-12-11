@@ -1,14 +1,17 @@
-# Commandes pip à exécuter : Aucune dépendance externe requise (lancer avec : python -m unittest discover tests)
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright (C) 2026 Utilisateur_A
 
 import io
 import json
 import os
 from pathlib import Path
+import sys
 import tempfile
 import unittest
 from unittest.mock import patch
 
 from clipboard_watcher.assembler import FileAssembler
+from clipboard_watcher.browser_monitor import any_process_running
 from clipboard_watcher.config import WatcherConfig
 from clipboard_watcher.status_server import _StatusRequestHandler
 from clipboard_watcher.syntax_checker import SyntaxChecker
@@ -48,8 +51,19 @@ class TestSyntaxCheckerAndIntegration(unittest.TestCase):
                 self.assertIn("SyntaxError", str(err_js["message"]))
 
             with patch.object(SyntaxChecker, "_find_node", return_value=None):
-                self.assertIsNone(SyntaxChecker.check_file(str(bad_js), "bad.js"))
+                err_fast = SyntaxChecker.check_file(str(bad_js), "bad.js")
+                self.assertIsNotNone(err_fast)
+                assert err_fast is not None
+                self.assertEqual(err_fast["line"], 2)
+                valid_js = root / "valid.js"
+                valid_js.write_text("const ok = '({[';\nfunction g() { return; }\n", encoding="utf-8")
+                self.assertIsNone(SyntaxChecker.check_file(str(valid_js), "valid.js"))
 
+            venv_node = str(Path(sys.executable).resolve().parent / "node.exe")
+            self.assertTrue(SyntaxChecker._is_nodeenv_wrapper(venv_node))
+            self.assertTrue(SyntaxChecker._is_nodeenv_wrapper("C:/git/tools/.venv/Scripts/node.exe"))
+            self.assertFalse(SyntaxChecker._is_nodeenv_wrapper("C:/Program Files/nodejs/node.exe"))
+            self.assertTrue(any_process_running([]))
     def test_assembler_and_http_endpoint_report_and_clear_syntax_error(self) -> None:
         with tempfile.TemporaryDirectory() as tmp_dir:
             cfg = WatcherConfig(config_path="missing.ini")

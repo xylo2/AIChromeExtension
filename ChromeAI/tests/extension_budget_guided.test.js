@@ -88,7 +88,7 @@ test("ExportMenuManager, TestActionsController, clic pastille budget et Composer
     setTimeout: () => {}, clearTimeout: () => {}, setInterval: () => {}, clearInterval: () => {}
   };
   vm.createContext(sandbox);
-  for (const mod of ["token_budget_storage.js", "token_budget.js", "export_prompt_helper.js", "export_menu.js", "test_panel.js", "test_actions_helper.js", "test_actions.js", "composer_buttons.js", "cycle_quota_helper.js", "cycle_directives.js", "cycle_action_runner.js", "cycle_automation.js", "content_automation.js", "build_package_runner.js", "content_events.js"]) {
+  for (const mod of ["token_budget_storage.js", "token_budget.js", "export_prompt_helper.js", "export_menu.js", "test_panel.js", "test_actions_helper.js", "test_runner_launcher.js", "test_actions.js", "composer_buttons.js", "cycle_quota_helper.js", "cycle_directives.js", "cycle_action_runner.js", "cycle_automation.js", "content_automation.js", "build_package_runner.js", "content_events.js"]) {
     vm.runInContext(fs.readFileSync(path.join(EXTENSION_DIR, mod), "utf-8"), sandbox);
   }
   const budget = new sandbox.window.GmcTokenBudgetManager();

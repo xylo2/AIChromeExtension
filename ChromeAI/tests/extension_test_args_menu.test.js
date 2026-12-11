@@ -37,7 +37,7 @@ test("TestActionsController gère les options CLI, verrouille --no-clipboard, fa
     setTimeout: () => 1, clearTimeout() {}, setInterval: () => 1, clearInterval() {}
   };
   vm.createContext(sandbox);
-  for (const mod of ["test_panel.js", "test_args_menu.js", "test_actions_helper.js", "test_actions.js"]) {
+  for (const mod of ["test_panel.js", "test_args_menu.js", "test_actions_helper.js", "test_runner_launcher.js", "test_actions.js"]) {
     vm.runInContext(fs.readFileSync(path.join(EXTENSION_DIR, mod), "utf-8"), sandbox);
   }
   const testsBtn = makeNode("BUTTON");
@@ -78,7 +78,6 @@ test("TestActionsController gère les options CLI, verrouille --no-clipboard, fa
   assert.equal(ctrl.panel.panelEl, null);
   testsBtn.listeners.click({ isTrusted: true });
   assert.notEqual(ctrl.panel.panelEl, null);
-
   ctrl.panel.close();
   ctrl.panel.isRunning = false;
   testsBtn.disabled = false;
@@ -127,7 +126,7 @@ test("TestActionsController bloque tout lancement de tests tant qu'un fichier es
     setTimeout: () => 1, clearTimeout() {}, setInterval: () => 1, clearInterval() {}
   };
   vm.createContext(sandbox);
-  for (const mod of ["test_panel.js", "test_args_menu.js", "test_actions_helper.js", "test_actions.js"]) {
+  for (const mod of ["test_panel.js", "test_args_menu.js", "test_actions_helper.js", "test_runner_launcher.js", "test_actions.js"]) {
     vm.runInContext(fs.readFileSync(path.join(EXTENSION_DIR, mod), "utf-8"), sandbox);
   }
   const testsBtn = makeNode();
