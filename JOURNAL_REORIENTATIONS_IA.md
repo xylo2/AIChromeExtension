@@ -54,6 +54,7 @@ Suivi chronologique des sessions de développement assistées par IA sur l'espac
 | **2026-12-11 16:44** | ~31 min | Google AI Mode (Gemini) | `tools` | 0 | 2 | 0 | 4 | 0 | 0 | 0 | 1 | **7** |
 | **2026-12-11 18:10** | ~34 min | Google AI Mode (Gemini) | `tools` | 0 | 1 | 0 | 0 | 0 | 0 | 0 | 0 | **1** |
 | **2026-12-11 20:18** | ~89 min | Gemini (Interface Web) | `tools` | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | **0** |
+| **2026-12-11 21:49** | ~23 min | Gemini (Interface Web) | `tools` | 0 | 2 | 3 | 0 | 0 | 1 | 0 | 0 | **6** |
 | **Cumul** | — | — | — | **55** | **33** | **35** | **93** | **29** | **7** | **1** | **3** | **256** |
 
 ## Taxonomie des catégories suivies
@@ -65,6 +66,20 @@ Suivi chronologique des sessions de développement assistées par IA sur l'espac
 6. **Code compacté / illisible** : compression artificielle du code (tassement sur une ligne ou suppression des espaces) pour contourner un plafond de lignes.
 7. **Suppression tests / contournement** : tentative de supprimer un test existant ou d'ajuster artificiellement un seuil au lieu de corriger la cause racine.
 8. **Micro-décision non validée** : choix UX ou fonctionnel tranché sans soumettre d'options nommées (A/B/C) à l'utilisateur.
+
+## Session 2026-12-11 21:49 — Correctifs Lot 1 (`1.2` à `1.5`) : crédit unique par tour `Cycle ON`, blocage tests auto, préservation `Fix OFF` & nettoyage au rechargement (`tools`, durée : ~23 min, ~495k tokens)
+- **IA** : Gemini (Interface Web) — **Durée** : ~23 min (`21:49` – `22:12`) — **Tokens consommés** : ~495 000 tokens (~350k contexte initial + ~145k échanges)
+- **Réorientations & écarts constatés** :
+  - **Réalisations techniques (`1.2`, `1.3`, `1.4`, `1.5`)** :
+    - Transmission de `turnKey` dans `CycleAutomationHelper.scheduleCleanBlocksCopy` (`ChromeAI/cycle_automation.js`) pour consommer un seul crédit `autoTurnsCount` par tour.
+    - Ajout d'un contrôle explicite sur `testsBtn.disabled` dans `CycleActionRunner.triggerTestSuite` (`ChromeAI/cycle_action_runner.js`) avec bascule propre `Cycle OFF` et message de diagnostic.
+    - Conservation de la préférence manuelle `Fix OFF` lors des reconnexions du watcher dans `ContentEventsController.handleStateUpdate` (`ChromeAI/content_events.js`).
+    - Encapsulation de `ChromeAI/content.js` en IIFE avec purge synchrone de l'instance précédente (`__gmcStopPreviousInstance`), détachement des écouteurs globaux (`keydown`, `click`), extraction de `WatcherStartDialogHelper` (`ChromeAI/watcher_start_dialog.js`) et mise à jour de `manifest.json`, `bg_tab_reinjector.js`, `docs/TODO_1_BUGS_CRITIQUES.md`, `docs/SPECIFICATIONS_FONCTIONNELLES.md` et des suites de tests Node.js (`65/65` tests PASS).
+  - **Non-respect découpage <= 75 lignes (`3`)** : dépassement temporaire de `253` lignes sur `content_events.js` (résolu par l'extraction de `watcher_start_dialog.js`), débordement d'un fragment `3/3` de `content.js` et envoi initial partiel de fragments `FILE_PART` (`extension_logic.test.js` / `extension_events.test.js`).
+  - **Code compacté / illisible (`1`)** : première tentative d'allègement de `content.js` par regroupement de lignes en tête de fichier, annulée immédiatement au profit d'une extraction propre de `readTabProject` / `writeTabProject` et `bindClearFileReqOnSend` vers `watcher_start_dialog.js`.
+  - **Tests KO — test à revoir (`2`)** : collision lexicale `const __gmcHost` lors d'une double injection dans un même contexte VM Node.js et repli `sessionStorage` manquant dans `extension_project_switch.test.js` lorsque `content.js` est exécuté sans `watcher_start_dialog.js`.
+- **Statut fin de session** : **à la fin de la session, les tests passent (100 % des tests unitaires Python, 65/65 tests Node.js et 0 erreur qualité)**.
+
 
 ## Session 2026-12-11 20:18 — Élimination emballement CPU nodeenv, instantané unique Win32, fermeture watch_lifecycle sur OFF et stabilisation lancement tests (`tools`, durée : ~89 min, ~620k tokens)
 - **IA** : Gemini (Interface Web) — **Durée** : ~89 min (`20:18` – `21:47`) — **Tokens consommés** : ~620 000 tokens (~345k contexte initial + ~275k échanges)

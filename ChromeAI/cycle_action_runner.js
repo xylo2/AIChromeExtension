@@ -35,6 +35,7 @@ class CycleActionRunner {
     };
     res.then(finish, () => finish(0));
   }
+
   /** Vérifie les blocs complets en mode Cycle ON armé et surveille les blocs rouges. */
   processScannedBlocks(blockManager) {
     const c = this.cycle;
@@ -67,7 +68,6 @@ class CycleActionRunner {
     c.lastRedBlockSig = "";
     c.scheduleCleanBlocksCopy(blockManager, c.CLEAN_COPY_DEBOUNCE_MS);
   }
-
   /** Gère la pause sur quota horaire et programme la reprise automatique à HH:MM (+15s). */
   handleQuotaLimit(prose) {
     const c = this.cycle;
@@ -87,6 +87,7 @@ class CycleActionRunner {
       c.parent.syncToggleButtons();
     }
   }
+
   /** Gère un plantage de génération IA (max 4 essais consécutifs, puis Cycle OFF). */
   handleAiCrash() {
     const c = this.cycle;
@@ -101,11 +102,19 @@ class CycleActionRunner {
     }
   }
 
-  /** Déclenche la suite de tests unitaires du projet actif si disponible. */
+  /** Déclenche les tests unitaires ou stoppe Cycle ON avec diagnostic si bloqués. */
   triggerTestSuite(st) {
     const c = this.cycle;
     const ctx = c.parent.ctx;
     if (!st.hasRunTestsClip || ctx.testActions?.panel?.isRunning) return;
+    if (ctx.els?.testsBtn?.disabled) {
+      const reason = typeof ctx.testActions?.getBlockingStatusReason === "function"
+        ? ctx.testActions.getBlockingStatusReason()
+        : "";
+      const detail = reason ? ` (${reason})` : "";
+      c.haltWithNotice(`⚠️ Lancement automatique des tests bloqué${detail} : repassage sur Cycle OFF.`);
+      return;
+    }
     c.verifiedCodeFiles.clear();
     if (typeof ctx.testActions?.startTestExecution === "function") {
       ctx.testActions.startTestExecution(false, false);

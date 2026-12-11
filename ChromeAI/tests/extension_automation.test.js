@@ -35,7 +35,7 @@ test("Cycle automatique complet (1re copie manuelle, streaming, budget 75%, 12 t
   const els = { statusPill: makeBtn(), autoSyntaxBtn: makeBtn(), autoTestBtn: makeBtn(), purgeBtn: makeBtn(), eventPill: makeBtn(), commitMsgBtn: makeBtn(), gitBtn: makeBtn(), exportBtn: makeBtn(), testsBtn: makeBtn(), testLogBtn: makeBtn(), yesBtn: makeBtn(), nextBtn: makeBtn(), excuseBtn: makeBtn() };
   const fakeChat = { insertPrompt: (txt, auto) => { prompts.push({ txt, auto }); return true; }, insertTestResults: (txt, auto) => { prompts.push({ txt, auto }); return true; }, dropFile() {} };
   const gitMgr = new sandbox.window.GmcGitPanelManager(new sandbox.window.GmcSpillDetector(), fakeChat);
-  let state = { running: true, hasGit: true, hasRunTestsClip: true, hasSyntaxError: false, lastEvent: "[OK] app.py", recentEvents: ["[OK] app.py"] };
+  let state = { running: true, hasGit: true, hasRunTestsClip: true, hasSyntaxError: false, lastEvent: "[OK] init.py", recentEvents: ["[OK] init.py"] };
   const sendBg = (msg, cb) => {
     bgMsgs.push(msg);
     if (msg.type === "GET_SYNTAX_ERROR") cb({ ok: true, syntax_error: { file: "bad.py", message: "SyntaxError", snippet: "> 1: def x(" } });
@@ -116,7 +116,6 @@ test("Cycle automatique complet (1re copie manuelle, streaming, budget 75%, 12 t
   assert.equal(prompts.at(-1).txt, "Les tests sont OK. Les tests sont-ils pertinents ?");
   assert.equal(ctrl.auto.autoCycleEnabled, false);
   assert.equal(els.autoTestBtn.textContent, "🔄 Cycle OFF");
-
   els.autoTestBtn.listeners.click();
   ctrl.auto.notifyManualBlockCopy();
   proseText = "Il semble qu'aucune réponse ne soit disponible pour cette recherche. Essayez de demander autre chose.";
@@ -175,4 +174,75 @@ test("Cycle automatique complet (1re copie manuelle, streaming, budget 75%, 12 t
   ctrl.handleStateUpdate({ running: true, hasSyntaxError: true, lastEvent: "[SYNTAXE] bad.py (ligne 3)", recentEvents: ["[SYNTAXE] bad.py (ligne 3)"] });
   assert.equal(prompts.filter((p) => p.txt.includes("Erreur de syntaxe")).length, 2);
   assert.ok(els.autoSyntaxBtn.textContent.includes("max"));
+});
+
+test("Correctifs Lot 1 : crédit unique/tour (1.2), tests bloqués (1.3), Fix OFF préservé (1.4) et purge listeners (1.5)", () => {
+  const prompts = []; const timers = []; const docListeners = new Map();
+  let unpurgedList = []; let proseText = "";
+  const makeBtn = () => ({ textContent: "", disabled: false, style: {}, listeners: {}, children: [], get firstChild() { return null; }, removeChild() {}, append() {}, appendChild() {}, setAttribute() {}, removeAttribute() {}, classList: { toggle() {}, remove() {}, add() {} }, addEventListener(ev, fn) { this.listeners[ev] = fn; }, click() {}, remove() {} });
+  const makeTurn = () => ({ closest: () => null, children: [], querySelectorAll: () => [{ textContent: proseText, closest: () => null, children: [] }], get textContent() { return proseText; } });
+  const sandbox = {
+    window: { location: { hostname: ["www", "google", "com"].join(".") } }, require, __dirname: EXTENSION_DIR,
+    document: {
+      hidden: false, body: makeBtn(), createElement: makeBtn, querySelector: () => null,
+      querySelectorAll: (sel) => (sel.includes(".ds-markdown") && proseText ? [makeTurn()] : []),
+      addEventListener(ev, fn) { if (!docListeners.has(ev)) docListeners.set(ev, new Set()); docListeners.get(ev).add(fn); },
+      removeEventListener(ev, fn) { docListeners.get(ev)?.delete(fn); }
+    },
+    MutationObserver: class { observe() {} disconnect() {} },
+    chrome: { runtime: { id: "ext-1", onMessage: { addListener() {} }, sendMessage() {} }, storage: { onChanged: { addListener() {} }, local: { get: (_k, cb) => cb?.({ gmcAutoCycle: true, gmcAutoFix: true }), set() {} } } },
+    setTimeout(fn) { timers.push(fn); return timers.length; }, clearTimeout() {}, setInterval: () => 1, clearInterval() {}
+  };
+  vm.createContext(sandbox);
+  for (const mod of ["cycle_quota_helper.js", "cycle_directives.js", "cycle_action_runner.js", "cycle_automation.js", "content_automation.js", "content_events.js"]) {
+    vm.runInContext(fs.readFileSync(path.join(EXTENSION_DIR, mod), "utf-8"), sandbox);
+  }
+  const els = { statusPill: makeBtn(), autoSyntaxBtn: makeBtn(), autoTestBtn: makeBtn(), purgeBtn: makeBtn(), eventPill: makeBtn(), commitMsgBtn: makeBtn(), gitBtn: makeBtn(), exportBtn: makeBtn(), testsBtn: makeBtn(), testLogBtn: makeBtn(), yesBtn: makeBtn(), nextBtn: makeBtn(), excuseBtn: makeBtn() };
+  let state = { running: false, hasRunTestsClip: true, hasSyntaxError: false, lastEvent: "[OK] a.py", recentEvents: ["[OK] a.py"] };
+  const ctrl = new sandbox.window.GmcContentEventsController({
+    els, tokenBudget: { getUsageRatio: () => 0.1, recordPayload() {} },
+    blockManager: { resetAutoSuiteQuota() {}, copyAndPurgeAll() { unpurgedList = []; return 1; }, purgeAll() {}, getUnpurgedBlocks: () => unpurgedList, getUnpurgedCount: () => unpurgedList.length, isSpilledItem: () => false },
+    chatInjector: { insertPrompt: (txt) => { prompts.push(txt); return true; }, findChatInputElement: () => null },
+    gitManager: { scanCommitBlocks() {}, close() {} }, exportMenu: null,
+    testActions: { panel: { toggle() {}, isRunning: false }, getBlockingStatusReason: () => "fichier incomplet", invalidateOnNewFiles() {}, renderCoverageIndicator() {} },
+    composerUi: { pickExcuse: () => "", resolveGuidedAction: () => null, mount() {}, groupEl: makeBtn() },
+    eventHistoryPanel: null, sendBgMessage() {}, setBtnState() {}, triggerProjectExport() {}, updateIndicators() {},
+    getWatcherState: () => state, setWatcherState: (s) => { state = s; }, isStarting: () => false, setStarting() {}, clearCommitMsgFlag() {}
+  });
+  ctrl.bindAll();
+  els.autoSyntaxBtn.listeners.click();
+  assert.equal(ctrl.auto.autoFixEnabled, false);
+  ctrl.handleStateUpdate({ ...state, running: true });
+  assert.equal(ctrl.auto.autoFixEnabled, false);
+
+  ctrl.auto.notifyManualBlockCopy();
+  proseText = "Réponds Continue pour la suite.";
+  unpurgedList = [{ headerName: "step1.py", hasSpill: false }];
+  ctrl.processScannedBlocks();
+  timers.at(-1)();
+  assert.equal(ctrl.auto.cycle.autoTurnsCount, 1);
+  ctrl.handleStateUpdate({ ...state, running: true, lastEvent: "[OK] step1.py", recentEvents: ["[OK] step1.py"] });
+  assert.equal(ctrl.auto.cycle.autoTurnsCount, 1);
+
+  els.testsBtn.disabled = true;
+  proseText = "Tous les fichiers sont prêts, tu peux maintenant lancer les tests.";
+  ctrl.handleStateUpdate({ ...state, running: true, lastEvent: "[OK] step2.py", recentEvents: ["[OK] step2.py"] });
+  assert.equal(ctrl.auto.autoCycleEnabled, false);
+  assert.ok(prompts.at(-1).includes("tests bloqué"));
+
+  sandbox.window.GmcSpillDetector = class {}; sandbox.window.GmcGitPanelManager = class { scanCommitBlocks() {} close() {} };
+  sandbox.window.GmcSvgPreviewManager = class { scanStandaloneBlocks() {} };
+  sandbox.window.GmcCodeBlockManager = class { getUnpurgedCount() { return 0; } scan() {} };
+  sandbox.window.GmcTestActionsController = class { constructor() { this.panel = { isRunning: false }; } invalidateOnNewFiles() {} renderCoverageIndicator() {} };
+  sandbox.window.GmcComposerQuickButtonsManager = class { constructor() { this.groupEl = makeBtn(); } resolveGuidedAction() { return null; } mount() {} };
+  sandbox.window.GmcChatInjector = class { findChatInputElement() { return null; } };
+  sandbox.window.GmcContentEventsController = class { constructor(c) { this.ctx = c; } bindAll() {} handleStateUpdate(s) { this.ctx.setWatcherState(s); } };
+  vm.runInContext(fs.readFileSync(path.join(EXTENSION_DIR, "content.js"), "utf-8"), sandbox);
+  const kdCountBefore = docListeners.get("keydown")?.size || 0;
+  sandbox.chrome.runtime.id = "";
+  for (const fn of Array.from(docListeners.get("keydown") || [])) fn({ key: "Enter" });
+  sandbox.window.__gmcObserver.disconnect();
+  sandbox.chrome.runtime.id = "ext-2";
+  vm.runInContext(fs.readFileSync(path.join(EXTENSION_DIR, "content.js"), "utf-8"), sandbox);
+  assert.equal(docListeners.get("keydown")?.size, kdCountBefore);
 });

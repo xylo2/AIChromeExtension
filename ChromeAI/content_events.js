@@ -72,10 +72,12 @@ class ContentEventsController {
     updateIndicators?.();
   }
 
-  /** Met à jour l'état du watcher et délègue les automatisations. */
+  /** Met à jour l'état du watcher sans écraser le choix manuel Fix OFF. */
   handleStateUpdate(nextState) {
     const isNowRunning = Boolean(nextState?.running);
-    if (isNowRunning && !this.wasWatcherRunning) this.auto?.enableAutoFixOnStart();
+    if (isNowRunning && !this.wasWatcherRunning && this.auto?.autoFixEnabled !== false) {
+      this.auto?.enableAutoFixOnStart();
+    }
     this.wasWatcherRunning = isNowRunning;
     this.ctx.setWatcherState(nextState);
     this.ctx.updateIndicators();
@@ -156,45 +158,30 @@ class ContentEventsController {
     if (exportMenu.menuEl) { exportMenu.close(); return; }
     sendBgMessage({ type: "EXPORT_FOLDERS", project: proj }, (res) => exportMenu.toggle((m, sub, ext) => triggerProjectExport(m, sub, ext), res?.folders || [], proj, res?.extras || []));
   }
-  /** Affiche une alerte avec la commande d'enregistrement Native Messaging en cas d'échec. */
+
+  /** Délègue la popin d'erreur Native Messaging à WatcherStartDialogHelper. */
   static showStartErrorDialog(reply) {
-    if (typeof document === "undefined" || !document.body?.appendChild) return;
-    document.querySelector?.(".gmc-start-error-panel")?.remove?.();
-    const extId = (typeof chrome !== "undefined" && chrome.runtime?.id) ? chrome.runtime.id : "<ID_EXTENSION>";
-    const fallbackCmd = `python "C:\\git\\tools\\watch_clipboard\\install_native_host.py" ${extId}`;
-    const rawCmd = String(reply?.installCommand || (reply?.missingHost ? fallbackCmd : "")).trim();
-    const installCmd = rawCmd.replace(/([\\/])tools\1tools\1watch_clipboard/gi, "$1tools$1watch_clipboard");
-    const detail = String(reply?.error || reply?.response?.error || (reply?.ok ? "Le démon a démarré mais le serveur HTTP 127.0.0.1:18765 ne répond pas." : "Échec du démarrage natif de watch_clipboard.")).trim();
-    const mk = (tag, cls, txt = "") => { const e = document.createElement(tag); e.className = cls; if (txt) e.textContent = txt; return e; };
-    const panel = mk("div", "gmc-git-panel gmc-start-error-panel");
-    const header = mk("div", "gmc-git-panel-header", reply?.missingHost ? "⚠️ Autorisation Native Messaging requise" : "❌ Échec démarrage Watch Clipboard");
-    const body = mk("div", "gmc-git-panel-list"); body.appendChild(mk("div", "gmc-git-item-row", detail));
-    const actions = mk("div", "gmc-git-panel-actions");
-    if (installCmd) {
-      body.append(mk("div", "gmc-git-item-row", "Exécute cette commande dans PowerShell (en tant qu'Administrateur) pour enregistrer l'ID de l'extension :"), mk("pre", "gmc-test-output-pre", installCmd));
-      const copyBtn = mk("button", "gmc-git-btn-validate", "📋 Copier la commande"); copyBtn.type = "button";
-      copyBtn.addEventListener("click", async (e) => { e?.stopPropagation?.(); try { await navigator.clipboard.writeText(installCmd); } catch (_err) {} copyBtn.textContent = "✅ Copié !"; });
-      actions.appendChild(copyBtn);
-    }
-    const closeBtn = mk("button", "gmc-git-btn-close", "Fermer"); closeBtn.type = "button";
-    closeBtn.addEventListener("click", (e) => { e?.stopPropagation?.(); panel.remove(); });
-    actions.appendChild(closeBtn); panel.append(header, body, actions); document.body.appendChild(panel);
-    window.GmcPanelDragHelper?.attach?.(panel, header, "start_error_panel");
+    window.GmcWatcherStartDialogHelper?.showStartErrorDialog?.(reply);
   }
 
   /** Démarre le watcher local sur clic de la pastille OFF et affiche l'aide en cas d'échec. */
   startWatcherFromPill() {
+    if (window.GmcWatcherStartDialogHelper) {
+      window.GmcWatcherStartDialogHelper.startFromPill(this);
+      return;
+    }
     const { els, sendBgMessage } = this.ctx;
     if (this.ctx.getWatcherState()?.running || this.ctx.isStarting()) return;
-    this.auto?.enableAutoFixOnStart(); this.ctx.setStarting(true); els.statusPill.textContent = "⏳ Démarrage...";
-    chrome.storage?.local?.get?.(["savedExtraArgs", "browserCloseTimeoutSec"], (res) => {
-      sendBgMessage({ type: "START_WATCHER", targetDir: ".", extraArgs: (res?.savedExtraArgs || "").trim(), browserCloseTimeoutSec: res?.browserCloseTimeoutSec }, (reply) => {
-        this.ctx.setStarting(false);
-        if (reply?.state) this.handleStateUpdate(reply.state); else this.ctx.updateIndicators();
-        if (!reply?.ok || (reply?.state && !reply.state.running)) ContentEventsController.showStartErrorDialog(reply || {});
-      });
+    if (this.auto?.autoFixEnabled !== false) this.auto?.enableAutoFixOnStart();
+    this.ctx.setStarting(true);
+    if (els.statusPill) els.statusPill.textContent = "⏳ Démarrage...";
+    sendBgMessage({ type: "START_WATCHER", targetDir: "." }, (reply) => {
+      this.ctx.setStarting(false);
+      if (reply?.state) this.handleStateUpdate(reply.state);
+      else this.ctx.updateIndicators();
     });
   }
+
   /** Attache les bascules Auto-fix et Cycle ON/OFF et les raccourcis clavier. */
   bindAutoToggles() {
     const { els, updateIndicators, blockManager, chatInjector } = this.ctx;

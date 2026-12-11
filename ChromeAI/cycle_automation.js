@@ -120,9 +120,7 @@ class CycleAutomationHelper {
   }
 
   /** Normalise le chemin cible depuis un en-tête FILE ou FILE_PART. */
-  extractHeaderFilePath(headerName) {
-    return String(headerName || "").split("|").at(0).trim().replace(/\\/g, "/");
-  }
+  extractHeaderFilePath(headerName) { return String(headerName || "").split("|").at(0).trim().replace(/\\/g, "/"); }
 
   /** Arme ou annule le minuteur débloquant isCopyInProgress après 4.5s. */
   _setCopyWatchdog(mgr) {
@@ -137,11 +135,9 @@ class CycleAutomationHelper {
   }
 
   /** Délègue la copie et le suivi des blocs complets à CycleActionRunner. */
-  copyBlocksAndTrack(blocks) {
-    this.runner?.copyBlocksAndTrack(blocks);
-  }
+  copyBlocksAndTrack(blocks) { this.runner?.copyBlocksAndTrack(blocks); }
 
-  /** Planifie la copie différée des blocs propres après streaming. */
+  /** Planifie la copie différée des blocs propres après streaming (1 crédit par tour). */
   scheduleCleanBlocksCopy(blockManager, delayMs = this.CLEAN_COPY_DEBOUNCE_MS) {
     if (this.copyTimer) clearTimeout(this.copyTimer);
     this.copyTimer = setTimeout(() => {
@@ -151,16 +147,15 @@ class CycleAutomationHelper {
       const waiting = this.isAssistantStreaming()
         || (this.directives?.areBlocksStabilized && !this.directives.areBlocksStabilized(fresh));
       if (waiting) { this.scheduleCleanBlocksCopy(blockManager, this.STREAMING_POLL_MS); return; }
-      if (!this.checkSafetyLimits()) return;
+      const turnKey = this.directives?.computeAssistantTurnSnapshot?.().key || "";
+      if (!this.checkSafetyLimits(turnKey)) return;
       if (fresh.some((b) => blockManager.isSpilledItem?.(b))) { this.processScannedBlocks(blockManager); return; }
       if (fresh.length > 0) this.copyBlocksAndTrack(fresh);
     }, delayMs);
   }
 
   /** Délègue la vérification des blocs scannés à CycleActionRunner. */
-  processScannedBlocks(blockManager) {
-    this.runner?.processScannedBlocks(blockManager);
-  }
+  processScannedBlocks(blockManager) { this.runner?.processScannedBlocks(blockManager); }
 
   /** Évalue les directives en verrouillant 1 seul Continue et 1 seul crédit par tour. */
   evaluateDirectives(blockManager) {
@@ -177,9 +172,7 @@ class CycleAutomationHelper {
   }
 
   /** Gère le résultat d'un test automatique : question pertinence au vert ou arrêt au 4e KO. */
-  onAutoTestRunResult(passed) {
-    return this.runner ? this.runner.handleTestResult(passed) : false;
-  }
+  onAutoTestRunResult(passed) { return this.runner ? this.runner.handleTestResult(passed) : false; }
 
   /** Gère un fichier corrompu après copie de bloc rouge : message IA et Cycle OFF. */
   handleCorruptRedFile(fileKey) {

@@ -100,6 +100,7 @@ test("startWatcherFromPill affiche la popin d'erreur et la commande install_nati
     setTimeout: () => {}
   };
   vm.createContext(sandbox);
+  vm.runInContext(fs.readFileSync(path.join(EXTENSION_DIR, "watcher_start_dialog.js"), "utf-8"), sandbox);
   vm.runInContext(fs.readFileSync(path.join(EXTENSION_DIR, "content_events.js"), "utf-8"), sandbox);
   const statusPill = makeEl("BUTTON");
   let starting = false;
