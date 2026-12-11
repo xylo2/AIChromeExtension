@@ -45,11 +45,11 @@ test("aucun fichier .js ou .css orphelin dans ChromeAI et syntaxe JS valide", ()
 
   assert.deepEqual(orphans, [], `Fichiers orphelins détectés dans ChromeAI : ${orphans.join(", ")}`);
 });
-
-test("BgNativeHelper.reinjectContentScripts réinjecte uniquement si runtimeId diffère", async () => {
+test("BgNativeHelper et GmcBgTabReinjector réinjectent uniquement si runtimeId diffère et stoppent sur hôte absent", async () => {
   const executedFns = [];
   const injectedFiles = [];
   let staleRemoved = 0;
+  let disconnectCb = null;
   const pageWin = { __gmcInitialized: true, __gmcRuntimeId: "old-ext-id" };
   const sandbox = {
     globalThis: {},
@@ -58,7 +58,14 @@ test("BgNativeHelper.reinjectContentScripts réinjecte uniquement si runtimeId d
       querySelectorAll: () => [{ remove() { staleRemoved += 1; } }]
     },
     chrome: {
-      runtime: { id: "new-ext-id" },
+      runtime: {
+        id: "new-ext-id",
+        lastError: null,
+        connectNative: () => ({
+          onDisconnect: { addListener(fn) { disconnectCb = fn; } },
+          postMessage() {}
+        })
+      },
       tabs: { query: async () => [{ id: 42 }] },
       scripting: {
         executeScript: async (opts) => {
@@ -75,6 +82,7 @@ test("BgNativeHelper.reinjectContentScripts réinjecte uniquement si runtimeId d
     }
   };
   vm.createContext(sandbox);
+  vm.runInContext(fs.readFileSync(path.join(EXTENSION_DIR, "bg_tab_reinjector.js"), "utf-8"), sandbox);
   vm.runInContext(fs.readFileSync(path.join(EXTENSION_DIR, "bg_native_helper.js"), "utf-8"), sandbox);
   const helper = new sandbox.globalThis.GmcBgNativeHelper("com.watch_clipboard.host", "C:\\git");
 
@@ -88,4 +96,9 @@ test("BgNativeHelper.reinjectContentScripts réinjecte uniquement si runtimeId d
   pageWin.__gmcRuntimeId = "new-ext-id";
   await helper.reinjectContentScripts();
   assert.equal(injectedFiles.length, 0);
+
+  helper.ensureLifecyclePort();
+  sandbox.chrome.runtime.lastError = { message: "Specified native messaging host not found." };
+  disconnectCb();
+  assert.equal(helper.shouldKeepLifecyclePort, false);
 });

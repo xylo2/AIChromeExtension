@@ -103,7 +103,7 @@ test("Découpage multi-lots Google AI, bascule inter-projet et anti-brouillon fa
     setTimeout(fn, ms) { timers.push({ fn, ms }); return timers.length; }, clearTimeout() {}, setInterval: () => 1, clearInterval() {}
   };
   vm.createContext(sandbox);
-  for (const mod of ["bg_native_helper.js", "floating_bar_ui.js", "export_prompt_helper.js", "export_menu.js", "export_chunk_sender.js", "prompt_queue_ui.js", "file_attacher.js", "chat_injector.js", "file_request_parser.js", "file_request_detector.js"]) {
+  for (const mod of ["bg_tab_reinjector.js", "bg_native_helper.js", "floating_bar_ui.js", "export_prompt_helper.js", "export_menu.js", "export_chunk_sender.js", "prompt_queue_ui.js", "file_attacher.js", "chat_injector.js", "file_request_parser.js", "file_request_detector.js"]) {
     vm.runInContext(fs.readFileSync(path.join(EXTENSION_DIR, mod), "utf8"), sandbox);
   }
   const detachedBar = { isConnected: false, parentElement: null };

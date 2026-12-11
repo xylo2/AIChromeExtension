@@ -6,7 +6,7 @@
  * et la réinjection contrôlée des onglets.
  */
 if (typeof importScripts === "function") {
-  importScripts("bg_native_helper.js", "bg_status_helper.js", "bg_routes.js");
+  importScripts("bg_tab_reinjector.js", "bg_native_helper.js", "bg_status_helper.js", "bg_routes.js");
 }
 
 class WatcherBackgroundService {

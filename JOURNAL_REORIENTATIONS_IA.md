@@ -62,6 +62,16 @@ Suivi chronologique des sessions de développement assistées par IA sur l'espac
 7. **Suppression tests / contournement** : tentative de supprimer un test existant ou d'ajuster artificiellement un seuil au lieu de corriger la cause racine.
 8. **Micro-décision non validée** : choix UX ou fonctionnel tranché sans soumettre d'options nommées (A/B/C) à l'utilisateur.
 
+## Session 2026-12-11 16:26 — Correctif `Unchecked runtime.lastError` sur `watch_lifecycle` et extraction `GmcBgTabReinjector` (`tools`, durée : ~9 min, ~390k tokens)
+- **IA** : Google AI Mode (Gemini) — **Durée** : ~9 min (`16:26` – `16:35`) — **Tokens consommés** : ~390 000 tokens (~344k contexte initial + ~46k échanges)
+- **Réorientations & écarts constatés** :
+  - **Réalisations techniques** :
+    - Consommation explicite de `chrome.runtime.lastError` dans `BgNativeHelper.ensureLifecyclePort` (`ChromeAI/bg_native_helper.js`) et arrêt immédiat de la boucle de reconnexion lorsque l'hôte Native Messaging n'est pas enregistré.
+    - Extraction de la réinjection des content scripts vers `GmcBgTabReinjector` (`ChromeAI/bg_tab_reinjector.js`), chargement dans `ChromeAI/background.js` et mise à jour des suites de tests VM Node.js (`extension_orphans.test.js`, `extension_cross_project_file_request.test.js`, `extension_deepseek.test.js`).
+  - **Non-respect découpage <= 75 lignes (`1`) & Code compacté / illisible (`1`)** : première livraison de `bg_native_helper.js` à `251` lignes (`> 250`) suivie d'un tassement ponctuel d'une condition `if` sur une seule ligne, résolus par l'extraction dédiée de `GmcBgTabReinjector` dans `ChromeAI/bg_tab_reinjector.js`.
+- **Statut fin de session** : à la fin de la session, les tests sont OK.
+
+
 ## Session 2026-12-11 16:13 — Audit de résilience `watch_clipboard` : purge LRU, arrêt HTTP, `GlobalFree` Win32 et `TODO.md` (`tools`, durée : ~9 min, ~390k tokens)
 - **IA** : Google AI Mode (Gemini) — **Durée** : ~9 min (`16:13` – `16:22`) — **Tokens consommés** : ~390 000 tokens (~342k contexte initial + ~48k échanges)
 - **Réorientations & écarts constatés** :

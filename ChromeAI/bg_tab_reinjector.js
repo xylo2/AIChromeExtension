@@ -1,0 +1,63 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 Utilisateur_A
+
+/**
+ * Réinjection contrôlée des content scripts sur les onglets IA ouverts
+ * dont le runtimeId diffère de l'instance active.
+ */
+class GmcBgTabReinjector {
+  /** Retourne la liste ordonnée des scripts de contenu de l'extension. */
+  static getContentScriptsList() {
+    return [
+      "spill_heuristics.js", "spill_detector.js", "prompt_queue_ui.js", "file_attacher.js",
+      "chat_injector.js", "token_budget_storage.js", "token_budget.js", "panel_drag_helper.js",
+      "prompt_templates.js", "composer_ui.js", "composer_buttons.js", "export_prompt_helper.js",
+      "export_menu.js", "export_chunk_sender.js", "git_commit_ui.js", "git_panel.js",
+      "event_history_panel.js", "todo_panel.js", "test_panel.js", "test_args_menu.js",
+      "test_actions_helper.js", "test_actions.js", "build_package_runner.js", "svg_sanitizer.js",
+      "svg_preview.js", "suite_banner.js", "suite_prompt_detector.js", "block_verifier.js",
+      "block_header_helper.js", "block_controls_ui.js", "turn_compactor.js", "turn_grouper.js",
+      "block_ack_helper.js", "block_manager.js", "file_request_parser.js", "file_request_detector.js",
+      "floating_bar_ui.js", "cycle_quota_helper.js", "cycle_directives.js", "cycle_action_runner.js",
+      "cycle_automation.js", "content_automation.js", "content_events.js", "content.js"
+    ];
+  }
+
+  /** Réinjecte les content scripts sur un onglet précis si son runtimeId diffère. */
+  static async injectTabIfNeeded(tabId, scripts) {
+    const runtimeId = typeof chrome !== "undefined" ? String(chrome.runtime?.id || "") : "";
+    const probe = await chrome.scripting.executeScript({
+      target: { tabId },
+      args: [runtimeId],
+      func: (expectedId) => {
+        const sameLive = window.__gmcInitialized === true && Boolean(expectedId) && window.__gmcRuntimeId === expectedId;
+        if (sameLive) return true;
+        window.__gmcInitialized = false;
+        window.__gmcRuntimeId = null;
+        document.querySelectorAll(".gmc-floating-bar, .gmc-composer-quick-group, .gmc-budget-pill, .gmc-file-req-bar").forEach((n) => n.remove());
+        return false;
+      }
+    });
+    if (probe?.[0]?.result) return;
+    await chrome.scripting.insertCSS({ target: { tabId }, files: ["styles.css"] });
+    await chrome.scripting.executeScript({ target: { tabId }, files: scripts });
+  }
+
+  /** Réinjecte les content scripts sur tous les onglets IA supportés. */
+  static async reinjectAll() {
+    if (!chrome.scripting) return;
+    const dsApex = ["*://deepseek", "com/*"].join(".");
+    const dsSub = ["*://*", "deepseek", "com/*"].join(".");
+    const urls = [...["com/*", "fr/*"].map((tld) => `*://*.google.${tld}`), dsApex, dsSub];
+    const scripts = GmcBgTabReinjector.getContentScriptsList();
+    try {
+      for (const tab of await chrome.tabs.query({ url: urls })) {
+        if (!tab.id) continue;
+        try {
+          await GmcBgTabReinjector.injectTabIfNeeded(tab.id, scripts);
+        } catch (_tabErr) {}
+      }
+    } catch (_err) {}
+  }
+}
+globalThis.GmcBgTabReinjector = GmcBgTabReinjector;

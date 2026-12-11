@@ -2,8 +2,7 @@
 // Copyright (C) 2026 Utilisateur_A
 
 /**
- * Assistant Native Messaging, démarrage/arrêt du watcher, cycle de vie
- * et réinjection contrôlée des content scripts.
+ * Assistant Native Messaging, démarrage/arrêt du watcher et port cycle de vie.
  */
 class BgNativeHelper {
   /** Initialise le nom de l'hôte natif, le répertoire racine et l'état du port persistant. */
@@ -43,7 +42,12 @@ class BgNativeHelper {
       const port = chrome.runtime.connectNative(this.NATIVE_HOST_NAME);
       this.lifecyclePort = port;
       port.onDisconnect?.addListener(() => {
+        const lastErr = chrome.runtime?.lastError?.message || "";
         if (this.lifecyclePort === port) this.lifecyclePort = null;
+        if (this.isMissingHostError(lastErr)) {
+          this.shouldKeepLifecyclePort = false;
+          return;
+        }
         if (!this.shouldKeepLifecyclePort) return;
         if (this.lifecycleReconnectTimer) clearTimeout(this.lifecycleReconnectTimer);
         this.lifecycleReconnectTimer = setTimeout(() => {
@@ -74,10 +78,16 @@ class BgNativeHelper {
   /** Récupère le jeton de session actif auprès de l'hôte natif local. */
   fetchSessionToken() {
     return new Promise((resolve) => {
-      if (!chrome.runtime?.sendNativeMessage) { resolve(null); return; }
+      if (!chrome.runtime?.sendNativeMessage) {
+        resolve(null);
+        return;
+      }
       try {
         chrome.runtime.sendNativeMessage(this.NATIVE_HOST_NAME, { action: "get_token" }, (response) => {
-          if (chrome.runtime.lastError || !response?.ok) { resolve(null); return; }
+          if (chrome.runtime.lastError || !response?.ok) {
+            resolve(null);
+            return;
+          }
           resolve(typeof response.api_token === "string" ? response.api_token.trim() : "");
         });
       } catch (_err) {
@@ -154,7 +164,11 @@ class BgNativeHelper {
         await chrome.storage.local.set({ watcherApiToken: apiToken });
         return await new Promise((resolve) => {
           this.sendStartNativeMessage(cleanTarget, extraArgs, apiToken, async (res) => {
-            if (!res.ok) { await chrome.storage.local.remove("watcherApiToken"); resolve(res); return; }
+            if (!res.ok) {
+              await chrome.storage.local.remove("watcherApiToken");
+              resolve(res);
+              return;
+            }
             const finalState = await svc.waitForExpectedState(true, 8500);
             if (finalState?.running) {
               await chrome.storage.local.set({ watcherApiToken: apiToken });
@@ -162,14 +176,19 @@ class BgNativeHelper {
               return;
             }
             const stderrHint = String(res.response?.stderr || "").trim();
-            const errMsg = stderrHint ? `Échec démarrage watcher : ${stderrHint}` : "Le démon a démarré mais le serveur HTTP 127.0.0.1:18765 ne répond pas.";
+            const errMsg = stderrHint
+              ? `Échec démarrage watcher : ${stderrHint}`
+              : "Le démon a démarré mais le serveur HTTP 127.0.0.1:18765 ne répond pas.";
             resolve({ ok: false, error: errMsg, response: res.response, state: finalState });
           }, timeoutSec);
         });
-      } finally { this.activeStartPromise = null; }
+      } finally {
+        this.activeStartPromise = null;
+      }
     })();
     return this.activeStartPromise;
   }
+
   /** Arrête le serveur local watch_clipboard via POST /shutdown. */
   async stopWatcherFlow(svc) {
     svc.isStopping = true;
@@ -182,7 +201,9 @@ class BgNativeHelper {
         { method: "POST", signal: AbortSignal.timeout(2500) },
         tok
       );
-      if (res && !res.ok && res.status !== 404) stopError = "HTTP " + res.status + " lors de l'arrêt.";
+      if (res && !res.ok && res.status !== 404) {
+        stopError = "HTTP " + res.status + " lors de l'arrêt.";
+      }
     } catch (err) {
       stopError = err?.message || "Serveur local injoignable.";
     }
@@ -196,51 +217,11 @@ class BgNativeHelper {
       : { ...finalState, ok: true };
   }
 
-  /** Réinjecte les content scripts sur un onglet IA précis si son runtimeId diffère. */
-  async injectTabIfNeeded(tabId, scripts) {
-    const runtimeId = typeof chrome !== "undefined" ? String(chrome.runtime?.id || "") : "";
-    const probe = await chrome.scripting.executeScript({
-      target: { tabId },
-      args: [runtimeId],
-      func: (expectedId) => {
-        const sameLive = window.__gmcInitialized === true && Boolean(expectedId) && window.__gmcRuntimeId === expectedId;
-        if (sameLive) return true;
-        window.__gmcInitialized = false;
-        window.__gmcRuntimeId = null;
-        document.querySelectorAll(".gmc-floating-bar, .gmc-composer-quick-group, .gmc-budget-pill, .gmc-file-req-bar").forEach((n) => n.remove());
-        return false;
-      }
-    });
-    if (probe?.[0]?.result) return;
-    await chrome.scripting.insertCSS({ target: { tabId }, files: ["styles.css"] });
-    await chrome.scripting.executeScript({ target: { tabId }, files: scripts });
-  }
-
-  /** Réinjecte les content scripts sur les onglets IA non encore liés à cette instance. */
+  /** Délègue la réinjection des content scripts à GmcBgTabReinjector. */
   async reinjectContentScripts() {
-    if (!chrome.scripting) return;
-    const dsApex = ["*://deepseek", "com/*"].join(".");
-    const dsSub = ["*://*", "deepseek", "com/*"].join(".");
-    const urls = [...["com/*", "fr/*"].map((tld) => `*://*.google.${tld}`), dsApex, dsSub];
-    const scripts = [
-      "spill_heuristics.js", "spill_detector.js", "prompt_queue_ui.js", "file_attacher.js",
-      "chat_injector.js", "token_budget_storage.js", "token_budget.js", "panel_drag_helper.js",
-      "prompt_templates.js", "composer_ui.js", "composer_buttons.js", "export_prompt_helper.js",
-      "export_menu.js", "export_chunk_sender.js", "git_commit_ui.js", "git_panel.js",
-      "event_history_panel.js", "todo_panel.js", "test_panel.js", "test_args_menu.js",
-      "test_actions_helper.js", "test_actions.js", "build_package_runner.js", "svg_sanitizer.js",
-      "svg_preview.js", "suite_banner.js", "suite_prompt_detector.js", "block_verifier.js",
-      "block_header_helper.js", "block_controls_ui.js", "turn_compactor.js", "turn_grouper.js",
-      "block_ack_helper.js", "block_manager.js", "file_request_parser.js", "file_request_detector.js",
-      "floating_bar_ui.js", "cycle_quota_helper.js", "cycle_directives.js", "cycle_action_runner.js",
-      "cycle_automation.js", "content_automation.js", "content_events.js", "content.js"
-    ];
-    try {
-      for (const tab of await chrome.tabs.query({ url: urls })) {
-        if (!tab.id) continue;
-        try { await this.injectTabIfNeeded(tab.id, scripts); } catch (_tabErr) {}
-      }
-    } catch (_err) {}
+    if (globalThis.GmcBgTabReinjector) {
+      await globalThis.GmcBgTabReinjector.reinjectAll();
+    }
   }
 }
 globalThis.GmcBgNativeHelper = BgNativeHelper;
