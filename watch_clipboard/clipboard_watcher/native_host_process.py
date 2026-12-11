@@ -9,10 +9,12 @@ import shlex
 import subprocess
 import time
 from typing import Any, Dict, List, Optional
+from clipboard_watcher.daemon_guard import rotate_log_if_oversized
 from clipboard_watcher.win32_process_helper import (
     is_bare_windowsapps_alias,
     resolve_python_executable,
 )
+
 
 def resolve_native_work_dir(script_path: str) -> str:
     """Déduit la racine de travail (workspace parent de tools/watch_clipboard)."""
@@ -21,6 +23,7 @@ def resolve_native_work_dir(script_path: str) -> str:
     if os.path.basename(repo_dir).lower() == "tools":
         return os.path.dirname(repo_dir)
     return repo_dir
+
 
 def save_session_token(token_cache_path: str, api_token: str) -> None:
     """Enregistre le jeton de session HTTP dans .native_host/session_token.txt."""
@@ -32,6 +35,7 @@ def save_session_token(token_cache_path: str, api_token: str) -> None:
     elif os.path.isfile(token_cache_path):
         os.remove(token_cache_path)
 
+
 def load_session_token(token_cache_path: str) -> str:
     """Relit le jeton de session HTTP enregistré sur disque."""
     try:
@@ -42,10 +46,12 @@ def load_session_token(token_cache_path: str) -> str:
         pass
     return ""
 
+
 def open_stderr_log(stderr_log_path: str, work_dir: str, cmd: Optional[List[str]] = None) -> Any:
-    """Ouvre le journal stderr et consigne l'horodatage, cwd et la commande."""
+    """Ouvre le journal stderr avec rotation auto (>512 Ko) et consigne le démarrage."""
     try:
         os.makedirs(os.path.dirname(stderr_log_path), exist_ok=True)
+        rotate_log_if_oversized(stderr_log_path)
         stream = open(stderr_log_path, "a", encoding="utf-8")
         if cmd:
             ts: str = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
@@ -54,6 +60,8 @@ def open_stderr_log(stderr_log_path: str, work_dir: str, cmd: Optional[List[str]
         return stream
     except OSError:
         return subprocess.DEVNULL
+
+
 def read_recent_stderr(stderr_log_path: str, max_chars: int = 900) -> str:
     """Lit les dernières lignes de watch_clipboard_stderr.log en cas d'échec."""
     try:
@@ -62,11 +70,12 @@ def read_recent_stderr(stderr_log_path: str, max_chars: int = 900) -> str:
         with open(stderr_log_path, "r", encoding="utf-8", errors="replace") as f_err:
             lines: List[str] = [ln.strip() for ln in f_err.read().splitlines() if ln.strip()]
         relevant: List[str] = [
-            ln for ln in lines[-8:] if not ln.startswith("[") or "EXIT" in ln
+            ln for ln in lines[-8:] if not ln.startswith("[") or "EXIT" in ln or "ERROR" in ln
         ]
         return " | ".join(relevant)[-max_chars:]
     except OSError:
         return ""
+
 
 def build_watcher_command(
     script_path: str,
@@ -86,6 +95,7 @@ def build_watcher_command(
     if extra_args:
         cmd.extend(shlex.split(extra_args, posix=(os.name != "nt")))
     return cmd
+
 
 def spawn_detached_watcher(
     cmd: List[str],

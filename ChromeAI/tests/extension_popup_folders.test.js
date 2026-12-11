@@ -9,7 +9,7 @@ const vm = require("node:vm");
 
 const EXTENSION_DIR = path.resolve(__dirname, "..");
 
-test("WatcherPopupController configure rootDirInput et ContentEventsController pilote le projet web", () => {
+test("WatcherPopupController configure rootDirInput/browserCloseTimeoutInput et ContentEventsController pilote le projet web", () => {
   const domById = {};
   const sentMsgs = [];
   const makeEl = (tag, id = "") => {
@@ -27,10 +27,10 @@ test("WatcherPopupController configure rootDirInput et ContentEventsController p
   for (const [id, tag] of [
     ["rootDirInput", "INPUT"], ["customBaseUrl", "INPUT"], ["testRunner", "INPUT"],
     ["extraArgsInput", "INPUT"], ["autoFixPrompt", "TEXTAREA"], ["autoStartWatcher", "INPUT"],
-    ["diagHost", "INPUT"], ["diagPort", "INPUT"], ["previewCommand", "CODE"],
-    ["installCommandText", "CODE"], ["installHelpBox", "DIV"], ["errText", "DIV"],
-    ["dirText", "DIV"], ["lastText", "DIV"], ["badge", "SPAN"], ["activityLogBox", "DIV"],
-    ["startBtn", "BUTTON"], ["stopBtn", "BUTTON"], ["saveDiagBtn", "BUTTON"]
+    ["browserCloseTimeoutInput", "INPUT"], ["diagHost", "INPUT"], ["diagPort", "INPUT"],
+    ["previewCommand", "CODE"], ["installCommandText", "CODE"], ["installHelpBox", "DIV"],
+    ["errText", "DIV"], ["dirText", "DIV"], ["lastText", "DIV"], ["badge", "SPAN"],
+    ["activityLogBox", "DIV"], ["startBtn", "BUTTON"], ["stopBtn", "BUTTON"], ["saveDiagBtn", "BUTTON"]
   ]) makeEl(tag, id);
 
   const savedStorage = {};
@@ -55,7 +55,7 @@ test("WatcherPopupController configure rootDirInput et ContentEventsController p
       },
       storage: {
         local: {
-          get: (_keys, cb) => cb({ customRootDir: "D:\\workspace", watchClipboardState: { running: false } }),
+          get: (_keys, cb) => cb({ customRootDir: "D:\\workspace", browserCloseTimeoutSec: 90, watchClipboardState: { running: false } }),
           set: (obj) => Object.assign(savedStorage, obj)
         }
       }
@@ -69,9 +69,12 @@ test("WatcherPopupController configure rootDirInput et ContentEventsController p
   const popup = new sandbox.window.GmcPopupController();
   popup.init();
   assert.equal(domById.rootDirInput.value, "D:\\workspace");
+  assert.equal(domById.browserCloseTimeoutInput.value, "90");
   assert.equal(domById.previewCommand.textContent, "python tools\\watch_clipboard\\watch_clipboard.py D:\\workspace");
   domById.startBtn.listeners.click();
-  assert.equal(sentMsgs.find((m) => m.type === "START_WATCHER")?.targetDir, "D:\\workspace");
+  const startMsg = sentMsgs.find((m) => m.type === "START_WATCHER");
+  assert.equal(startMsg?.targetDir, "D:\\workspace");
+  assert.equal(startMsg?.browserCloseTimeoutSec, 90);
 
   domById.stopBtn.listeners.click();
   assert.equal(sentMsgs.filter((m) => m.type === "STOP_WATCHER").length, 1);
@@ -79,6 +82,7 @@ test("WatcherPopupController configure rootDirInput et ContentEventsController p
   const projectSelect = makeEl("SELECT");
   const testActions = { lastFailedTests: ["test_old"], lastTestsPassed: true, resetTestsButton() { this.resetCalled = true; } };
   const webMsgs = [];
+  const persistedTabs = [];
   const eventsCtrl = new sandbox.window.GmcContentEventsController({
     els: {
       projectSelect, statusPill: makeEl("BUTTON"), purgeBtn: makeEl("BUTTON"),
@@ -93,6 +97,7 @@ test("WatcherPopupController configure rootDirInput et ContentEventsController p
     testActions,
     composerUi: { pickExcuse: () => "x" },
     sendBgMessage: (msg, cb) => { webMsgs.push(msg); cb?.({ running: true, activeProject: msg.project }); },
+    persistTabProject: (proj) => persistedTabs.push(proj),
     setBtnState() {}, triggerProjectExport() {}, updateIndicators() {},
     getWatcherState: () => ({ running: true }), setWatcherState() {},
     isStarting: () => false, setStarting() {}, clearCommitMsgFlag() {}
@@ -102,6 +107,8 @@ test("WatcherPopupController configure rootDirInput et ContentEventsController p
   projectSelect.listeners.change();
   assert.equal(testActions.lastFailedTests.length, 0);
   assert.equal(testActions.resetCalled, true);
-  assert.equal(webMsgs.at(-1)?.type, "SET_ACTIVE_PROJECT");
+  assert.deepEqual(persistedTabs, ["AudioTranscriber"]);
+  assert.equal(webMsgs.at(-1)?.type, "REFRESH_STATUS");
   assert.equal(webMsgs.at(-1)?.project, "AudioTranscriber");
+  assert.equal(webMsgs.some((m) => m.type === "SET_ACTIVE_PROJECT"), false);
 });

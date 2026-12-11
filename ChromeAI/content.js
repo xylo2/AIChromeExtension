@@ -42,6 +42,21 @@ if (!__gmcAlreadyLive && __gmcSupportedHost) {
   ].join(", ");
   document.querySelectorAll(staleSel).forEach((el) => el.remove());
 
+  const TAB_PROJ_KEY = "gmcTabActiveProject";
+  const readTabProject = () => {
+    try {
+      if (typeof sessionStorage !== "undefined") {
+        const val = sessionStorage.getItem(TAB_PROJ_KEY);
+        if (val !== null) return String(val).trim();
+      }
+    } catch (_e) {}
+    return null;
+  };
+  const writeTabProject = (proj) => {
+    try {
+      if (typeof sessionStorage !== "undefined") sessionStorage.setItem(TAB_PROJ_KEY, String(proj || "").trim());
+    } catch (_e) {}
+  };
   const spillDetector = new window.GmcSpillDetector();
   const chatInjector = new window.GmcChatInjector();
   const tokenBudget = window.GmcTokenBudgetManager ? new window.GmcTokenBudgetManager() : null;
@@ -56,8 +71,9 @@ if (!__gmcAlreadyLive && __gmcSupportedHost) {
   let workspaceProjectsCache = [];
   let isFetchingProjects = false;
   let lastDetectorProject = "";
+  const initialTabProj = readTabProject();
   let watcherState = {
-    running: false, targetDir: null, activeProject: "",
+    running: false, targetDir: null, activeProject: initialTabProj || "",
     hasRunTestsClip: false, hasExporter: false, hasBuildPackage: false,
     hasGit: false, hasTodo: false, hasSyntaxError: false, hasPathError: false,
     lastEvent: null, recentEvents: []
@@ -85,15 +101,12 @@ if (!__gmcAlreadyLive && __gmcSupportedHost) {
   const svgPreview = new window.GmcSvgPreviewManager(spillDetector);
   const fileRequestDetector = window.GmcFileRequestDetectorManager
     ? new window.GmcFileRequestDetectorManager(
-      chatInjector,
-      sendBgMessage,
-      tokenBudget,
+      chatInjector, sendBgMessage, tokenBudget,
       () => watcherState.activeProject,
       (nextProj) => eventsCtrl?.switchActiveProject?.(nextProj)
     )
     : null;
   const uiHelper = window.GmcFloatingBarUiHelper || null;
-
   const createFallbackBar = () => {
     const fb = document.createElement("div"); fb.className = "gmc-floating-bar"; document.body.appendChild(fb);
     const els = { projectSelect: Object.assign(document.createElement("select"), { className: "gmc-project-select" }) };
@@ -120,7 +133,7 @@ if (!__gmcAlreadyLive && __gmcSupportedHost) {
     ["", ...(list || [])].forEach((v) => els.projectSelect.appendChild(Object.assign(document.createElement("option"), { value: v, textContent: v || "." })));
     els.projectSelect.value = String(activeProj || "").trim();
   };
-  setSelectValue([], "");
+  setSelectValue([], watcherState.activeProject);
   const syncWorkspaceProjects = (force = false) => {
     setSelectValue(workspaceProjectsCache, watcherState.activeProject);
     if (!__gmcRuntimeAlive() || !watcherState?.running || isFetchingProjects) return;
@@ -167,10 +180,24 @@ if (!__gmcAlreadyLive && __gmcSupportedHost) {
     if (!preExisting) eventsCtrl?.processScannedBlocks?.();
     updateIndicators();
   };
+  let refreshState = () => {};
+  const applyStateScopedToTab = (incoming) => {
+    if (!incoming) return;
+    const wasOff = !watcherState?.running;
+    const pinnedProj = readTabProject();
+    if (pinnedProj !== null && String(incoming.activeProject || "").trim() !== pinnedProj) {
+      watcherState = { ...watcherState, ...incoming, activeProject: pinnedProj };
+      refreshState();
+      return;
+    }
+    if (pinnedProj === null && typeof incoming.activeProject === "string") writeTabProject(incoming.activeProject);
+    watcherState = incoming;
+    if (wasOff && incoming?.running) { syncWorkspaceProjects(true); promptTemplates?.syncFromServer?.(incoming.activeProject); scanAll(true); setTimeout(() => scanAll(true), 800); }
+  };
   eventsCtrl = new window.GmcContentEventsController({
     els, blockManager, chatInjector, gitManager, exportMenu, todoPanel, testActions, composerUi, eventHistoryPanel, tokenBudget, promptTemplates,
     sendBgMessage, setBtnState, triggerProjectExport: (m, sub, ext) => chunkSender?.triggerProjectExport(m, sub, ext), updateIndicators,
-    getWatcherState: () => watcherState, setWatcherState: (s) => { const wasOff = !watcherState?.running; watcherState = s; if (wasOff && s?.running) { syncWorkspaceProjects(true); promptTemplates?.syncFromServer?.(s.activeProject); scanAll(true); setTimeout(() => scanAll(true), 800); } },
+    getWatcherState: () => watcherState, setWatcherState: applyStateScopedToTab, persistTabProject: writeTabProject,
     isStarting: () => isStartingWatcher, setStarting: (v) => { isStartingWatcher = v; },
     canRequestCommitMsg: () => canRequestCommitMsg, clearCommitMsgFlag: () => { canRequestCommitMsg = false; updateIndicators(); }, getGuidedActionId: () => guidedActionId
   });
@@ -186,11 +213,13 @@ if (!__gmcAlreadyLive && __gmcSupportedHost) {
     if (uiHelper) uiHelper.cleanupExtensionDom(blockManager); else window.__gmcInitialized = false;
   };
   floatingBar.setAttribute("data-gmc-live", "true");
-  const refreshState = () => {
+  refreshState = () => {
     if (!__gmcRuntimeAlive()) { floatingBar.removeAttribute("data-gmc-live"); stopOrphanedInstance(); return; }
     try {
-      chrome.storage?.local?.get("watchClipboardState", (res) => { if (__gmcRuntimeAlive() && !chrome.runtime?.lastError && res?.watchClipboardState) eventsCtrl.handleStateUpdate(res.watchClipboardState); });
-      chrome.runtime.sendMessage({ type: "REFRESH_STATUS" }, (st) => { if (__gmcRuntimeAlive() && !chrome.runtime?.lastError && st) eventsCtrl.handleStateUpdate(st); });
+      const pinnedProj = readTabProject();
+      const statusMsg = pinnedProj !== null ? { type: "REFRESH_STATUS", project: pinnedProj } : { type: "REFRESH_STATUS" };
+      chrome.storage?.local?.get("watchClipboardState", (res) => { if (__gmcRuntimeAlive() && !chrome.runtime?.lastError && res?.watchClipboardState && readTabProject() === null) eventsCtrl.handleStateUpdate(res.watchClipboardState); });
+      chrome.runtime.sendMessage(statusMsg, (st) => { if (__gmcRuntimeAlive() && !chrome.runtime?.lastError && st) eventsCtrl.handleStateUpdate(st); });
     } catch (_err) { floatingBar.removeAttribute("data-gmc-live"); stopOrphanedInstance(); }
   };
   if (uiHelper) ownStatusTimer = uiHelper.bindPageLifecycle({ isAlive: __gmcRuntimeAlive, eventsCtrl, chatInjector, getWatcherState: () => watcherState, refreshState, scanAll, floatingBar, stopOrphanedInstance, tokenBudget, updateIndicators, composerUi, chunkSender, els });

@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Copyright (C) 2026 Utilisateur_A
-# Surveillance continue du presse-papiers système sans verrouillage.
+# Surveillance continue du presse-papiers système sans verrouillage ni pic CPU.
 
 """Module watcher.py."""
 import os
@@ -17,12 +17,14 @@ from clipboard_watcher.win32_clipboard import (
 )
 from clipboard_watcher.win32_process_helper import KNOWN_BROWSERS
 
+
 class ClipboardWatcher:
     """Surveille le presse-papiers, assemble et restaure l'ancien contenu."""
 
     STARTUP_GRACE_SECONDS: float = 15.0
     MAX_READ_ERRORS_BEFORE_RESET: int = 3
-    BROWSER_MISSING_THRESHOLD: int = 10
+    IDLE_BACKOFF_AFTER_SEC: float = 5.0
+    IDLE_MAX_INTERVAL_SEC: float = 0.5
 
     def __init__(
         self, base_dir: str, assembler: FileAssembler, config: WatcherConfig
@@ -33,11 +35,45 @@ class ClipboardWatcher:
         self.config: WatcherConfig = config
         self._backend: ClipboardBackend = ClipboardBackend()
         self._last_seq_num: Optional[int] = None
+        self._launched_by: str = os.environ.get("WATCH_CLIPBOARD_LAUNCHED_BY", "").strip().lower()
         self._browser_exe: str = os.environ.get("WATCH_CLIPBOARD_BROWSER_EXE", "").strip()
         self._started_at: float = time.monotonic()
+        self._last_activity_at: float = self._started_at
         self._last_browser_check: float = self._started_at
-        self._browser_missing_streak: int = 0
+        self._browser_missing_since: Optional[float] = None
+        self._saw_browser_at_start: bool = False
 
+    def _is_any_browser_running(self) -> bool:
+        """Indique si le navigateur parent ou un navigateur connu est actif."""
+        if self._browser_exe and self._is_process_running(self._browser_exe):
+            return True
+        if os.name == "nt":
+            return any(self._is_process_running(exe) for exe in KNOWN_BROWSERS)
+        return False
+
+    def _should_exit_with_browser(self) -> bool:
+        """Arrête le démon uniquement s'il a été lancé par l'extension et qu'un navigateur suivi ferme."""
+        if os.environ.get("WATCH_CLIPBOARD_AUTO_EXIT") == "0":
+            return False
+        if not self.config.auto_exit_on_browser_close or self._launched_by != "extension":
+            return False
+        if not self._browser_exe and not self._saw_browser_at_start:
+            return False
+        timeout_sec: float = self._resolve_browser_close_timeout()
+        if timeout_sec <= 0.0:
+            return False
+        now: float = time.monotonic()
+        if now - self._started_at < self.STARTUP_GRACE_SECONDS or now - self._last_browser_check < 3.0:
+            return False
+        self._last_browser_check = now
+        if self._is_any_browser_running():
+            self._saw_browser_at_start = True
+            self._browser_missing_since = None
+            return False
+        if self._browser_missing_since is None:
+            self._browser_missing_since = now
+            return False
+        return (now - self._browser_missing_since) >= timeout_sec
     @property
     def _root(self) -> Optional[Any]:
         """Expose la racine Tk active pour compatibilité des tests."""
@@ -51,24 +87,23 @@ class ClipboardWatcher:
     def _is_process_running(self, process_name: str) -> bool:
         """Délègue la vérification d'activité du processus navigateur."""
         return is_process_running(process_name)
-    def _should_exit_with_browser(self) -> bool:
-        """Vérifie si WATCH_CLIPBOARD_AUTO_EXIT=1 et navigateur absent >= 30s."""
-        if os.environ.get("WATCH_CLIPBOARD_AUTO_EXIT") != "1":
-            return False
-        if not self.config.auto_exit_on_browser_close or not self._browser_exe:
-            return False
-        now: float = time.monotonic()
-        if now - self._started_at < self.STARTUP_GRACE_SECONDS or now - self._last_browser_check < 3.0:
-            return False
-        self._last_browser_check = now
-        any_browser: bool = self._is_process_running(self._browser_exe) or (
-            os.name == "nt" and any(self._is_process_running(exe) for exe in KNOWN_BROWSERS)
-        )
-        if any_browser:
-            self._browser_missing_streak = 0
-            return False
-        self._browser_missing_streak += 1
-        return self._browser_missing_streak >= self.BROWSER_MISSING_THRESHOLD
+
+    def _resolve_browser_close_timeout(self) -> float:
+        """Retourne le délai d'arrêt (en secondes) après fermeture du navigateur."""
+        raw_env: str = os.environ.get("WATCH_CLIPBOARD_BROWSER_CLOSE_TIMEOUT", "").strip()
+        if raw_env:
+            try:
+                return max(0.0, float(raw_env))
+            except ValueError:
+                pass
+        return max(0.0, float(getattr(self.config, "browser_close_timeout_sec", 60.0)))
+
+    def _compute_poll_delay(self) -> float:
+        """Calcule le délai de pause adaptatif selon l'inactivité récente."""
+        base_delay: float = max(0.001, float(self.config.poll_interval))
+        if time.monotonic() - self._last_activity_at >= self.IDLE_BACKOFF_AFTER_SEC:
+            return max(base_delay, self.IDLE_MAX_INTERVAL_SEC)
+        return base_delay
 
     def _get_win32_sequence_number(self) -> Optional[int]:
         """Délègue la lecture du compteur de séquence Win32 au backend."""
@@ -109,6 +144,7 @@ class ClipboardWatcher:
             except Exception:
                 self._recreate_tk_root()
         return False
+
     def _restore_clipboard_text(self, previous_text: str) -> None:
         """Restaure le contenu précédent dans le presse-papiers."""
         if not previous_text or self.assembler.has_file_tags(previous_text):
@@ -144,25 +180,30 @@ class ClipboardWatcher:
             detail: str = getattr(self.assembler, "last_event", None) or "aucun bloc valide ou entrée ignorée"
             SyntaxChecker._safe_print(f"[REJET] Bloc presse-papiers non écrit : {detail}")
         return current, saved_user_clip
+
     def _poll_once(self, last_seen: str, saved_user_clip: str, empty_seq_seen: Optional[int]) -> tuple[str, str, Optional[int], float]:
-        """Exécute un cycle de scrutation sans avancer _last_seq_num sur lecture vide."""
+        """Exécute un cycle de scrutation avec backoff anti-boucle sur verrou presse-papiers."""
         self._pump_tk_events()
         seq_num: Optional[int] = self._get_win32_sequence_number()
         if seq_num is not None and seq_num == self._last_seq_num and empty_seq_seen is None:
-            return last_seen, saved_user_clip, empty_seq_seen, self.config.poll_interval
-        current: Optional[str] = self._get_clipboard_text()
+            return last_seen, saved_user_clip, None, self._compute_poll_delay()
+        current: Optional[str] = self._get_clipboard_text(retries=4)
         if current is None:
-            return last_seen, saved_user_clip, seq_num, self.config.poll_interval
+            if seq_num is not None and empty_seq_seen == seq_num:
+                self._last_seq_num = seq_num
+                return last_seen, saved_user_clip, None, self._compute_poll_delay()
+            return last_seen, saved_user_clip, seq_num, 0.08
         if current == "":
             if seq_num is not None and empty_seq_seen != seq_num:
                 return last_seen, saved_user_clip, seq_num, 0.05
             if seq_num is not None:
                 self._last_seq_num = seq_num
-            return last_seen, saved_user_clip, None, self.config.poll_interval
+            return last_seen, saved_user_clip, None, self._compute_poll_delay()
+        self._last_activity_at = time.monotonic()
         last_seen, saved_user_clip = self._handle_clipboard_text(current, last_seen, saved_user_clip)
         if seq_num is not None:
             self._last_seq_num = self._get_win32_sequence_number() or seq_num
-        return last_seen, saved_user_clip, None, self.config.poll_interval
+        return last_seen, saved_user_clip, None, self._compute_poll_delay()
 
     def _run_poll_step(self, last_seen: str, saved_user_clip: str, empty_seq_seen: Optional[int]) -> tuple[str, str, Optional[int], float]:
         """Exécute une itération protégée avec repli sur erreur presse-papiers."""
@@ -171,7 +212,7 @@ class ClipboardWatcher:
         except Exception as exc:
             SyntaxChecker._safe_print(f"[AVERTISSEMENT] Erreur transitoire presse-papiers : {exc}")
             self._recreate_tk_root()
-            return last_seen, saved_user_clip, empty_seq_seen, self.config.poll_interval
+            return last_seen, saved_user_clip, empty_seq_seen, self._compute_poll_delay()
 
     def _poll_loop(self, initial_last_seen: str) -> None:
         """Exécute la boucle infinie de scrutation du presse-papiers jusqu'à arrêt."""
@@ -196,8 +237,9 @@ class ClipboardWatcher:
             if self._clear_clipboard_once():
                 last_seen = ""
         self._last_seq_num = self._get_win32_sequence_number()
-        self._started_at = self._last_browser_check = time.monotonic()
-        self._browser_missing_streak = 0
+        self._started_at = self._last_activity_at = self._last_browser_check = time.monotonic()
+        self._browser_missing_since = None
+        self._saw_browser_at_start = self._is_any_browser_running()
         SyntaxChecker._safe_print(f"Écoute activée (dossier parent : '{os.path.abspath(self.base_dir)}')...")
         SyntaxChecker._safe_print(f"Cache miroir : '{os.path.abspath(self.assembler.temp_dir)}'")
         try:

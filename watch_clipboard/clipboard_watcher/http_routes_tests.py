@@ -28,20 +28,21 @@ def compute_tests_passed(rc: int, clean_out: str, test_script: str) -> bool:
 
 def _run_tests_sync(handler: Any, test_script: str, failed_tests: List[str], extra_args: List[str], project: str) -> None:
     """Exécute la suite de tests en mode synchrone et renvoie la réponse HTTP."""
+    st = handler._test_mgr._state_for(project)
     try:
         rc, clean_out, uncovered_out = handler._execute_tests_streaming(test_script, failed_tests=failed_tests, extra_args=extra_args, project=project)
         passed: bool = compute_tests_passed(rc, clean_out, test_script)
         with handler._test_lock:
-            artifacts = list(handler._live_test_state.get("artifacts", []))
-            handler._live_test_state.update({"running": False, "passed": passed, "output": clean_out, "uncovered": uncovered_out if passed else "", "error": ""})
+            artifacts = list(st.get("artifacts", []))
+            st.update({"running": False, "passed": passed, "output": clean_out, "uncovered": uncovered_out if passed else "", "error": ""})
         handler._send_json(200, {"ok": True, "passed": passed, "returncode": rc, "output": clean_out, "uncovered": uncovered_out if passed else "", "artifacts": artifacts})
     except subprocess.TimeoutExpired:
         with handler._test_lock:
-            handler._live_test_state.update({"running": False, "passed": False, "error": "Délai dépassé (180s) pendant les tests."})
+            st.update({"running": False, "passed": False, "error": "Délai dépassé (180s) pendant les tests."})
         handler._send_json(504, {"ok": False, "error": "Délai dépassé (180s) pendant les tests."})
     except Exception as exc:
         with handler._test_lock:
-            handler._live_test_state.update({"running": False, "passed": False, "error": str(exc)})
+            st.update({"running": False, "passed": False, "error": str(exc)})
         handler._send_json(500, {"ok": False, "error": str(exc)})
 
 
@@ -60,7 +61,7 @@ def handle_run_tests_route(handler: Any, async_mode: bool) -> None:
     if not os.path.isfile(test_script):
         handler._send_json(404, {"ok": False, "error": f"Lanceur introuvable : {test_script}"})
         return
-    if not handler._test_mgr.try_begin():
+    if not handler._test_mgr.try_begin(project=project):
         handler._send_json(409, {"ok": False, "error": "Une exécution de tests est déjà en cours."})
         return
     if async_mode:

@@ -48,7 +48,6 @@ class GmcBgMessageRouter {
     }
     return response;
   }
-
   /** Exécute une requête POST JSON authentifiée vers le serveur local. */
   async postJson(endpoint, bodyObj, timeoutMs = 15000, errFallback = "Erreur serveur.") {
     try {
@@ -65,6 +64,7 @@ class GmcBgMessageRouter {
       return { ok: false, error: errFallback + " (" + (err?.message || "réseau") + ")" };
     }
   }
+
   /** Exécute une requête GET JSON authentifiée vers le serveur local. */
   async getJson(endpoint, timeoutMs = 10000, errFallback = "Erreur lecture.") {
     try {
@@ -88,13 +88,13 @@ class GmcBgMessageRouter {
     const proj = await this.svc.getActiveProject(explicitProject);
     return this.postJson(path, { ...body, project: proj }, timeoutMs, errMsg);
   }
-
   /** Construit la charge utile JSON des requêtes d'exécution de tests. */
-  async buildTestRequestBody(failedTests = [], extraArgs = []) {
+  async buildTestRequestBody(failedTests = [], extraArgs = [], explicitProject = null) {
     const stored = await chrome.storage.local.get(["savedTestRunner", "activeWorkspaceProject"]);
+    const proj = await this.svc.getActiveProject(explicitProject ?? stored.activeWorkspaceProject);
     const body = {
       test_runner: (stored.savedTestRunner || "").trim(),
-      project: (stored.activeWorkspaceProject || "").trim()
+      project: proj
     };
     if (Array.isArray(failedTests) && failedTests.length > 0) body.failed_tests = failedTests;
     if (Array.isArray(extraArgs) && extraArgs.length > 0) body.extra_args = extraArgs;
@@ -102,8 +102,8 @@ class GmcBgMessageRouter {
   }
 
   /** Récupère les arguments CLI du script de tests actif. */
-  async getTestRunnerArgs() {
-    const body = await this.buildTestRequestBody();
+  async getTestRunnerArgs(explicitProject = null) {
+    const body = await this.buildTestRequestBody([], [], explicitProject);
     const params = [
       body.test_runner && "test_runner=" + encodeURIComponent(body.test_runner),
       body.project && "project=" + encodeURIComponent(body.project)
@@ -112,8 +112,9 @@ class GmcBgMessageRouter {
   }
 
   /** Exécute les tests de manière synchrone et insère le rapport dans l'onglet actif. */
-  async runTests(injectIntoActiveTab = true, failedTests = [], extraArgs = []) {
-    const result = await this.postJson("/run-tests", await this.buildTestRequestBody(failedTests, extraArgs), 185000);
+  async runTests(injectIntoActiveTab = true, failedTests = [], extraArgs = [], explicitProject = null) {
+    const body = await this.buildTestRequestBody(failedTests, extraArgs, explicitProject);
+    const result = await this.postJson("/run-tests", body, 185000);
     if (result?.ok && result.output && injectIntoActiveTab) {
       const activeTab = (await chrome.tabs.query({ active: true, currentWindow: true }))?.at(0);
       if (activeTab?.id) {
@@ -137,12 +138,16 @@ class GmcBgMessageRouter {
   /** Enregistre la configuration de diagnostic dans chrome.storage.local. */
   async saveDiagConfig(msg) {
     const cleanRoot = String(msg.savedRootDir || msg.rootDir || "").trim();
+    const rawTimeout = msg.browserCloseTimeoutSec;
+    const timeoutVal = rawTimeout !== undefined && rawTimeout !== null && Number.isFinite(Number(rawTimeout))
+      ? Math.max(0, Number(rawTimeout))
+      : 60;
     const updates = {
       ...(cleanRoot && cleanRoot !== "." ? { savedRootDir: cleanRoot } : {}),
       savedTestRunner: String(msg.testRunner || "").trim(), savedExtraArgs: String(msg.extraArgs || "").trim(),
       customBaseUrl: String(msg.customBaseUrl || "").trim(), autoStartWatcher: msg.autoStartWatcher !== false,
-      autoFixPrompt: String(msg.autoFixPrompt || "").trim(), diagHost: String(msg.diagHost || "127.0.0.1").trim(),
-      diagPort: Number(msg.diagPort) || 18765
+      autoFixPrompt: String(msg.autoFixPrompt || "").trim(), browserCloseTimeoutSec: timeoutVal,
+      diagHost: String(msg.diagHost || "127.0.0.1").trim(), diagPort: Number(msg.diagPort) || 18765
     };
     await chrome.storage.local.set(updates);
     return { ok: true, state: await this.svc.checkStatus(true) };
@@ -153,11 +158,11 @@ class GmcBgMessageRouter {
     const enc = encodeURIComponent;
     const todoFile = typeof message.file === "string" && message.file.trim() ? "?file=" + enc(message.file.trim()) : "";
     return {
-      GET_STATUS: () => this.svc.checkStatus(false),
-      REFRESH_STATUS: () => this.svc.checkStatus(true),
-      SET_ACTIVE_PROJECT: async () => { await chrome.storage.local.set({ activeWorkspaceProject: String(message.project || "").trim() }); return this.svc.checkStatus(true); },
-      SET_PROJECT: async () => { await chrome.storage.local.set({ activeWorkspaceProject: String(message.project || "").trim() }); return this.svc.checkStatus(true); },
-      START_WATCHER: () => { this.pushLocalEvent("START", "Démarrage demandé"); return this.svc.startWatcher(message.targetDir || ".", message.extraArgs); },
+      GET_STATUS: () => this.svc.checkStatus(false, msgProj),
+      REFRESH_STATUS: () => this.svc.checkStatus(true, msgProj),
+      SET_ACTIVE_PROJECT: async () => { await chrome.storage.local.set({ activeWorkspaceProject: String(message.project || "").trim() }); return this.svc.checkStatus(true, msgProj); },
+      SET_PROJECT: async () => { await chrome.storage.local.set({ activeWorkspaceProject: String(message.project || "").trim() }); return this.svc.checkStatus(true, msgProj); },
+      START_WATCHER: () => { this.pushLocalEvent("START", "Démarrage demandé"); return this.svc.startWatcher(message.targetDir || ".", message.extraArgs, message.browserCloseTimeoutSec); },
       STOP_WATCHER: () => { this.pushLocalEvent("STOP", "Arrêt demandé"); return this.svc.stopWatcher(); },
       GET_ACTIVITY_LOG: () => this.fetchActivityLog(Boolean(message.clear)),
       SAVE_DIAG_CONFIG: () => this.saveDiagConfig(message),
@@ -179,6 +184,7 @@ class GmcBgMessageRouter {
       RESOLVE_REQUESTED_FILES: () => this.postWithProject("/resolve-requested-files", { paths: Array.isArray(message.paths) ? message.paths : [], include_tests: Boolean(message.includeTests) }, 10000, "Résolution fichiers KO.", msgProj)
     };
   }
+
   /** Construit les routes liées à l'export, Git, aux tests et au build de package. */
   buildWorkflowRoutes(message, msgProj) {
     const enc = encodeURIComponent;
@@ -188,11 +194,11 @@ class GmcBgMessageRouter {
     const prevQuery = prevParams.length ? "?" + prevParams.join("&") : "";
     const exportBody = { mode: message.mode || "full", subpaths: subList, ...(hasExtras ? { extras: message.extras } : {}) };
     return {
-      GET_TEST_RUNNER_ARGS: () => this.getTestRunnerArgs(),
+      GET_TEST_RUNNER_ARGS: () => this.getTestRunnerArgs(msgProj),
       BUILD_PACKAGE: () => this.postWithProject("/build-package", {}, 185000, "Erreur build_package.py", msgProj),
       START_BUILD_PACKAGE: () => this.postWithProject("/build-package-start", {}, 10000, "Démarrage build KO.", msgProj),
-      POLL_BUILD_STREAM: () => this.getJson("/build-stream?offset=" + Number(message.offset || 0), 5000, "Flux KO."),
-      STOP_BUILD_PACKAGE: () => this.postJson("/build-package-stop", {}, 8000, "Arrêt build KO."),
+      POLL_BUILD_STREAM: () => this.getJson(this.svc.appendProjectQuery("/build-stream?offset=" + Number(message.offset || 0), msgProj || ""), 5000, "Flux KO."),
+      STOP_BUILD_PACKAGE: () => this.postWithProject("/build-package-stop", {}, 8000, "Arrêt build KO.", msgProj),
       EXPORT_FOLDERS: () => this.getWithProject("/export-folders", msgProj),
       EXPORT_PREVIEW: () => this.getWithProject("/export-preview" + prevQuery, msgProj),
       EXPORT_PROJECT: () => this.postWithProject("/export-project", exportBody, 65000, "Erreur export.", msgProj),
@@ -201,10 +207,10 @@ class GmcBgMessageRouter {
       GIT_COMMIT_CONTEXT: () => this.postWithProject("/git-commit-context", { files: Array.isArray(message.files) ? message.files : [] }, 25000, "Erreur contexte commit.", msgProj),
       GIT_REPAIR_AND_READ: () => this.postWithProject("/git-repair-and-read", { files: Array.isArray(message.files) ? message.files : [] }, 20000, "Erreur réparation URLs.", msgProj),
       GIT_COMMIT: () => this.postWithProject("/git-commit", { action: "commit", message: message.message || "", files: Array.isArray(message.files) ? message.files : [] }, 30000, "Erreur commit.", msgProj),
-      POLL_TEST_STREAM: () => this.getJson("/test-stream?offset=" + Number(message.offset || 0), 5000, "Flux KO."),
-      STOP_PROJECT_TESTS: () => this.postJson("/run-tests-stop", {}, 8000, "Arrêt tests KO."),
-      RUN_PROJECT_TESTS: () => this.runTests(message.injectIntoActiveTab !== false, message.failedTests || [], message.extraArgs || []),
-      START_PROJECT_TESTS: async () => this.postJson("/run-tests-start", await this.buildTestRequestBody(message.failedTests, message.extraArgs), 10000),
+      POLL_TEST_STREAM: () => this.getJson(this.svc.appendProjectQuery("/test-stream?offset=" + Number(message.offset || 0), msgProj || ""), 5000, "Flux KO."),
+      STOP_PROJECT_TESTS: () => this.postWithProject("/run-tests-stop", {}, 8000, "Arrêt tests KO.", msgProj),
+      RUN_PROJECT_TESTS: () => this.runTests(message.injectIntoActiveTab !== false, message.failedTests || [], message.extraArgs || [], msgProj),
+      START_PROJECT_TESTS: async () => this.postJson("/run-tests-start", await this.buildTestRequestBody(message.failedTests, message.extraArgs, msgProj), 10000),
       GIT_PUSH: () => this.postWithProject("/git-push", { remote: message.remote || "origin", branch: message.branch || "HEAD" }, 65000, "Erreur git push.", msgProj),
       JOURNAL_ENTRY: () => this.postWithProject("/journal-entry", { entry: message.entry || "" }, 15000, "Erreur insertion journal.", msgProj)
     };

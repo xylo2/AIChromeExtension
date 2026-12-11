@@ -12,7 +12,7 @@ class WatcherPopupController {
     this.view = window.GmcPopupView
       ? new window.GmcPopupView([
         "rootDirInput", "customBaseUrl", "testRunner", "extraArgsInput",
-        "autoFixPrompt", "diagHost", "diagPort"
+        "autoFixPrompt", "browserCloseTimeoutInput", "diagHost", "diagPort"
       ])
       : null;
   }
@@ -35,6 +35,13 @@ class WatcherPopupController {
   /** Retourne le répertoire racine saisi dans le champ (défaut '.'). */
   getConfiguredRootDir() {
     return (this.el("rootDirInput")?.value || "").trim() || ".";
+  }
+
+  /** Retourne le délai d'arrêt navigateur saisi en secondes (défaut 60). */
+  getConfiguredBrowserCloseTimeout() {
+    const raw = this.el("browserCloseTimeoutInput")?.value;
+    const parsed = Number(raw);
+    return Number.isFinite(parsed) && parsed >= 0 ? parsed : 60;
   }
 
   /** Met à jour l'aperçu de commande CLI si présent dans le DOM. */
@@ -74,7 +81,10 @@ class WatcherPopupController {
   loadStoredConfig(state) {
     if (this.configLoaded) return;
     this.configLoaded = true;
-    const keys = ["customRootDir", "customBaseUrl", "savedTestRunner", "savedExtraArgs", "autoFixPrompt", "autoStartWatcher", "diagHost", "diagPort"];
+    const keys = [
+      "customRootDir", "customBaseUrl", "savedTestRunner", "savedExtraArgs",
+      "autoFixPrompt", "autoStartWatcher", "browserCloseTimeoutSec", "diagHost", "diagPort"
+    ];
     chrome.storage?.local?.get?.(keys, (cfg) => {
       if (this.el("rootDirInput")) this.el("rootDirInput").value = cfg?.customRootDir || "";
       if (this.el("customBaseUrl")) this.el("customBaseUrl").value = cfg?.customBaseUrl || "";
@@ -82,6 +92,7 @@ class WatcherPopupController {
       if (this.el("extraArgsInput")) this.el("extraArgsInput").value = cfg?.savedExtraArgs || "";
       if (this.el("autoFixPrompt")) this.el("autoFixPrompt").value = cfg?.autoFixPrompt || "";
       if (this.el("autoStartWatcher")) this.el("autoStartWatcher").checked = cfg?.autoStartWatcher !== false;
+      if (this.el("browserCloseTimeoutInput")) this.el("browserCloseTimeoutInput").value = String(cfg?.browserCloseTimeoutSec ?? 60);
       if (this.el("diagHost")) this.el("diagHost").value = cfg?.diagHost || "127.0.0.1";
       if (this.el("diagPort")) this.el("diagPort").value = String(cfg?.diagPort || 18765);
       this.updatePreviewCommand();
@@ -102,6 +113,7 @@ class WatcherPopupController {
     if (this.el("errText") && state.lastError !== undefined) this.el("errText").textContent = state.lastError || "";
     this.loadStoredConfig(state);
   }
+
   /** Déclenche le démarrage ou l'arrêt du watcher depuis la popup. */
   bindLifecycleButtons() {
     this.el("startBtn")?.addEventListener("click", () => {
@@ -109,9 +121,10 @@ class WatcherPopupController {
       if (startBtn) startBtn.disabled = true;
       if (errText) errText.textContent = "Démarrage en cours...";
       const targetDir = this.getConfiguredRootDir();
-      chrome.storage?.local?.set?.({ customRootDir: targetDir === "." ? "" : targetDir });
+      const browserCloseTimeoutSec = this.getConfiguredBrowserCloseTimeout();
+      chrome.storage?.local?.set?.({ customRootDir: targetDir === "." ? "" : targetDir, browserCloseTimeoutSec });
       const extraArgs = (this.el("extraArgsInput")?.value || "").trim();
-      this.sendMsg({ type: "START_WATCHER", targetDir, extraArgs }, (res) => {
+      this.sendMsg({ type: "START_WATCHER", targetDir, extraArgs, browserCloseTimeoutSec }, (res) => {
         if (res?.state) this.render(res.state);
         else if (startBtn) startBtn.disabled = false;
         if (errText) errText.textContent = res?.ok ? "" : (res?.error || "Échec du démarrage.");
@@ -141,12 +154,13 @@ class WatcherPopupController {
       const btn = this.el("saveDiagBtn"), errText = this.el("errText");
       if (btn) btn.disabled = true;
       const targetDir = this.getConfiguredRootDir();
-      chrome.storage?.local?.set?.({ customRootDir: targetDir === "." ? "" : targetDir });
+      const browserCloseTimeoutSec = this.getConfiguredBrowserCloseTimeout();
+      chrome.storage?.local?.set?.({ customRootDir: targetDir === "." ? "" : targetDir, browserCloseTimeoutSec });
       this.sendMsg({
         type: "SAVE_DIAG_CONFIG", savedRootDir: targetDir, customBaseUrl: this.el("customBaseUrl")?.value || "",
         testRunner: this.el("testRunner")?.value || "", extraArgs: this.el("extraArgsInput")?.value || "",
         autoFixPrompt: this.el("autoFixPrompt")?.value || "", autoStartWatcher: this.el("autoStartWatcher") ? this.el("autoStartWatcher").checked : true,
-        diagHost: this.el("diagHost")?.value || "127.0.0.1", diagPort: Number(this.el("diagPort")?.value) || 18765
+        browserCloseTimeoutSec, diagHost: this.el("diagHost")?.value || "127.0.0.1", diagPort: Number(this.el("diagPort")?.value) || 18765
       }, (res) => {
         if (btn) btn.disabled = false;
         if (res?.state) this.render(res.state);

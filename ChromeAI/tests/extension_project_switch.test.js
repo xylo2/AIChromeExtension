@@ -67,8 +67,10 @@ test("WatcherBackgroundService propage activeWorkspaceProject sur Status, Git, E
   assert.equal(switched.activeProject, "tools");
   assert.ok(fetchedCalls.at(-1).url.includes("project=tools"));
 });
-test("content.js peuple le sélecteur .gmc-project-select avec la racine et les projets détectés", () => {
+test("content.js isole le projet actif par onglet via sessionStorage sans écraser les autres onglets (5.8)", () => {
   const createdNodes = [];
+  const sentMsgs = [];
+  const sessionStore = new Map([["gmcTabActiveProject", "AnonVault"]]);
   const makeNode = (tag = "DIV") => {
     const node = {
       tagName: String(tag).toUpperCase(), className: "", textContent: "", title: "",
@@ -91,6 +93,10 @@ test("content.js peuple le sélecteur .gmc-project-select avec la racine et les 
   };
   const hostName = ["www", "google", "com"].join(".");
   const sandbox = {
+    sessionStorage: {
+      getItem: (k) => (sessionStore.has(k) ? sessionStore.get(k) : null),
+      setItem: (k, v) => sessionStore.set(k, String(v))
+    },
     window: { location: { hostname: hostName, href: "https://" + hostName + "/search?udm=50" }, addEventListener() {} },
     document: { hidden: false, body: makeNode("BODY"), createElement: makeNode, querySelector: () => null, querySelectorAll: () => [], addEventListener() {} },
     MutationObserver: class { observe() {} disconnect() {} },
@@ -99,17 +105,18 @@ test("content.js peuple le sélecteur .gmc-project-select avec la racine et les 
       runtime: {
         id: "ext-select", lastError: null, onMessage: { addListener() {} },
         sendMessage(msg, cb) {
-          if (msg.type === "REFRESH_STATUS") cb({ running: true, targetDir: "C:\\git", activeProject: "tools" });
-          else if (msg.type === "LIST_WORKSPACE_PROJECTS") cb({ ok: true, projects: ["AudioTranscriber", "tools"] });
+          sentMsgs.push(msg);
+          if (msg.type === "REFRESH_STATUS") cb({ running: true, targetDir: "C:\\git", activeProject: msg.project || "tools" });
+          else if (msg.type === "LIST_WORKSPACE_PROJECTS") cb({ ok: true, projects: ["AnonVault", "tools"] });
         }
       },
-      storage: { onChanged: { addListener() {} }, local: { get(_k, cb) { cb?.({}); } } }
+      storage: { onChanged: { addListener() {} }, local: { get(_k, cb) { cb?.({ watchClipboardState: { running: true, activeProject: "tools" } }); } } }
     }
   };
   vm.createContext(sandbox);
   sandbox.window.GmcSpillDetector = class {};
   sandbox.window.GmcChatInjector = class { findChatInputElement() { return null; } };
-  sandbox.window.GmcGitPanelManager = class { scanCommitBlocks() {} };
+  sandbox.window.GmcGitPanelManager = class { scanCommitBlocks() {} close() {} };
   sandbox.window.GmcSvgPreviewManager = class { scanStandaloneBlocks() {} };
   sandbox.window.GmcTestActionsController = class { constructor() { this.panel = { isRunning: false }; } invalidateOnNewFiles() {} renderCoverageIndicator() {} hasPendingFailure() { return false; } getFailedTests() { return []; } };
   sandbox.window.GmcCodeBlockManager = class { getUnpurgedCount() { return 0; } scan() {} };
@@ -119,6 +126,7 @@ test("content.js peuple le sélecteur .gmc-project-select avec la racine et les 
 
   const selectEl = createdNodes.find((n) => n.tagName === "SELECT");
   assert.ok(selectEl);
-  assert.equal(selectEl.value, "tools");
-  assert.equal(selectEl.children.map((o) => o.value).join(","), ",AudioTranscriber,tools");
+  assert.equal(selectEl.value, "AnonVault");
+  assert.equal(sentMsgs.some((m) => m.type === "REFRESH_STATUS" && m.project === "AnonVault"), true);
+  assert.equal(sentMsgs.some((m) => m.type === "SET_ACTIVE_PROJECT"), false);
 });

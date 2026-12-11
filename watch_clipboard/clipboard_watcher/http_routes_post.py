@@ -14,6 +14,7 @@ from clipboard_watcher.http_routes_tests import handle_run_tests_route
 from clipboard_watcher.journal_api import apply_journal_entry_to_file
 from clipboard_watcher.todo_api import write_project_todo
 
+
 def _force_shutdown_process() -> None:
     """Force la sortie immédiate et propre du démon pour libérer le port HTTP."""
     try:
@@ -22,21 +23,25 @@ def _force_shutdown_process() -> None:
         pass
     os._exit(0)
 
+
 def _handle_post_build_or_export(handler: Any, path: str) -> bool:
     """Traite les routes POST liées au build de package et à l'export projet."""
     if path == "/build-package":
         body_b = handler._read_json_body()
-        ok_b, out_or_err, code_b = PackageBuildRunner(handler._resolve_project_dir(str(body_b.get("project", "")).strip()), handler._is_within_allowed_roots).run_build()
+        proj_b: str = str(body_b.get("project", "")).strip()
+        ok_b, out_or_err, code_b = PackageBuildRunner(handler._resolve_project_dir(proj_b), handler._is_within_allowed_roots, project=proj_b).run_build()
         handler._send_json(code_b, {"ok": True, "output": out_or_err} if ok_b else {"ok": False, "error": out_or_err})
         return True
     if path == "/build-package-start":
         body_bs = handler._read_json_body()
-        ok_bs, err_bs, code_bs = PackageBuildRunner(handler._resolve_project_dir(str(body_bs.get("project", "")).strip()), handler._is_within_allowed_roots).start_streaming()
+        proj_bs: str = str(body_bs.get("project", "")).strip()
+        ok_bs, err_bs, code_bs = PackageBuildRunner(handler._resolve_project_dir(proj_bs), handler._is_within_allowed_roots, project=proj_bs).start_streaming()
         handler._send_json(code_bs, {"ok": True, "started": True} if ok_bs else {"ok": False, "error": err_bs})
         return True
     if path == "/build-package-stop":
-        handler._drain_unread_body()
-        ok_st, msg_st = PackageBuildRunner.stop_build()
+        body_st = handler._read_json_body()
+        proj_st: str = str(body_st.get("project", "")).strip()
+        ok_st, msg_st = PackageBuildRunner.stop_build(project=proj_st)
         handler._send_json(200 if ok_st else 409, {"ok": ok_st, "stopped": ok_st, "message": msg_st} if ok_st else {"ok": False, "error": msg_st})
         return True
     if path == "/export-project":
@@ -62,6 +67,7 @@ def _handle_journal_entry_route(handler: Any) -> bool:
     ok_j, meta_j, err_j = apply_journal_entry_to_file(j_path, raw_entry)
     handler._send_json(200 if ok_j else 400, {"ok": True, **meta_j} if ok_j else {"ok": False, "error": err_j})
     return True
+
 
 def _handle_post_git(handler: Any, path: str) -> bool:
     """Traite les routes POST liées aux opérations Git (diff, contexte commit, commit, push)."""
@@ -117,6 +123,7 @@ def _handle_restore_or_lock(handler: Any, path: str) -> bool:
     handler._send_json(200 if ok_op else 400, {"ok": ok_op, "locked": locked_state, "message": msg_op, "error": "" if ok_op else msg_op, "last_event": getattr(asm, "last_event", None), "recent_events": list(getattr(asm, "recent_events", [])), "prev_files": prev_files, "locked_files": locked_files, "staged_files": staged_files})
     return True
 
+
 def _handle_post_file_event(handler: Any, path: str) -> bool:
     """Traite la sauvegarde TODO, la restauration/verrou, la résolution IA et reset/ignore."""
     if _handle_restore_or_lock(handler, path):
@@ -153,6 +160,7 @@ def _handle_post_file_event(handler: Any, path: str) -> bool:
     handler._send_json(200, {"ok": True, "last_event": getattr(handler.assembler_ref, "last_event", None), "recent_events": list(getattr(handler.assembler_ref, "recent_events", []))})
     return True
 
+
 def handle_post_request(handler: Any) -> None:
     """Traite les routes HTTP POST (arrêt, build, export, git, suivi, todo et tests)."""
     if not handler._is_authorized():
@@ -168,8 +176,9 @@ def handle_post_request(handler: Any) -> None:
     if _handle_post_build_or_export(handler, path) or _handle_post_git(handler, path) or _handle_post_file_event(handler, path):
         return
     if path == "/run-tests-stop":
-        handler._drain_unread_body()
-        ok_st, msg_st = handler._test_mgr.stop()
+        body_ts = handler._read_json_body()
+        proj_ts: str = str(body_ts.get("project", "")).strip()
+        ok_st, msg_st = handler._test_mgr.stop(project=proj_ts)
         handler._send_json(200 if ok_st else 409, {"ok": ok_st, "stopped": ok_st, "message": msg_st} if ok_st else {"ok": False, "error": msg_st})
         return
     if path in ("/run-tests", "/run-tests-start"):

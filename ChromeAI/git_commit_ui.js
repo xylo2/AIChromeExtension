@@ -105,6 +105,7 @@ class GitCommitUiHelper {
     url.pathname = "/"; url.search = ""; url.hash = "";
     return url.toString();
   }
+
   /** Formate la date et l'heure locale au format AAAA-MM-JJ HH:MM. */
   formatSessionTimestamp(dateObj = new Date()) {
     const pad = (n) => String(n).padStart(2, "0");
@@ -158,7 +159,8 @@ class GitCommitUiHelper {
       this.preserveScroll(bar, () => {
         pushBtn.disabled = true; pushBtn.classList.remove("state-fail", "state-pass"); pushBtn.textContent = "⏳ Push en cours...";
       });
-      this.sendRuntimeSafe({ type: "GIT_PUSH", remote: "origin", branch: "HEAD" }, async (res) => {
+      const proj = String(manager?.activeProject || "").trim();
+      this.sendRuntimeSafe({ type: "GIT_PUSH", project: proj, remote: "origin", branch: "HEAD" }, async (res) => {
         if (res?.ok) {
           this.preserveScroll(bar, () => {
             pushBtn.textContent = "✅ Push origin OK"; pushBtn.title = res.output || "Push effectué"; pushBtn.classList.add("state-pass");

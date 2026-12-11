@@ -43,8 +43,6 @@ def is_bare_windowsapps_alias(exe_path: str) -> bool:
     """Indique si le chemin pointe vers un alias brut du dossier WindowsApps."""
     norm: str = os.path.normcase(os.path.normpath(exe_path))
     return os.path.basename(os.path.dirname(norm)) == "windowsapps"
-
-
 def _find_venv_python(project_dir: Optional[str]) -> Optional[str]:
     """Recherche un environnement virtuel .venv local ou parent."""
     if not project_dir:
@@ -60,6 +58,8 @@ def _find_venv_python(project_dir: Optional[str]) -> Optional[str]:
             break
         curr = parent
     return None
+
+
 def _search_windows_python_in_env_and_dirs() -> Optional[str]:
     """Recherche python.exe dans le PATH et les répertoires standards Windows."""
     for entry in os.environ.get("PATH", "").split(os.pathsep):
@@ -79,8 +79,6 @@ def _search_windows_python_in_env_and_dirs() -> Optional[str]:
             if os.path.isfile(match):
                 return match
     return None
-
-
 def resolve_python_executable(project_dir: Optional[str] = None) -> str:
     """Résout le chemin vers un exécutable Python console fonctionnel sous Windows/Unix."""
     if os.name != "nt":
@@ -134,8 +132,6 @@ def _read_win32_process_tree() -> Dict[int, Tuple[int, str]]:
     finally:
         kernel32.CloseHandle(snap)
     return procs
-
-
 def detect_parent_browser_executable(browser_names: Tuple[str, ...]) -> str:
     """Remonte l'arbre des processus parents Win32 pour identifier le navigateur hôte."""
     if os.name != "nt":
@@ -183,14 +179,21 @@ def probe_healthy_watcher(port: int, tokens: List[str], timeout_sec: float = 2.5
         except Exception:
             continue
     return False
-def kill_stale_watcher_processes(script_name: str = "watch_clipboard.py") -> None:
-    """Termine sous Windows les processus Python résiduels exécutant watch_clipboard.py."""
+
+
+def kill_stale_watcher_processes(script_name: str = "watch_clipboard.py", port: Optional[int] = None) -> None:
+    """Termine sous Windows les processus Python résiduels ciblant le même port."""
     if os.name != "nt" or os.environ.get("WATCH_CLIPBOARD_SKIP_STOP") == "1":
         return
     no_win: int = getattr(subprocess, "CREATE_NO_WINDOW", 0x08000000)
+    port_clause: str = (
+        f" -and ($_.CommandLine -notlike '*--port *' -or $_.CommandLine -like '*--port {port}*')"
+        if port in (None, 18765)
+        else f" -and $_.CommandLine -like '*--port {port}*'"
+    )
     ps_cmd: str = (
         f"Get-CimInstance Win32_Process -Filter \"Name='python.exe' OR Name='pythonw.exe'\" | "
-        f"Where-Object {{ $_.ProcessId -ne {os.getpid()} -and $_.CommandLine -like '*{script_name}*' }} | "
+        f"Where-Object {{ $_.ProcessId -ne {os.getpid()} -and $_.CommandLine -like '*{script_name}*' {port_clause} }} | "
         f"ForEach-Object {{ Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }}"
     )
     try:
@@ -217,7 +220,7 @@ def stop_local_watcher_http(port: int, tokens: List[str]) -> None:
         deadline: float = time.monotonic() + 2.5
         while time.monotonic() < deadline and is_local_port_open(port):
             time.sleep(0.05)
-    kill_stale_watcher_processes()
+    kill_stale_watcher_processes(port=port)
 
 
 def _confirm_browser_closed(browser_exe: str, is_running_fn: Callable[[str], bool], recheck_delay: float = 0.4) -> bool:

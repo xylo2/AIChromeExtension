@@ -41,7 +41,7 @@ class ContentEventsController {
       this.ctx.clearCommitMsgFlag?.();
     };
     if (typeof gitManager?.requestCommitMessageWithContext === "function") {
-      gitManager.requestCommitMessageWithContext(sendBgMessage, onPrepared);
+      gitManager.requestCommitMessageWithContext(sendBgMessage, onPrepared, this.getSelectedProject());
       return;
     }
     const msgPrompt = gitManager.buildCommitMessageOnlyPrompt();
@@ -90,18 +90,20 @@ class ContentEventsController {
     window.location.href = this.ctx.gitManager?.uiHelper?.buildFreshChatUrl ? this.ctx.gitManager.uiHelper.buildFreshChatUrl(window.location.href) : "/search?udm=50";
   }
 
-  /** Bascule le projet actif et réinitialise l'état des tests et du commit. */
+  /** Bascule le projet actif isolément pour cet onglet sans écraser les autres onglets. */
   switchActiveProject(nextProject) {
     const { testActions, gitManager, exportMenu, todoPanel, promptTemplates, sendBgMessage, clearCommitMsgFlag, updateIndicators } = this.ctx;
     const cleanProj = String(nextProject || "").trim();
+    this.ctx.persistTabProject?.(cleanProj);
     if (testActions) {
       Object.assign(testActions, { lastFailedTests: [], lastTestsPassed: false, lastPassedEventSnapshot: null, lastUncoveredReport: "", lastCoveragePercent: null, lastFailureReport: "" });
       testActions.panel?.close?.(); testActions.argsMenu?.close?.(); testActions.resetTestsButton?.();
     }
     gitManager?.close?.(); exportMenu?.close?.(); todoPanel?.close?.(); promptTemplates?.closeMenu?.(); clearCommitMsgFlag?.();
     promptTemplates?.syncFromServer?.(cleanProj);
-    sendBgMessage({ type: "SET_ACTIVE_PROJECT", project: cleanProj }, (st) => {
-      if (st) this.handleStateUpdate(st); else updateIndicators?.();
+    sendBgMessage({ type: "REFRESH_STATUS", project: cleanProj }, (st) => {
+      if (st) this.handleStateUpdate({ ...st, activeProject: cleanProj });
+      else { this.ctx.setWatcherState?.({ ...(this.ctx.getWatcherState?.() || {}), activeProject: cleanProj }); updateIndicators?.(); }
     });
   }
   /** Ouvre ou ferme la popin TODO.md à onglets pour le projet sélectionné. */
@@ -149,10 +151,10 @@ class ContentEventsController {
   /** Ouvre ou ferme le menu d'export du projet sélectionné. */
   openExportMenu() {
     const { exportMenu, sendBgMessage, triggerProjectExport } = this.ctx;
+    const proj = this.getSelectedProject();
     if (!exportMenu) { triggerProjectExport("full", []); return; }
     if (exportMenu.menuEl) { exportMenu.close(); return; }
-    const proj = this.getSelectedProject();
-    sendBgMessage({ type: "EXPORT_FOLDERS" }, (res) => exportMenu.toggle((m, sub, ext) => triggerProjectExport(m, sub, ext), res?.folders || [], proj, res?.extras || []));
+    sendBgMessage({ type: "EXPORT_FOLDERS", project: proj }, (res) => exportMenu.toggle((m, sub, ext) => triggerProjectExport(m, sub, ext), res?.folders || [], proj, res?.extras || []));
   }
   /** Affiche une alerte avec la commande d'enregistrement Native Messaging en cas d'échec. */
   static showStartErrorDialog(reply) {
@@ -183,8 +185,8 @@ class ContentEventsController {
     const { els, sendBgMessage } = this.ctx;
     if (this.ctx.getWatcherState()?.running || this.ctx.isStarting()) return;
     this.auto?.enableAutoFixOnStart(); this.ctx.setStarting(true); els.statusPill.textContent = "⏳ Démarrage...";
-    chrome.storage?.local?.get?.(["savedExtraArgs"], (res) => {
-      sendBgMessage({ type: "START_WATCHER", targetDir: ".", extraArgs: (res?.savedExtraArgs || "").trim() }, (reply) => {
+    chrome.storage?.local?.get?.(["savedExtraArgs", "browserCloseTimeoutSec"], (res) => {
+      sendBgMessage({ type: "START_WATCHER", targetDir: ".", extraArgs: (res?.savedExtraArgs || "").trim(), browserCloseTimeoutSec: res?.browserCloseTimeoutSec }, (reply) => {
         this.ctx.setStarting(false);
         if (reply?.state) this.handleStateUpdate(reply.state); else this.ctx.updateIndicators();
         if (!reply?.ok || (reply?.state && !reply.state.running)) ContentEventsController.showStartErrorDialog(reply || {});

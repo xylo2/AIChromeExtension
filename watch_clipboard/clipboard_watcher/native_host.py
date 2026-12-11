@@ -13,7 +13,10 @@ _PKG_PARENT: str = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 if _PKG_PARENT not in sys.path:
     sys.path.insert(0, _PKG_PARENT)
 
-from clipboard_watcher.browser_monitor import is_process_running  # noqa: E402
+from clipboard_watcher.daemon_guard import (  # noqa: E402
+    append_daemon_error,
+    is_instance_locked,
+)
 from clipboard_watcher.native_host_process import (  # noqa: E402
     build_watcher_command,
     load_session_token,
@@ -27,7 +30,6 @@ from clipboard_watcher.win32_process_helper import (  # noqa: E402
     probe_healthy_watcher,
     resolve_python_executable,
     stop_local_watcher_http,
-    stop_watcher_after_pipe_eof,
 )
 
 
@@ -52,6 +54,7 @@ class NativeMessagingHost:
         native_dir: str = os.path.join(os.path.dirname(self.script_path), ".native_host")
         self.token_cache_path: str = os.path.join(native_dir, "session_token.txt")
         self.stderr_log_path: str = os.path.join(native_dir, "watch_clipboard_stderr.log")
+        self.lock_file_path: str = os.path.join(native_dir, "watcher_18765.lock")
     def _resolve_python_executable(self) -> str:
         """Résout l'exécutable Python console adapté à l'environnement."""
         return resolve_python_executable(project_dir=os.path.dirname(self.script_path))
@@ -69,7 +72,9 @@ class NativeMessagingHost:
         return load_session_token(self.token_cache_path)
 
     def _is_healthy_instance_running(self, port: int = 18765) -> bool:
-        """Vérifie si un serveur watch_clipboard actif répond déjà sur le port local."""
+        """Vérifie si un démon actif détient le verrou ou répond sur /status."""
+        if is_instance_locked(self.lock_file_path):
+            return True
         tok: str = self._load_session_token()
         return probe_healthy_watcher(port, [tok] if tok else [])
 
@@ -105,6 +110,7 @@ class NativeMessagingHost:
             return {"ok": True, "folders": folders, "root_dir": base}
         except OSError as exc:
             return {"ok": False, "folders": [], "root_dir": base, "error": str(exc)}
+
     def _start_watcher_process(self, message: Dict[str, Any]) -> Dict[str, Any]:
         """Démarre watch_clipboard.py en processus détaché sans fenêtre console."""
         if not os.path.isfile(self.script_path):
@@ -118,11 +124,19 @@ class NativeMessagingHost:
         allowed_origin: str = str(message.get("allowed_origin", "")).strip()
         self._save_session_token(api_token)
         cmd: List[str] = self._build_command(target_dir=target_dir, extra_args=str(message.get("extra_args", "")).strip())
-        env: Dict[str, str] = {**os.environ, "PYTHONUTF8": "1", "PYTHONIOENCODING": "utf-8"}
+        env: Dict[str, str] = {
+            **os.environ,
+            "PYTHONUTF8": "1",
+            "PYTHONIOENCODING": "utf-8",
+            "WATCH_CLIPBOARD_LAUNCHED_BY": "extension",
+        }
         if api_token:
             env["WATCH_CLIPBOARD_TOKEN"] = api_token
         if allowed_origin:
             env["WATCH_CLIPBOARD_ORIGIN"] = allowed_origin
+        raw_timeout: Any = message.get("browser_close_timeout_sec")
+        if raw_timeout is not None and str(raw_timeout).strip() != "":
+            env["WATCH_CLIPBOARD_BROWSER_CLOSE_TIMEOUT"] = str(raw_timeout).strip()
         browser_exe: str = self._detect_browser_executable()
         if browser_exe:
             env["WATCH_CLIPBOARD_BROWSER_EXE"] = browser_exe
@@ -168,11 +182,8 @@ class NativeMessagingHost:
         if action == "watch_lifecycle":
             browser_exe: str = self._detect_browser_executable()
             self.send_message({"ok": True, "watching": True, "browser": browser_exe})
-            port, grace = int(msg.get("port", 18765)), float(msg.get("grace_sec", 5.0))
             while sys.stdin.buffer.read(4):
                 pass
-            tok: str = self._load_session_token()
-            stop_watcher_after_pipe_eof(port, [tok] if tok else [], browser_exe, is_process_running, grace_sec=grace)
             return {}
         return {"ok": False, "error": f"Action Native Messaging inconnue : '{action}'"}
 
@@ -186,6 +197,7 @@ class NativeMessagingHost:
             if reply:
                 self.send_message(reply)
         except Exception as exc:
+            append_daemon_error(self.stderr_log_path, "NATIVE_HOST_ERROR", str(exc))
             try:
                 self.send_message({"ok": False, "error": str(exc)})
             except Exception:

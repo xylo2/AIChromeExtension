@@ -11,6 +11,7 @@ class ExportMenuManager {
     this.DEEPSEEK_SAFE_CHUNK_TOKENS = 22000;
     this.GOOGLE_AI_SAFE_CHUNK_TOKENS = 180000;
     this.menuEl = null;
+    this.activeProject = "";
     this.lastPreviewModes = {};
     this.MODES = [
       { id: "skeleton", tone: "safe", label: "🦴 Squelette / Signatures 🟢", hint: "Uniquement les imports et signatures (~85% plus léger)" },
@@ -45,6 +46,7 @@ class ExportMenuManager {
     }
     return [{ filename: filename || "project_export.txt", content: String(content || ""), tokens: this.estimateTextTokens(content), fileCount: 0, part: 1, totalParts: 1 }];
   }
+
   /** Délègue le formatage du badge de volume à GmcExportPromptHelper. */
   formatTokenBadge(info) {
     return window.GmcExportPromptHelper ? window.GmcExportPromptHelper.formatTokenBadge(info) : "";
@@ -65,7 +67,6 @@ class ExportMenuManager {
       this.menuEl = null;
     }
   }
-
   /** Extrait les sous-dossiers et éléments complémentaires cochés. */
   collectSelections(folderCheckboxes, extraCheckboxes) {
     const checked = folderCheckboxes.filter((c) => c.checked).map((c) => c.dataset?.folder || c.getAttribute?.("data-folder") || "");
@@ -88,7 +89,7 @@ class ExportMenuManager {
       btn.textContent = `${item.id === recMode ? "⭐ " : ""}${item.label} (…)`;
     }
     try {
-      chrome.runtime.sendMessage({ type: "EXPORT_PREVIEW", subpaths, ...(extras !== undefined ? { extras } : {}) }, (res) => {
+      chrome.runtime.sendMessage({ type: "EXPORT_PREVIEW", project: this.activeProject, subpaths, ...(extras !== undefined ? { extras } : {}) }, (res) => {
         this.lastPreviewModes = res?.ok && res.modes ? res.modes : {};
         for (const item of this.MODES) {
           const btn = modeBtnsById[item.id];
@@ -185,11 +186,12 @@ class ExportMenuManager {
   /** Ouvre ou ferme le panneau déplaçable de choix d'export. */
   toggle(onSelectMode, folders = [], projectName = "", extrasList = []) {
     if (this.menuEl) { this.close(); return; }
+    this.activeProject = String(projectName || "").trim();
     const panel = document.createElement("div");
     panel.className = "gmc-git-panel gmc-export-menu-panel";
     const header = document.createElement("div");
     header.className = "gmc-git-panel-header";
-    const projBadge = window.GmcPanelDragHelper?.formatProjectBadge ? window.GmcPanelDragHelper.formatProjectBadge(projectName) : ` [${String(projectName || "").trim() || "."}]`;
+    const projBadge = window.GmcPanelDragHelper?.formatProjectBadge ? window.GmcPanelDragHelper.formatProjectBadge(projectName) : ` [${this.activeProject || "."}]`;
     header.textContent = `📦 Périmètre d'export${projBadge} (⭐ = recommandé)`;
     const folderCheckboxes = [], extraCheckboxes = [], modeBtnsById = {};
     const onFilter = () => this.refreshDynamicEstimates(modeBtnsById, folderCheckboxes, extraCheckboxes);

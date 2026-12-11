@@ -1,27 +1,23 @@
-# Commandes pip à exécuter : Aucune dépendance externe requise (bibliothèque standard uniquement)
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright (C) 2026 Utilisateur_A
+"""Chargement typé de la configuration INI de watch_clipboard."""
 
-"""Module config.py."""
 import configparser
 import os
 from typing import List
 
 
 class WatcherConfig:
-    """
-    Charge et expose de manière typée les paramètres techniques depuis config.ini.
-    """
+    """Charge et expose de manière typée les paramètres techniques depuis config.ini."""
 
     def __init__(self, config_path: str = "config.ini") -> None:
-        """
-        Initialise la configuration avec des valeurs par défaut puis charge le fichier INI.
-
-        :param config_path: Chemin vers le fichier de configuration INI.
-        """
+        """Initialise la configuration avec des valeurs par défaut puis charge le fichier INI."""
         self.config_path: str = config_path
         self._parser: configparser.ConfigParser = configparser.ConfigParser()
         self.poll_interval: float = 0.15
         self.clear_on_startup: bool = True
         self.auto_exit_on_browser_close: bool = True
+        self.browser_close_timeout_sec: float = 60.0
         self.max_parts: int = 50
         self.encoding: str = "utf-8"
         self.temp_dir_name: str = ".watch_clipboard"
@@ -33,9 +29,7 @@ class WatcherConfig:
         self._load()
 
     def _load(self) -> None:
-        """
-        Lit le fichier config.ini s'il existe et met à jour les attributs de configuration.
-        """
+        """Lit le fichier config.ini s'il existe et met à jour les attributs."""
         if not os.path.exists(self.config_path):
             return
         self._parser.read(self.config_path, encoding="utf-8")
@@ -45,6 +39,14 @@ class WatcherConfig:
             "watcher",
             "auto_exit_on_browser_close",
             fallback=self.auto_exit_on_browser_close,
+        )
+        self.browser_close_timeout_sec = max(
+            0.0,
+            self._parser.getfloat(
+                "watcher",
+                "browser_close_timeout_sec",
+                fallback=self.browser_close_timeout_sec,
+            ),
         )
         self.max_parts = self._parser.getint("assembler", "max_parts", fallback=self.max_parts)
         self.encoding = self._parser.get("assembler", "encoding", fallback=self.encoding)

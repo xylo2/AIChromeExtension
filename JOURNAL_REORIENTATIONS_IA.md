@@ -45,11 +45,10 @@ Suivi chronologique des sessions de développement assistées par IA sur l'espac
 | **2026-12-07 14:30** | ~110 min | Google AI Mode (Gemini) | `tools` | 7 | 1 | 0 | 1 | 1 | 0 | 0 | 0 | **10** |
 | **2026-12-11 08:10** | ~13 min | Google AI Mode (Gemini) | `tools` | 0 | 3 | 1 | 2 | 0 | 1 | 0 | 0 | **7** |
 | **2026-12-11 12:50** | ~12 min | Google AI Mode (Gemini) | `tools` | 0 | 0 | 0 | 3 | 0 | 1 | 0 | 0 | **4** |
-
 | **2026-12-11 13:48** | ~18 min | Google AI Mode (Gemini) | `tools` | 0 | 1 | 0 | 3 | 0 | 0 | 1 | 0 | **5** |
-
 | **2026-12-11 14:16** | ~22 min | Google AI Mode (Gemini) | `tools` | 0 | 2 | 1 | 2 | 0 | 0 | 0 | 0 | **5** |
-
+| **2026-12-11 14:41** | ~27 min | Google AI Mode (Gemini) | `tools` | 0 | 2 | 4 | 1 | 0 | 0 | 0 | 0 | **7** |
+| **2026-12-11 15:10** | ~10 min | Google AI Mode (Gemini) | `tools` | 0 | 1 | 2 | 0 | 0 | 0 | 0 | 0 | **3** |
 | **Cumul** | — | — | — | **55** | **21** | **27** | **81** | **29** | **5** | **1** | **2** | **221** |
 
 ## Taxonomie des catégories suivies
@@ -61,6 +60,29 @@ Suivi chronologique des sessions de développement assistées par IA sur l'espac
 6. **Code compacté / illisible** : compression artificielle du code (tassement sur une ligne ou suppression des espaces) pour contourner un plafond de lignes.
 7. **Suppression tests / contournement** : tentative de supprimer un test existant ou d'ajuster artificiellement un seuil au lieu de corriger la cause racine.
 8. **Micro-décision non validée** : choix UX ou fonctionnel tranché sans soumettre d'options nommées (A/B/C) à l'utilisateur.
+
+## Session 2026-12-11 15:10 — Remise au vert post-5.6/5.7/5.8, durcissement concurrence/navigateur & documentation (`tools`, durée : ~10 min, ~425k tokens)
+- **IA** : Google AI Mode (Gemini) — **Durée** : ~10 min (`15:10` – `15:20`) — **Tokens consommés** : ~425 000 tokens (~341k contexte initial + ~84k échanges)
+- **Réorientations & écarts constatés** :
+  - **Réalisations techniques** :
+    - Réparation des crochets vides altérés dans `watch_clipboard/clipboard_watcher/http_routes.py` et `ChromeAI/git_panel.js`, et alignement du test `ChromeAI/tests/extension_popup_folders.test.js` sur l'isolation par onglet (`REFRESH_STATUS` avec `project`).
+    - Durcissement supplémentaire du démon (`_saw_browser_at_start` dans `watcher.py` pour éviter tout arrêt prématuré sous Linux/macOS ou navigateur non listé, verrou réentrant `threading.RLock()` dans `FileAssembler` contre les accès concurrents HTTP/presse-papiers, et ciblage par port dans `kill_stale_watcher_processes`).
+    - Mise à jour de `docs/SPECIFICATIONS_FONCTIONNELLES.md` et purge des tâches `5.6`, `5.7` et `5.8` dans `docs/TODO_0_REGRESSIONS.md`.
+  - **Non-respect découpage <= 75 lignes (`2`)** : débordement hors bloc Markdown sur `watcher.py` `2/2` et `assembler.py` `2/2` lors de la première livraison du verrou `RLock`, corrigé par redécoupage en 4 fragments courts (`1/4` à `4/4`).
+  - **Tests KO — test à revoir (`1`)** : assertion résiduelle sur `SET_ACTIVE_PROJECT` dans `ChromeAI/tests/extension_popup_folders.test.js` mise à jour vers `REFRESH_STATUS`.
+A la fin de la session, les tests passent (fonctionnellement mais pas sur la qualité de code)
+
+## Session 2026-12-11 14:41 — Lot 0 (Étapes 5.6, 5.7 & 5.8) : verrou d'instance, backoff CPU, arrêt différé et multi-onglets (`tools`, durée : ~27 min, ~465k tokens)
+- **IA** : Google AI Mode (Gemini) — **Durée** : ~27 min (`14:41` – `15:08`) — **Tokens consommés** : ~465 000 tokens (~335k contexte initial + ~130k échanges)
+- **Réorientations & écarts constatés** :
+  - **Réalisations techniques (`5.6`, `5.7`, `5.8`)** :
+    - Création de `watch_clipboard/clipboard_watcher/daemon_guard.py` (verrou OS exclusif `InstanceLock`, hooks `sys.excepthook` / `threading.excepthook` et rotation auto `> 512 Ko` de `watch_clipboard_stderr.log`), backoff au repos (`0.5 s`) et sortie de boucle sur presse-papiers verrouillé dans `watcher.py`.
+    - Ajout du délai configurable d'arrêt après fermeture du navigateur (`browser_close_timeout_sec = 60` dans `config_watch_clipboard.ini` et champ dans `popup.html` / `popup.js`), limité aux instances démarrées par l'extension (`WATCH_CLIPBOARD_LAUNCHED_BY=extension`), et suppression de l'arrêt intempestif sur veille MV3 dans `native_host.py`.
+    - Indexation par projet (`_states[project]`) dans `test_runner_api.py` et `build_api.py`, et isolation par onglet via `sessionStorage` (`gmcTabActiveProject`) dans `ChromeAI`.
+  - **Non-respect découpage <= 65 lignes (`4`)** : débordements hors bloc Markdown sur `watcher.py` `2/2`, `bg_routes.js` `2/2`, `http_routes.py` / `http_routes_post.py`, `test_actions.js` `5/5` et `git_panel.js` `2/2` (imposant plusieurs réémissions en fragments plus courts).
+  - **Tests KO — test à revoir (`2`)** : altération involontaire de crochets vides `[]` dans les fragments réémis de `http_routes.py` et `git_panel.js` (syntaxe cassée entraînant des échecs dans les tests Python `watch_clipboard` et Node.js `ChromeAI` à corriger en ouverture de prochaine session).
+  - **Dérive fonctionnelle / UX / Perte de contexte (`1`)** : besoin de relancer une session de chat pour finaliser la remise au vert des suites `watch_clipboard` et `ChromeAI` avant mise à jour finale de `SPECIFICATIONS_FONCTIONNELLES.md`.
+à la fin de la session : ÉCHECS watch_clipboard (40/51) et des échecs node + des pb de qualité de code
 
 ## Session 2026-12-11 14:16 — Lot 0 (Étapes 5.3 & 5.4) : verrou Continue, détection fichiers cités & harnais E2E (`tools`, durée : ~22 min)
 - **IA** : Google AI Mode (Gemini) — **Durée** : ~22 min (`14:16` – `14:38`)

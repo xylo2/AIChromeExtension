@@ -101,6 +101,7 @@ class ExportChunkSenderManager {
     actions.append(copyBtn, askBtn, closeBtn); panel.append(header, body, actions); document.body.appendChild(panel);
     window.GmcPanelDragHelper?.attach?.(panel, header, "export_error_panel");
   }
+
   /** Traite la réponse de EXPORT_PROJECT et planifie l'envoi des lots. */
   handleExportResponse(res, mode, subpaths) {
     if (!this.isRuntimeAlive()) return;
@@ -123,13 +124,14 @@ class ExportChunkSenderManager {
     this.onUpdate();
   }
 
-  /** Déclenche l'export du projet et découpe le résultat en lots si nécessaire. */
+  /** Déclenche l'export du projet actif de l'onglet et découpe le résultat en lots. */
   triggerProjectExport(mode = "full", subpaths = [], extras = undefined) {
     if (!this.isRuntimeAlive() || !this.exportBtn || this.exportBtn.disabled) return;
     this.exportBtn.disabled = true;
     this.setBtnState(this.exportBtn, "running", "⏳ Export...");
     if (this.badgeTimer) { clearTimeout(this.badgeTimer); this.badgeTimer = null; }
-    const msg = { type: "EXPORT_PROJECT", mode, subpaths, ...(Array.isArray(extras) ? { extras } : {}) };
+    const activeProj = String(this.getWatcherState?.()?.activeProject || "").trim();
+    const msg = { type: "EXPORT_PROJECT", project: activeProj, mode, subpaths, ...(Array.isArray(extras) ? { extras } : {}) };
     this.sendBgMessage(msg, (res) => this.handleExportResponse(res, mode, subpaths));
   }
 

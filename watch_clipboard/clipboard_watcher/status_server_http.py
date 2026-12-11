@@ -56,29 +56,30 @@ class StatusHttpMixin:
     def _execute_tests_streaming(self: Any, test_script: str, failed_tests: Optional[List[str]] = None, extra_args: Optional[List[str]] = None, project: str = "") -> Tuple[int, str, str]:
         """Lance l'exécution en streaming d'un script de tests sur le projet actif."""
         run_dir: str = self._resolve_project_dir(project)
-        return self._test_mgr.execute_streaming(test_script, run_dir, failed_tests=failed_tests, extra_args=extra_args)
+        return self._test_mgr.execute_streaming(test_script, run_dir, failed_tests=failed_tests, extra_args=extra_args, project=project)
 
     def _run_tests_background(self: Any, test_script: str, failed_tests: Optional[List[str]] = None, extra_args: Optional[List[str]] = None, project: str = "") -> None:
-        """Exécute les tests dans un thread dédié et met à jour l'état partagé."""
+        """Exécute les tests dans un thread dédié et met à jour l'état partagé du projet."""
+        st = self._test_mgr._state_for(project)
         try:
             rc, clean_out, uncovered_out = self._execute_tests_streaming(test_script, failed_tests=failed_tests, extra_args=extra_args, project=project)
             with self._test_lock:
-                was_stopped: bool = bool(self._live_test_state.get("stopped"))
-                raw_out: str = str(self._live_test_state.get("raw_output", "") or clean_out)
+                was_stopped: bool = bool(st.get("stopped"))
+                raw_out: str = str(st.get("raw_output", "") or clean_out)
             if was_stopped:
                 with self._test_lock:
-                    self._live_test_state.update({"running": False, "passed": False, "output": clean_out, "raw_output": raw_out, "uncovered": "", "error": ""})
+                    st.update({"running": False, "passed": False, "output": clean_out, "raw_output": raw_out, "uncovered": "", "error": ""})
                 return
             passed: bool = compute_tests_passed(rc, clean_out, test_script)
             with self._test_lock:
-                self._live_test_state.update({"running": False, "passed": passed, "output": clean_out, "raw_output": raw_out, "uncovered": uncovered_out if passed else "", "error": ""})
+                st.update({"running": False, "passed": passed, "output": clean_out, "raw_output": raw_out, "uncovered": uncovered_out if passed else "", "error": ""})
         except subprocess.TimeoutExpired:
             with self._test_lock:
-                self._live_test_state.update({"running": False, "passed": False, "error": "Délai dépassé (180s) pendant les tests."})
+                st.update({"running": False, "passed": False, "error": "Délai dépassé (180s) pendant les tests."})
         except Exception as exc:
             with self._test_lock:
-                was_stopped_exc: bool = bool(self._live_test_state.get("stopped"))
-                self._live_test_state.update({"running": False, "passed": False, "error": "" if was_stopped_exc else str(exc)})
+                was_stopped_exc: bool = bool(st.get("stopped"))
+                st.update({"running": False, "passed": False, "error": "" if was_stopped_exc else str(exc)})
 
     def log_message(self: Any, format: str, *args: object) -> None:
         """Désactive la journalisation HTTP standard sur stderr."""

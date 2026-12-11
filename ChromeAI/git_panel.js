@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Utilisateur_A
 
-/** Panneau de sélection Git status, génération du diff, commit et push origin HEAD. */
+/** Panneau de sélection Git status, génération du diff, commit et push origin HEAD par projet. */
 class GitPanelManager {
   /** Initialise le détecteur de balises, l'injecteur de chat et les modèles de prompts. */
   constructor(spillDetector, chatInjector, onVerifySubmitted = null, promptTemplates = null) {
@@ -10,6 +10,7 @@ class GitPanelManager {
     this.promptTemplates = promptTemplates || (window.GmcPromptTemplatesManager ? new window.GmcPromptTemplatesManager() : null);
     this.uiHelper = window.GmcGitCommitUiHelper ? new window.GmcGitCommitUiHelper(chatInjector) : null;
     this.panelEl = null; this.lastValidatedFiles = new Array();
+    this.activeProject = "";
     this.micGuardUntil = 0;
   }
 
@@ -42,7 +43,6 @@ class GitPanelManager {
     }
     return this.promptTemplates?.render?.(id, vars) || "";
   }
-
   /** Construit le prompt depuis prompts/git_verify.md (alerte si absent). */
   buildVerifyPrompt(selectedFiles, diffFilename) {
     const count = Array.isArray(selectedFiles) ? selectedFiles.length : 0;
@@ -93,12 +93,13 @@ class GitPanelManager {
   open(entries, projectName = "") {
     this.close();
     this.armHostMicGuard(2500);
+    this.activeProject = String(projectName || "").trim();
     const panel = document.createElement("div"); panel.className = "gmc-git-panel";
     for (const evtName of new Array("pointerdown", "mousedown", "click", "keydown", "keyup")) {
       panel.addEventListener(evtName, (e) => e.stopPropagation());
     }
     const header = document.createElement("div"); header.className = "gmc-git-panel-header";
-    const projBadge = window.GmcPanelDragHelper?.formatProjectBadge ? window.GmcPanelDragHelper.formatProjectBadge(projectName) : ` [${String(projectName || "").trim() || "."}]`;
+    const projBadge = window.GmcPanelDragHelper?.formatProjectBadge ? window.GmcPanelDragHelper.formatProjectBadge(projectName) : ` [${this.activeProject || "."}]`;
     header.textContent = `🔀 Fichiers modifiés${projBadge} (${entries.length})`;
     const list = document.createElement("div"); list.className = "gmc-git-panel-list";
     const checkboxes = entries.map((entry) => {
@@ -127,11 +128,12 @@ class GitPanelManager {
     const selected = checkboxes.filter((c) => c.checked).map((c) => c.dataset.path);
     if (selected.length === 0) return;
     this.lastValidatedFiles = new Array(...selected);
+    const proj = this.activeProject;
     if (chrome.storage?.local?.set) chrome.storage.local.set({ savedGitSelectedFiles: this.lastValidatedFiles });
     const origLabels = actionBtns.map((b) => b.textContent);
     actionBtns.forEach((b) => { b.disabled = true; });
     triggerBtn.textContent = "⏳ Diff en cours...";
-    chrome.runtime.sendMessage({ type: "GIT_DIFF_SELECTED", files: selected }, (res) => {
+    chrome.runtime.sendMessage({ type: "GIT_DIFF_SELECTED", project: proj, files: selected }, (res) => {
       actionBtns.forEach((b, i) => { b.disabled = false; b.textContent = origLabels.at(i); });
       if (chrome.runtime?.lastError || !res?.ok) { triggerBtn.textContent = "❌ Erreur diff"; return; }
       const prompt = mode === "verify" ? this.buildVerifyPrompt(selected, res.filename || "git_changes.diff.txt") : this.buildCommitPrompt(selected, res.filename || "git_changes.diff.txt", mode);
@@ -146,8 +148,9 @@ class GitPanelManager {
   }
 
   /** Récupère le diff courant et la documentation projet, les joint et demande le message de commit. */
-  requestCommitMessageWithContext(sendBgMessage, onPrepared = null) {
-    const files = Array.isArray(this.lastValidatedFiles) ? this.lastValidatedFiles : [];
+  requestCommitMessageWithContext(sendBgMessage, onPrepared = null, explicitProject = null) {
+    const files = Array.isArray(this.lastValidatedFiles) ? this.lastValidatedFiles : new Array();
+    const proj = typeof explicitProject === "string" ? explicitProject.trim() : this.activeProject;
     const dispatch = (res) => {
       const ctxName = res?.filename || "git_commit_context.txt";
       const ctxBody = res?.ok ? String(res.content || "") : "";
@@ -157,8 +160,9 @@ class GitPanelManager {
       if (ctxBody && typeof this.chat?.dropFile === "function") this.chat.dropFile(ctxName, ctxBody, false);
       this.chat?.insertPrompt?.(prompt, ctxBody ? { minDelayMs: 1500, maxWaitMs: 7000, waitForFile: ctxName } : true);
     };
-    if (typeof sendBgMessage === "function") { sendBgMessage({ type: "GIT_COMMIT_CONTEXT", files }, dispatch); return; }
-    if (chrome?.runtime?.sendMessage) { chrome.runtime.sendMessage({ type: "GIT_COMMIT_CONTEXT", files }, (r) => { void chrome.runtime?.lastError; dispatch(r); }); return; }
+    const msg = { type: "GIT_COMMIT_CONTEXT", project: proj, files };
+    if (typeof sendBgMessage === "function") { sendBgMessage(msg, dispatch); return; }
+    if (chrome?.runtime?.sendMessage) { chrome.runtime.sendMessage(msg, (r) => { void chrome.runtime?.lastError; dispatch(r); }); return; }
     dispatch(null);
   }
 
@@ -190,7 +194,7 @@ class GitPanelManager {
         e.preventDefault(); e.stopPropagation(); insertBtn.blur?.();
         if (!this.uiHelper) return;
         insertBtn.disabled = true; insertBtn.textContent = "⏳ Insertion...";
-        this.uiHelper.sendRuntimeSafe({ type: "JOURNAL_ENTRY", entry: rawCode }, (res) => {
+        this.uiHelper.sendRuntimeSafe({ type: "JOURNAL_ENTRY", project: this.activeProject, entry: rawCode }, (res) => {
           if (res?.ok) {
             insertBtn.textContent = `✅ Journal mis à jour (${res.duration || "OK"})`; insertBtn.classList.add("state-pass");
             bar.querySelector(".gmc-git-error-box")?.remove();
@@ -223,7 +227,7 @@ class GitPanelManager {
         try { await navigator.clipboard.writeText(msgText); } catch (_err) {}
         this.uiHelper.restoreScrollState(scrollSnap);
         let filesToCommit = this.lastValidatedFiles; if (filesToCommit.length === 0 && chrome.storage?.local?.get && chrome.runtime?.id) { try { filesToCommit = (await chrome.storage.local.get("savedGitSelectedFiles")).savedGitSelectedFiles || new Array(); } catch (_e) {} }
-        this.uiHelper.sendRuntimeSafe({ type: "GIT_COMMIT", message: msgText, files: filesToCommit }, (res) => {
+        this.uiHelper.sendRuntimeSafe({ type: "GIT_COMMIT", project: this.activeProject, message: msgText, files: filesToCommit }, (res) => {
           if (res?.ok) {
             this.lastValidatedFiles = new Array(); if (chrome.storage?.local?.remove) chrome.storage.local.remove("savedGitSelectedFiles").catch?.(() => {});
             this.uiHelper.preserveScroll(bar, () => { commitBtn.textContent = "✅ Commit effectué"; commitBtn.classList.add("state-pass"); bar.querySelector(".gmc-git-error-box")?.remove(); this.attachPostCommitButtons(bar); }, scrollSnap);

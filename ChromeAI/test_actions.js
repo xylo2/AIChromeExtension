@@ -2,7 +2,7 @@
 // Copyright (C) 2026 Utilisateur_A
 
 /**
- * Gestion du cycle d'exécution des tests unitaires, relance KO et couverture.
+ * Gestion du cycle d'exécution des tests unitaires, relance KO et couverture par projet.
  */
 class TestActionsController {
   /** Initialise les contrôles de tests, le panneau de logs et les écouteurs. */
@@ -33,15 +33,23 @@ class TestActionsController {
     this.lastObservedFileEvent = null;
     this.lastFailedTests = new Array();
     this.isTargetedRun = false;
+    this.runningProject = "";
     this.lastExtraArgs = new Array();
     this.argsMenu = window.GmcTestArgsMenuManager
       ? new window.GmcTestArgsMenuManager() : null;
     this.panel = new window.GmcTestOutputPanelManager(
-      chatInjector, () => this.sendBgMessage({ type: "STOP_PROJECT_TESTS" }, () => {}),
-      () => this.resetTestsButton(), onOpenGitStatus
+      chatInjector,
+      () => this.sendBgMessage({ type: "STOP_PROJECT_TESTS", project: this.runningProject || this.getCurrentProject() }, () => {}),
+      () => this.resetTestsButton(),
+      onOpenGitStatus
     );
     this.bindEvents();
   }
+  /** Retourne le projet actif pour cet onglet. */
+  getCurrentProject() {
+    return String(this.getWatcherState?.()?.activeProject || "").trim();
+  }
+
   /** Recense tous les fichiers encore en [ATTENTE] dans l'historique du watcher. */
   collectPendingIncompleteFiles(st) {
     return window.GmcTestActionsHelper
@@ -249,8 +257,8 @@ class TestActionsController {
     if (this.argsMenu) this.argsMenu.close();
     if (!this.argsMenu) { this.startTestExecution(onlyFailed, isTrustedClick, new Array()); return; }
     if (isTrustedClick) this.resetTestsButton();
-    const activeProj = String(this.getWatcherState?.()?.activeProject || "").trim();
-    this.sendBgMessage({ type: "GET_TEST_RUNNER_ARGS" }, (res) => {
+    const activeProj = this.getCurrentProject();
+    this.sendBgMessage({ type: "GET_TEST_RUNNER_ARGS", project: activeProj }, (res) => {
       if (this.isArgsMenuOpen()) return;
       if (!res?.ok) {
         if (retryCount < 1) {
@@ -259,7 +267,7 @@ class TestActionsController {
         }
         const failBtn = onlyFailed ? (this.rerunFailedBtn || this.testsBtn) : this.testsBtn;
         this.setBtnState(failBtn, "fail", "❌ Watcher hors ligne");
-        this.sendBgMessage({ type: "REFRESH_STATUS" }, () => {});
+        this.sendBgMessage({ type: "REFRESH_STATUS", project: activeProj }, () => {});
         return;
       }
       const specs = Array.isArray(res.args) ? res.args : new Array();
@@ -275,6 +283,7 @@ class TestActionsController {
       } else launch({});
     });
   }
+
   /** Démarre l'exécution de la suite de tests (complète ou ciblée KO) avec extraArgs. */
   startTestExecution(onlyFailed = false, isTrustedClick = true, extraArgs = null, explicitTargets = null) {
     if (this.getBlockingStatusReason()) { this.renderCoverageIndicator(); return; }
@@ -300,7 +309,8 @@ class TestActionsController {
     const curEv = this.getWatcherState()?.lastEvent ?? null;
     this.lastRunEventSnapshot = curEv;
     this.lastObservedFileEvent = curEv;
-    const activeProj = String(this.getWatcherState?.()?.activeProject || "").trim();
+    const activeProj = this.getCurrentProject();
+    this.runningProject = activeProj;
     this.testsBtn.disabled = true;
     if (this.rerunFailedBtn) this.rerunFailedBtn.disabled = true;
     const runBtn = this.isTargetedRun ? (this.rerunFailedBtn || this.testsBtn) : this.testsBtn;
@@ -314,15 +324,15 @@ class TestActionsController {
     const pSub = this.isTargetedRun ? `Relance ciblée — ${targetFailed.length} cible(s)` : "Suite complète";
     this.panel.open(pTitle, "", true, pSub, activeProj);
     this.onRefreshUi();
-    this.sendBgMessage({ type: "START_PROJECT_TESTS", failedTests: targetFailed, extraArgs: activeExtra }, (startRes) => {
+    this.sendBgMessage({ type: "START_PROJECT_TESTS", project: activeProj, failedTests: targetFailed, extraArgs: activeExtra }, (startRes) => {
       const errTxt = String(startRes?.error || "");
       if (errTxt === "not_found") {
         this.panel.appendChunk("Mode streaming indisponible. Exécution synchrone...\n");
-        this.sendBgMessage({ type: "RUN_PROJECT_TESTS", injectIntoActiveTab: false, failedTests: targetFailed, extraArgs: activeExtra }, (r) => this.finalizeTestRun(r));
+        this.sendBgMessage({ type: "RUN_PROJECT_TESTS", project: activeProj, injectIntoActiveTab: false, failedTests: targetFailed, extraArgs: activeExtra }, (r) => this.finalizeTestRun(r));
         return;
       }
       if (!startRes?.ok && !/déjà en cours/i.test(errTxt)) { this.finalizeTestRun(startRes); return; }
-      this.startPollingStream(0);
+      this.startPollingStream(0, activeProj);
     });
   }
   /** Traite le résultat final des tests et transmet les échecs au chat. */
@@ -407,12 +417,13 @@ class TestActionsController {
     this.onRefreshUi();
   }
 
-  /** Interroge périodiquement le flux de sortie des tests en cours. */
-  startPollingStream(initialOffset = 0) {
+  /** Interroge périodiquement le flux de sortie des tests en cours pour le projet actif. */
+  startPollingStream(initialOffset = 0, project = "") {
     let offset = initialOffset;
+    const targetProj = String(project || this.runningProject || "");
     if (window.__gmcStreamTimer) clearInterval(window.__gmcStreamTimer);
     window.__gmcStreamTimer = setInterval(() => {
-      this.sendBgMessage({ type: "POLL_TEST_STREAM", offset }, (snap) => {
+      this.sendBgMessage({ type: "POLL_TEST_STREAM", offset, project: targetProj }, (snap) => {
         if (!snap?.ok) return;
         if (snap.chunk) this.panel.appendChunk(snap.chunk);
         if (snap.progress) this.updateLiveProgress(snap.progress);

@@ -4,11 +4,9 @@
 
 import argparse
 import atexit
-import datetime
 import os
 import signal
 import sys
-import traceback
 from typing import List, Optional
 
 _SCRIPT_DIR: str = os.path.dirname(os.path.abspath(__file__))
@@ -17,23 +15,25 @@ if _SCRIPT_DIR not in sys.path:
 
 from clipboard_watcher.assembler import FileAssembler  # noqa: E402
 from clipboard_watcher.config import WatcherConfig  # noqa: E402
+from clipboard_watcher.daemon_guard import (  # noqa: E402
+    InstanceLock,
+    append_daemon_error,
+    install_exception_hooks,
+)
 from clipboard_watcher.status_server import StatusServer  # noqa: E402
 from clipboard_watcher.watcher import ClipboardWatcher  # noqa: E402
 
+_STDERR_LOG_PATH: str = os.path.join(_SCRIPT_DIR, ".native_host", "watch_clipboard_stderr.log")
+
+
 def _log_exit_diagnostic(reason: str) -> None:
-    """Journalise la raison et la pile d'appel d'arrêt dans watch_clipboard_stderr.log."""
-    log_path: str = os.path.join(_SCRIPT_DIR, ".native_host", "watch_clipboard_stderr.log")
-    try:
-        os.makedirs(os.path.dirname(log_path), exist_ok=True)
-        ts: str = datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S")
-        stack_txt: str = "".join(traceback.format_stack())
-        with open(log_path, "a", encoding="utf-8") as f_log:
-            f_log.write(f"\n[{ts}] EXIT PID={os.getpid()} : {reason}\n{stack_txt}\n")
-    except OSError:
-        pass
+    """Journalise la raison d'arrêt du démon dans watch_clipboard_stderr.log."""
+    append_daemon_error(_STDERR_LOG_PATH, "EXIT", reason)
+
 
 def _install_exit_diagnostics() -> None:
-    """Installe les hooks atexit et signaux pour diagnostiquer tout arrêt imprévu."""
+    """Installe les hooks d'exceptions non capturées, atexit et signaux."""
+    install_exception_hooks(_STDERR_LOG_PATH)
     atexit.register(_log_exit_diagnostic, "atexit déclenché")
 
     def _on_signal(signum: int, _frame: object) -> None:
@@ -63,6 +63,7 @@ def _resolve_default_api_token(explicit_token: Optional[str]) -> str:
         pass
     return ""
 
+
 class ApplicationRunner:
     """Orchestre l'initialisation des composants, le serveur HTTP et la surveillance."""
 
@@ -82,6 +83,8 @@ class ApplicationRunner:
         self.assembler: FileAssembler = FileAssembler(base_dir=self.target_dir, config=self.config)
         self.watcher: ClipboardWatcher = ClipboardWatcher(base_dir=self.target_dir, assembler=self.assembler, config=self.config)
         self.status_server: Optional[StatusServer] = self._build_status_server(api_token, allowed_origin)
+        lock_file: str = os.path.join(_SCRIPT_DIR, ".native_host", f"watcher_{self.config.server_port}.lock")
+        self._instance_lock: InstanceLock = InstanceLock(lock_file)
 
     @staticmethod
     def _load_config(config_file: str, poll_interval: Optional[float], port: Optional[int], clear_on_startup: Optional[bool]) -> WatcherConfig:
@@ -94,6 +97,7 @@ class ApplicationRunner:
         if clear_on_startup is not None:
             cfg.clear_on_startup = clear_on_startup
         return cfg
+
     def _build_status_server(self, api_token: Optional[str], allowed_origin: Optional[str]) -> Optional[StatusServer]:
         """Instancie StatusServer si le serveur HTTP local est activé."""
         if not self.config.server_enabled:
@@ -106,15 +110,22 @@ class ApplicationRunner:
         )
 
     def run(self) -> None:
-        """Démarre le serveur HTTP de statut puis la boucle principale de scrutation."""
-        if self.status_server is not None and not self.status_server.start():
-            _log_exit_diagnostic("status_server.start() a retourné False")
-            sys.exit(1)
+        """Acquiert le verrou exclusif, démarre le serveur HTTP puis la scrutation."""
+        if not self._instance_lock.acquire():
+            _log_exit_diagnostic(f"Instance déjà active sur le port {self.config.server_port}")
+            sys.exit(0)
         try:
-            self.watcher.start()
+            if self.status_server is not None and not self.status_server.start():
+                _log_exit_diagnostic("status_server.start() a retourné False")
+                sys.exit(1)
+            try:
+                self.watcher.start()
+            finally:
+                if self.status_server is not None:
+                    self.status_server.stop()
         finally:
-            if self.status_server is not None:
-                self.status_server.stop()
+            self._instance_lock.release()
+
 
 def _parse_cli_args(argv: List[str]) -> argparse.Namespace:
     """Analyse les arguments passés en ligne de commande."""
@@ -129,6 +140,7 @@ def _parse_cli_args(argv: List[str]) -> argparse.Namespace:
     args, _ = parser.parse_known_args(argv)
     return args
 
+
 def main() -> None:
     """Point d'entrée CLI initialisant et exécutant ApplicationRunner."""
     _install_exit_diagnostics()
@@ -140,6 +152,7 @@ def main() -> None:
         clear_on_startup=False if parsed.no_clear else None, api_token=parsed.api_token, allowed_origin=parsed.allowed_origin,
     )
     app.run()
+
 
 if __name__ == "__main__":
     main()

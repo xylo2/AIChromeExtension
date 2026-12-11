@@ -2,17 +2,18 @@
 // Copyright (C) 2026 Utilisateur_A
 
 /**
- * Exécution en streaming et arrêt de tools/build_package.py depuis la barre flottante.
+ * Exécution en streaming et arrêt de tools/build_package.py par projet depuis la barre flottante.
  */
 class BuildPackageRunner {
   /** Initialise les références au contexte d'extension et au sélecteur de projet. */
   constructor(ctx, getProjectFn) {
     this.ctx = ctx;
     this.getProject = getProjectFn;
+    this.activeProject = "";
     this.panel = window.GmcTestOutputPanelManager
       ? new window.GmcTestOutputPanelManager(
         ctx.chatInjector,
-        () => ctx.sendBgMessage({ type: "STOP_BUILD_PACKAGE" }, () => {}),
+        () => ctx.sendBgMessage({ type: "STOP_BUILD_PACKAGE", project: this.activeProject || this.getProject() }, () => {}),
         () => this.resetButton()
       )
       : null;
@@ -37,21 +38,23 @@ class BuildPackageRunner {
     const btn = els?.buildBtn;
     if (!btn || btn.disabled || this.panel?.isRunning) return;
     const proj = this.getProject();
+    this.activeProject = proj;
     btn.disabled = true;
     setBtnState(btn, "running", "⏳ Build...");
     this.panel?.open("⏳ Génération du package en cours...", "", true, "Build package", proj);
     updateIndicators?.();
     sendBgMessage({ type: "START_BUILD_PACKAGE", project: proj }, (res) => {
       if (!res?.ok) { this.finalize(res); return; }
-      this.pollStream(0);
+      this.pollStream(0, proj);
     });
   }
-  /** Interroge périodiquement le flux de sortie de build_package.py. */
-  pollStream(initialOffset = 0) {
+  /** Interroge périodiquement le flux de sortie de build_package.py pour le projet actif. */
+  pollStream(initialOffset = 0, project = "") {
     let offset = initialOffset;
+    const targetProj = String(project || this.activeProject || "");
     if (window.__gmcBuildStreamTimer) clearInterval(window.__gmcBuildStreamTimer);
     window.__gmcBuildStreamTimer = setInterval(() => {
-      this.ctx.sendBgMessage({ type: "POLL_BUILD_STREAM", offset }, (snap) => {
+      this.ctx.sendBgMessage({ type: "POLL_BUILD_STREAM", offset, project: targetProj }, (snap) => {
         if (!snap?.ok) return;
         if (snap.chunk) this.panel?.appendChunk(snap.chunk);
         offset = Number(snap.offset || offset);

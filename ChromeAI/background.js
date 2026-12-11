@@ -131,14 +131,16 @@ class WatcherBackgroundService {
   }
 
   /** Interroge /status sur le serveur local, persiste l'état et notifie les onglets. */
-  async checkStatus(forceBroadcast = false) {
-    if (this.isChecking) {
+  async checkStatus(forceBroadcast = false, explicitProject = null) {
+    if (this.isChecking && explicitProject === null) {
       return (await chrome.storage.local.get("watchClipboardState")).watchClipboardState || { running: false };
     }
     this.isChecking = true;
     const prefs = await chrome.storage.local.get(["savedTestRunner", "watcherApiToken", "activeWorkspaceProject"]);
     const customRunner = (prefs.savedTestRunner || "").trim();
-    const activeProject = (prefs.activeWorkspaceProject || "").trim();
+    const activeProject = typeof explicitProject === "string"
+      ? explicitProject.trim()
+      : (prefs.activeWorkspaceProject || "").trim();
     let state = globalThis.GmcBgStatusHelper
       ? globalThis.GmcBgStatusHelper.createDefaultState(activeProject, customRunner, this.DEFAULT_TEST_RUNNER)
       : { running: false, targetDir: null, activeProject, checkedAt: new Date().toLocaleTimeString() };
@@ -165,11 +167,13 @@ class WatcherBackgroundService {
     state = this.resolveGracefulStatus(state, activeProject);
     if (state.running && !this.isStopping) this.nativeHelper?.ensureLifecyclePort?.();
     const sig = globalThis.GmcBgStatusHelper ? globalThis.GmcBgStatusHelper.computeSignature(state) : String(state.running);
-    await chrome.storage.local.set({ watchClipboardState: state });
-    this.updateBadge(state.running);
-    if (forceBroadcast || this.lastKnownSignature !== sig) {
-      this.lastKnownSignature = sig;
-      await this.broadcastStateToTabs(state);
+    if (explicitProject === null) {
+      await chrome.storage.local.set({ watchClipboardState: state });
+      this.updateBadge(state.running);
+      if (forceBroadcast || this.lastKnownSignature !== sig) {
+        this.lastKnownSignature = sig;
+        await this.broadcastStateToTabs(state);
+      }
     }
     return state;
   }
@@ -185,13 +189,13 @@ class WatcherBackgroundService {
   }
 
   /** Démarre watch_clipboard via Native Messaging sur la racine du workspace. */
-  startWatcher(targetDir, extraArgs) {
+  startWatcher(targetDir, extraArgs, browserCloseTimeoutSec = null) {
     if (!this.nativeHelper) return Promise.resolve({ ok: false, error: "Assistant natif indisponible." });
     if (typeof this.nativeHelper.startWatcherFlow === "function") {
-      return this.nativeHelper.startWatcherFlow(this, targetDir, extraArgs);
+      return this.nativeHelper.startWatcherFlow(this, targetDir, extraArgs, browserCloseTimeoutSec);
     }
     return new Promise((resolve) => {
-      this.nativeHelper.sendStartNativeMessage(String(targetDir || "."), extraArgs, "", resolve);
+      this.nativeHelper.sendStartNativeMessage(String(targetDir || "."), extraArgs, "", resolve, browserCloseTimeoutSec);
     });
   }
 

@@ -61,7 +61,7 @@ def _handle_status_get(handler: Any, params: dict) -> None:
     test_script: Optional[str] = handler._resolve_test_runner_path(custom_runner, project=project)
     has_tests: bool = bool(test_script and os.path.isfile(test_script))
     rel_proj: str = os.path.relpath(proj_dir, base_real).replace("\\", "/") if proj_dir != base_real else ""
-    build_ok: bool = PackageBuildRunner(proj_dir, handler._is_within_allowed_roots).resolve_build_script() is not None
+    build_ok: bool = PackageBuildRunner(proj_dir, handler._is_within_allowed_roots, project=project).resolve_build_script() is not None
     todo_ok: bool = find_project_todo_path(proj_dir, handler._is_within_allowed_roots) is not None
     payload: Dict[str, Any] = {
         "status": "running", "service": "watch_clipboard", "pid": os.getpid(),
@@ -100,7 +100,7 @@ def _dispatch_export_or_git_get(handler: Any, path: str, params: dict, project: 
         handler._send_json(200 if ok_g else 400, {"ok": ok_g, "entries": entries, "error": err_g})
         return True
     if path in ("/test-stream", "/build-stream"):
-        snap = handler._test_mgr.get_stream_snapshot(_parse_offset_param(params)) if path == "/test-stream" else PackageBuildRunner.get_stream_snapshot(_parse_offset_param(params))
+        snap = handler._test_mgr.get_stream_snapshot(_parse_offset_param(params), project=project) if path == "/test-stream" else PackageBuildRunner.get_stream_snapshot(_parse_offset_param(params), project=project)
         handler._send_json(200, snap)
         return True
     return False

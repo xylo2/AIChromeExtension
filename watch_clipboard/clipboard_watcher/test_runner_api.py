@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Copyright (C) 2026 Utilisateur_A
-# Gestionnaire d'exécution en streaming et d'arrêt des suites de tests.
+# Gestionnaire d'exécution en streaming et d'arrêt des suites de tests par projet.
 
 import json
 import os
@@ -12,8 +12,9 @@ import threading
 from typing import Any, Dict, List, Optional, Tuple
 from clipboard_watcher.test_process_utils import read_runner_reports, terminate_process_tree
 
+
 class LiveTestManager:
-    """Gère l'exécution asynchrone, le streaming et l'arrêt des tests unitaires."""
+    """Gère l'exécution asynchrone, le streaming et l'arrêt des tests par projet."""
 
     CLIP_RUNNERS: Tuple[str, ...] = ("run_tests_clip.py", "run_all_tests.py")
     START_SUITE_RE = re.compile(r"^\[([^\]]+)\]\s+Démarrage\s+\((\d+)\s+test\(s\)\)")
@@ -21,14 +22,36 @@ class LiveTestManager:
     NODE_TEST_DONE_RE = re.compile(r"^[✔✖✗]\s+(.+?)\s*\([0-9.]+m?s\)$")
 
     def __init__(self) -> None:
-        """Initialise le verrou et l'état partagé du flux d'exécution des tests."""
+        """Initialise le verrou et les états indexés par projet."""
         self._lock: threading.Lock = threading.Lock()
-        self._state: Dict[str, Any] = {
+        self._states: Dict[str, Dict[str, Any]] = {"": self._new_state()}
+
+    @staticmethod
+    def _new_state() -> Dict[str, Any]:
+        """Construit un dictionnaire d'état vierge pour un projet."""
+        return {
             "running": False, "lines": [], "passed": None, "output": "",
             "raw_output": "", "uncovered": "", "artifacts": [],
             "error": "", "proc": None, "stopped": False,
         }
 
+    @staticmethod
+    def _project_key(project: str = "") -> str:
+        """Normalise la clé de projet utilisée pour indexer l'état."""
+        clean: str = (project or "").strip().replace("\\", "/").strip("/")
+        return "" if clean in ("", ".") else clean
+
+    def _state_for(self, project: str = "") -> Dict[str, Any]:
+        """Retourne (et crée si besoin) l'état de streaming du projet demandé."""
+        key: str = self._project_key(project)
+        if key not in self._states:
+            self._states[key] = self._new_state()
+        return self._states[key]
+
+    @property
+    def _state(self) -> Dict[str, Any]:
+        """Expose l'état par défaut ('') pour compatibilité des tests existants."""
+        return self._state_for("")
     @classmethod
     def compute_progress(cls, lines: List[str]) -> Dict[str, Any]:
         """Calcule l'avancement en temps réel (tests terminés, total et test courant)."""
@@ -52,19 +75,21 @@ class LiveTestManager:
                 completed += 1
                 current = m_js.group(1)
         return {"completed": completed, "total": total, "current": current}
-    def get_stream_snapshot(self, offset: int) -> Dict[str, Any]:
-        """Retourne l'état courant des tests, la progression et les nouvelles lignes."""
+
+    def get_stream_snapshot(self, offset: int, project: str = "") -> Dict[str, Any]:
+        """Retourne l'état courant des tests, la progression et les nouvelles lignes du projet."""
         with self._lock:
-            lines: List[str] = list(self._state["lines"])
+            st: Dict[str, Any] = self._state_for(project)
+            lines: List[str] = list(st["lines"])
             return {
-                "ok": True, "running": self._state["running"],
-                "stopped": bool(self._state.get("stopped")), "offset": len(lines),
+                "ok": True, "running": st["running"],
+                "stopped": bool(st.get("stopped")), "offset": len(lines),
                 "chunk": "".join(lines[offset:]), "progress": self.compute_progress(lines),
-                "passed": self._state["passed"], "output": self._state["output"],
-                "raw_output": self._state.get("raw_output", ""),
-                "uncovered": self._state["uncovered"],
-                "artifacts": list(self._state.get("artifacts", [])),
-                "error": self._state["error"],
+                "passed": st["passed"], "output": st["output"],
+                "raw_output": st.get("raw_output", ""),
+                "uncovered": st["uncovered"],
+                "artifacts": list(st.get("artifacts", [])),
+                "error": st["error"],
             }
 
     @staticmethod
@@ -72,29 +97,27 @@ class LiveTestManager:
         """Délègue l'arrêt complet du processus de test et de ses enfants."""
         terminate_process_tree(proc)
 
-    def stop(self) -> Tuple[bool, str]:
-        """Demande l'interruption immédiate de l'exécution de tests en cours."""
+    def stop(self, project: str = "") -> Tuple[bool, str]:
+        """Demande l'interruption immédiate des tests en cours pour le projet donné."""
         with self._lock:
-            if not self._state["running"]:
+            st: Dict[str, Any] = self._state_for(project)
+            if not st["running"]:
                 return False, "Aucune exécution de tests en cours."
-            self._state["stopped"] = True
-            proc = self._state.get("proc")
+            st["stopped"] = True
+            proc = st.get("proc")
         if proc is not None:
             self._terminate_process_tree(proc)
         return True, "Arrêt complet de l'arbre de processus demandé."
 
-    def try_begin(self) -> bool:
-        """Verrouille et réinitialise l'état pour démarrer une nouvelle campagne de tests."""
+    def try_begin(self, project: str = "") -> bool:
+        """Verrouille et réinitialise l'état pour démarrer une campagne sur le projet."""
         with self._lock:
-            if self._state["running"]:
+            st: Dict[str, Any] = self._state_for(project)
+            if st["running"]:
                 return False
-            self._state.update({
-                "running": True, "lines": [], "passed": None,
-                "output": "", "raw_output": "", "uncovered": "",
-                "artifacts": [], "error": "", "proc": None, "stopped": False,
-            })
+            st.update(self._new_state())
+            st["running"] = True
             return True
-
     @staticmethod
     def _extract_user_artifact_args(clean_extra: List[str]) -> List[Tuple[str, str]]:
         """Extrait les couples (option, chemin) renseignés pour --report-file / --coverage-file."""
@@ -116,6 +139,7 @@ class LiveTestManager:
                     break
             idx += 1
         return found
+
     @classmethod
     def collect_user_artifacts(cls, target_dir: str, clean_extra: List[str]) -> List[Dict[str, str]]:
         """Lit le contenu des fichiers --report-file / --coverage-file explicitement demandés."""
@@ -163,7 +187,7 @@ class LiveTestManager:
         cmd.extend(filtered_extra)
         return cmd
 
-    def _drain_stdout(self, proc: subprocess.Popen[str], live_lines: List[str]) -> None:
+    def _drain_stdout(self, proc: subprocess.Popen[str], live_lines: List[str], project: str = "") -> None:
         """Lit stdout ligne par ligne via readline() sans tampon de bloc."""
         if proc.stdout is None:
             return
@@ -176,12 +200,12 @@ class LiveTestManager:
                 sys.stdout.flush()
                 live_lines.append(line)
                 with self._lock:
-                    self._state["lines"].append(line)
+                    self._state_for(project)["lines"].append(line)
         except (ValueError, OSError):
             pass
     def _run_in_temp_dir(
         self, test_script: str, target_dir: str,
-        clean_failed: List[str], clean_extra: List[str],
+        clean_failed: List[str], clean_extra: List[str], project: str = "",
     ) -> Tuple[int, str, str]:
         """Exécute le script de tests dans un répertoire temporaire dédié."""
         env = {**os.environ, "PYTHONUTF8": "1", "PYTHONIOENCODING": "utf-8", "PYTHONUNBUFFERED": "1", "WATCH_CLIPBOARD_SKIP_STOP": "1"}
@@ -204,20 +228,21 @@ class LiveTestManager:
                 kw["start_new_session"] = True
             proc: subprocess.Popen[str] = subprocess.Popen(cmd, **kw)
             with self._lock:
-                self._state["proc"] = proc
+                self._state_for(project)["proc"] = proc
             timed_out: List[bool] = []
             timer = threading.Timer(180.0, lambda: (timed_out.append(True), self._terminate_process_tree(proc)))
             timer.daemon = True
             timer.start()
             live_lines: List[str] = []
             try:
-                self._drain_stdout(proc, live_lines)
+                self._drain_stdout(proc, live_lines, project=project)
                 rc: int = proc.wait(timeout=10)
             finally:
                 timer.cancel()
                 with self._lock:
-                    if self._state.get("proc") is proc:
-                        self._state["proc"] = None
+                    st_fin = self._state_for(project)
+                    if st_fin.get("proc") is proc:
+                        st_fin["proc"] = None
                 if proc.stdout is not None:
                     try:
                         proc.stdout.close()
@@ -229,15 +254,17 @@ class LiveTestManager:
             raw_detail: str = "".join(live_lines).strip()
             artifacts = self.collect_user_artifacts(target_dir, clean_extra)
             with self._lock:
-                self._state["artifacts"] = artifacts
-                self._state["raw_output"] = raw_detail
+                st_res = self._state_for(project)
+                st_res["artifacts"] = artifacts
+                st_res["raw_output"] = raw_detail
             return rc, clean_out, uncov_out
 
     def execute_streaming(
         self, test_script: str, target_dir: str,
         failed_tests: Optional[List[str]] = None, extra_args: Optional[List[str]] = None,
+        project: str = "",
     ) -> Tuple[int, str, str]:
         """Lance le script de tests, collecte la sortie en direct et lit la couverture."""
         clean_failed = [str(x).strip() for x in (failed_tests or []) if str(x).strip()]
         clean_extra = [str(x).strip() for x in (extra_args or []) if str(x).strip()]
-        return self._run_in_temp_dir(test_script, target_dir, clean_failed, clean_extra)
+        return self._run_in_temp_dir(test_script, target_dir, clean_failed, clean_extra, project=project)

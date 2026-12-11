@@ -35,7 +35,7 @@ class BgNativeHelper {
     return Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("");
   }
 
-  /** Ouvre un port Native Messaging persistant pour arrêter le watcher à la fermeture. */
+  /** Ouvre un port Native Messaging persistant pour signaler l'état de l'extension. */
   ensureLifecyclePort() {
     this.shouldKeepLifecyclePort = true;
     if (this.lifecyclePort || !chrome.runtime?.connectNative) return;
@@ -118,14 +118,16 @@ class BgNativeHelper {
       }
     });
   }
+
   /** Envoie la commande de démarrage de watch_clipboard à l'hôte natif. */
-  sendStartNativeMessage(targetDir, extraArgs, apiToken, onDone) {
+  sendStartNativeMessage(targetDir, extraArgs, apiToken, onDone, browserCloseTimeoutSec = null) {
     const payload = {
       action: "start",
       target_dir: targetDir || ".",
       extra_args: extraArgs || "",
       api_token: apiToken,
-      allowed_origin: `chrome-extension://${chrome.runtime.id}`
+      allowed_origin: `chrome-extension://${chrome.runtime.id}`,
+      ...(Number.isFinite(Number(browserCloseTimeoutSec)) ? { browser_close_timeout_sec: Number(browserCloseTimeoutSec) } : {})
     };
     chrome.runtime.sendNativeMessage(this.NATIVE_HOST_NAME, payload, async (response) => {
       if (chrome.runtime.lastError) {
@@ -145,13 +147,17 @@ class BgNativeHelper {
   }
 
   /** Démarre watch_clipboard via Native Messaging et attend son ouverture HTTP. */
-  startWatcherFlow(svc, targetDir, extraArgs) {
+  startWatcherFlow(svc, targetDir, extraArgs, explicitTimeoutSec = null) {
     if (this.activeStartPromise) return this.activeStartPromise;
     const cleanTarget = String(targetDir || "").trim() || ".";
     this.activeStartPromise = (async () => {
       try {
         const current = await svc.checkStatus(false);
         if (current?.running) return { ok: true, alreadyRunning: true, state: current };
+        const stored = await chrome.storage.local.get("browserCloseTimeoutSec");
+        const timeoutSec = explicitTimeoutSec !== null && explicitTimeoutSec !== undefined
+          ? Number(explicitTimeoutSec)
+          : Number(stored?.browserCloseTimeoutSec ?? 60);
         const apiToken = this.generateSessionToken();
         await chrome.storage.local.set({ watcherApiToken: apiToken });
         return await new Promise((resolve) => {
@@ -162,12 +168,13 @@ class BgNativeHelper {
             const stderrHint = String(res.response?.stderr || "").trim();
             const errMsg = stderrHint ? `Échec démarrage watcher : ${stderrHint}` : "Le démon a démarré mais le serveur HTTP 127.0.0.1:18765 ne répond pas.";
             resolve({ ok: false, error: errMsg, response: res.response, state: finalState });
-          });
+          }, timeoutSec);
         });
       } finally { this.activeStartPromise = null; }
     })();
     return this.activeStartPromise;
   }
+
   /** Arrête le serveur local watch_clipboard via POST /shutdown. */
   async stopWatcherFlow(svc) {
     svc.isStopping = true;

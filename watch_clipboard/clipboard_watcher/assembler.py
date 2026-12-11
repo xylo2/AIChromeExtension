@@ -5,6 +5,7 @@
 """Module assembler.py."""
 import os
 import re
+import threading
 from typing import Dict, List, Optional, Set, Tuple
 from clipboard_watcher.activity_log import GLOBAL_ACTIVITY_LOG
 from clipboard_watcher.config import WatcherConfig
@@ -23,8 +24,10 @@ from clipboard_watcher.part_assembler import (
 from clipboard_watcher.project_resolver import validate_workspace_rel_path
 from clipboard_watcher.syntax_checker import SyntaxChecker
 
+
 class UnsafePathError(ValueError):
     """Exception levée lorsqu'un chemin extrait du presse-papiers sort du dossier cible."""
+
 
 class FileAssembler:
     """Analyse les blocs du presse-papiers, nettoie, supprime et assemble les fichiers."""
@@ -41,7 +44,10 @@ class FileAssembler:
         if temp_sub in (".", ".."):
             temp_sub = ".watch_clipboard"
         self.temp_dir: str = os.path.realpath(os.path.join(self.base_dir, temp_sub))
-        self.protection: FileProtectionManager = FileProtectionManager(self.base_dir, self.temp_dir, self._is_within_dir, encoding=self.config.encoding)
+        self.protection: FileProtectionManager = FileProtectionManager(
+            self.base_dir, self.temp_dir, self._is_within_dir, encoding=self.config.encoding
+        )
+        self._lock: threading.RLock = threading.RLock()
         self.active_project: str = ""
         self.last_event: Optional[str] = None
         self.recent_events: List[str] = []
@@ -108,7 +114,6 @@ class FileAssembler:
         """Indique si le texte brut contient au moins une balise FILE/FILE_PART/DELETE_FILE."""
         clean_raw: str = raw.replace("\u00a0", " ").replace("\r\n", "\n").replace("\r", "\n")
         return bool(re.search(self.FILE_HEADER_PATTERN, clean_raw) or MALFORMED_HEADER_RE.search(clean_raw))
-
     def resolve_target_path(self, rel_path: str) -> str:
         """Résout et valide le chemin de destination final sous base_dir."""
         return self._safe_join(self.base_dir, rel_path)
@@ -119,6 +124,7 @@ class FileAssembler:
         if os.path.dirname(candidate) == self.base_dir:
             raise UnsafePathError(f"Le cache partiel doit résider dans {self.temp_dir}")
         return candidate
+
     @staticmethod
     def _extract_event_subject(event_text: str) -> str:
         """Extrait le chemin de fichier d'un événement pour dédupliquer son statut."""
@@ -127,15 +133,18 @@ class FileAssembler:
 
     def list_recent_prev_files(self) -> List[str]:
         """Retourne les fichiers récents disposant d'une sauvegarde .prev."""
-        return self.protection.filter_subjects([self._extract_event_subject(e) for e in self.recent_events], "prev")
+        with self._lock:
+            return self.protection.filter_subjects([self._extract_event_subject(e) for e in self.recent_events], "prev")
 
     def list_locked_files(self) -> List[str]:
         """Retourne la liste triée des fichiers verrouillés manuellement 🔒."""
-        return sorted(self.protection.load_locked_files())
+        with self._lock:
+            return sorted(self.protection.load_locked_files())
 
     def list_recent_staged_files(self) -> List[str]:
         """Retourne les fichiers récents disposant d'un contenu .staged en attente."""
-        return self.protection.filter_subjects([self._extract_event_subject(e) for e in self.recent_events], "staged")
+        with self._lock:
+            return self.protection.filter_subjects([self._extract_event_subject(e) for e in self.recent_events], "staged")
 
     def _record_processed_header(self, header: str) -> None:
         """Enregistre l'en-tête et incrémente son compteur monotone pour acquittement."""
@@ -160,12 +169,13 @@ class FileAssembler:
 
     def reset_event_entry(self, subject: str) -> None:
         """Réinitialise le statut d'un fichier, purge son cache et efface ses erreurs."""
-        reset_assembler_event(self, subject, ignore=False)
+        with self._lock:
+            reset_assembler_event(self, subject, ignore=False)
 
     def ignore_event_entry(self, subject: str) -> None:
         """Marque une entrée comme ignorée et nettoie son historique et son cache."""
-        reset_assembler_event(self, subject, ignore=True)
-
+        with self._lock:
+            reset_assembler_event(self, subject, ignore=True)
     def _check_truncation_before_write(self, target_path: str, source: str) -> bool:
         """Bloque l'écriture si une troncature IA est détectée et purge le cache."""
         rel_display: str = os.path.relpath(target_path, self.base_dir).replace(chr(92), "/")
@@ -233,18 +243,19 @@ class FileAssembler:
     def process_text(self, raw: str) -> int:
         """Découpe le texte du presse-papiers en blocs FILE/FILE_PART/DELETE_FILE."""
         clean_raw: str = raw.replace("\u00a0", " ").replace("\r\n", "\n").replace("\r", "\n")
-        broken_headers: List[str] = find_broken_headers(clean_raw)
-        if broken_headers:
-            err_ev: str = f"[ENTÊTE CASSÉ] {broken_headers[0]}"
-            self.last_header_error = {"headers": broken_headers, "message": f"En-tête malformé : '{broken_headers[0]}'"}
-            push_history_event(self, err_ev)
-            GLOBAL_ACTIVITY_LOG.record("ERR", err_ev)
-            SyntaxChecker._safe_print(err_ev)
-            return 0
-        parts: List[str] = re.split(self.FILE_HEADER_PATTERN, clean_raw)
-        if len(parts) < 4:
-            return 0
-        self.last_header_error = None
-        updated, blocked_event, invalid_headers, touched = self._apply_parsed_parts(parts)
-        finalize_batch_events(self, updated, blocked_event, invalid_headers, touched)
-        return updated
+        with self._lock:
+            broken_headers: List[str] = find_broken_headers(clean_raw)
+            if broken_headers:
+                err_ev: str = f"[ENTÊTE CASSÉ] {broken_headers[0]}"
+                self.last_header_error = {"headers": broken_headers, "message": f"En-tête malformé : '{broken_headers[0]}'"}
+                push_history_event(self, err_ev)
+                GLOBAL_ACTIVITY_LOG.record("ERR", err_ev)
+                SyntaxChecker._safe_print(err_ev)
+                return 0
+            parts: List[str] = re.split(self.FILE_HEADER_PATTERN, clean_raw)
+            if len(parts) < 4:
+                return 0
+            self.last_header_error = None
+            updated, blocked_event, invalid_headers, touched = self._apply_parsed_parts(parts)
+            finalize_batch_events(self, updated, blocked_event, invalid_headers, touched)
+            return updated

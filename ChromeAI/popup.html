@@ -60,6 +60,10 @@
       <input id="autoStartWatcher" type="checkbox" checked />
       <span>Démarrer automatiquement le watcher à l'ouverture</span>
     </label>
+    <div class="field-group">
+      <label for="browserCloseTimeoutInput">Délai arrêt après fermeture navigateur (s, 0 = désactivé)</label>
+      <input id="browserCloseTimeoutInput" type="number" min="0" step="5" value="60" />
+    </div>
     <div class="row" style="margin-top:8px;margin-bottom:0;">
       <div class="field-group" style="flex:2;margin-top:0;">
         <label for="diagHost">Hôte local</label>
