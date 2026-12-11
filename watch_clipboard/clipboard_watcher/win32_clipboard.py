@@ -96,7 +96,12 @@ def write_win32_clipboard_text(text: str, retries: int = 12) -> bool:
             if not ptr:
                 kernel32.GlobalFree(h_mem)  # type: ignore[attr-defined]
                 return False
-            ctypes.memmove(ptr, buf, byte_len)
+            try:
+                ctypes.memmove(ptr, buf, byte_len)
+            except Exception:
+                kernel32.GlobalUnlock(h_mem)  # type: ignore[attr-defined]
+                kernel32.GlobalFree(h_mem)  # type: ignore[attr-defined]
+                return False
             kernel32.GlobalUnlock(h_mem)  # type: ignore[attr-defined]
             if not user32.SetClipboardData(_CF_UNICODETEXT, h_mem):  # type: ignore[attr-defined]
                 kernel32.GlobalFree(h_mem)  # type: ignore[attr-defined]

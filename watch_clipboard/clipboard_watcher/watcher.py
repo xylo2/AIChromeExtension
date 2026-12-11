@@ -202,8 +202,14 @@ class ClipboardWatcher:
 
     def start(self) -> None:
         """Initialise le presse-papiers, nettoie tout bloc initial et lance la boucle."""
-        os.makedirs(self.base_dir, exist_ok=True)
-        os.makedirs(self.assembler.temp_dir, exist_ok=True)
+        try:
+            os.makedirs(self.base_dir, exist_ok=True)
+            os.makedirs(self.assembler.temp_dir, exist_ok=True)
+        except OSError as exc:
+            err_msg: str = f"Répertoire cible inaccessible ({self.base_dir}) : {exc}"
+            GLOBAL_ACTIVITY_LOG.record("ERR", err_msg)
+            SyntaxChecker._safe_print(f"[ERREUR] {err_msg}")
+            return
         self._backend.init_backend()
         initial_text: str = self._get_clipboard_text() or ""
         last_seen: str = initial_text

@@ -35,6 +35,7 @@ class FileAssembler:
     FILE_HEADER_PATTERN: str = r"(?m)^[ \t]*(?:(?:#|//)\s*)?=== (FILE|FILE_PART|DELETE_FILE):\s*(.+?)\s*===[ \t]*"
     MAX_SOURCE_LINES: int = 250
     WARN_SOURCE_LINES: int = 210
+    MAX_HEADER_COUNTS: int = 200
 
     def __init__(self, base_dir: str, config: WatcherConfig) -> None:
         """Initialise les répertoires racine et cache miroir de l'assembleur."""
@@ -116,12 +117,17 @@ class FileAssembler:
             return self.protection.filter_subjects([self._extract_event_subject(e) for e in self.recent_events], "staged")
 
     def _record_processed_header(self, header: str) -> None:
-        """Enregistre l'en-tête et incrémente son compteur monotone pour acquittement."""
+        """Enregistre l'en-tête et incrémente son compteur monotone borné."""
         norm_hdr: str = " ".join(header.strip().replace("\\", "/").split())
-        if norm_hdr:
-            self.processed_seq += 1
-            self.processed_header_counts[norm_hdr] = self.processed_header_counts.get(norm_hdr, 0) + 1
-            self.processed_headers = [h for h in self.processed_headers if h != norm_hdr][-29:] + [norm_hdr]
+        if not norm_hdr:
+            return
+        self.processed_seq += 1
+        prev_cnt: int = self.processed_header_counts.pop(norm_hdr, 0)
+        self.processed_header_counts[norm_hdr] = prev_cnt + 1
+        while len(self.processed_header_counts) > self.MAX_HEADER_COUNTS:
+            oldest_key: str = next(iter(self.processed_header_counts))
+            del self.processed_header_counts[oldest_key]
+        self.processed_headers = [h for h in self.processed_headers if h != norm_hdr][-29:] + [norm_hdr]
     def _record_event(self, tag: str, target_path: str, detail: str = "") -> None:
         """Formate, mémorise et journalise un événement pour un fichier cible."""
         rel_display: str = os.path.relpath(target_path, self.base_dir).replace(chr(92), "/")
@@ -167,7 +173,6 @@ class FileAssembler:
         with open(target_path, "w", encoding=self.config.encoding, newline="\n") as f_out:
             f_out.write(full_source + "\n")
         self._verify_written_syntax(target_path, ok_tag=ok_tag, ok_detail=ok_detail)
-
     def _dispatch_parsed_block(self, kind: str, header: str, clean_code: str) -> None:
         """Exécute la suppression, l'assemblage partiel ou l'écriture d'un bloc validé."""
         if kind == "DELETE_FILE":

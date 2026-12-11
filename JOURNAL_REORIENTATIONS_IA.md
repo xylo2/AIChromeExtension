@@ -49,6 +49,7 @@ Suivi chronologique des sessions de développement assistées par IA sur l'espac
 | **2026-12-11 14:16** | ~22 min | Google AI Mode (Gemini) | `tools` | 0 | 2 | 1 | 2 | 0 | 0 | 0 | 0 | **5** |
 | **2026-12-11 14:41** | ~27 min | Google AI Mode (Gemini) | `tools` | 0 | 2 | 4 | 1 | 0 | 0 | 0 | 0 | **7** |
 | **2026-12-11 15:10** | ~10 min | Google AI Mode (Gemini) | `tools` | 0 | 1 | 2 | 0 | 0 | 0 | 0 | 0 | **3** |
+| **2026-12-11 16:13** | ~9 min | Google AI Mode (Gemini) | `tools` | 0 | 1 | 0 | 0 | 0 | 0 | 0 | 0 | **1** |
 | **Cumul** | — | — | — | **55** | **21** | **27** | **81** | **29** | **5** | **1** | **2** | **221** |
 
 ## Taxonomie des catégories suivies
@@ -60,6 +61,30 @@ Suivi chronologique des sessions de développement assistées par IA sur l'espac
 6. **Code compacté / illisible** : compression artificielle du code (tassement sur une ligne ou suppression des espaces) pour contourner un plafond de lignes.
 7. **Suppression tests / contournement** : tentative de supprimer un test existant ou d'ajuster artificiellement un seuil au lieu de corriger la cause racine.
 8. **Micro-décision non validée** : choix UX ou fonctionnel tranché sans soumettre d'options nommées (A/B/C) à l'utilisateur.
+
+## Session 2026-12-11 16:13 — Audit de résilience `watch_clipboard` : purge LRU, arrêt HTTP, `GlobalFree` Win32 et `TODO.md` (`tools`, durée : ~9 min, ~390k tokens)
+- **IA** : Google AI Mode (Gemini) — **Durée** : ~9 min (`16:13` – `16:22`) — **Tokens consommés** : ~390 000 tokens (~342k contexte initial + ~48k échanges)
+- **Réorientations & écarts constatés** :
+  - **Réalisations techniques** :
+    - Plafonnement LRU de `FileAssembler.processed_header_counts` (`MAX_HEADER_COUNTS = 200` dans `watch_clipboard/clipboard_watcher/assembler.py`) et purge LRU des états inactifs par projet (`MAX_CACHED_PROJECTS = 8`) dans `LiveTestManager` (`test_runner_api.py`) et `PackageBuildRunner` (`build_api.py`).
+    - Protection `try/except OSError` au démarrage de `ClipboardWatcher.start` (`watcher.py`) avec journalisation dans `GLOBAL_ACTIVITY_LOG`, et sécurisation du nettoyage socket dans `StatusServer.stop` (`status_server.py`) même si `httpd.shutdown()` lève une exception.
+    - Libération garantie (`GlobalUnlock` + `GlobalFree`) de la mémoire allouée dans `write_win32_clipboard_text` (`win32_clipboard.py`) en cas d'erreur `ctypes.memmove`.
+    - Ajout de la suite unitaire `watch_clipboard/tests/test_daemon_resilience_fixes.py` et inscription des tâches de priorité basse (`3.2` et `3.3`) dans `TODO.md`.
+  - **Tests KO — test à revoir (`1`)** : première écriture de `test_daemon_resilience_fixes.py` rejetée par l'audit qualité (`mocks > assertions` et assertions triviales via `MagicMock`), corrigée immédiatement par le remplacement par des doubles légers et la vérification d'effets observables (`GLOBAL_ACTIVITY_LOG`, `srv._httpd`, `events`).
+A la fin de la session, les tests sont ok
+
+## Session 2026-12-11 15:25 — Lot 0 (Étapes 5.5 & 5.9) : blindage E/S du démon `watch_clipboard` et découpage modulaire `< 250` lignes (`tools`, durée : ~46 min, ~175k tokens)
+- **IA** : Google AI Mode (Gemini) — **Durée** : ~46 min (`15:25` – `16:11`) — **Tokens consommés** : ~175 000 tokens (~85k contexte initial + ~90k échanges)
+- **Réorientations & écarts constatés** :
+  - **Réalisations techniques (`5.5`, `5.9`)** :
+    - Blindage E/S de `watch_clipboard` : protection de `watcher._handle_clipboard_text` contre `(OSError, UnicodeDecodeError)` avec journalisation dans `GLOBAL_ACTIVITY_LOG`, garde-fou `(BrokenPipeError, OSError, ValueError)` dans `SyntaxChecker._safe_print`, lecture tolérante (`errors="replace"` + `try/except OSError`) des fragments `.partN` dans `part_assembler.py`, et ajout du test unitaire `test_watcher_survives_io_errors_broken_pipe_and_corrupt_part_bytes` dans `test_daemon_guard.py`.
+    - Découpage modulaire strict (`<= 250` lignes/fichier) : extraction de `PathValidator` (`watch_clipboard/clipboard_watcher/assembler_paths.py`), `CycleQuotaHelper` (`ChromeAI/cycle_quota_helper.js`), `CycleActionRunner` (`ChromeAI/cycle_action_runner.js`) et `FileRequestParser` (`ChromeAI/file_request_parser.js`), et mise à jour de `manifest.json`, `bg_native_helper.js`, `README.md`, `TODO.md` (nettoyé des tâches accomplies) et des 6 suites de tests VM Node.js.
+  - **Non-respect découpage <= 65 lignes (`3`)** : estimation manuelle des sauts de ligne ayant provoqué des livraisons dépassant `250` lignes réelles (`assembler.py`, `cycle_directives.js`, `file_request_detector.js`, `cycle_automation.js`) et obligeant à extraire les 4 sous-classes dédiées en fragments courts.
+  - **Altération filtre navigateur (`1`)** : réécriture directe de `manifest.json` ayant injecté `*://*about:sanitized*` dans `matches`, nécessitant l'arrêt de l'extension Chrome et la poursuite des copies via `watch_clipboard` en ligne de commande.
+  - **Non-respect du format attendu (`2`)** : deux reprises nécessaires par l'utilisateur pour obtenir l'entrée du journal au format Markdown structuré exact (première proposition rédigée en prose libre, deuxième proposition encapsulée sous `=== COMMIT_MESSAGE ===` au lieu du gabarit `## Session ...`).
+  - **Tests KO — résolus en cours de session (`0` final)** : mise à jour des listes d'imports VM (`file_request_parser.js`, `cycle_quota_helper.js`, `cycle_action_runner.js`) dans les tests Node.js et rétablissement de `lbl.appendChild` dans `file_request_detector.js` pour compatibilité avec les mocks DOM.
+à la fin de la session : SUCCÈS `watch_clipboard` + Node.js (`64/64` tests PASS, `0` erreur qualité code)
+
 
 ## Session 2026-12-11 15:10 — Remise au vert post-5.6/5.7/5.8, durcissement concurrence/navigateur & documentation (`tools`, durée : ~10 min, ~425k tokens)
 - **IA** : Google AI Mode (Gemini) — **Durée** : ~10 min (`15:10` – `15:20`) — **Tokens consommés** : ~425 000 tokens (~341k contexte initial + ~84k échanges)

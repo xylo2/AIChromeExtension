@@ -17,6 +17,7 @@ class LiveTestManager:
     """Gère l'exécution asynchrone, le streaming et l'arrêt des tests par projet."""
 
     CLIP_RUNNERS: Tuple[str, ...] = ("run_tests_clip.py", "run_all_tests.py")
+    MAX_CACHED_PROJECTS: int = 8
     START_SUITE_RE = re.compile(r"^\[([^\]]+)\]\s+Démarrage\s+\((\d+)\s+test\(s\)\)")
     UNITTEST_DONE_RE = re.compile(r"^(\S+\s+\([^)]+\))\s+\.\.\.\s+(ok|FAIL|ERROR|skipped)")
     NODE_TEST_DONE_RE = re.compile(r"^[✔✖✗]\s+(.+?)\s*\([0-9.]+m?s\)$")
@@ -41,11 +42,20 @@ class LiveTestManager:
         clean: str = (project or "").strip().replace("\\", "/").strip("/")
         return "" if clean in ("", ".") else clean
 
+    def _prune_idle_states(self) -> None:
+        """Purge les caches de projets inactifs au-delà de MAX_CACHED_PROJECTS."""
+        while len(self._states) > self.MAX_CACHED_PROJECTS:
+            idle_key = next((k for k, st in self._states.items() if not st.get("running")), None)
+            if idle_key is None:
+                break
+            del self._states[idle_key]
+
     def _state_for(self, project: str = "") -> Dict[str, Any]:
-        """Retourne (et crée si besoin) l'état de streaming du projet demandé."""
+        """Retourne (et crée si besoin) l'état de streaming du projet avec purge LRU."""
         key: str = self._project_key(project)
-        if key not in self._states:
-            self._states[key] = self._new_state()
+        existing = self._states.pop(key, None)
+        self._states[key] = existing if existing is not None else self._new_state()
+        self._prune_idle_states()
         return self._states[key]
 
     @property

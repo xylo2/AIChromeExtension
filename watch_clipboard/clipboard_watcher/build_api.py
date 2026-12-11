@@ -15,6 +15,7 @@ class PackageBuildRunner:
     """Résout, exécute (synchrone ou streaming) et arrête tools/build_package.py par projet."""
 
     RELATIVE_SCRIPT: str = "tools/build_package.py"
+    MAX_CACHED_PROJECTS: int = 8
     _lock: threading.Lock = threading.Lock()
     _states: Dict[str, Dict[str, Any]] = {}
 
@@ -36,13 +37,24 @@ class PackageBuildRunner:
         return "" if clean in ("", ".") else clean
 
     @classmethod
-    def _state_for(cls, project: str = "") -> Dict[str, Any]:
-        """Retourne l'état de build indexé par projet."""
-        key: str = cls._normalize_project_key(project)
-        if key not in cls._states:
-            cls._states[key] = {"running": False, "lines": [], "passed": None, "output": "", "error": "", "proc": None, "stopped": False}
-        return cls._states[key]
+    def _prune_idle_states(cls) -> None:
+        """Purge les caches de projets inactifs au-delà de MAX_CACHED_PROJECTS."""
+        while len(cls._states) > cls.MAX_CACHED_PROJECTS:
+            idle_key = next((k for k, st in cls._states.items() if not st.get("running")), None)
+            if idle_key is None:
+                break
+            del cls._states[idle_key]
 
+    @classmethod
+    def _state_for(cls, project: str = "") -> Dict[str, Any]:
+        """Retourne l'état de build indexé par projet avec purge LRU."""
+        key: str = cls._normalize_project_key(project)
+        existing = cls._states.pop(key, None)
+        cls._states[key] = existing if existing is not None else {
+            "running": False, "lines": [], "passed": None, "output": "", "error": "", "proc": None, "stopped": False,
+        }
+        cls._prune_idle_states()
+        return cls._states[key]
     def resolve_build_script(self) -> Optional[str]:
         """Localise le script tools/build_package.py dans le projet ou son parent."""
         base_real: str = os.path.realpath(self.target_dir)
@@ -87,7 +99,6 @@ class PackageBuildRunner:
             st.update({"running": True, "lines": [], "passed": None, "output": "", "error": "", "proc": None, "stopped": False})
         threading.Thread(target=self._run_worker, args=(script_path, self.project_key), daemon=True).start()
         return True, "", 200
-
     def _run_worker(self, script_path: str, project_key: str) -> None:
         """Exécute le sous-processus de build et alimente le tampon de sortie ligne par ligne."""
         env = {**os.environ, "PYTHONUTF8": "1", "PYTHONIOENCODING": "utf-8", "PYTHONUNBUFFERED": "1"}
