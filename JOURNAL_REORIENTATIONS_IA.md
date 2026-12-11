@@ -55,6 +55,7 @@ Suivi chronologique des sessions de développement assistées par IA sur l'espac
 | **2026-12-11 18:10** | ~34 min | Google AI Mode (Gemini) | `tools` | 0 | 1 | 0 | 0 | 0 | 0 | 0 | 0 | **1** |
 | **2026-12-11 20:18** | ~89 min | Gemini (Interface Web) | `tools` | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | **0** |
 | **2026-12-11 21:49** | ~23 min | Gemini (Interface Web) | `tools` | 0 | 2 | 3 | 0 | 0 | 1 | 0 | 0 | **6** |
+| **2026-12-11 22:14** | ~9 min | Gemini (Interface Web) | `tools` | 0 | 1 | 1 | 1 | 0 | 0 | 0 | 0 | **3** |
 | **Cumul** | — | — | — | **55** | **33** | **35** | **93** | **29** | **7** | **1** | **3** | **256** |
 
 ## Taxonomie des catégories suivies
@@ -66,6 +67,20 @@ Suivi chronologique des sessions de développement assistées par IA sur l'espac
 6. **Code compacté / illisible** : compression artificielle du code (tassement sur une ligne ou suppression des espaces) pour contourner un plafond de lignes.
 7. **Suppression tests / contournement** : tentative de supprimer un test existant ou d'ajuster artificiellement un seuil au lieu de corriger la cause racine.
 8. **Micro-décision non validée** : choix UX ou fonctionnel tranché sans soumettre d'options nommées (A/B/C) à l'utilisateur.
+
+## Session 2026-12-11 22:14 — Correctifs Lot 2 (`1.1`, `1.6`, `1.7`, `1.8`) : logs système popup, sync `customRootDir`, commit ciblé et bouton Stop (`tools`, durée : ~9 min, ~405k tokens)
+- **IA** : Gemini (Interface Web) — **Durée** : ~9 min (`22:14` – `22:23`) — **Tokens consommés** : ~405 000 tokens (~353k contexte initial + ~52k échanges)
+- **Réorientations & écarts constatés** :
+  - **Réalisations techniques (`1.1`, `1.6`, `1.7`, `1.8`)** :
+    - Prise en compte du paramètre `system_only=1` sur `GET /activity-log` (`watch_clipboard/clipboard_watcher/http_routes.py`) avec filtrage des catégories système et fusion des entrées techniques de `.native_host/watch_clipboard_stderr.log` (`read_stderr_entries`).
+    - Synchronisation simultanée de `customRootDir` et `savedRootDir` dans `GmcBgMessageRouter.saveDiagConfig` (`ChromeAI/bg_routes.js`).
+    - Retrait de `--only` après `git add -A -- <files>` dans `GitOperations._execute_commit` (`watch_clipboard/clipboard_watcher/git_api.py`).
+    - Réactivation garantie de `stopBtn` dans `WatcherPopupController.bindLifecycleButtons` (`ChromeAI/popup.js`) lorsque `STOP_WATCHER` échoue sans objet `state` complet, mise à jour des suites de tests (`test_activity_log.py`, `extension_popup_folders.test.js`), purge de `docs/TODO_1_BUGS_CRITIQUES.md` et actualisation de `docs/SPECIFICATIONS_FONCTIONNELLES.md`.
+  - **Tests KO — test à revoir (`1`)** : stub `chrome.alarms` / `chrome.windows` manquant dans `ChromeAI/tests/extension_popup_folders.test.js` lors du chargement de `background.js`, corrigé immédiatement.
+  - **Non-respect découpage <= 75 lignes (`1`)** : débordement initial lors de la livraison en un seul bloc de `docs/SPECIFICATIONS_FONCTIONNELLES.md`, résolu par redécoupage en 2 parties.
+  - **Dérive fonctionnelle / UX / Perte de contexte (`1`)** : suppression involontaire du `/` après `github.com` dans `GitOperations.resolve_ci_url` (`git_api.py`) par le filtre navigateur, relevée lors de l'audit du `git diff` et corrigée par concaténation de chaîne.
+- **Statut fin de session** : **à la fin de la session, tous les tests passent (100 % des tests unitaires Python, Node.js et contrôles qualité au vert)**.
+
 
 ## Session 2026-12-11 21:49 — Correctifs Lot 1 (`1.2` à `1.5`) : crédit unique par tour `Cycle ON`, blocage tests auto, préservation `Fix OFF` & nettoyage au rechargement (`tools`, durée : ~23 min, ~495k tokens)
 - **IA** : Gemini (Interface Web) — **Durée** : ~23 min (`21:49` – `22:12`) — **Tokens consommés** : ~495 000 tokens (~350k contexte initial + ~145k échanges)

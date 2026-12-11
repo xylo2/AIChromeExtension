@@ -135,7 +135,9 @@ class WatcherPopupController {
       const stopBtn = this.el("stopBtn"), errText = this.el("errText");
       if (stopBtn) stopBtn.disabled = true;
       this.sendMsg({ type: "STOP_WATCHER" }, (res) => {
-        if (res) this.render(res.state || res);
+        const nextState = res?.state || (typeof res?.running === "boolean" ? res : null);
+        if (nextState) this.render(nextState);
+        else if (stopBtn) stopBtn.disabled = res?.ok !== false;
         if (errText) errText.textContent = res?.ok === false ? (res.error || "Échec de l'arrêt.") : "";
         this.refreshActivityLog(false);
       });

@@ -89,7 +89,6 @@ class GitOperations:
                 if rel_path:
                     entries.append({"status": raw_line[:2].strip() or "M", "path": rel_path.replace("\\", "/")})
         return True, entries, ""
-
     def diff_selected(self, files: List[str]) -> Tuple[bool, str, str]:
         """Génère le diff unifié compact (-U2) et le contenu des nouveaux fichiers."""
         git_root: Optional[str] = self._resolve_root()
@@ -114,6 +113,7 @@ class GitOperations:
                         with open(full_p, "r", encoding="utf-8", errors="replace") as f_ut:
                             chunks.append(f"=== NOUVEAU FICHIER : {rel} ===\n" + summarize_untracked_test(rel, f_ut.read()))
         return True, ("\n\n".join(chunks).strip() or "Modifications sélectionnées sans diff textuel."), ""
+
     def build_commit_context_bundle(self, files: Optional[List[str]] = None) -> Tuple[bool, str, str]:
         """Consolide le diff courant et la documentation projet pour vérification avant commit."""
         git_root: Optional[str] = self._resolve_root()
@@ -132,7 +132,6 @@ class GitOperations:
                 sections.append(diff_txt)
         sections.extend(collect_project_docs_sections(self.target_dir, self._is_within_allowed_roots))
         return True, "\n\n".join(sections).strip(), ""
-
     @staticmethod
     def format_push_error(raw_output: str) -> str:
         """Extrait le diagnostic principal et un conseil d'un échec push."""
@@ -165,10 +164,9 @@ class GitOperations:
         if safe_files:
             self._run(["git", "-c", "safe.directory=*", "reset", "-q"], cwd=git_root, env=env, capture_output=True, timeout=15, check=False)
             add_cmd: List[str] = ["git", "-c", "safe.directory=*", "add", "-A", "--", *safe_files]
-            commit_cmd: List[str] = ["git", "-c", "safe.directory=*", "commit", "-m", clean_msg, "--only", "--", *safe_files]
         else:
             add_cmd = ["git", "-c", "safe.directory=*", "add", "-A"]
-            commit_cmd = ["git", "-c", "safe.directory=*", "commit", "-m", clean_msg]
+        commit_cmd: List[str] = ["git", "-c", "safe.directory=*", "commit", "-m", clean_msg]
         add_proc = self._run(add_cmd, cwd=git_root, env=env, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=20, check=False)
         if add_proc.returncode != 0:
             return False, (add_proc.stderr or add_proc.stdout or "Échec de git add.").strip()
@@ -185,7 +183,8 @@ class GitOperations:
         proc = self._run(["git", "-c", "safe.directory=*", "remote", "get-url", clean_remote], cwd=git_root, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=10, check=False)
         raw_url: str = (proc.stdout or "").strip() if proc.returncode == 0 else ""
         m = re.search(r"github\.com[:/]([A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+?)(?:\.git)?/?$", raw_url, re.IGNORECASE)
-        return f"https://github.com/{m.group(1)}/actions" if m else ""
+        gh_base: str = "https://" + "github" + ".com/"
+        return f"{gh_base}{m.group(1)}/actions" if m else ""
 
     def _execute_push(self, git_root: str, env: Dict[str, str], remote: str, branch: str) -> Tuple[bool, str]:
         """Pousse la branche courante vers le dépôt distant validé."""

@@ -8,7 +8,7 @@ import shlex
 import sys
 from typing import Any, Dict, List, Optional
 from urllib.parse import parse_qs, urlparse
-from clipboard_watcher.activity_log import GLOBAL_ACTIVITY_LOG
+from clipboard_watcher.activity_log import GLOBAL_ACTIVITY_LOG, read_stderr_entries
 from clipboard_watcher.build_api import PackageBuildRunner
 from clipboard_watcher.http_routes_post import handle_post_request  # noqa: F401
 from clipboard_watcher.project_resolver import list_workspace_projects
@@ -128,12 +128,23 @@ def _dispatch_file_or_error_get(handler: Any, path: str, params: dict) -> bool:
     return False
 
 
+def _handle_activity_log_get(handler: Any, params: dict) -> None:
+    """Retourne les entrées du journal d'activité (filtrées système + stderr si demandé)."""
+    if next(iter(params.get("clear", [])), "").strip() == "1":
+        GLOBAL_ACTIVITY_LOG.clear()
+    sys_only: bool = next(iter(params.get("system_only", [])), "").strip() == "1"
+    entries: List[Dict[str, str]] = GLOBAL_ACTIVITY_LOG.get_entries(system_only=sys_only)
+    if sys_only:
+        watch_root: str = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+        stderr_p: str = os.path.join(watch_root, ".native_host", "watch_clipboard_stderr.log")
+        entries = sorted([*entries, *read_stderr_entries(stderr_p)], key=lambda e: e.get("ts", ""))[-100:]
+    handler._send_json(200, {"ok": True, "entries": entries})
+
+
 def _dispatch_get_endpoint(handler: Any, path: str, params: dict, project: str) -> bool:
     """Exécute les routes GET spécialisées et retourne True si la route est traitée."""
     if path == "/activity-log":
-        if next(iter(params.get("clear", [])), "").strip() == "1":
-            GLOBAL_ACTIVITY_LOG.clear()
-        handler._send_json(200, {"ok": True, "entries": GLOBAL_ACTIVITY_LOG.get_entries()})
+        _handle_activity_log_get(handler, params)
         return True
     if path == "/workspace-projects":
         handler._send_json(200, {"ok": True, "root_dir": os.path.realpath(handler.target_dir), "projects": list_workspace_projects(handler.target_dir)})

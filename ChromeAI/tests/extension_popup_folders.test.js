@@ -9,9 +9,10 @@ const vm = require("node:vm");
 
 const EXTENSION_DIR = path.resolve(__dirname, "..");
 
-test("WatcherPopupController configure les 4 champs actifs et interroge les logs système", () => {
+test("WatcherPopupController configure les 4 champs actifs, réactive stopBtn en échec et synchronise customRootDir", async () => {
   const domById = {};
   const sentMsgs = [];
+  let stopReply = { ok: false, error: "Serveur injoignable." };
   const makeEl = (tag, id = "") => {
     const el = {
       tagName: tag, id, value: "", textContent: "", title: "", disabled: false, checked: true,
@@ -32,9 +33,12 @@ test("WatcherPopupController configure les 4 champs actifs et interroge les logs
     ["activityLogBox", "DIV"], ["startBtn", "BUTTON"], ["stopBtn", "BUTTON"], ["saveDiagBtn", "BUTTON"]
   ]) makeEl(tag, id);
 
-  const savedStorage = {};
+  const savedStorage = { customRootDir: "D:\\workspace", browserCloseTimeoutSec: 90, watchClipboardState: { running: false } };
   const sandbox = {
     window: { addEventListener() {} },
+    globalThis: {},
+    fetch: async () => ({ status: 503, ok: false }),
+    AbortSignal: { timeout: () => ({}) },
     document: {
       getElementById: (id) => domById[id] || null,
       createElement: (tag) => makeEl(tag),
@@ -42,20 +46,31 @@ test("WatcherPopupController configure les 4 champs actifs et interroge les logs
       addEventListener() {}
     },
     chrome: {
+      action: { setBadgeText() {}, setBadgeBackgroundColor() {} },
+      alarms: { create() {}, onAlarm: { addListener() {} } },
+      tabs: { query: async () => [], onActivated: { addListener() {} }, onUpdated: { addListener() {} } },
+      windows: { WINDOW_ID_NONE: -1, onFocusChanged: { addListener() {} } },
       runtime: {
         id: "ext-123",
         lastError: null,
+        onInstalled: { addListener() {} }, onStartup: { addListener() {} },
+        onMessage: { addListener() {} }, onConnect: { addListener() {} },
         sendMessage(msg, cb) {
           sentMsgs.push(msg);
           if (msg.type === "START_WATCHER") cb({ ok: true, state: { running: true, targetDir: msg.targetDir, checkedAt: "12:00:01" } });
+          else if (msg.type === "STOP_WATCHER") cb(stopReply);
           else if (msg.type === "REFRESH_STATUS") cb({ running: false, checkedAt: "12:00:00" });
           else if (msg.type === "GET_ACTIVITY_LOG") cb({ ok: true, entries: [] });
         }
       },
       storage: {
         local: {
-          get: (_keys, cb) => cb({ customRootDir: "D:\\workspace", browserCloseTimeoutSec: 90, watchClipboardState: { running: false } }),
-          set: (obj) => Object.assign(savedStorage, obj)
+          get: (_keys, cb) => {
+            if (typeof cb === "function") cb({ ...savedStorage });
+            return Promise.resolve({ ...savedStorage });
+          },
+          set: (obj) => { Object.assign(savedStorage, obj); return Promise.resolve(); },
+          remove: (k) => { delete savedStorage[k]; return Promise.resolve(); }
         }
       }
     },
@@ -64,6 +79,8 @@ test("WatcherPopupController configure les 4 champs actifs et interroge les logs
   vm.createContext(sandbox);
   vm.runInContext(fs.readFileSync(path.join(EXTENSION_DIR, "popup_view.js"), "utf-8"), sandbox);
   vm.runInContext(fs.readFileSync(path.join(EXTENSION_DIR, "popup.js"), "utf-8"), sandbox);
+  vm.runInContext(fs.readFileSync(path.join(EXTENSION_DIR, "bg_routes.js"), "utf-8"), sandbox);
+  vm.runInContext(fs.readFileSync(path.join(EXTENSION_DIR, "background.js"), "utf-8"), sandbox);
   vm.runInContext(fs.readFileSync(path.join(EXTENSION_DIR, "content_events.js"), "utf-8"), sandbox);
   const popup = new sandbox.window.GmcPopupController();
   popup.init();
@@ -79,7 +96,17 @@ test("WatcherPopupController configure les 4 champs actifs et interroge les logs
   assert.equal(startMsg?.browserCloseTimeoutSec, 90);
 
   domById.stopBtn.listeners.click();
-  assert.equal(sentMsgs.filter((m) => m.type === "STOP_WATCHER").length, 1);
+  assert.equal(domById.stopBtn.disabled, false);
+  assert.equal(domById.errText.textContent, "Serveur injoignable.");
+
+  stopReply = { ok: true, state: { running: false, checkedAt: "12:00:02" } };
+  domById.stopBtn.listeners.click();
+  assert.equal(domById.stopBtn.disabled, true);
+
+  const bg = new sandbox.globalThis.GmcBackgroundService();
+  await new Promise((resolve) => bg.handleMessage({ type: "SAVE_DIAG_CONFIG", savedRootDir: "E:\\git", testRunner: "", extraArgs: "", browserCloseTimeoutSec: 30 }, resolve));
+  assert.equal(savedStorage.savedRootDir, "E:\\git");
+  assert.equal(savedStorage.customRootDir, "E:\\git");
 
   const projectSelect = makeEl("SELECT");
   const testActions = { lastFailedTests: ["test_old"], lastTestsPassed: true, resetTestsButton() { this.resetCalled = true; } };

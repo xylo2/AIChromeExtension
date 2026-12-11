@@ -137,15 +137,16 @@ class GmcBgMessageRouter {
     const merged = [...srv, ...this.bgLog].sort((a, b) => String(a.ts).localeCompare(String(b.ts))).slice(-100);
     return { ok: true, entries: merged };
   }
-  /** Enregistre la configuration active dans chrome.storage.local. */
+  /** Enregistre la configuration active dans chrome.storage.local (synchronise customRootDir). */
   async saveDiagConfig(msg) {
     const cleanRoot = String(msg.savedRootDir || msg.rootDir || "").trim();
+    const rootValue = cleanRoot === "." ? "" : cleanRoot;
     const rawTimeout = msg.browserCloseTimeoutSec;
     const timeoutVal = rawTimeout !== undefined && rawTimeout !== null && Number.isFinite(Number(rawTimeout))
       ? Math.max(0, Number(rawTimeout))
       : 60;
     const updates = {
-      ...(cleanRoot && cleanRoot !== "." ? { savedRootDir: cleanRoot } : {}),
+      ...(cleanRoot ? { savedRootDir: rootValue, customRootDir: rootValue } : {}),
       savedTestRunner: String(msg.testRunner || "").trim(),
       savedExtraArgs: String(msg.extraArgs || "").trim(),
       browserCloseTimeoutSec: timeoutVal
