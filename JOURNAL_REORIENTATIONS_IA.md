@@ -43,7 +43,15 @@ Suivi chronologique des sessions de développement assistées par IA sur l'espac
 | **2026-12-07 23:10** | ~41 min | Google AI Mode (Gemini) | `tools` | 4 | 1 | 0 | 1 | 0 | 1 | 0 | 0 | **7** |
 | **2026-12-07 20:15** | ~95 min | Google AI Mode (Gemini) | `tools` | 6 | 1 | 0 | 1 | 1 | 1 | 0 | 0 | **10** |
 | **2026-12-07 14:30** | ~110 min | Google AI Mode (Gemini) | `tools` | 7 | 1 | 0 | 1 | 1 | 0 | 0 | 0 | **10** |
-| **Cumul** | — | — | — | **55** | **20** | **27** | **78** | **29** | **5** | **0** | **2** | **216** |
+| **2026-12-11 08:10** | ~13 min | Google AI Mode (Gemini) | `tools` | 0 | 3 | 1 | 2 | 0 | 1 | 0 | 0 | **7** |
+| **2026-12-11 12:50** | ~12 min | Google AI Mode (Gemini) | `tools` | 0 | 0 | 0 | 3 | 0 | 1 | 0 | 0 | **4** |
+
+| **2026-12-11 13:48** | ~18 min | Google AI Mode (Gemini) | `tools` | 0 | 1 | 0 | 3 | 0 | 0 | 1 | 0 | **5** |
+
+| **2026-12-11 14:16** | ~22 min | Google AI Mode (Gemini) | `tools` | 0 | 2 | 1 | 2 | 0 | 0 | 0 | 0 | **5** |
+
+| **Cumul** | — | — | — | **55** | **21** | **27** | **81** | **29** | **5** | **1** | **2** | **221** |
+
 ## Taxonomie des catégories suivies
 1. **Tests KO (vrai bug)** : test unitaire ou d'intégration en échec révélant une régression ou un défaut réel dans le code applicatif produit.
 2. **Tests KO (test à revoir)** : échec dû à un test mal conçu, trop fragile, incomplet ou non mis à jour lors d'une évolution légitime.
@@ -53,6 +61,43 @@ Suivi chronologique des sessions de développement assistées par IA sur l'espac
 6. **Code compacté / illisible** : compression artificielle du code (tassement sur une ligne ou suppression des espaces) pour contourner un plafond de lignes.
 7. **Suppression tests / contournement** : tentative de supprimer un test existant ou d'ajuster artificiellement un seuil au lieu de corriger la cause racine.
 8. **Micro-décision non validée** : choix UX ou fonctionnel tranché sans soumettre d'options nommées (A/B/C) à l'utilisateur.
+
+## Session 2026-12-11 14:16 — Lot 0 (Étapes 5.3 & 5.4) : verrou Continue, détection fichiers cités & harnais E2E (`tools`, durée : ~22 min)
+- **IA** : Google AI Mode (Gemini) — **Durée** : ~22 min (`14:16` – `14:38`)
+- **Réorientations & écarts constatés** :
+  - **Finalisation Étape 3 (`5.3`) & Étape 4 (`5.4`)** : ajout de `!isAutoCycle` dans `ChromeAI/block_manager.js` et `ChromeAI/block_ack_helper.js`, verrou anti-doublon par `turnKey` dans `ChromeAI/cycle_directives.js` et `ChromeAI/cycle_automation.js`, nettoyage typographique et suppression du masquage `slashBases` dans `ChromeAI/file_request_detector.js`, et mise à jour des tests (`extension_autosuite_cancel.test.js`, `extension_file_request.test.js`).
+  - **Tests KO — test à revoir (`2`)** : fermeture prématurée de classe sur le fragment `3/3` de `cycle_automation.js` (`SyntaxError: Unexpected token '{'`) nécessitant une réémission complète `1/4..4/4`, et premier envoi partiel de `extension_file_request.test.js` (`3/3` seul après purge cache).
+  - **Non-respect découpage <= 75 lignes (`1`)** : débordement hors bloc Markdown sur le fragment `2/3` de `ChromeAI/tests/extension_file_request.test.js` (corrigé manuellement par l'utilisateur).
+  - **Dérive fonctionnelle / UX / Perte de contexte (`2`)** : blocage prolongé de `node --test` sur `business_workflows_e2e.test.js` dû au maintien des handles/timers du harnais (`startRealStatusServer`) et au manque de visibilité temps réel de l'avancement des tests Node.js dans `run_tests_clip.py` (nouvelle tâche ajoutée).
+
+
+## Session 2026-12-11 13:48 — Lot 0 (Étape 5.3) : verrou Continue unique en Cycle ON & planification stabilité démon (`tools`, durée : ~18 min)
+- **IA** : Google AI Mode (Gemini) — **Durée** : ~18 min (`13:48` – `14:06`)
+- **Réorientations & écarts constatés** :
+  - **Suppression du doublon `Continue` (`5.3`)** : désactivation de l'auto-envoi parallèle dans `CodeBlockManager.maybeAutoSendSuite`, ajout du verrou anti-doublon par `turnKey` dans `CycleDirectivesHelper.dispatchPrompt` et mise à jour de `docs/SPECIFICATIONS_FONCTIONNELLES.md` ainsi que `docs/TODO_0_REGRESSIONS.md` (purge des étapes `5.1`, `5.2`, `5.3` et ajout des spécifications `5.6`, `5.7`, `5.8`).
+  - **Tests KO — test à revoir (`1`)** : première itération sur `SuiteBannerHelper.scheduleAutoSuite` mettant en échec `extension_autosuite_cancel.test.js` par inversion de condition `canAutoSuite()`.
+  - **Suppression tests / contournement (`1`)** : réécriture initiale du test existant dans `ChromeAI/tests/extension_autosuite_cancel.test.js` au lieu de le laisser intact et d'ajouter un second test dédié, relevée lors de l'audit du `git diff` et corrigée immédiatement.
+  - **Dérive fonctionnelle / UX / Perte de contexte (`3`)** : proposition initiale de rediriger `stdout` dans `watch_clipboard_stderr.log` (risque de pollution par les logs métier `[OK]` / `[SYNTAXE]`), puis estimation erronée de l'heure de début de session (`13:05` au lieu de `13:48`).
+
+
+## Session 2026-12-11 12:50 — Lot 0 (Étapes 5.1 & 5.2) : validation popup et réinjection à chaud (`tools`, durée : ~12 min)
+- **IA** : Google AI Mode (Gemini) — **Durée** : ~12 min (`12:50` – `13:02`)
+- **Réorientations & écarts constatés** :
+  - **Finalisation Étape 1 (`5.1`) & Étape 2 (`5.2`)** : alignement des IDs DOM dans `ChromeAI/tests/extension_popup_folders.test.js`, ajout du suivi `window.__gmcRuntimeId` dans `ChromeAI/content.js` et contrôle dans `ChromeAI/bg_native_helper.js` (`extension_orphans.test.js`).
+  - **Code compacté / illisible (`1`)** : 2 lignes compactées avec `;` dans `ChromeAI/content.js` relevées lors de l'audit du diff.
+  - **Dérive fonctionnelle / UX / Perte de contexte (`3`)** : livraison initiale au format `=== JOURNAL_ENTRY ===` au lieu du Markdown manuel demandé, oubli de l'écart lui-même et confusion sur l'heure de début de session (`08:10` au lieu de `12:50`), obligeant l'utilisateur à faire corriger le journal à trois reprises.
+
+
+
+
+## Session 2026-12-11 08:10 — Lot 0 (Étapes 5.1 & 5.2) : configuration racine popup, extraction de modules et réinjection à chaud (`tools`, durée : ~290 min)
+- **IA** : Google AI Mode (Gemini) — **Durée** : ~13 min (`08:10` – `08:45`)
+- **Réorientations & écarts constatés** :
+  - **Démarrage & configuration racine (`5.1`)** : rétablissement de `rootDirInput` (`customRootDir`) dans `popup.html` / `popup.js`, extraction de `native_host_process.py` et `bg_status_helper.js`, réduction de `block_manager.js` (`235` lignes) et mise à jour des tests (`extension_popup_folders.test.js`, `extension_logic.test.js`).
+  - **Réinjection à chaud au rechargement (`5.2`)** : mémorisation de `window.__gmcRuntimeId` dans `content.js` et contrôle dans `BgNativeHelper.injectTabIfNeeded` pour purger l'ancienne instance et réinjecter proprement les scripts (`extension_orphans.test.js`).
+  - **Dérive fonctionnelle / UX (`+1`)** : émission initiale d'un bloc technique `=== JOURNAL_ENTRY ===` au lieu d'un bloc Markdown directement copiable à la main comme demandé par l'utilisateur.
+  - **Code compacté / illisible (`1`)** : 2 lignes compactées avec `;` dans `ChromeAI/content.js` relevées lors de l'audit du diff (à aérer au début de l'Étape 3).
+
 
 ## Session 2026-12-11 08:10 — Lot 0 — Étape 1 `5.1` : démarrage fiable `watch_clipboard` & extraction de modules (`tools`, durée : ~40 min)
 - **IA** : Google AI Mode (Gemini) — **Durée** : ~40 min (consommation cumulée ~62 % du budget de 1M tokens — relai déclenché préventivement)

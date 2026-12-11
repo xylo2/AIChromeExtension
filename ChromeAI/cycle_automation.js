@@ -42,6 +42,7 @@ class CycleAutomationHelper {
     this.verifiedCodeFiles.clear();
     this.copyFailedFiles.clear();
   }
+
   /** Réinitialise tous les compteurs et désactive immédiatement le cycle automatique. */
   stop() {
     this.enabled = false;
@@ -53,6 +54,7 @@ class CycleAutomationHelper {
     chrome.storage?.local?.set?.({ gmcAutoCycle: false });
     this.parent.syncToggleButtons();
   }
+
   /** Arme le cycle automatique à la 1re copie manuelle ou réarme le quota. */
   notifyManualBlockCopy(blockManager) {
     if (!this.enabled) return;
@@ -63,10 +65,13 @@ class CycleAutomationHelper {
   /** Indique si l'IA est encore en train de générer sa réponse. */
   isAssistantStreaming() { return Boolean(this.directives?.isAssistantStreaming()); }
 
-  /** Envoie un prompt au chat en respectant un délai minimal de 2 s entre envois auto. */
-  dispatchCyclePrompt(prompt, immediate = false) {
-    if (this.directives?.dispatchPrompt) this.directives.dispatchPrompt(this.parent.ctx, prompt, () => this.enabled, immediate);
-    else this.parent.ctx.chatInjector?.insertPrompt?.(prompt, true);
+  /** Envoie un prompt au chat en respectant 2 s min et le verrou par tour. */
+  dispatchCyclePrompt(prompt, immediate = false, turnKey = "") {
+    if (this.directives?.dispatchPrompt) {
+      this.directives.dispatchPrompt(this.parent.ctx, prompt, () => this.enabled, immediate, turnKey);
+    } else {
+      this.parent.ctx.chatInjector?.insertPrompt?.(prompt, true);
+    }
   }
 
   /** Envoie Continue (avec consigne explicite au 1er envoi) en verrouillant le tour courant. */
@@ -74,7 +79,7 @@ class CycleAutomationHelper {
     if (turnKey) this.lastContinueTurnKey = turnKey;
     const prompt = this.directives?.buildContinuePrompt?.(!this.hasSentFirstContinue) || "Continue";
     this.hasSentFirstContinue = true;
-    this.dispatchCyclePrompt(prompt);
+    this.dispatchCyclePrompt(prompt, false, turnKey);
   }
 
   /** Envoie une alerte de sécurité à l'IA et repasse le cycle sur OFF. */
@@ -104,6 +109,7 @@ class CycleAutomationHelper {
     if (cleanKey) this.lastTurnQuotaKey = cleanKey;
     return true;
   }
+
   /** Normalise le chemin cible depuis un en-tête FILE ou FILE_PART. */
   extractHeaderFilePath(headerName) { return String(headerName || "").split("|").at(0).trim().replace(/\\/g, "/"); }
 
@@ -118,7 +124,6 @@ class CycleAutomationHelper {
       this.processScannedBlocks(mgr);
     }, 4500);
   }
-
   /** Copie et purge les blocs complets fournis en enregistrant leurs fichiers. */
   copyBlocksAndTrack(blocks) {
     if (this.isCopyInProgress) return;
@@ -158,6 +163,7 @@ class CycleAutomationHelper {
       if (fresh.length > 0) this.copyBlocksAndTrack(fresh);
     }, delayMs);
   }
+
   /** Vérifie les blocs complets en mode Cycle ON armé et surveille les blocs rouges. */
   processScannedBlocks(blockManager) {
     if (!this.enabled || !this.armedByManualCopy || !blockManager || this.isCopyInProgress || this.quotaPausedUntil > Date.now()) return;
@@ -195,6 +201,7 @@ class CycleAutomationHelper {
     if (this.consecutiveAiCrashes > this.MAX_CONSECUTIVE_AI_CRASHES) { this.haltWithNotice(msg); return; }
     this.dispatchCyclePrompt(msg);
   }
+
   /** Déclenche les tests, Continue ou la réponse sur fragments manquants. */
   triggerTestsOrAskMissing(st, explicitMissingQuestion = false) {
     const ctx = this.parent.ctx, pendingList = this.directives?.collectPendingIncompleteFiles(st) || [];
@@ -202,6 +209,7 @@ class CycleAutomationHelper {
     if (pendingList.length > 0) { this.sendCycleContinue(); return; }
     if (st.hasRunTestsClip && !ctx.testActions?.panel?.isRunning) { this.verifiedCodeFiles.clear(); if (typeof ctx.testActions?.startTestExecution === "function") ctx.testActions.startTestExecution(false, false); else ctx.els.testsBtn?.click(); }
   }
+
   /** Évalue les directives en verrouillant 1 seul Continue et 1 seul crédit par tour. */
   evaluateDirectives(blockManager) {
     if (!this.enabled || !this.armedByManualCopy || this.isCopyInProgress || this.pendingVerifyFiles.size > 0 || this.isAssistantStreaming() || this.quotaPausedUntil > Date.now()) return;
@@ -219,6 +227,7 @@ class CycleAutomationHelper {
     if (info.action === "tests") { this.triggerTestsOrAskMissing(st, false); return; }
     if (info.action === "continue") this.sendCycleContinue(info.turnKey);
   }
+
   /** Gère le résultat d'un test automatique : question pertinence au vert ou arrêt au 4e KO. */
   onAutoTestRunResult(passed) {
     if (passed) { this.consecutiveTestFailures = 0; if (this.enabled) this.haltWithNotice("Les tests sont OK. Les tests sont-ils pertinents ?"); return false; }
@@ -226,6 +235,7 @@ class CycleAutomationHelper {
     this.haltWithNotice(this.directives?.buildSafetyNotice("max_fails") || "⚠️ 4e échec consécutif des tests.");
     return true;
   }
+
   /** Gère un fichier corrompu après copie de bloc rouge : message IA et Cycle OFF. */
   handleCorruptRedFile(fileKey) {
     if (!this.enabled || !this.armedByManualCopy || (!this.copyFailedFiles.has(fileKey) && !this.pendingVerifyFiles.has(fileKey))) return false;
@@ -233,6 +243,7 @@ class CycleAutomationHelper {
     this.parent.ctx.sendBgMessage?.({ type: "RESET_FILE_EVENT", subject: fileKey }, () => {});
     return true;
   }
+
   /** Marque un fichier assemblé comme valide et poursuit le cycle. */
   onFileVerified(okFile) {
     if (this.pendingVerifyFiles.delete(okFile) || this.copyFailedFiles.delete(okFile)) this.consecutiveAiCrashes = 0;

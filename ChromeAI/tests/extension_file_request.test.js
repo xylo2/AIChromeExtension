@@ -258,11 +258,11 @@ test("FileRequestDetectorManager gère puces variées, paires, répétitions, pu
   vm.runInContext(fs.readFileSync(path.join(EXTENSION_DIR, "file_request_detector.js"), "utf8"), sandbox);
   const mgr = new sandbox.window.GmcFileRequestDetectorManager(
     { dropFile: () => true },
-    (msg, cb) => cb({ ok: true, found_paths: msg.paths, related_test_paths: [], missing_paths: [] }),
-    null,
-    () => "tools"
-  );
-  assert.deepEqual(Array.from(mgr.extractCandidatePaths(turn1)), ["ChromeAI/file_attacher.js", "watcher.py", "popup.js", "utils.py"]);
+	(msg, cb) => cb({ ok: true, found_paths: msg.paths, related_test_paths: [], missing_paths: [] }),
+null,
+() => "tools"
+);
+  assert.deepEqual(Array.from(mgr.extractCandidatePaths(turn1)), ["ChromeAI/file_attacher.js", "watcher.py", "file_attacher.js", "popup.js", "utils.py"]);
   mgr.scanLastTurn(true);
   assert.ok(mgr.barEl);
   mgr.clearBar(true);

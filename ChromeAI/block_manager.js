@@ -152,7 +152,6 @@ class CodeBlockManager {
   }
 
   compactOldConversationTurns() { return this.compactor ? this.compactor.compactOldTurns() : 0; }
-
   async copyAndPurgeTargets(targets, isAutoCycle = false) {
     if (window.GmcBlockAckHelper) return window.GmcBlockAckHelper.copyAndPurgeTargets(targets, isAutoCycle, this);
     const list = Array.isArray(targets) ? targets.filter((it) => it && !this.isItemPurged(it)) : [];
@@ -162,9 +161,10 @@ class CodeBlockManager {
     await clip?.writeText?.(payload);
     list.forEach((it) => this.purgeDomOnly(it));
     const last = list.at(-1);
-    if (last && !this.hasNextUnpurgedBlock(last)) this.maybeAutoSendSuite(last);
+    if (last && !isAutoCycle && !this.hasNextUnpurgedBlock(last)) this.maybeAutoSendSuite(last);
     return list.length;
   }
+
   async copyAndPurgeSingle(item) { return (!item || this.isItemPurged(item) || item.awaitingWatcherAck) ? 0 : this.copyAndPurgeTargets([item], false); }
   async copyAndPurgeAll(isAutoCycle = false) { return this.copyAndPurgeTargets(this.getUnpurgedBlocks(), isAutoCycle); }
   async copyAndPurgeFrom(startItem) { return this.copyAndPurgeTargets(this.getUnpurgedBlocksFrom(startItem), false); }
@@ -193,7 +193,6 @@ class CodeBlockManager {
   toggleBlockDisplay(item) { this.grouper?.toggleBlockDisplay(item, this); }
   groupTurnBlocks() { this.pruneDisconnectedBlocks(); this.grouper?.groupTurnBlocks(this.trackedBlocks, (el) => this.findTurnContainer(el)); }
   buildFallbackAttachmentName(headerName) { return this.verifier ? this.verifier.buildFallbackAttachmentName(headerName) : (headerName || "bloc.txt") + ".txt"; }
-
   async verifyWithAi(item) {
     if (!this.verifier) return;
     this.resetAutoSuiteQuota();

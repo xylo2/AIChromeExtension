@@ -15,7 +15,7 @@ class FileRequestDetectorManager {
     this.LEAF_TURN_SEL = '[data-aim-turn], model-response, .ds-markdown, .ds-message, .pWvJNd';
     this.OUTER_TURN_SEL = '.mZJni, [data-scope-id="turn"], [data-turn-id], message-content';
     this.EXT_RE = /^(?:\.\.[\\/])?(?:[A-Za-z0-9_.-]+[\\/])*[A-Za-z0-9_.-]+\.(?:py|js|mjs|cjs|ts|jsx|tsx|css|html|json|md|ini|toml|ya?ml|sh|bat|ps1|sql|cfg|txt)$/i;
-    this.INLINE_FILE_RE = /(?:^|[\s`"'(\[*_«“‘•◦▪▸►–—→:;,-])((?:\.\.[\\/])?(?:[A-Za-z0-9_.-]+[\\/])*[A-Za-z0-9_.-]+\.(?:py|js|mjs|cjs|ts|jsx|tsx|css|html|json|md|ini|toml|ya?ml|sh|bat|ps1|sql|cfg|txt))(?=$|[\s`"')\]*_»”’•◦▪▸►–—.,:;!?#])/gi;
+    this.INLINE_FILE_RE = /(?:^|[^A-Za-z0-9_./\\-])((?:\.\.[\\/])?(?:[A-Za-z0-9_.-]+[\\/])*[A-Za-z0-9_.-]+\.(?:py|js|mjs|cjs|ts|jsx|tsx|css|html|json|md|ini|toml|ya?ml|sh|bat|ps1|sql|cfg|txt))(?=$|[^A-Za-z0-9_./\\-])/gi;
     this.PROVIDED_TAG_RE = /===\s*(?:FILE(?:_PART)?|DELETE_FILE):\s*([^|=\n]+?)(?:\s*\|\s*\d+\/\d+)?\s*===/g;
   }
 
@@ -79,6 +79,14 @@ class FileRequestDetectorManager {
     return { exactLow, baseLow };
   }
 
+  /** Nettoie les délimiteurs typographiques autour d'un chemin candidat. */
+  normalizeCandidateToken(raw) {
+    return String(raw || "")
+      .trim()
+      .replace(/^[`"'(\[*_«“‘•◦▪▸►–—→-]+|[`"')\]*_»”’.,:;!?#]+$/g, "")
+      .replace(/\\/g, "/");
+  }
+
   /** Extrait les candidats de chemins de fichiers depuis les balises code, listes et texte. */
   extractCandidatePaths(turnEl) {
     if (!turnEl) return [];
@@ -86,7 +94,7 @@ class FileRequestDetectorManager {
     const seenLow = new Set();
     const provided = this.collectProvidedBlockPaths(turnEl);
     const addCandidate = (raw) => {
-      const clean = String(raw || "").trim().replace(/^[`"'(\[*_«“‘•◦▪▸►–—→-]+|[`"')\]*_»”’.,:;!?#]+$/g, "").replace(/\\/g, "/");
+      const clean = this.normalizeCandidateToken(raw);
       if (!clean || clean.includes("://") || !this.EXT_RE.test(clean) || /^(?:e\.g|ex|v\d+\.\d+)\./i.test(clean)) return;
       const low = clean.toLowerCase();
       const base = low.split("/").at(-1) || "";
@@ -109,8 +117,7 @@ class FileRequestDetectorManager {
       }
     }
     scanInline(turnEl.textContent);
-    const slashBases = new Set(Array.from(seen).filter((p) => p.includes("/")).map((p) => p.split("/").at(-1).toLowerCase()));
-    const all = Array.from(seen).filter((p) => p.includes("/") || !slashBases.has(p.toLowerCase()));
+    const all = Array.from(seen);
     const filtered = all.filter((p) => p.split("/").at(-1)?.toLowerCase() !== "instructions_ia.md");
     return filtered.length > 0 ? filtered : all;
   }
@@ -168,6 +175,7 @@ class FileRequestDetectorManager {
       }
     );
   }
+
   /** Crée le libellé à case à cocher pour inclure les fichiers de tests liés. */
   buildTestsCheckboxLabel(relatedTests, onToggleFn) {
     const lbl = document.createElement("label");

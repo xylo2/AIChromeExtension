@@ -164,7 +164,7 @@ class BlockAckHelper {
       mgr.onPurge?.();
       if (!isAutoCycle) mgr.onManualCopy?.();
       const lastItem = readyTargets.at(-1);
-      if (lastItem && !mgr.hasNextUnpurgedBlock(lastItem)) mgr.maybeAutoSendSuite(lastItem);
+      if (lastItem && !isAutoCycle && !mgr.hasNextUnpurgedBlock(lastItem)) mgr.maybeAutoSendSuite(lastItem);
     }
     return purgedCount;
   }

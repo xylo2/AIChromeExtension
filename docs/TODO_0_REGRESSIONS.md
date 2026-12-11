@@ -5,38 +5,6 @@ Plan de remise en état fonctionnelle suite à l'audit du `git diff` entre `8ef0
 
 ---
 
-## Étape 1 — Rétablir le démarrage fiable du watcher & la configuration racine (`popup` / `native_host`)
-- [ ] **5.1 [DEMARRAGE KO — CHEMIN RACINE & NATIVE HOST]**
-  (`ChromeAI/popup.html`, `ChromeAI/popup.js`, `ChromeAI/popup_view.js`, `ChromeAI/background.js`, `watch_clipboard/clipboard_watcher/native_host.py`) :
-  - *Problème* : la suppression de `rootDirInput` dans `popup.html` et l'envoi systématique de `targetDir: "."` empêchent de corriger le répertoire cible lorsque l'hôte natif est invoqué depuis un autre contexte, et la perte de `savedRootDir` casse l'aperçu CLI et la commande `install_native_host.py`.
-  - *Correctifs à appliquer* :
-    1. Rétablir le champ configurable `rootDirInput` (défaut `C:\git`, persisté dans `savedRootDir`) dans `popup.html`, `popup_view.js` et `popup.js`.
-    2. Dans `popup.js`, protéger tous les appels `chrome.runtime.sendMessage` en consommant `chrome.runtime.lastError` et nettoyer le `setInterval` sur `unload` / `pagehide`.
-    3. Dans `native_host.py` (`_start_watcher_process`), journaliser systématiquement la commande exacte (`cmd`), `cwd` et les erreurs de démarrage dans `watch_clipboard_stderr.log` si le processus fils se termine dans les `500 ms`, et renvoyer l'extrait `stderr` dans la réponse JSON en cas d'échec.
-
----
-
-## Étape 2 — Corriger la réinjection à chaud lors du rechargement de l'extension (`bg_native_helper.js`)
-- [ ] **5.2 [BARRE FLOTTANTE DISPARAÎT AU RECHARGEMENT EXTENSION]**
-  (`ChromeAI/bg_native_helper.js`, `ChromeAI/content.js`, `ChromeAI/tests/extension_orphans.test.js`) :
-  - *Problème* : dans `reinjectContentScripts()`, la sonde `Boolean(window.GmcCodeBlockManager || window.__gmcInitialized)` abandonne l'injection (`continue`) dès que les anciennes classes existent encore dans l'onglet, alors que l'ancienne instance vient de détecter l'invalidation de `chrome.runtime.id` et détruit son DOM (`stopOrphanedInstance`).
-  - *Correctifs à appliquer* :
-    1. Stocker l'identifiant d'instance `window.__gmcRuntimeId = chrome.runtime.id` dans `content.js`.
-    2. Dans `reinjectContentScripts()`, ne sauter l'onglet **que** si `window.__gmcInitialized === true && window.__gmcRuntimeId === chrome.runtime.id` ; sinon, exécuter `buildTabResetFunction()` puis réinjecter `styles.css` et les scripts.
-    3. Vérifier dans `content.js` que les déclarations de classes (`class ...`) ou leur exposition `window.Gmc...` supportent une réinjection propre sans `SyntaxError: Identifier has already been declared` (en encapsulant ou en chargeant via `manifest.json` / IIFE si nécessaire).
-
----
-
-## Étape 3 — Supprimer le double envoi automatique de `Continue` en mode `Cycle ON`
-- [ ] **5.3 [DOUBLON CONTINUE EN MODE CYCLE ON]**
-  (`ChromeAI/block_manager.js`, `ChromeAI/suite_banner.js`, `ChromeAI/cycle_automation.js`, `ChromeAI/tests/extension_autosuite_cancel.test.js`) :
-  - *Problème* : lors de la purge d'un bloc en mode `Cycle ON`, `CodeBlockManager.copyAndPurgeTargets()` déclenche `maybeAutoSendSuite()` (`SuiteBannerHelper` -> envoi `Continue` après `2,8 s`), pendant que `CycleAutomationHelper.evaluateDirectives()` détecte simultanément `[OK]` + directive `continue` et déclenche un second envoi `Continue`.
-  - *Correctifs à appliquer* :
-    1. Unifier le pilotage de `Continue` : lorsque `CycleAutomationHelper` est actif (`autoCycleEnabled`), désactiver l'auto-envoi parallèle de `SuiteBannerHelper.scheduleAutoSuite()` (réserver `SuiteBannerHelper` uniquement à l'affichage du compte à rebours ou au mode manuel) afin de garantir **strictement 1 seul envoi `Continue` par tour**.
-    2. Ajouter un verrou anti-double-envoi dans `CycleDirectivesHelper.dispatchPrompt()` si un prompt identique a déjà été émis sur le même `turnKey`.
-
----
-
 ## Étape 4 — Fiabiliser l'extraction des chemins de fichiers cités (`file_request_detector.js`)
 - [ ] **5.4 [DÉTECTION FICHIERS CITÉS — FAUX NÉGATIFS]**
   (`ChromeAI/file_request_detector.js`, `ChromeAI/tests/extension_file_request.test.js`) :
@@ -47,7 +15,24 @@ Plan de remise en état fonctionnelle suite à l'audit du `git diff` entre `8ef0
 
 ---
 
-## Étape 5 — Audit final & validation globale avant commit
+## Étape 5 — Stabilité démon : anti-pic CPU, anti-fantômes, logs d'erreurs réelles, arrêt différé & multi-onglets
+- [ ] **5.6 [STABILITÉ DÉMON & LOGS D'ERREURS APPLICATIVES : ANTI-PIC CPU, ANTI-FANTÔMES & ANTI-ARRÊTS]**
+  (`watch_clipboard/clipboard_watcher/watcher.py`, `watch_clipboard/watch_clipboard.py`, `watch_clipboard/clipboard_watcher/win32_process_helper.py`, `watch_clipboard/clipboard_watcher/native_host.py`, `watch_clipboard/clipboard_watcher/native_host_process.py`) :
+  1. **Journalisation ciblée des vraies erreurs applicatives dans `.native_host/watch_clipboard_stderr.log` (sans bruit métier)** : rediriger uniquement `stderr` du démon (garder `stdout` hors fichier pour ne jamais polluer avec `[OK]`, `[ATTENTE]`, `[SYNTAXE]`, `[TRUNC]` ou `[REJET]`), installer `sys.excepthook` et `threading.excepthook` avec traceback complet, journaliser les vraies anomalies techniques (exceptions HTTP/socket non réseau-client, échecs `Popen`/crashs de sous-processus, erreurs Win32/presse-papiers persistantes, conflits de port/verrou, erreurs `native_host.py` et motif d'arrêt) avec rotation auto > `512 Ko`.
+  2. **Backoff adaptatif & anti-boucle verrou presse-papiers (`watcher.py`)** : plafonner les tentatives sur un même `seq_num` verrouillé (`current is None`), avancer `_last_seq_num` après échec de lecture et espacer progressivement la scrutation au repos (`0.15 s` -> `0.5 s` après `5 s` d'inactivité).
+  3. **Verrou d'instance unique & purge des zombies (`watch_clipboard.py`, `win32_process_helper.py`)** : poser un verrou exclusif (`PID` / `msvcrt.locking`) pour empêcher deux démons simultanés sur le même port et nettoyer systématiquement tout processus `watch_clipboard.py` zombie avant démarrage.
+- [ ] **5.7 [ARRÊT AUTOMATIQUE DIFFÉRÉ APRÈS FERMETURE DE CHROME (SI LANCÉ PAR L'EXTENSION)]**
+  (`watch_clipboard/clipboard_watcher/native_host.py`, `watch_clipboard/clipboard_watcher/watcher.py`, `watch_clipboard/config_watch_clipboard.ini`, `ChromeAI/popup.html`, `ChromeAI/popup.js`) :
+  1. Marquer explicitement les instances démarrées par l'extension (`WATCH_CLIPBOARD_LAUNCHED_BY=extension` + `WATCH_CLIPBOARD_BROWSER_EXE`), en laissant les instances lancées en console actives sans limite de durée.
+  2. Arrêter proprement le watcher après un délai configurable (ex. `60 s` par défaut, paramètre `browser_close_timeout_sec` dans `config_watch_clipboard.ini` et champ dans la popup) dès qu'aucun processus navigateur n'est plus actif, sans arrêt prématuré lors de la veille du Service Worker MV3.
+- [ ] **5.8 [MULTI-ONGLETS SIMULTANÉS SUR DES PROJETS DIFFÉRENTS AVEC UN SEUL WATCHER]**
+  (`ChromeAI/content.js`, `ChromeAI/bg_routes.js`, `ChromeAI/test_actions.js`, `watch_clipboard/clipboard_watcher/test_runner_api.py`, `watch_clipboard/clipboard_watcher/build_api.py`) :
+  1. Isoler le projet actif par onglet via `sessionStorage` (`3.39`) au lieu du stockage global `activeWorkspaceProject`, et transmettre systématiquement `project` dans chaque requête HTTP (`GET_TEST_RUNNER_ARGS`, `START_PROJECT_TESTS`, `POLL_TEST_STREAM`, `GET_SYNTAX_ERROR`, `GIT_*`, `EXPORT_*`).
+  2. Indexer l'état de streaming des tests et du build par projet (`_states[project]`) dans `LiveTestManager` et `PackageBuildRunner` afin de permettre l'exécution simultanée sur deux projets distincts.
+
+---
+
+## Étape 6 — Audit final & validation globale avant commit
 - [ ] **5.5 [VALIDATION COMPLÈTE & PRÉ-COMMIT]** :
   1. Exécuter `python run_tests_clip.py --no-clipboard` (100 % pass, 0 warning, couverture ≥ 85 %, taille fichiers ≤ 250 lignes et fonctions ≤ 35 lignes).
   2. Tester manuellement dans Chrome : rechargement à chaud de `ChromeAI`, clic sur `🔴 Watcher OFF` / `Démarrer` depuis la popup, copie d'un bloc et exécution d'un tour `Cycle ON`.

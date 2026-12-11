@@ -54,6 +54,11 @@ test("CodeBlockManager active auto-Continue uniquement en Cycle ON et annule sur
   assert.equal(mgr.maybeAutoSendSuite({ el: blockEl }), false);
 
   draftText = "";
+  const autoBlockEl = { tagName: "PRE", textContent: "y = 2", isConnected: true, attrs: {}, getAttribute(k) { return this.attrs[k] || null; }, setAttribute(k, v) { this.attrs[k] = v; }, querySelector: () => null, classList: { add() {} }, closest: () => turnNode };
+  mgr.trackedBlocks.push({ el: autoBlockEl, headerName: "auto.py", hasSpill: false, spilledNodes: [], purgeButtons: [] });
+  await mgr.copyAndPurgeAll(true);
+  assert.equal(bodyChildren.length, 0);
+  assert.equal(scheduled.length, 0);
   const spilledItem = { el: blockEl, headerName: "a.py", hasSpill: true, spilledNodes: [], purgeButtons: [] };
   mgr.trackedBlocks.push(spilledItem);
   await mgr.copyAndPurge(spilledItem);

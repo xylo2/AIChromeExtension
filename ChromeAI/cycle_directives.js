@@ -9,6 +9,7 @@ class CycleDirectivesHelper {
   constructor() {
     this.MIN_AUTO_SEND_INTERVAL_MS = 2000;
     this.lastAutoSendAt = 0;
+    this.lastDispatchedTurnSig = "";
     this.autoSendDelayTimer = null;
     this.quotaResumeTimer = null;
   }
@@ -16,12 +17,17 @@ class CycleDirectivesHelper {
   /** Annule les minuteurs d'envoi différé et de reprise quota en cours. */
   clearTimers() {
     this.lastAutoSendAt = 0;
+    this.lastDispatchedTurnSig = "";
     if (this.autoSendDelayTimer) { clearTimeout(this.autoSendDelayTimer); this.autoSendDelayTimer = null; }
     if (this.quotaResumeTimer) { clearTimeout(this.quotaResumeTimer); this.quotaResumeTimer = null; }
   }
 
-  /** Envoie un prompt au chat en respectant un délai minimal de 2 s entre envois auto. */
-  dispatchPrompt(ctx, prompt, isEnabledFn, immediate = false) {
+  /** Envoie un prompt au chat en respectant 2 s min et 1 seul envoi identique par tour. */
+  dispatchPrompt(ctx, prompt, isEnabledFn, immediate = false, turnKey = "") {
+    const cleanKey = String(turnKey || "").trim();
+    const sig = cleanKey ? `${cleanKey}::${String(prompt || "").trim()}` : "";
+    if (sig && sig === this.lastDispatchedTurnSig) return false;
+    if (sig) this.lastDispatchedTurnSig = sig;
     if (this.autoSendDelayTimer) { clearTimeout(this.autoSendDelayTimer); this.autoSendDelayTimer = null; }
     const sendNow = () => {
       this.lastAutoSendAt = Date.now();
@@ -30,8 +36,9 @@ class CycleDirectivesHelper {
       ctx.chatInjector?.insertPrompt?.(prompt, true);
     };
     const elapsed = this.lastAutoSendAt > 0 ? (Date.now() - this.lastAutoSendAt) : this.MIN_AUTO_SEND_INTERVAL_MS;
-    if (immediate || elapsed >= this.MIN_AUTO_SEND_INTERVAL_MS) { sendNow(); return; }
+    if (immediate || elapsed >= this.MIN_AUTO_SEND_INTERVAL_MS) { sendNow(); return true; }
     this.autoSendDelayTimer = setTimeout(() => { this.autoSendDelayTimer = null; if (isEnabledFn()) sendNow(); }, this.MIN_AUTO_SEND_INTERVAL_MS - elapsed);
+    return true;
   }
 
   /** Programme la reprise après quota horaire (via bannière ou minuteur interne). */
@@ -45,7 +52,6 @@ class CycleDirectivesHelper {
     }
     return res.resetAtMs;
   }
-
   /** Détecte si l'IA est encore en train de générer sa réponse dans le DOM. */
   isAssistantStreaming() {
     if (typeof document === "undefined" || typeof document.querySelectorAll !== "function") return false;
@@ -155,7 +161,6 @@ class CycleDirectivesHelper {
     const invitesNext = /\b(?:passer a|poursuiv\w*|gener\w*|modifi\w*|livr\w*|trait\w*|etape suivante|prochain fichier|continu\w*)\b/.test(tail);
     return Boolean(hasQuestion && (mentionsFile || invitesNext));
   }
-
   /** Détecte une limite de quota horaire et extrait l'heure de réinitialisation (HH:MM + 15s). */
   detectQuotaReset(prose, nowMs = Date.now()) {
     const raw = String(prose || "").trim();
@@ -194,6 +199,7 @@ class CycleDirectivesHelper {
     if (/\b(?:lancer|executer|relancer|demarrer|jouer|passer)\s+(?:la suite de |les )?tests?\b/.test(clean)) return "tests";
     return "";
   }
+
   /** Résout l'action prioritaire, la clé de tour et la signature anti-doublon. */
   resolveTurnAction(st, hasVerifiedCode, crashCount = 0) {
     const prose = this.readLastAssistantProse();

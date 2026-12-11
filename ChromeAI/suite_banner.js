@@ -163,7 +163,7 @@ class SuiteBannerHelper {
     this.countdownTimer = setInterval(updateLabel, 200);
   }
 
-  /** Planifie l'envoi automatique différé de « Continue » en mode Cycle ON. */
+  /** Planifie l'envoi automatique différé de « Continue » en mode Cycle ON (hors CycleAutomationHelper). */
   scheduleAutoSuite(item, mgr) {
     if (!this.canAutoSuite() || !this.chat || typeof this.chat.insertPrompt !== "function") return false;
     if (this.consecutiveAutoSuiteCount >= this.MAX_CONSECUTIVE_AUTO_SUITE) return false;
