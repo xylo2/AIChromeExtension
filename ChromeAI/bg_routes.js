@@ -127,15 +127,17 @@ class GmcBgMessageRouter {
     return result;
   }
 
-  /** Fusionne le journal serveur (/activity-log) avec les événements locaux de l'extension. */
-  async fetchActivityLog(clear = false) {
+  /** Fusionne les erreurs techniques (/activity-log?system_only=1) et locales. */
+  async fetchActivityLog(clear = false, systemOnly = false) {
     if (clear) this.bgLog = [];
-    const res = await this.getJson(clear ? "/activity-log?clear=1" : "/activity-log", 5000);
+    const params = [clear && "clear=1", systemOnly && "system_only=1"].filter(Boolean);
+    const q = params.length > 0 ? "?" + params.join("&") : "";
+    const res = await this.getJson("/activity-log" + q, 5000);
     const srv = Array.isArray(res?.entries) ? res.entries : [];
     const merged = [...srv, ...this.bgLog].sort((a, b) => String(a.ts).localeCompare(String(b.ts))).slice(-100);
     return { ok: true, entries: merged };
   }
-  /** Enregistre la configuration de diagnostic dans chrome.storage.local. */
+  /** Enregistre la configuration active dans chrome.storage.local. */
   async saveDiagConfig(msg) {
     const cleanRoot = String(msg.savedRootDir || msg.rootDir || "").trim();
     const rawTimeout = msg.browserCloseTimeoutSec;
@@ -144,10 +146,9 @@ class GmcBgMessageRouter {
       : 60;
     const updates = {
       ...(cleanRoot && cleanRoot !== "." ? { savedRootDir: cleanRoot } : {}),
-      savedTestRunner: String(msg.testRunner || "").trim(), savedExtraArgs: String(msg.extraArgs || "").trim(),
-      customBaseUrl: String(msg.customBaseUrl || "").trim(), autoStartWatcher: msg.autoStartWatcher !== false,
-      autoFixPrompt: String(msg.autoFixPrompt || "").trim(), browserCloseTimeoutSec: timeoutVal,
-      diagHost: String(msg.diagHost || "127.0.0.1").trim(), diagPort: Number(msg.diagPort) || 18765
+      savedTestRunner: String(msg.testRunner || "").trim(),
+      savedExtraArgs: String(msg.extraArgs || "").trim(),
+      browserCloseTimeoutSec: timeoutVal
     };
     await chrome.storage.local.set(updates);
     return { ok: true, state: await this.svc.checkStatus(true) };
@@ -164,7 +165,7 @@ class GmcBgMessageRouter {
       SET_PROJECT: async () => { await chrome.storage.local.set({ activeWorkspaceProject: String(message.project || "").trim() }); return this.svc.checkStatus(true, msgProj); },
       START_WATCHER: () => { this.pushLocalEvent("START", "Démarrage demandé"); return this.svc.startWatcher(message.targetDir || ".", message.extraArgs, message.browserCloseTimeoutSec); },
       STOP_WATCHER: () => { this.pushLocalEvent("STOP", "Arrêt demandé"); return this.svc.stopWatcher(); },
-      GET_ACTIVITY_LOG: () => this.fetchActivityLog(Boolean(message.clear)),
+      GET_ACTIVITY_LOG: () => this.fetchActivityLog(Boolean(message.clear), Boolean(message.systemOnly)),
       SAVE_DIAG_CONFIG: () => this.saveDiagConfig(message),
       LIST_WORKSPACE_PROJECTS: () => this.getJson("/workspace-projects", 6000, "Projets indisponibles."),
       LIST_WORKSPACE_FOLDERS: () => (this.svc.nativeHelper ? this.svc.nativeHelper.listWorkspaceFolders(message.rootDir) : Promise.resolve({ ok: false, folders: [] })),

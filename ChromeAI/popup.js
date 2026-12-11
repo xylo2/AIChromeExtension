@@ -2,7 +2,7 @@
 // Copyright (C) 2026 Utilisateur_A
 
 /**
- * Contrôleur de la popup Watch Clipboard : état, démarrage/arrêt, journal et diagnostic.
+ * Contrôleur de la popup Watch Clipboard : état, démarrage/arrêt, logs système et configuration.
  */
 class WatcherPopupController {
   /** Initialise la vue, le minuteur et l'état interne de chargement. */
@@ -11,8 +11,7 @@ class WatcherPopupController {
     this.pollTimer = null;
     this.view = window.GmcPopupView
       ? new window.GmcPopupView([
-        "rootDirInput", "customBaseUrl", "testRunner", "extraArgsInput",
-        "autoFixPrompt", "browserCloseTimeoutInput", "diagHost", "diagPort"
+        "rootDirInput", "testRunner", "extraArgsInput", "browserCloseTimeoutInput"
       ])
       : null;
   }
@@ -53,48 +52,49 @@ class WatcherPopupController {
     const extra = (this.el("extraArgsInput")?.value || "").trim();
     prevEl.textContent = `python tools\\watch_clipboard\\watch_clipboard.py ${quoted}${extra ? " " + extra : ""}`;
   }
-  /** Affiche les entrées du journal d'activité dans la zone dédiée. */
+  /** Affiche les erreurs techniques et logs système dans la zone dédiée. */
   renderActivityLog(entries) {
     const box = this.el("activityLogBox");
     if (!box) return;
-    if (!Array.isArray(entries) || entries.length === 0) { box.textContent = "Aucune activité enregistrée."; return; }
+    if (!Array.isArray(entries) || entries.length === 0) {
+      box.textContent = "Aucune erreur technique enregistrée.";
+      return;
+    }
     box.innerHTML = "";
     for (const item of entries) {
-      const line = document.createElement("div"); line.className = "log-line";
-      const tsSpan = document.createElement("span"); tsSpan.className = "log-ts"; tsSpan.textContent = `[${item.ts || "--:--:--"}] `;
+      const line = document.createElement("div");
+      line.className = "log-line";
+      const tsSpan = document.createElement("span");
+      tsSpan.className = "log-ts";
+      tsSpan.textContent = `[${item.ts || "--:--:--"}] `;
       const catSpan = document.createElement("span");
-      const cat = String(item.category || "INFO");
-      catSpan.className = /ERR|BLOCKED|STOP/.test(cat) ? "log-err" : "log-cat";
-      catSpan.textContent = `${cat} `;
+      catSpan.className = "log-err";
+      catSpan.textContent = `${String(item.category || "ERR")} `;
       line.append(tsSpan, catSpan, document.createTextNode(String(item.message || "")));
       box.appendChild(line);
     }
     box.scrollTop = box.scrollHeight;
   }
 
-  /** Demande au service worker de rafraîchir (ou vider) le journal d'activité. */
+  /** Demande au service worker de rafraîchir (ou vider) les logs système. */
   refreshActivityLog(clear = false) {
-    this.sendMsg({ type: "GET_ACTIVITY_LOG", clear }, (res) => { if (res?.ok) this.renderActivityLog(res.entries); });
+    this.sendMsg({ type: "GET_ACTIVITY_LOG", clear, systemOnly: true }, (res) => {
+      if (res?.ok) this.renderActivityLog(res.entries);
+    });
   }
 
   /** Charge une seule fois les valeurs enregistrées depuis chrome.storage.local. */
   loadStoredConfig(state) {
     if (this.configLoaded) return;
     this.configLoaded = true;
-    const keys = [
-      "customRootDir", "customBaseUrl", "savedTestRunner", "savedExtraArgs",
-      "autoFixPrompt", "autoStartWatcher", "browserCloseTimeoutSec", "diagHost", "diagPort"
-    ];
+    const keys = ["customRootDir", "savedTestRunner", "savedExtraArgs", "browserCloseTimeoutSec"];
     chrome.storage?.local?.get?.(keys, (cfg) => {
       if (this.el("rootDirInput")) this.el("rootDirInput").value = cfg?.customRootDir || "";
-      if (this.el("customBaseUrl")) this.el("customBaseUrl").value = cfg?.customBaseUrl || "";
       if (this.el("testRunner")) this.el("testRunner").value = cfg?.savedTestRunner || state.configuredTestRunner || "";
       if (this.el("extraArgsInput")) this.el("extraArgsInput").value = cfg?.savedExtraArgs || "";
-      if (this.el("autoFixPrompt")) this.el("autoFixPrompt").value = cfg?.autoFixPrompt || "";
-      if (this.el("autoStartWatcher")) this.el("autoStartWatcher").checked = cfg?.autoStartWatcher !== false;
-      if (this.el("browserCloseTimeoutInput")) this.el("browserCloseTimeoutInput").value = String(cfg?.browserCloseTimeoutSec ?? 60);
-      if (this.el("diagHost")) this.el("diagHost").value = cfg?.diagHost || "127.0.0.1";
-      if (this.el("diagPort")) this.el("diagPort").value = String(cfg?.diagPort || 18765);
+      if (this.el("browserCloseTimeoutInput")) {
+        this.el("browserCloseTimeoutInput").value = String(cfg?.browserCloseTimeoutSec ?? 60);
+      }
       this.updatePreviewCommand();
     });
   }
@@ -113,7 +113,6 @@ class WatcherPopupController {
     if (this.el("errText") && state.lastError !== undefined) this.el("errText").textContent = state.lastError || "";
     this.loadStoredConfig(state);
   }
-
   /** Déclenche le démarrage ou l'arrêt du watcher depuis la popup. */
   bindLifecycleButtons() {
     this.el("startBtn")?.addEventListener("click", () => {
@@ -143,7 +142,7 @@ class WatcherPopupController {
     });
   }
 
-  /** Attache les écouteurs sur le journal et le formulaire de configuration. */
+  /** Attache les écouteurs sur les logs système et le formulaire de configuration. */
   bindEvents() {
     this.bindLifecycleButtons();
     this.el("rootDirInput")?.addEventListener("input", () => this.updatePreviewCommand());
@@ -157,10 +156,10 @@ class WatcherPopupController {
       const browserCloseTimeoutSec = this.getConfiguredBrowserCloseTimeout();
       chrome.storage?.local?.set?.({ customRootDir: targetDir === "." ? "" : targetDir, browserCloseTimeoutSec });
       this.sendMsg({
-        type: "SAVE_DIAG_CONFIG", savedRootDir: targetDir, customBaseUrl: this.el("customBaseUrl")?.value || "",
-        testRunner: this.el("testRunner")?.value || "", extraArgs: this.el("extraArgsInput")?.value || "",
-        autoFixPrompt: this.el("autoFixPrompt")?.value || "", autoStartWatcher: this.el("autoStartWatcher") ? this.el("autoStartWatcher").checked : true,
-        browserCloseTimeoutSec, diagHost: this.el("diagHost")?.value || "127.0.0.1", diagPort: Number(this.el("diagPort")?.value) || 18765
+        type: "SAVE_DIAG_CONFIG", savedRootDir: targetDir,
+        testRunner: this.el("testRunner")?.value || "",
+        extraArgs: this.el("extraArgsInput")?.value || "",
+        browserCloseTimeoutSec
       }, (res) => {
         if (btn) btn.disabled = false;
         if (res?.state) this.render(res.state);

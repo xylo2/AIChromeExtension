@@ -15,7 +15,7 @@
     <div id="lastText" class="muted" style="margin-top:4px;">Dernier assemblage : —</div>
     <div id="errText" class="muted" style="margin-top:4px;color:#f28b82;"></div>
     <div id="installHelpBox" class="install-box">
-      <div>Hôte natif non enregistré. Exécuter dans PowerShell :</div>
+      <div>Hôte natif non enregistré. Exécuter dans PowerShell (Administrateur) :</div>
       <code id="installCommandText" style="display:block;margin-top:4px;color:#fbbf24;"></code>
     </div>
   </div>
@@ -25,23 +25,19 @@
   </div>
   <div class="card">
     <div class="log-header">
-      <strong style="font-size:12px;">Journal d'activité</strong>
+      <strong style="font-size:12px;">Erreurs techniques &amp; logs démon</strong>
       <div style="display:flex;gap:4px;">
         <button id="refreshLogBtn" class="small-btn" title="Rafraîchir">↻</button>
         <button id="clearLogBtn" class="small-btn" title="Vider">Vider</button>
       </div>
     </div>
-    <div id="activityLogBox" class="log-box">Aucune activité enregistrée.</div>
+    <div id="activityLogBox" class="log-box">Aucune erreur technique enregistrée.</div>
   </div>
   <div class="card">
-    <strong style="font-size:12px;">Configuration &amp; Diagnostic</strong>
+    <strong style="font-size:12px;">Configuration</strong>
     <div class="field-group">
       <label for="rootDirInput">Répertoire racine du workspace</label>
       <input id="rootDirInput" type="text" placeholder="C:\git" />
-    </div>
-    <div class="field-group">
-      <label for="customBaseUrl">URL interface IA personnalisée (optionnel)</label>
-      <input id="customBaseUrl" type="text" placeholder="https://..." />
     </div>
     <div class="field-group">
       <label for="testRunner">Script de tests (relatif au projet ou chemin complet)</label>
@@ -53,26 +49,8 @@
       <code id="previewCommand" class="muted" style="display:block;margin-top:4px;">python tools\watch_clipboard\watch_clipboard.py .</code>
     </div>
     <div class="field-group">
-      <label for="autoFixPrompt">Prompt automatique du bouton ⚡ Fix</label>
-      <textarea id="autoFixPrompt" rows="3" placeholder="Voici les erreurs rencontrées..."></textarea>
-    </div>
-    <label class="check-row" for="autoStartWatcher">
-      <input id="autoStartWatcher" type="checkbox" checked />
-      <span>Démarrer automatiquement le watcher à l'ouverture</span>
-    </label>
-    <div class="field-group">
       <label for="browserCloseTimeoutInput">Délai arrêt après fermeture navigateur (s, 0 = désactivé)</label>
       <input id="browserCloseTimeoutInput" type="number" min="0" step="5" value="60" />
-    </div>
-    <div class="row" style="margin-top:8px;margin-bottom:0;">
-      <div class="field-group" style="flex:2;margin-top:0;">
-        <label for="diagHost">Hôte local</label>
-        <input id="diagHost" type="text" value="127.0.0.1" />
-      </div>
-      <div class="field-group" style="flex:1;margin-top:0;">
-        <label for="diagPort">Port HTTP</label>
-        <input id="diagPort" type="number" value="18765" />
-      </div>
     </div>
     <button id="saveDiagBtn">Enregistrer la configuration</button>
   </div>

@@ -161,7 +161,9 @@ class ContentEventsController {
     if (typeof document === "undefined" || !document.body?.appendChild) return;
     document.querySelector?.(".gmc-start-error-panel")?.remove?.();
     const extId = (typeof chrome !== "undefined" && chrome.runtime?.id) ? chrome.runtime.id : "<ID_EXTENSION>";
-    const installCmd = String(reply?.installCommand || (reply?.missingHost ? `python "C:\\git\\tools\\watch_clipboard\\install_native_host.py" ${extId}` : "")).trim();
+    const fallbackCmd = `python "C:\\git\\tools\\watch_clipboard\\install_native_host.py" ${extId}`;
+    const rawCmd = String(reply?.installCommand || (reply?.missingHost ? fallbackCmd : "")).trim();
+    const installCmd = rawCmd.replace(/([\\/])tools\1tools\1watch_clipboard/gi, "$1tools$1watch_clipboard");
     const detail = String(reply?.error || reply?.response?.error || (reply?.ok ? "Le démon a démarré mais le serveur HTTP 127.0.0.1:18765 ne répond pas." : "Échec du démarrage natif de watch_clipboard.")).trim();
     const mk = (tag, cls, txt = "") => { const e = document.createElement(tag); e.className = cls; if (txt) e.textContent = txt; return e; };
     const panel = mk("div", "gmc-git-panel gmc-start-error-panel");
@@ -169,7 +171,7 @@ class ContentEventsController {
     const body = mk("div", "gmc-git-panel-list"); body.appendChild(mk("div", "gmc-git-item-row", detail));
     const actions = mk("div", "gmc-git-panel-actions");
     if (installCmd) {
-      body.append(mk("div", "gmc-git-item-row", "Exécute cette commande dans PowerShell pour enregistrer l'ID de l'extension :"), mk("pre", "gmc-test-output-pre", installCmd));
+      body.append(mk("div", "gmc-git-item-row", "Exécute cette commande dans PowerShell (en tant qu'Administrateur) pour enregistrer l'ID de l'extension :"), mk("pre", "gmc-test-output-pre", installCmd));
       const copyBtn = mk("button", "gmc-git-btn-validate", "📋 Copier la commande"); copyBtn.type = "button";
       copyBtn.addEventListener("click", async (e) => { e?.stopPropagation?.(); try { await navigator.clipboard.writeText(installCmd); } catch (_err) {} copyBtn.textContent = "✅ Copié !"; });
       actions.appendChild(copyBtn);
@@ -193,7 +195,6 @@ class ContentEventsController {
       });
     });
   }
-
   /** Attache les bascules Auto-fix et Cycle ON/OFF et les raccourcis clavier. */
   bindAutoToggles() {
     const { els, updateIndicators, blockManager, chatInjector } = this.ctx;

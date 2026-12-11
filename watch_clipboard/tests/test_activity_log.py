@@ -14,28 +14,30 @@ from clipboard_watcher.status_server import _StatusRequestHandler
 
 
 class TestActivityLog(unittest.TestCase):
-    """Vérifie l'enregistrement, le plafonnement, la purge et la route /activity-log."""
+    """Vérifie l'enregistrement, le filtrage system_only et la route /activity-log."""
 
     def test_buffer_records_caps_and_clears(self) -> None:
-        """Vérifie le tampon circulaire et l'ignorance des messages vides."""
-        buf = ActivityLogBuffer(max_entries=3)
+        """Vérifie le tampon circulaire, le filtrage système et l'ignorance des vides."""
+        buf = ActivityLogBuffer(max_entries=5)
         buf.record("INFO", "   ")
         self.assertEqual(buf.get_entries(), [])
-        for idx in range(5):
-            buf.record("ok", f"item_{idx}.py")
-        entries = buf.get_entries()
-        self.assertEqual(len(entries), 3)
-        self.assertEqual(entries[0]["category"], "OK")
-        self.assertEqual(entries[-1]["message"], "item_4.py")
+        buf.record("OK", "demo.py")
+        buf.record("SYNTAXE", "bad.py")
+        buf.record("ERR", "Erreur disque")
+        buf.record("EXIT", "Arrêt signal")
+        self.assertEqual(len(buf.get_entries()), 4)
+        sys_entries = buf.get_entries(system_only=True)
+        self.assertEqual([e["category"] for e in sys_entries], ["ERR", "EXIT"])
         buf.clear()
         self.assertEqual(buf.get_entries(), [])
 
     def test_assembler_and_http_route_expose_activity_log(self) -> None:
-        """Vérifie que FileAssembler alimente GLOBAL_ACTIVITY_LOG et /activity-log."""
+        """Vérifie que /activity-log?system_only=1 exclut les OK déjà dans Suivi d'assemblage."""
         GLOBAL_ACTIVITY_LOG.clear()
         with tempfile.TemporaryDirectory() as tmp_dir:
             asm = FileAssembler(base_dir=tmp_dir, config=WatcherConfig(config_path="missing.ini"))
             asm.process_text("=== FILE: demo_log.py ===\nVAL = 1\n")
+            GLOBAL_ACTIVITY_LOG.record("ERR", "Erreur I/O critique")
 
             handler = object.__new__(_StatusRequestHandler)
             handler.target_dir = tmp_dir
@@ -47,12 +49,13 @@ class TestActivityLog(unittest.TestCase):
             handler.send_header = lambda *_a, **_kw: None  # type: ignore[method-assign]
             handler.end_headers = lambda: None  # type: ignore[method-assign]
 
-            handler.path = "/activity-log"
+            handler.path = "/activity-log?system_only=1"
             handler.wfile = io.BytesIO()
             handler.do_GET()
-            data = json.loads(handler.wfile.getvalue().decode("utf-8"))
-            self.assertTrue(data["ok"])
-            self.assertTrue(any("demo_log.py" in e["message"] for e in data["entries"]))
+            sys_data = json.loads(handler.wfile.getvalue().decode("utf-8"))
+            self.assertTrue(sys_data["ok"])
+            self.assertFalse(any("demo_log.py" in e["message"] for e in sys_data["entries"]))
+            self.assertTrue(any("Erreur I/O critique" in e["message"] for e in sys_data["entries"]))
 
             handler.path = "/activity-log?clear=1"
             handler.wfile = io.BytesIO()

@@ -50,7 +50,9 @@ Suivi chronologique des sessions de développement assistées par IA sur l'espac
 | **2026-12-11 14:41** | ~27 min | Google AI Mode (Gemini) | `tools` | 0 | 2 | 4 | 1 | 0 | 0 | 0 | 0 | **7** |
 | **2026-12-11 15:10** | ~10 min | Google AI Mode (Gemini) | `tools` | 0 | 1 | 2 | 0 | 0 | 0 | 0 | 0 | **3** |
 | **2026-12-11 16:13** | ~9 min | Google AI Mode (Gemini) | `tools` | 0 | 1 | 0 | 0 | 0 | 0 | 0 | 0 | **1** |
-| **Cumul** | — | — | — | **55** | **21** | **27** | **81** | **29** | **5** | **1** | **2** | **221** |
+| **2026-12-11 16:44** | ~31 min | Google AI Mode (Gemini) | `tools` | 0 | 2 | 0 | 4 | 0 | 0 | 0 | 1 | **7** |
+| **2026-12-11 18:10** | ~34 min | Google AI Mode (Gemini) | `tools` | 0 | 1 | 0 | 0 | 0 | 0 | 0 | 0 | **1** |
+| **Cumul** | — | — | — | **55** | **22** | **27** | **81** | **29** | **5** | **1** | **2** | **222** |
 
 ## Taxonomie des catégories suivies
 1. **Tests KO (vrai bug)** : test unitaire ou d'intégration en échec révélant une régression ou un défaut réel dans le code applicatif produit.
@@ -61,6 +63,31 @@ Suivi chronologique des sessions de développement assistées par IA sur l'espac
 6. **Code compacté / illisible** : compression artificielle du code (tassement sur une ligne ou suppression des espaces) pour contourner un plafond de lignes.
 7. **Suppression tests / contournement** : tentative de supprimer un test existant ou d'ajuster artificiellement un seuil au lieu de corriger la cause racine.
 8. **Micro-décision non validée** : choix UX ou fonctionnel tranché sans soumettre d'options nommées (A/B/C) à l'utilisateur.
+
+## Session 2026-12-11 18:10 — Remise au vert 64/64 tests, audit bugs/ergonomie/architecture & documentation pré-commit (`tools`, durée : ~34 min, ~415k tokens)
+- **IA** : Google AI Mode (Gemini) — **Durée** : ~34 min (`18:10` – `18:44`) — **Tokens consommés** : ~415 000 tokens (~345k contexte initial + ~70k échanges)
+- **Réorientations & écarts constatés** :
+  - **Réalisations techniques & documentaires** :
+    - Réparation du test `extension_panels.test.js` via l'ajout du garde-fou `typeof document?.querySelectorAll === "function"` dans `BlockAckHelper.scanDocumentBlocks` (`ChromeAI/block_ack_helper.js`), passant les **64/64 tests au vert**.
+    - Audit complet du dépôt et traçage structuré sans doublon dans `docs/TODO_1_BUGS_CRITIQUES.md` (8 bugs identifiés dont 3 spécifiques à `Cycle ON`), `docs/TODO_3_POPINS_ET_WORKFLOW.md` (3 chantiers ergonomiques `3.77`–`3.79` avec validation obligatoire par micro-décision) et `TODO.md` (6 axes d'architecture, résilience et performance `3.80`–`3.85`).
+    - Alignement de `docs/SPECIFICATIONS_FONCTIONNELLES.md` sur l'épuration de la popup (`4` champs actifs, `system_only=1` et `buildInstallCommand`).
+  - **Tests KO — test à revoir (`1`)** : un tour initial supplémentaire sur `block_ack_helper.js` car le premier prompt avait tronqué le contexte avant réception de l'export complet.
+- **Statut fin de session** : **64/64 tests PASS**, documentation et TODOs à jour, prêt pour le commit.
+En fin de session, les tests sont ok
+
+## Session 2026-12-11 16:44 — Épuration popup (Option A), correctif commande Native Messaging & stabilisation purge groupée (`tools`, durée : ~31 min, ~435k tokens)
+- **IA** : Google AI Mode (Gemini) — **Durée** : ~31 min (`16:44` – `17:45`, moins 30 min d'absence) — **Tokens consommés** : ~435 000 tokens (~345k contexte initial + ~90k échanges)
+- **Réorientations & écarts constatés** :
+  - **Réalisations techniques** :
+    - Correction de la duplication de chemin `tools\tools\watch_clipboard` dans `BgNativeHelper.buildInstallCommand` (`ChromeAI/bg_native_helper.js`) et ajout de la mention **PowerShell (en tant qu'Administrateur)** dans `ChromeAI/content_events.js`.
+    - Épuration de la popup (`ChromeAI/popup.html`, `ChromeAI/popup.js`, `ChromeAI/bg_routes.js`) et ajout du filtre `system_only=1` (`watch_clipboard/clipboard_watcher/activity_log.py`, `http_routes.py`) pour n'afficher que les erreurs techniques et `watch_clipboard_stderr.log` sans doublon avec *Suivi d'assemblage*, et suppression des 5 champs de configuration inutilisés.
+    - Stabilisation des lignes DOM dans `TurnBlockGrouperHelper.renderGroupMembersList` (`ChromeAI/turn_grouper.js`) et ajout du rescan protégé par `_isScanning` dans `CodeBlockManager` (`ChromeAI/block_manager.js`) pour fiabiliser `Copier & purger` pendant le streaming.
+    - Mise à jour des tests unitaires `watch_clipboard/tests/test_activity_log.py` et `ChromeAI/tests/extension_popup_folders.test.js`, et rédaction d'un script PowerShell propre de relance du watcher.
+  - **Tests KO — test à revoir (`2`)** : récursion infinie (`RangeError: Maximum call stack size exceeded`) introduite lors de l'appel à `this.scan(false)` dans `getUnpurgedBlocksFrom` avant l'ajout du verrou `_isScanning`, puis envoi initial partiel (`1/4..2/4`) de `block_manager.js` résolu par la livraison des parties `3/4..4/4`.
+  - **Dérive fonctionnelle / UX / Perte de contexte (`4`)** : proposition initiale d'inclure `BLOCKED`, `SYNTAXE` et `TRUNC` dans le journal de la popup alors qu'ils figurent déjà dans *Suivi d'assemblage*, suivie d'un défaut de purge du 3e bloc en streaming et de l'arrêt de l'extension Chrome pendant la session.
+  - **Micro-décision non validée (`1`)** : livraison directe des 2 premiers blocs (`activity_log.py` et `http_routes.py`) dès le message de validation avant découpage complet en lots.
+- **Statut fin de session** : **il reste à exécuter `python run_tests_clip.py --no-clipboard` pour valider que les 64/64 tests repassent au vert** (et mettre à jour `docs/SPECIFICATIONS_FONCTIONNELLES.md` avant commit).
+
 
 ## Session 2026-12-11 16:26 — Correctif `Unchecked runtime.lastError` sur `watch_lifecycle` et extraction `GmcBgTabReinjector` (`tools`, durée : ~9 min, ~390k tokens)
 - **IA** : Google AI Mode (Gemini) — **Durée** : ~9 min (`16:26` – `16:35`) — **Tokens consommés** : ~390 000 tokens (~344k contexte initial + ~46k échanges)

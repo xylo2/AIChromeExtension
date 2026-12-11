@@ -122,6 +122,16 @@ class BgNativeHelper {
       }
     });
   }
+  /** Construit la commande PowerShell d'enregistrement sans dupliquer le dossier tools. */
+  buildInstallCommand(rawRootDir) {
+    const cleanRoot = String(rawRootDir || this.DEFAULT_ROOT_DIR)
+      .trim()
+      .replace(/[\\/]+$/, "")
+      .replace(/[\\/]tools$/i, "");
+    const baseRoot = cleanRoot || this.DEFAULT_ROOT_DIR;
+    return `python "${baseRoot}\\tools\\watch_clipboard\\install_native_host.py" ${chrome.runtime.id}`;
+  }
+
   /** Envoie la commande de démarrage de watch_clipboard à l'hôte natif. */
   sendStartNativeMessage(targetDir, extraArgs, apiToken, onDone, browserCloseTimeoutSec = null) {
     const hasTimeout = Number.isFinite(Number(browserCloseTimeoutSec));
@@ -137,19 +147,17 @@ class BgNativeHelper {
       if (chrome.runtime.lastError) {
         const errMsg = chrome.runtime.lastError.message || "Erreur Native Messaging";
         const stored = await chrome.storage.local.get("savedRootDir");
-        const rootDir = (stored.savedRootDir || this.DEFAULT_ROOT_DIR).replace(/[\\/]+$/, "");
         onDone({
           ok: false,
           error: errMsg,
           missingHost: this.isMissingHostError(errMsg),
-          installCommand: `python "${rootDir}\\tools\\watch_clipboard\\install_native_host.py" ${chrome.runtime.id}`
+          installCommand: this.buildInstallCommand(stored.savedRootDir)
         });
         return;
       }
       onDone({ ok: Boolean(response?.ok), response });
     });
   }
-
   /** Démarre watch_clipboard via Native Messaging et attend son ouverture HTTP. */
   startWatcherFlow(svc, targetDir, extraArgs, explicitTimeoutSec = null) {
     if (this.activeStartPromise) return this.activeStartPromise;

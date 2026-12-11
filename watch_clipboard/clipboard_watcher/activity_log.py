@@ -1,12 +1,16 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Copyright (C) 2026 Utilisateur_A
-# Tampon circulaire thread-safe des événements récents de watch_clipboard.
+# Tampon circulaire thread-safe des événements récents et erreurs système.
 
 """Module activity_log.py."""
 from collections import deque
 from datetime import datetime
+import os
 import threading
 from typing import Deque, Dict, List
+
+SYSTEM_CATEGORIES: tuple[str, ...] = ("ERR", "EXIT", "CRASH")
+
 
 class ActivityLogBuffer:
     """Conserve les dernières entrées horodatées de l'activité du watcher."""
@@ -30,14 +34,36 @@ class ActivityLogBuffer:
         with self._lock:
             self._entries.append(entry)
 
-    def get_entries(self) -> List[Dict[str, str]]:
-        """Retourne une copie chronologique des entrées enregistrées."""
+    def get_entries(self, system_only: bool = False) -> List[Dict[str, str]]:
+        """Retourne une copie chronologique des entrées (filtrée système si demandé)."""
         with self._lock:
-            return list(self._entries)
+            items = list(self._entries)
+        if not system_only:
+            return items
+        return [e for e in items if e.get("category") in SYSTEM_CATEGORIES]
 
     def clear(self) -> None:
         """Vide toutes les entrées du journal d'activité."""
         with self._lock:
             self._entries.clear()
+
+
+def read_stderr_entries(stderr_log_path: str, limit: int = 20) -> List[Dict[str, str]]:
+    """Lit les dernières lignes techniques de watch_clipboard_stderr.log."""
+    if not stderr_log_path or not os.path.isfile(stderr_log_path):
+        return []
+    try:
+        with open(stderr_log_path, "r", encoding="utf-8", errors="replace") as f_log:
+            raw_lines = [ln.strip() for ln in f_log.read().splitlines() if ln.strip()]
+    except OSError:
+        return []
+    entries: List[Dict[str, str]] = []
+    for line in raw_lines[-limit:]:
+        if line.startswith("[") and "] START " in line:
+            continue
+        ts_val: str = line[12:20] if len(line) >= 21 and line.startswith("[20") else "--:--:--"
+        entries.append({"ts": ts_val, "category": "STDERR", "message": line})
+    return entries
+
 
 GLOBAL_ACTIVITY_LOG: ActivityLogBuffer = ActivityLogBuffer(max_entries=100)

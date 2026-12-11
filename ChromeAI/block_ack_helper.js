@@ -199,6 +199,7 @@ class BlockAckHelper {
   /** Parcourt les balises <pre> du document et enregistre les nouveaux blocs détectés. */
   static scanDocumentBlocks(mgr, preExisting = false) {
     mgr.pruneDisconnectedBlocks();
+    if (typeof document === "undefined" || typeof document.querySelectorAll !== "function") return;
     for (const pre of document.querySelectorAll("pre")) {
       if (pre.getAttribute("data-gmc-processed") === "true") continue;
       const rawCode = mgr.spill.extractRawCode(pre);

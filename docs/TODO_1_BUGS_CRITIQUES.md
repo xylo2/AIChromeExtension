@@ -1,3 +1,11 @@
 # Lot 1 — Bugs fonctionnels & qualité code
 
-*(Toutes les tâches du Lot 1 ont été réalisées et supprimées.)*
+## Bugs critiques & moyens détectés (audit 2026-12-11)
+- [ ] **1.1 [CRITIQUE — LOGS POPUP]** `GET /activity-log?system_only=1` dans `watch_clipboard/clipboard_watcher/http_routes.py` ignore le paramètre `system_only` et n'inclut pas `watch_clipboard_stderr.log` (`read_stderr_entries`), affichant les `[OK]`/`[COMPLET]` déjà présents dans *Suivi d'assemblage*.
+- [ ] **1.2 [CRITIQUE — CYCLE ON DOUBLE DÉCOMPTE]** `CycleAutomationHelper.scheduleCleanBlocksCopy` (`ChromeAI/cycle_automation.js`) consomme 1 crédit `autoTurnsCount` lors de la copie des blocs puis un 2e crédit lors de l'envoi de `Continue` dans `evaluateDirectives` pour le même tour (plafond effectif réduit de 12 à 6 tours).
+- [ ] **1.3 [MOYEN — CYCLE ON BLOCAGE SILENCIEUX]** `CycleActionRunner.triggerTestSuite` (`ChromeAI/cycle_action_runner.js`) échoue silencieusement sans feedback ni bascule `Cycle OFF` si `testsBtn.disabled` est vrai au moment du déclenchement automatique des tests.
+- [ ] **1.4 [MOYEN — ÉCRASEMENT PREF FIX OFF]** `ContentEventsController.handleStateUpdate` (`ChromeAI/content_events.js`) force `enableAutoFixOnStart()` (`Fix ON`) à chaque reconnexion du watcher, écrasant le choix manuel `Fix OFF` de l'utilisateur.
+- [ ] **1.5 [MOYEN — FUITE LISTENERS RELOAD]** `ChromeAI/content.js` attache `keydown` et `click` (`clearFileReqOnSend`) directement sur `document` sans les détacher dans `stopOrphanedInstance()`, provoquant des exécutions multiples après rechargement à chaud de l'extension.
+- [ ] **1.6 [MOYEN — CLÉ ROOTDIR POPUP]** `ChromeAI/bg_routes.js` (`saveDiagConfig`) sauvegarde `savedRootDir` sans synchroniser `customRootDir` lu par `ChromeAI/popup.js` (`loadStoredConfig`), faisant réapparaître l'ancien chemin à la réouverture de la popup.
+- [ ] **1.7 [MINEUR — GIT COMMIT --ONLY]** `GitOperations._execute_commit` (`watch_clipboard/clipboard_watcher/git_api.py`) combine `git add -A -- <files>` et `git commit --only -- <files>`, pouvant contourner l'index préparé lors d'un commit partiel.
+- [ ] **1.8 [MINEUR — BOUTON STOP POPUP]** `WatcherPopupController.bindLifecycleButtons` (`ChromeAI/popup.js`) laisse `stopBtn` désactivé si `STOP_WATCHER` échoue sans objet `state` complet dans la réponse.

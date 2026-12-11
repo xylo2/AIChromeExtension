@@ -28,6 +28,7 @@ class CodeBlockManager {
     this.compactor = window.GmcTurnCompactorHelper ? new window.GmcTurnCompactorHelper(this.MAX_VISIBLE_TURNS, this.TURN_SELECTOR) : null;
     this.trackedBlocks = [];
     this.onRunFileTest = null;
+    this._isScanning = false;
   }
 
   /** Calcule une empreinte stable par en-tête et début de contenu. */
@@ -68,7 +69,7 @@ class CodeBlockManager {
 
   /** Retourne les blocs non purgés à partir de startItem inclus. */
   getUnpurgedBlocksFrom(startItem) {
-    if (startItem?.el && startItem.el.isConnected === false) this.scan(false);
+    if (!this._isScanning) this.scan(false);
     let idx = this.trackedBlocks.indexOf(startItem);
     if (idx < 0 && startItem?.headerName) {
       idx = this.trackedBlocks.findIndex((b) => b?.headerName === startItem.headerName && !this.isItemPurged(b));
@@ -227,8 +228,14 @@ class CodeBlockManager {
   }
 
   scan(preExisting = false) {
-    if (window.GmcBlockAckHelper?.scanDocumentBlocks) { window.GmcBlockAckHelper.scanDocumentBlocks(this, preExisting); return; }
-    this.pruneDisconnectedBlocks();
+    if (this._isScanning) return;
+    this._isScanning = true;
+    try {
+      if (window.GmcBlockAckHelper?.scanDocumentBlocks) { window.GmcBlockAckHelper.scanDocumentBlocks(this, preExisting); return; }
+      this.pruneDisconnectedBlocks();
+    } finally {
+      this._isScanning = false;
+    }
   }
 }
 window.GmcCodeBlockManager = CodeBlockManager;

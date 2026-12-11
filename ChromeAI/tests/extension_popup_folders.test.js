@@ -9,7 +9,7 @@ const vm = require("node:vm");
 
 const EXTENSION_DIR = path.resolve(__dirname, "..");
 
-test("WatcherPopupController configure rootDirInput/browserCloseTimeoutInput et ContentEventsController pilote le projet web", () => {
+test("WatcherPopupController configure les 4 champs actifs et interroge les logs système", () => {
   const domById = {};
   const sentMsgs = [];
   const makeEl = (tag, id = "") => {
@@ -25,10 +25,9 @@ test("WatcherPopupController configure rootDirInput/browserCloseTimeoutInput et 
   };
 
   for (const [id, tag] of [
-    ["rootDirInput", "INPUT"], ["customBaseUrl", "INPUT"], ["testRunner", "INPUT"],
-    ["extraArgsInput", "INPUT"], ["autoFixPrompt", "TEXTAREA"], ["autoStartWatcher", "INPUT"],
-    ["browserCloseTimeoutInput", "INPUT"], ["diagHost", "INPUT"], ["diagPort", "INPUT"],
-    ["previewCommand", "CODE"], ["installCommandText", "CODE"], ["installHelpBox", "DIV"],
+    ["rootDirInput", "INPUT"], ["testRunner", "INPUT"], ["extraArgsInput", "INPUT"],
+    ["browserCloseTimeoutInput", "INPUT"], ["previewCommand", "CODE"],
+    ["installCommandText", "CODE"], ["installHelpBox", "DIV"],
     ["errText", "DIV"], ["dirText", "DIV"], ["lastText", "DIV"], ["badge", "SPAN"],
     ["activityLogBox", "DIV"], ["startBtn", "BUTTON"], ["stopBtn", "BUTTON"], ["saveDiagBtn", "BUTTON"]
   ]) makeEl(tag, id);
@@ -71,6 +70,9 @@ test("WatcherPopupController configure rootDirInput/browserCloseTimeoutInput et 
   assert.equal(domById.rootDirInput.value, "D:\\workspace");
   assert.equal(domById.browserCloseTimeoutInput.value, "90");
   assert.equal(domById.previewCommand.textContent, "python tools\\watch_clipboard\\watch_clipboard.py D:\\workspace");
+  const logReq = sentMsgs.find((m) => m.type === "GET_ACTIVITY_LOG");
+  assert.equal(logReq?.systemOnly, true);
+
   domById.startBtn.listeners.click();
   const startMsg = sentMsgs.find((m) => m.type === "START_WATCHER");
   assert.equal(startMsg?.targetDir, "D:\\workspace");
