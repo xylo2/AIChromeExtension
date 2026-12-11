@@ -66,9 +66,7 @@ class BgNativeHelper {
     if (this.lifecyclePort) {
       try {
         this.lifecyclePort.disconnect();
-      } catch (_err) {
-        // Port déjà déconnecté
-      }
+      } catch (_err) {}
       this.lifecyclePort = null;
     }
   }
@@ -96,38 +94,34 @@ class BgNativeHelper {
         return;
       }
       try {
-        chrome.runtime.sendNativeMessage(
-          this.NATIVE_HOST_NAME,
-          { action: "list_folders", root_dir: rootDir || "" },
-          (response) => {
-            if (chrome.runtime.lastError) {
-              const errMsg = chrome.runtime.lastError.message || "Erreur Native Messaging";
-              resolve({ ok: false, folders: [], error: errMsg, missingHost: this.isMissingHostError(errMsg) });
-              return;
-            }
-            resolve({
-              ok: Boolean(response?.ok),
-              folders: Array.isArray(response?.folders) ? response.folders : [],
-              rootDir: response?.root_dir || rootDir || "",
-              error: response?.error || ""
-            });
+        chrome.runtime.sendNativeMessage(this.NATIVE_HOST_NAME, { action: "list_folders", root_dir: rootDir || "" }, (response) => {
+          if (chrome.runtime.lastError) {
+            const errMsg = chrome.runtime.lastError.message || "Erreur Native Messaging";
+            resolve({ ok: false, folders: [], error: errMsg, missingHost: this.isMissingHostError(errMsg) });
+            return;
           }
-        );
+          resolve({
+            ok: Boolean(response?.ok),
+            folders: Array.isArray(response?.folders) ? response.folders : [],
+            rootDir: response?.root_dir || rootDir || "",
+            error: response?.error || ""
+          });
+        });
       } catch (err) {
         resolve({ ok: false, folders: [], error: err?.message || "Erreur lecture dossiers." });
       }
     });
   }
-
   /** Envoie la commande de démarrage de watch_clipboard à l'hôte natif. */
   sendStartNativeMessage(targetDir, extraArgs, apiToken, onDone, browserCloseTimeoutSec = null) {
+    const hasTimeout = Number.isFinite(Number(browserCloseTimeoutSec));
     const payload = {
       action: "start",
       target_dir: targetDir || ".",
       extra_args: extraArgs || "",
       api_token: apiToken,
       allowed_origin: `chrome-extension://${chrome.runtime.id}`,
-      ...(Number.isFinite(Number(browserCloseTimeoutSec)) ? { browser_close_timeout_sec: Number(browserCloseTimeoutSec) } : {})
+      ...(hasTimeout ? { browser_close_timeout_sec: Number(browserCloseTimeoutSec) } : {})
     };
     chrome.runtime.sendNativeMessage(this.NATIVE_HOST_NAME, payload, async (response) => {
       if (chrome.runtime.lastError) {
@@ -155,16 +149,18 @@ class BgNativeHelper {
         const current = await svc.checkStatus(false);
         if (current?.running) return { ok: true, alreadyRunning: true, state: current };
         const stored = await chrome.storage.local.get("browserCloseTimeoutSec");
-        const timeoutSec = explicitTimeoutSec !== null && explicitTimeoutSec !== undefined
-          ? Number(explicitTimeoutSec)
-          : Number(stored?.browserCloseTimeoutSec ?? 60);
+        const timeoutSec = explicitTimeoutSec ?? Number(stored?.browserCloseTimeoutSec ?? 60);
         const apiToken = this.generateSessionToken();
         await chrome.storage.local.set({ watcherApiToken: apiToken });
         return await new Promise((resolve) => {
           this.sendStartNativeMessage(cleanTarget, extraArgs, apiToken, async (res) => {
             if (!res.ok) { await chrome.storage.local.remove("watcherApiToken"); resolve(res); return; }
             const finalState = await svc.waitForExpectedState(true, 8500);
-            if (finalState?.running) { await chrome.storage.local.set({ watcherApiToken: apiToken }); resolve({ ok: true, response: res.response, state: finalState }); return; }
+            if (finalState?.running) {
+              await chrome.storage.local.set({ watcherApiToken: apiToken });
+              resolve({ ok: true, response: res.response, state: finalState });
+              return;
+            }
             const stderrHint = String(res.response?.stderr || "").trim();
             const errMsg = stderrHint ? `Échec démarrage watcher : ${stderrHint}` : "Le démon a démarré mais le serveur HTTP 127.0.0.1:18765 ne répond pas.";
             resolve({ ok: false, error: errMsg, response: res.response, state: finalState });
@@ -174,7 +170,6 @@ class BgNativeHelper {
     })();
     return this.activeStartPromise;
   }
-
   /** Arrête le serveur local watch_clipboard via POST /shutdown. */
   async stopWatcherFlow(svc) {
     svc.isStopping = true;
@@ -208,9 +203,7 @@ class BgNativeHelper {
       target: { tabId },
       args: [runtimeId],
       func: (expectedId) => {
-        const sameLive = window.__gmcInitialized === true
-          && Boolean(expectedId)
-          && window.__gmcRuntimeId === expectedId;
+        const sameLive = window.__gmcInitialized === true && Boolean(expectedId) && window.__gmcRuntimeId === expectedId;
         if (sameLive) return true;
         window.__gmcInitialized = false;
         window.__gmcRuntimeId = null;
@@ -238,8 +231,9 @@ class BgNativeHelper {
       "test_actions_helper.js", "test_actions.js", "build_package_runner.js", "svg_sanitizer.js",
       "svg_preview.js", "suite_banner.js", "suite_prompt_detector.js", "block_verifier.js",
       "block_header_helper.js", "block_controls_ui.js", "turn_compactor.js", "turn_grouper.js",
-      "block_ack_helper.js", "block_manager.js", "file_request_detector.js", "floating_bar_ui.js",
-      "cycle_directives.js", "cycle_automation.js", "content_automation.js", "content_events.js", "content.js"
+      "block_ack_helper.js", "block_manager.js", "file_request_parser.js", "file_request_detector.js",
+      "floating_bar_ui.js", "cycle_quota_helper.js", "cycle_directives.js", "cycle_action_runner.js",
+      "cycle_automation.js", "content_automation.js", "content_events.js", "content.js"
     ];
     try {
       for (const tab of await chrome.tabs.query({ url: urls })) {

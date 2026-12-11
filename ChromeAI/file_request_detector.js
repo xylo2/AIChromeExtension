@@ -8,15 +8,23 @@
 class FileRequestDetectorManager {
   /** Initialise le détecteur avec l'injecteur de chat et le pont background. */
   constructor(chatInjector, sendBgMessage, tokenBudget = null, getActiveProjectFn = null, onSwitchProjectFn = null) {
-    this.chat = chatInjector; this.sendBgMessage = sendBgMessage; this.budget = tokenBudget;
+    this.chat = chatInjector;
+    this.sendBgMessage = sendBgMessage;
+    this.budget = tokenBudget;
     this.getActiveProject = typeof getActiveProjectFn === "function" ? getActiveProjectFn : () => "";
     this.onSwitchProject = typeof onSwitchProjectFn === "function" ? onSwitchProjectFn : null;
-    this.lastSignature = ""; this.suppressedSignature = ""; this.barEl = null;
+    this.parser = window.GmcFileRequestParser ? new window.GmcFileRequestParser() : null;
+    this.lastSignature = "";
+    this.suppressedSignature = "";
+    this.barEl = null;
     this.LEAF_TURN_SEL = '[data-aim-turn], model-response, .ds-markdown, .ds-message, .pWvJNd';
     this.OUTER_TURN_SEL = '.mZJni, [data-scope-id="turn"], [data-turn-id], message-content';
-    this.EXT_RE = /^(?:\.\.[\\/])?(?:[A-Za-z0-9_.-]+[\\/])*[A-Za-z0-9_.-]+\.(?:py|js|mjs|cjs|ts|jsx|tsx|css|html|json|md|ini|toml|ya?ml|sh|bat|ps1|sql|cfg|txt)$/i;
-    this.INLINE_FILE_RE = /(?:^|[^A-Za-z0-9_./\\-])((?:\.\.[\\/])?(?:[A-Za-z0-9_.-]+[\\/])*[A-Za-z0-9_.-]+\.(?:py|js|mjs|cjs|ts|jsx|tsx|css|html|json|md|ini|toml|ya?ml|sh|bat|ps1|sql|cfg|txt))(?=$|[^A-Za-z0-9_./\\-])/gi;
-    this.PROVIDED_TAG_RE = /===\s*(?:FILE(?:_PART)?|DELETE_FILE):\s*([^|=\n]+?)(?:\s*\|\s*\d+\/\d+)?\s*===/g;
+  }
+
+  /** Délègue l'extraction des chemins candidats à FileRequestParser. */
+  extractCandidatePaths(turnEl) {
+    if (this.parser) return this.parser.extractCandidatePaths(turnEl);
+    return new FileRequestParser().extractCandidatePaths(turnEl);
   }
 
   /** Indique si un conteneur DOM est visible (y compris display: contents). */
@@ -25,9 +33,8 @@ class FileRequestDetectorManager {
     if (typeof window === "undefined" || !window.getComputedStyle) return true;
     try {
       const st = window.getComputedStyle(el);
-      if (st.display === "none" || st.visibility === "hidden") return false;
-    } catch (_e) {}
-    return true;
+      return st.display !== "none" && st.visibility !== "hidden";
+    } catch (_e) { return true; }
   }
 
   /** Retourne le dernier conteneur de réponse de l'assistant contenant du texte ou des candidats. */
@@ -46,80 +53,6 @@ class FileRequestDetectorManager {
     if (found) return found;
     const blocks = Array.from(document.querySelectorAll("main, [role='main']")).filter((el) => !isOwn(el));
     return blocks.length > 0 ? blocks.at(-1) : null;
-  }
-  /** Recense les chemins déjà générés en blocs FILE/FILE_PART par l'IA dans la bulle. */
-  collectProvidedBlockPaths(turnEl) {
-    const exactLow = new Set();
-    const baseLow = new Set();
-    const register = (rawPath) => {
-      const norm = String(rawPath || "").trim().replace(/\\/g, "/").replace(/^\/+/, "").toLowerCase();
-      if (!norm) return;
-      exactLow.add(norm);
-      const parts = norm.split("/").filter(Boolean);
-      if (parts.length > 1) exactLow.add(parts.slice(1).join("/"));
-      if (parts.at(-1)) baseLow.add(parts.at(-1));
-    };
-    const scanText = (txt) => {
-      const raw = String(txt || "");
-      this.PROVIDED_TAG_RE.lastIndex = 0;
-      let m = this.PROVIDED_TAG_RE.exec(raw);
-      while (m) { register(m.at(1)); m = this.PROVIDED_TAG_RE.exec(raw); }
-    };
-    const registerPurgedLabel = (rawTxt) => {
-      const head = String(rawTxt || "").trim().replace(/^✅\s*/, "").split(/\s+—\s+/)[0].split(/\s+\|\s+/)[0].trim();
-      if (head && this.EXT_RE.test(head)) register(head);
-    };
-    scanText(turnEl?.textContent || "");
-    if (typeof turnEl?.querySelectorAll === "function") {
-      for (const pre of Array.from(turnEl.querySelectorAll("pre"))) {
-        if (pre.getAttribute?.("data-gmc-purged") === "true") registerPurgedLabel(pre.textContent); else scanText(pre.textContent || "");
-      }
-      for (const sp of Array.from(turnEl.querySelectorAll(".gmc-placeholder-main span, .gmc-group-row span"))) registerPurgedLabel(sp.textContent);
-    }
-    return { exactLow, baseLow };
-  }
-
-  /** Nettoie les délimiteurs typographiques autour d'un chemin candidat. */
-  normalizeCandidateToken(raw) {
-    return String(raw || "")
-      .trim()
-      .replace(/^[`"'(\[*_«“‘•◦▪▸►–—→-]+|[`"')\]*_»”’.,:;!?#]+$/g, "")
-      .replace(/\\/g, "/");
-  }
-
-  /** Extrait les candidats de chemins de fichiers depuis les balises code, listes et texte. */
-  extractCandidatePaths(turnEl) {
-    if (!turnEl) return [];
-    const seen = new Set();
-    const seenLow = new Set();
-    const provided = this.collectProvidedBlockPaths(turnEl);
-    const addCandidate = (raw) => {
-      const clean = this.normalizeCandidateToken(raw);
-      if (!clean || clean.includes("://") || !this.EXT_RE.test(clean) || /^(?:e\.g|ex|v\d+\.\d+)\./i.test(clean)) return;
-      const low = clean.toLowerCase();
-      const base = low.split("/").at(-1) || "";
-      if (provided.exactLow.has(low) || (base && provided.baseLow.has(base)) || seenLow.has(low)) return;
-      seenLow.add(low);
-      seen.add(clean);
-    };
-    const scanInline = (txt) => {
-      const raw = String(txt || "");
-      this.INLINE_FILE_RE.lastIndex = 0;
-      let m = this.INLINE_FILE_RE.exec(raw);
-      while (m) { addCandidate(m.at(1)); m = this.INLINE_FILE_RE.exec(raw); }
-    };
-    if (typeof turnEl.querySelectorAll === "function") {
-      for (const codeNode of Array.from(turnEl.querySelectorAll("code, li"))) {
-        if (!codeNode.closest?.("pre, .gmc-placeholder, .gmc-floating-bar, .gmc-git-panel, .gmc-file-req-bar")) {
-          if (codeNode.tagName === "CODE") addCandidate(codeNode.textContent);
-          scanInline(codeNode.textContent);
-        }
-      }
-    }
-    scanInline(turnEl.textContent);
-    const all = Array.from(seen);
-    const filtered = all.filter((p) => p.split("/").at(-1)?.toLowerCase() !== "instructions_ia.md");
-    return filtered.length > 0 ? filtered : all;
   }
   /** Purge le cache de détection et retire la barre lors d'un changement de projet. */
   resetCache() {
@@ -169,20 +102,20 @@ class FileRequestDetectorManager {
           setTimeout(() => { attachBtn.textContent = origLabel; }, 3500);
           return;
         }
-        if (this.budget?.recordManualAttachment) this.budget.recordManualAttachment(fname, res.content.length);
+        this.budget?.recordManualAttachment?.(fname, res.content.length);
         attachBtn.textContent = `✅ ${res.file_count} fichier(s) déposé(s)`;
         setTimeout(() => { attachBtn.textContent = origLabel; }, 2200);
       }
     );
   }
-
   /** Crée le libellé à case à cocher pour inclure les fichiers de tests liés. */
   buildTestsCheckboxLabel(relatedTests, onToggleFn) {
     const lbl = document.createElement("label");
     lbl.className = "gmc-file-req-tests-label";
     lbl.title = relatedTests.join("\n");
     const cb = document.createElement("input");
-    cb.type = "checkbox"; cb.checked = false;
+    cb.type = "checkbox";
+    cb.checked = false;
     cb.addEventListener("change", onToggleFn);
     lbl.appendChild(cb);
     lbl.appendChild(document.createTextNode(` Inclure les tests liés (${relatedTests.length})`));
@@ -192,7 +125,8 @@ class FileRequestDetectorManager {
   /** Crée le bouton principal de dépôt des fichiers résolus. */
   createAttachButton(foundPaths, getIncludeTestsFn) {
     const btn = document.createElement("button");
-    btn.type = "button"; btn.className = "gmc-file-req-btn";
+    btn.type = "button";
+    btn.className = "gmc-file-req-btn";
     btn.addEventListener("click", (ev) => { ev.preventDefault(); ev.stopPropagation(); this.attachResolvedBundle(foundPaths, getIncludeTestsFn(), btn); });
     return btn;
   }
@@ -200,7 +134,8 @@ class FileRequestDetectorManager {
   /** Crée le bouton de bascule rapide vers un projet frère détecté. */
   createSwitchProjectButton(suggestedProject) {
     const btn = document.createElement("button");
-    btn.type = "button"; btn.className = "gmc-file-req-btn gmc-file-req-switch-btn";
+    btn.type = "button";
+    btn.className = "gmc-file-req-btn gmc-file-req-switch-btn";
     btn.textContent = `🔄 Basculer vers ${suggestedProject}`;
     btn.title = `Sélectionner le projet ${suggestedProject} dans le menu`;
     btn.addEventListener("click", (ev) => { ev.preventDefault(); ev.stopPropagation(); this.resetCache(); if (this.onSwitchProject) this.onSwitchProject(suggestedProject); });
@@ -217,8 +152,10 @@ class FileRequestDetectorManager {
   renderActionBar(turnEl, foundPaths, relatedTests, missingPaths = [], suggestedProject = "") {
     this.clearBar(false);
     if (!turnEl || foundPaths.length === 0) return;
-    const bar = document.createElement("div"); bar.className = "gmc-file-req-bar";
-    const info = document.createElement("span"); info.className = "gmc-file-req-info";
+    const bar = document.createElement("div");
+    bar.className = "gmc-file-req-bar";
+    const info = document.createElement("span");
+    info.className = "gmc-file-req-info";
     info.textContent = this.formatFoundSummary(foundPaths, missingPaths);
     info.title = [...foundPaths, ...(missingPaths.length > 0 ? ["--- Introuvables ---", ...missingPaths] : [])].join("\n");
     bar.appendChild(info);
@@ -226,10 +163,14 @@ class FileRequestDetectorManager {
     const attachBtn = this.createAttachButton(foundPaths, () => Boolean(testCb?.checked));
     const syncLabel = () => { attachBtn.textContent = `📎 Joindre ${foundPaths.length + (testCb?.checked ? relatedTests.length : 0)} fichier(s)`; };
     if (relatedTests.length > 0) { const built = this.buildTestsCheckboxLabel(relatedTests, syncLabel); testCb = built.cb; bar.appendChild(built.lbl); }
-    syncLabel(); bar.appendChild(attachBtn);
+    syncLabel();
+    bar.appendChild(attachBtn);
     const cleanSuggested = String(suggestedProject || "").trim();
-    if (cleanSuggested && cleanSuggested.toLowerCase() !== String(this.getActiveProject() || "").trim().toLowerCase() && this.onSwitchProject) bar.appendChild(this.createSwitchProjectButton(cleanSuggested));
-    turnEl.appendChild(bar); this.barEl = bar;
+    if (cleanSuggested && cleanSuggested.toLowerCase() !== String(this.getActiveProject() || "").trim().toLowerCase() && this.onSwitchProject) {
+      bar.appendChild(this.createSwitchProjectButton(cleanSuggested));
+    }
+    turnEl.appendChild(bar);
+    this.barEl = bar;
   }
 
   /** Analyse la dernière bulle IA et affiche la barre si des fichiers existent sur disque. */
@@ -239,11 +180,11 @@ class FileRequestDetectorManager {
     const candidates = this.extractCandidatePaths(turnEl);
     if (candidates.length === 0) { this.lastSignature = ""; this.clearBar(false); return; }
     const proj = String(this.getActiveProject() || "").trim();
-    const turnLen = String(turnEl?.textContent || "").length;
-    const sig = `${proj}|${turnLen}|${candidates.join(",")}`;
+    const sig = `${proj}|${String(turnEl?.textContent || "").length}|${candidates.join(",")}`;
     const barAlive = Boolean(this.barEl && this.barEl.isConnected !== false && turnEl?.contains?.(this.barEl));
     if (sig === this.suppressedSignature || (sig === this.lastSignature && barAlive)) return;
-    this.suppressedSignature = ""; this.lastSignature = sig;
+    this.suppressedSignature = "";
+    this.lastSignature = sig;
     this.sendBgMessage({ type: "RESOLVE_REQUESTED_FILES", paths: candidates, includeTests: false, project: proj }, (res) => {
       if (this.suppressedSignature === sig) return;
       if (!res?.ok || !Array.isArray(res.found_paths) || res.found_paths.length === 0) { this.lastSignature = ""; this.clearBar(false); return; }

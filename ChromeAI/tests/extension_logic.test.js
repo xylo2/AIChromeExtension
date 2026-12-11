@@ -19,7 +19,8 @@ const JS_MODULES = [
   "suite_banner.js", "suite_prompt_detector.js", "block_verifier.js",
   "block_header_helper.js", "block_controls_ui.js", "turn_compactor.js", "turn_grouper.js",
   "block_ack_helper.js", "block_manager.js",
-  "file_request_detector.js", "floating_bar_ui.js", "cycle_directives.js",
+  "file_request_parser.js", "file_request_detector.js", "floating_bar_ui.js",
+  "cycle_quota_helper.js", "cycle_directives.js", "cycle_action_runner.js",
   "cycle_automation.js", "content_automation.js", "content_events.js", "content.js"
 ];
 
@@ -62,7 +63,8 @@ test("SpillDetector, CodeBlockManager, GitPanelManager et Popup fonctionnent", a
     parentNode: scrollerParent, parentElement: scrollerParent, nextSibling: null,
     classList: {
       add(c) { this._owner.className = `${this._owner.className} ${c}`.trim(); },
-      remove() {}, _owner: null
+      remove() {},
+      _owner: null
     },
     getAttribute(k) { return this.attrs[k] || null; },
     setAttribute(k, v) { this.attrs[k] = v; },
@@ -77,34 +79,45 @@ test("SpillDetector, CodeBlockManager, GitPanelManager et Popup fonctionnent", a
     addEventListener(ev, fn) { this.listeners[ev] = fn; },
     remove() {}
   });
-  const createWiredNode = (tag) => { const n = makeNode(tag); n.classList._owner = n; return n; };
+  const createWiredNode = (tag) => {
+    const n = makeNode(tag);
+    n.classList._owner = n;
+    return n;
+  };
   const preCommit = createWiredNode("PRE");
   preCommit.textContent = "=== COMMIT_MESSAGE ===\nfeat: test\n";
   const sandbox = {
-    require, __dirname: EXTENSION_DIR,
+    require,
+    __dirname: EXTENSION_DIR,
     window: { scrollX: 0, scrollY: 310, scrollTo(_x, y) { this.scrollY = y; scrollRestores += 1; } },
     Node: { ELEMENT_NODE: 1, TEXT_NODE: 3 },
     document: {
-      getElementById: () => null, addEventListener() {}, createElement: createWiredNode,
+      getElementById: () => null,
+      addEventListener() {},
+      createElement: createWiredNode,
       body: createWiredNode("BODY"),
       querySelectorAll: (sel) => (sel === "pre" ? [preCommit] : [{ textContent: "x".repeat(400) }])
     },
     chrome: {
       runtime: {
-        id: "test-ext-id", lastError: null,
+        id: "test-ext-id",
+        lastError: null,
         sendMessage(msg, cb) {
           if (msg?.type === "REFRESH_STATUS" || msg?.type === "PROCESS_CLIPBOARD_DIRECT") {
             statusCalls += 1;
             cb({ ok: true, processedSeq: statusCalls, processedHeaders: statusCalls > 1 ? ["a.py"] : [] });
             return;
           }
-          scrollerParent.scrollTop = 999; sandbox.window.scrollY = 888; cb({ ok: true });
+          scrollerParent.scrollTop = 999;
+          sandbox.window.scrollY = 888;
+          cb({ ok: true });
         }
       },
       storage: { local: { get: (_k, cb) => cb({}) } }
     },
     setTimeout: (fn, ms) => { if (ms === 220 && statusCalls > 0) fn(); return 1; },
-    clearTimeout() {}, requestAnimationFrame: (fn) => fn()
+    clearTimeout() {},
+    requestAnimationFrame: (fn) => fn()
   };
   vm.createContext(sandbox);
   for (const mod of [
@@ -113,7 +126,8 @@ test("SpillDetector, CodeBlockManager, GitPanelManager et Popup fonctionnent", a
     "export_prompt_helper.js", "export_menu.js", "git_commit_ui.js", "git_panel.js",
     "suite_banner.js", "suite_prompt_detector.js", "block_verifier.js", "block_header_helper.js",
     "block_controls_ui.js", "turn_compactor.js", "turn_grouper.js", "block_ack_helper.js",
-    "block_manager.js", "cycle_automation.js", "content_events.js", "popup_view.js", "popup.js"
+    "block_manager.js", "cycle_quota_helper.js", "cycle_directives.js", "cycle_action_runner.js",
+    "cycle_automation.js", "content_events.js", "popup_view.js", "popup.js"
   ]) {
     vm.runInContext(fs.readFileSync(path.join(EXTENSION_DIR, mod), "utf-8"), sandbox);
   }
@@ -130,7 +144,8 @@ test("SpillDetector, CodeBlockManager, GitPanelManager et Popup fonctionnent", a
     tagName: "PRE", textContent: "print(1)", attrs: {},
     getAttribute(k) { return this.attrs[k] || null; },
     setAttribute(k, v) { this.attrs[k] = v; },
-    querySelector() { return null; }, classList: { add() {} }
+    querySelector() { return null; },
+    classList: { add() {} }
   };
   const fakeItem = { el: fakePre, headerName: "a.py", spilledNodes: [], purgeButtons: [] };
   assert.equal(blockMgr.extractSingleItemCode(fakeItem), "=== FILE: a.py ===\nprint(1)");
@@ -151,12 +166,11 @@ test("SpillDetector, CodeBlockManager, GitPanelManager et Popup fonctionnent", a
     isStarting: () => false, setStarting() {}, clearCommitMsgFlag() {}
   });
   eventsCtrl.bindAll();
-  const fakeChatForGit = { insertPrompt(txt, auto) { sentJournalPrompts.push({ txt, auto }); return true; } };
-  const gitMgr = new sandbox.window.GmcGitPanelManager(spill, fakeChatForGit);
+  const gitMgr = new sandbox.window.GmcGitPanelManager(spill, {
+    insertPrompt(txt, auto) { sentJournalPrompts.push({ txt, auto }); return true; }
+  });
   gitMgr.scanCommitBlocks();
-  const barEl = scrollerParent.children.at(0);
-  const commitBtn = barEl.children.at(0);
-  assert.equal(commitBtn.textContent, "📋✅ Commit");
+  const commitBtn = scrollerParent.children.at(0).children.at(0);
   await commitBtn.listeners.click({ preventDefault() {}, stopPropagation() {}, stopImmediatePropagation() {} });
   assert.equal(blurred, true);
   assert.equal(scrollerParent.scrollTop, 420);

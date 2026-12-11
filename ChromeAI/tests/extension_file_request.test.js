@@ -40,7 +40,7 @@ test("FileRequestDetectorManager détecte les chemins cités et dépose le bundl
 
   const sandbox = { window: {}, document: doc, setTimeout(fn) { fn(); return 1; }, clearTimeout() {} };
   vm.createContext(sandbox);
-  for (const mod of ["file_request_detector.js", "bg_routes.js"]) {
+  for (const mod of ["file_request_parser.js", "file_request_detector.js", "bg_routes.js"]) {
     const src = fs.readFileSync(path.join(EXTENSION_DIR, mod), "utf8");
     vm.runInContext(src, sandbox, { filename: mod });
   }
@@ -115,7 +115,7 @@ test("ChatFileAttacher vérifie la vignette, exempte .gmc-file-req-bar du boucli
     setTimeout(fn, ms) { if (ms < 1000) fn(); return 1; }, clearTimeout() {}
   };
   vm.createContext(sandbox);
-  for (const mod of ["file_attacher.js", "file_request_detector.js"]) {
+  for (const mod of ["file_attacher.js", "file_request_parser.js", "file_request_detector.js"]) {
     const src = fs.readFileSync(path.join(EXTENSION_DIR, mod), "utf8");
     vm.runInContext(src, sandbox, { filename: mod });
   }
@@ -148,7 +148,6 @@ test("ChatFileAttacher vérifie la vignette, exempte .gmc-file-req-bar du boucli
   assert.equal(copiedTexts.at(0), "contenu test");
   assert.ok(statusLabels.includes("⚠️ Copié (Ctrl+V pour coller)"));
 });
-
 test("FileRequestDetectorManager exclut les blocs déjà fournis, ré-injecte après re-rendu DOM et supprime après envoi", () => {
   const makeNode = (tag, text = "") => ({
     tagName: tag, textContent: text, className: "", title: "", isConnected: true, children: [],
@@ -172,7 +171,9 @@ test("FileRequestDetectorManager exclut les blocs déjà fournis, ré-injecte ap
   doc.createTextNode = (t) => ({ nodeType: 3, textContent: t });
   const sandbox = { window: {}, document: doc, setTimeout(fn) { fn(); return 1; }, clearTimeout() {} };
   vm.createContext(sandbox);
-  vm.runInContext(fs.readFileSync(path.join(EXTENSION_DIR, "file_request_detector.js"), "utf8"), sandbox);
+  for (const mod of ["file_request_parser.js", "file_request_detector.js"]) {
+    vm.runInContext(fs.readFileSync(path.join(EXTENSION_DIR, mod), "utf8"), sandbox);
+  }
   let resolveCalls = 0;
   const mgr = new sandbox.window.GmcFileRequestDetectorManager(
     { dropFile: () => true },
@@ -217,7 +218,9 @@ test("FileRequestDetectorManager détecte les fichiers cités en puces sans bali
   doc.createTextNode = (t) => ({ nodeType: 3, textContent: t });
   const sandbox = { window: {}, document: doc, setTimeout(fn) { fn(); return 1; }, clearTimeout() {} };
   vm.createContext(sandbox);
-  vm.runInContext(fs.readFileSync(path.join(EXTENSION_DIR, "file_request_detector.js"), "utf8"), sandbox);
+  for (const mod of ["file_request_parser.js", "file_request_detector.js"]) {
+    vm.runInContext(fs.readFileSync(path.join(EXTENSION_DIR, mod), "utf8"), sandbox);
+  }
   const mgr = new sandbox.window.GmcFileRequestDetectorManager({ dropFile: () => true }, (_m, cb) => cb({ ok: true, found_paths: ["bg_native_helper.js", "watcher.py", "tools/ChromeAI/popup.js"], related_test_paths: [], missing_paths: [] }), null, () => "tools");
   assert.deepEqual(Array.from(mgr.extractCandidatePaths(bulletTurn)), ["bg_native_helper.js", "watcher.py", "tools/ChromeAI/popup.js"]);
   mgr.scanLastTurn(true);
@@ -255,13 +258,15 @@ test("FileRequestDetectorManager gère puces variées, paires, répétitions, pu
   doc.createTextNode = (t) => ({ nodeType: 3, textContent: t });
   const sandbox = { window: {}, document: doc, setTimeout(fn) { fn(); return 1; }, clearTimeout() {} };
   vm.createContext(sandbox);
-  vm.runInContext(fs.readFileSync(path.join(EXTENSION_DIR, "file_request_detector.js"), "utf8"), sandbox);
+  for (const mod of ["file_request_parser.js", "file_request_detector.js"]) {
+    vm.runInContext(fs.readFileSync(path.join(EXTENSION_DIR, mod), "utf8"), sandbox);
+  }
   const mgr = new sandbox.window.GmcFileRequestDetectorManager(
     { dropFile: () => true },
-	(msg, cb) => cb({ ok: true, found_paths: msg.paths, related_test_paths: [], missing_paths: [] }),
-null,
-() => "tools"
-);
+    (msg, cb) => cb({ ok: true, found_paths: msg.paths, related_test_paths: [], missing_paths: [] }),
+    null,
+    () => "tools"
+  );
   assert.deepEqual(Array.from(mgr.extractCandidatePaths(turn1)), ["ChromeAI/file_attacher.js", "watcher.py", "file_attacher.js", "popup.js", "utils.py"]);
   mgr.scanLastTurn(true);
   assert.ok(mgr.barEl);

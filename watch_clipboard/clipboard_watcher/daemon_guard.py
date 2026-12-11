@@ -44,6 +44,7 @@ def install_exception_hooks(log_path: str) -> None:
     orig_sys_hook = sys.excepthook
 
     def _on_sys_exc(exc_type: Any, exc_val: Any, exc_tb: Any) -> None:
+        """Journalise les exceptions non capturées du thread principal."""
         if exc_type is not KeyboardInterrupt:
             tb_txt: str = "".join(traceback.format_exception(exc_type, exc_val, exc_tb))
             append_daemon_error(log_path, "UNCAUGHT_EXCEPTION", tb_txt)
@@ -54,6 +55,7 @@ def install_exception_hooks(log_path: str) -> None:
         orig_th_hook = threading.excepthook
 
         def _on_thread_exc(args: Any) -> None:
+            """Journalise les exceptions non capturées des threads secondaires."""
             tb_txt: str = "".join(
                 traceback.format_exception(args.exc_type, args.exc_value, args.exc_traceback)
             )

@@ -8,6 +8,7 @@ import re
 import threading
 from typing import Dict, List, Optional, Set, Tuple
 from clipboard_watcher.activity_log import GLOBAL_ACTIVITY_LOG
+from clipboard_watcher.assembler_paths import PathValidator
 from clipboard_watcher.config import WatcherConfig
 from clipboard_watcher.file_protection import FileProtectionManager
 from clipboard_watcher.part_assembler import (
@@ -21,7 +22,6 @@ from clipboard_watcher.part_assembler import (
     push_history_event,
     reset_assembler_event,
 )
-from clipboard_watcher.project_resolver import validate_workspace_rel_path
 from clipboard_watcher.syntax_checker import SyntaxChecker
 
 
@@ -44,6 +44,7 @@ class FileAssembler:
         if temp_sub in (".", ".."):
             temp_sub = ".watch_clipboard"
         self.temp_dir: str = os.path.realpath(os.path.join(self.base_dir, temp_sub))
+        self.paths: PathValidator = PathValidator(self.base_dir, self.temp_dir, UnsafePathError)
         self.protection: FileProtectionManager = FileProtectionManager(
             self.base_dir, self.temp_dir, self._is_within_dir, encoding=self.config.encoding
         )
@@ -61,16 +62,8 @@ class FileAssembler:
         self.last_header_error: Optional[Dict[str, object]] = None
     @staticmethod
     def _is_within_dir(candidate: str, roots: List[str]) -> bool:
-        """Vérifie qu'un chemin résolu reste strictement sous l'une des racines."""
-        cand_norm: str = os.path.normcase(os.path.realpath(candidate))
-        for root in roots:
-            root_norm: str = os.path.normcase(os.path.realpath(root))
-            try:
-                if os.path.commonpath([root_norm, cand_norm]) == root_norm and cand_norm != root_norm:
-                    return True
-            except ValueError:
-                continue
-        return False
+        """Délègue la vérification d'appartenance à PathValidator."""
+        return PathValidator.is_within_dir(candidate, roots)
 
     def set_active_project(self, project: str) -> None:
         """Mémorise le sous-projet actif du workspace multi-projets."""
@@ -79,51 +72,27 @@ class FileAssembler:
             self.active_project = ""
             return
         candidate: str = os.path.realpath(os.path.join(self.base_dir, clean))
-        try:
-            if os.path.commonpath([self.base_dir, candidate]) == self.base_dir and os.path.isdir(candidate):
-                self.active_project = os.path.relpath(candidate, self.base_dir).replace(chr(92), "/")
-                return
-        except ValueError:
-            pass
+        if self._is_within_dir(candidate, [self.base_dir]) and os.path.isdir(candidate):
+            self.active_project = os.path.relpath(candidate, self.base_dir).replace(chr(92), "/")
+            return
         self.active_project = ""
 
     def _strip_redundant_base_prefix(self, rel_clean: str) -> str:
-        """Retire le préfixe redondant du dossier racine en tête de chemin relatif."""
-        base_name: str = os.path.basename(self.base_dir)
-        prefix: str = f"{base_name}/"
-        if base_name and rel_clean.lower().startswith(prefix.lower()):
-            return rel_clean[len(prefix):] or rel_clean
-        return rel_clean
-
-    def _safe_join(self, root_dir: str, rel_path: str) -> str:
-        """Résout un chemin relatif sous root_dir après validation du projet cible."""
-        raw_clean: str = rel_path.strip().replace(chr(92), "/")
-        if not raw_clean or raw_clean.startswith("/") or os.path.isabs(raw_clean):
-            raise UnsafePathError(f"Chemin interdit (absolu ou vide) : '{rel_path}'")
-        raw_clean = validate_workspace_rel_path(self.base_dir, self._strip_redundant_base_prefix(raw_clean), UnsafePathError)
-        candidate: str = os.path.realpath(os.path.join(root_dir, raw_clean))
-        try:
-            common: str = os.path.commonpath([root_dir, candidate])
-        except ValueError as exc:
-            raise UnsafePathError(f"Lecteur incompatible pour '{rel_path}'") from exc
-        if common != root_dir or candidate == root_dir:
-            raise UnsafePathError(f"Tentative de traversée de répertoire bloquée : '{rel_path}'")
-        return candidate
+        """Délègue le nettoyage du préfixe racine à PathValidator."""
+        return self.paths.strip_redundant_base_prefix(rel_clean)
 
     def has_file_tags(self, raw: str) -> bool:
         """Indique si le texte brut contient au moins une balise FILE/FILE_PART/DELETE_FILE."""
         clean_raw: str = raw.replace("\u00a0", " ").replace("\r\n", "\n").replace("\r", "\n")
         return bool(re.search(self.FILE_HEADER_PATTERN, clean_raw) or MALFORMED_HEADER_RE.search(clean_raw))
+
     def resolve_target_path(self, rel_path: str) -> str:
         """Résout et valide le chemin de destination final sous base_dir."""
-        return self._safe_join(self.base_dir, rel_path)
+        return self.paths.resolve_target(rel_path)
 
     def resolve_temp_path(self, rel_path: str) -> str:
         """Résout et valide le chemin du fragment dans le cache miroir."""
-        candidate: str = self._safe_join(self.temp_dir, rel_path)
-        if os.path.dirname(candidate) == self.base_dir:
-            raise UnsafePathError(f"Le cache partiel doit résider dans {self.temp_dir}")
-        return candidate
+        return self.paths.resolve_temp(rel_path)
 
     @staticmethod
     def _extract_event_subject(event_text: str) -> str:
@@ -153,7 +122,6 @@ class FileAssembler:
             self.processed_seq += 1
             self.processed_header_counts[norm_hdr] = self.processed_header_counts.get(norm_hdr, 0) + 1
             self.processed_headers = [h for h in self.processed_headers if h != norm_hdr][-29:] + [norm_hdr]
-
     def _record_event(self, tag: str, target_path: str, detail: str = "") -> None:
         """Formate, mémorise et journalise un événement pour un fichier cible."""
         rel_display: str = os.path.relpath(target_path, self.base_dir).replace(chr(92), "/")
@@ -176,16 +144,6 @@ class FileAssembler:
         """Marque une entrée comme ignorée et nettoie son historique et son cache."""
         with self._lock:
             reset_assembler_event(self, subject, ignore=True)
-    def _check_truncation_before_write(self, target_path: str, source: str) -> bool:
-        """Bloque l'écriture si une troncature IA est détectée et purge le cache."""
-        rel_display: str = os.path.relpath(target_path, self.base_dir).replace(chr(92), "/")
-        trunc_err = SyntaxChecker.detect_truncation(rel_display, source)
-        if trunc_err is None:
-            return False
-        purge_file_cache(self, rel_display)
-        self.last_syntax_error = trunc_err
-        self._record_event("TRUNC", target_path, f"ligne {trunc_err['line']} : {trunc_err['message']}")
-        return True
 
     def _verify_written_syntax(self, target_path: str, ok_tag: str = "OK", ok_detail: str = "") -> None:
         """Contrôle la syntaxe et la taille du fichier écrit puis met à jour l'historique."""
@@ -193,9 +151,13 @@ class FileAssembler:
 
     def _write_validated_content(self, target_path: str, full_source: str, ok_tag: str = "OK", ok_detail: str = "") -> None:
         """Vérifie troncature, respecte le verrou 🔒 (.staged) ou écrit sur disque."""
-        if self._check_truncation_before_write(target_path, full_source):
-            return
         rel_display: str = os.path.relpath(target_path, self.base_dir).replace(chr(92), "/")
+        trunc_err = SyntaxChecker.detect_truncation(rel_display, full_source)
+        if trunc_err is not None:
+            purge_file_cache(self, rel_display)
+            self.last_syntax_error = trunc_err
+            self._record_event("TRUNC", target_path, f"ligne {trunc_err['line']} : {trunc_err['message']}")
+            return
         if self.protection.is_locked(rel_display):
             self.protection.stage_content(rel_display, full_source + "\n")
             self._record_event("VERROUILLÉ", target_path, "en attente .staged 🔒")
@@ -213,9 +175,8 @@ class FileAssembler:
         elif kind == "FILE_PART" or "|" in header:
             assemble_partial_file(self, header, clean_code)
         else:
-            target_path: str = self.resolve_target_path(header)
             cleanup_excess_parts(self.resolve_temp_path(header), 1, self.config.max_parts)
-            self._write_validated_content(target_path, clean_code, ok_tag="OK")
+            self._write_validated_content(self.resolve_target_path(header), clean_code, ok_tag="OK")
 
     def _apply_parsed_parts(self, parts: List[str]) -> Tuple[int, Optional[str], List[str], Set[str]]:
         """Traite chaque bloc extrait et retourne (nb_ok, dernier_blocage, invalides, fichiers)."""

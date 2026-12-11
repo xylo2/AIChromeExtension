@@ -61,7 +61,7 @@ test("Cycle ON sur Google AI Mode : stabilisation, verrou 1 Continue/tour, quota
     clearTimeout() {}
   };
   vm.createContext(sandbox);
-  for (const mod of ["cycle_directives.js", "cycle_automation.js", "content_automation.js"]) {
+  for (const mod of ["cycle_quota_helper.js", "cycle_directives.js", "cycle_action_runner.js", "cycle_automation.js", "content_automation.js"]) {
     vm.runInContext(fs.readFileSync(path.join(EXTENSION_DIR, mod), "utf-8"), sandbox);
   }
   let state = { running: true, hasRunTestsClip: true, hasSyntaxError: false, lastEvent: "[OK] init.py", recentEvents: ["[OK] init.py"] };
@@ -86,7 +86,6 @@ test("Cycle ON sur Google AI Mode : stabilisation, verrou 1 Continue/tour, quota
   helper.loadPrefs();
   helper.notifyManualBlockCopy();
 
-  // 1. Bloc 4/4 incomplet pendant le streaming : attend la balise de fin avant de copier
   streamingActive = true;
   unpurgedList = [{ headerName: "watcher.py | 4/4", el: { textContent: "=== FILE_PART: watcher.py | 4/4 ===\nx = 1" }, hasSpill: false }];
   helper.processScannedBlocks(helper.ctx.blockManager);
@@ -102,7 +101,6 @@ test("Cycle ON sur Google AI Mode : stabilisation, verrou 1 Continue/tour, quota
   await Promise.resolve();
   unpurgedList = [];
 
-  // 2. Relance crash IA puis 3.51 : proposition de livraison partielle -> Continue au lieu des tests
   setProse("Il semble qu'aucune réponse ne soit disponible pour cette recherche.");
   state = { ...state, lastEvent: "[OK] docs/SPEC.md", recentEvents: ["[OK] docs/SPEC.md"] };
   helper.evaluateState(state);
@@ -116,7 +114,6 @@ test("Cycle ON sur Google AI Mode : stabilisation, verrou 1 Continue/tour, quota
   assert.ok(prompts.at(-1).txt.startsWith("Continue (et pour tes livraisons suivantes"));
   assert.equal(testsClicked, 0);
 
-  // 3.52 & 3.53 : re-scans répétés sur le même tour -> 1 seul Continue et 1 seul crédit
   const countBeforeRescan = prompts.length;
   const turnsBeforeRescan = helper.cycle.autoTurnsCount;
   state = { ...state, lastEvent: "[OK] helper.py", recentEvents: ["[OK] helper.py"] };
@@ -124,13 +121,11 @@ test("Cycle ON sur Google AI Mode : stabilisation, verrou 1 Continue/tour, quota
   assert.equal(prompts.length, countBeforeRescan);
   assert.equal(helper.cycle.autoTurnsCount, turnsBeforeRescan);
 
-  // 3. Nouveau tour demandant les tests -> lancement effectif
   appendProse("La documentation est à jour, tu peux maintenant relancer les tests.");
   state = { ...state, lastEvent: "[OK] docs/TODO.md", recentEvents: ["[OK] docs/TODO.md"] };
   helper.evaluateState(state);
   assert.equal(testsClicked, 1);
 });
-
 test("Cycle ON : quota horaire HH:MM (+15s), bannière pause, 2e Continue court et question Tests OK", () => {
   const prompts = [];
   const timers = [];
@@ -165,7 +160,7 @@ test("Cycle ON : quota horaire HH:MM (+15s), bannière pause, 2e Continue court 
     clearInterval() {}
   };
   vm.createContext(sandbox);
-  for (const mod of ["suite_banner.js", "cycle_directives.js", "cycle_automation.js", "content_automation.js"]) {
+  for (const mod of ["suite_banner.js", "cycle_quota_helper.js", "cycle_directives.js", "cycle_action_runner.js", "cycle_automation.js", "content_automation.js"]) {
     vm.runInContext(fs.readFileSync(path.join(EXTENSION_DIR, mod), "utf-8"), sandbox);
   }
   const chatInjector = { insertPrompt: (txt, auto) => { prompts.push({ txt, auto }); return true; }, findChatInputElement: () => null };
@@ -183,7 +178,6 @@ test("Cycle ON : quota horaire HH:MM (+15s), bannière pause, 2e Continue court 
   helper.autoCycleEnabled = true;
   helper.notifyManualBlockCopy();
 
-  // 1. Quota horaire détecté -> pause + bannière + bouton Pause
   prose = "Limite horaire atteinte. Veuillez réessayer à 23:55.";
   state = { ...state, lastEvent: "[OK] a2.py", recentEvents: ["[OK] a2.py"] };
   helper.evaluateState(state);
@@ -192,12 +186,10 @@ test("Cycle ON : quota horaire HH:MM (+15s), bannière pause, 2e Continue court 
   assert.equal(appended.length, 1);
   assert.ok(appended[0].children[0].textContent.includes("23:55"));
 
-  // Reprise automatique à l'échéance -> 1er Continue avec consigne
   timers.at(-1)();
   assert.equal(helper.cycle.quotaPausedUntil, 0);
   assert.ok(prompts.at(-1).txt.startsWith("Continue (et pour tes livraisons suivantes"));
 
-  // 2. 2e Continue -> texte court "Continue" (après temporisation 2s)
   prose = "Réponds Continue pour recevoir la suite.";
   state = { ...state, lastEvent: "[OK] b.py", recentEvents: ["[OK] b.py"] };
   helper.evaluateState(state);
@@ -205,7 +197,6 @@ test("Cycle ON : quota horaire HH:MM (+15s), bannière pause, 2e Continue court 
   timers.at(-1)();
   assert.equal(prompts.at(-1).txt, "Continue");
 
-  // 3. Tests OK -> question de pertinence puis Cycle OFF
   helper.cycle.onAutoTestRunResult(true);
   assert.equal(prompts.at(-1).txt, "Les tests sont OK. Les tests sont-ils pertinents ?");
   assert.equal(helper.autoCycleEnabled, false);

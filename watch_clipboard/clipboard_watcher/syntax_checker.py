@@ -50,7 +50,6 @@ class SyntaxChecker:
                     "snippet": cls._extract_context(source, idx),
                 }
         return None
-
     @staticmethod
     def _find_node() -> Optional[str]:
         """Recherche le binaire Node.js dans l'environnement Python ou le PATH."""
@@ -74,6 +73,7 @@ class SyntaxChecker:
             f"{'>' if ln_no == error_line else ' '} {ln_no}: {lines[ln_no - 1]}"
             for ln_no in range(start, end + 1)
         )
+
     @classmethod
     def count_source_lines(
         cls, target_path: str, rel_display: str, encoding: str = "utf-8"
@@ -98,7 +98,6 @@ class SyntaxChecker:
         """Retourne le nombre de lignes si un fichier applicatif dépasse max_lines."""
         count = cls.count_source_lines(target_path, rel_display, encoding=encoding)
         return count if count is not None and count > max_lines else None
-
     @classmethod
     def _check_js_syntax(cls, file_path: str, rel_path: str, source: str) -> Optional[Dict[str, object]]:
         """Contrôle la syntaxe d'un fichier JavaScript via node --check."""
@@ -144,10 +143,15 @@ class SyntaxChecker:
 
     @staticmethod
     def _safe_print(msg: str, flush: bool = True) -> None:
-        """Affiche msg sur stdout avec flush immédiat et remplacement cp1252."""
+        """Affiche msg sur stdout avec flush immédiat, remplacement cp1252 et garde-fou pipe."""
+        if sys.stdout is None:
+            return
         enc: str = getattr(sys.stdout, "encoding", None) or "utf-8"
         safe_msg: str = msg.encode(enc, errors="replace").decode(enc, errors="replace")
-        print(safe_msg, flush=flush)
+        try:
+            print(safe_msg, flush=flush)
+        except (BrokenPipeError, OSError, ValueError):
+            pass
 
     @classmethod
     def _record_size_status(
@@ -158,18 +162,12 @@ class SyntaxChecker:
         line_count = cls.count_source_lines(target_path, rel_display, encoding=encoding)
         warn_lines: int = getattr(assembler, "WARN_SOURCE_LINES", cls.WARN_SOURCE_LINES)
         if line_count is not None and line_count > assembler.MAX_SOURCE_LINES:
-            detail_msg: str = (
-                f"{line_count} lignes > {assembler.MAX_SOURCE_LINES} — "
-                "vérifie ta méthode de comptage (sauts de ligne / outil Python)"
-            )
+            detail_msg: str = f"{line_count} lignes > {assembler.MAX_SOURCE_LINES} — vérifie ta méthode de comptage (sauts de ligne / outil Python)"
             assembler._record_event("TAILLE", target_path, detail_msg)
             cls._safe_print(f"[TAILLE] {target_path} ({detail_msg})")
             return
         if line_count is not None and line_count >= warn_lines:
-            warn_msg: str = (
-                f"⚠️ {line_count} lignes >= {warn_lines}/{assembler.MAX_SOURCE_LINES} — "
-                "vérifie ta méthode de comptage (sauts de ligne / outil Python)"
-            )
+            warn_msg: str = f"⚠️ {line_count} lignes >= {warn_lines}/{assembler.MAX_SOURCE_LINES} — vérifie ta méthode de comptage (sauts de ligne / outil Python)"
             merged_detail: str = f"{ok_detail} | {warn_msg}" if ok_detail else warn_msg
             assembler._record_event(ok_tag, target_path, merged_detail)
             cls._safe_print(f"[ALERTE TAILLE] {target_path} ({warn_msg})")

@@ -6,15 +6,12 @@
 import os
 import time
 from typing import Any, List, Optional
+from clipboard_watcher.activity_log import GLOBAL_ACTIVITY_LOG
 from clipboard_watcher.assembler import FileAssembler
 from clipboard_watcher.browser_monitor import is_process_running
 from clipboard_watcher.clipboard_backend import ClipboardBackend
 from clipboard_watcher.config import WatcherConfig
 from clipboard_watcher.syntax_checker import SyntaxChecker
-from clipboard_watcher.win32_clipboard import (
-    read_win32_clipboard_text,
-    write_win32_clipboard_text,
-)
 from clipboard_watcher.win32_process_helper import KNOWN_BROWSERS
 
 
@@ -42,7 +39,6 @@ class ClipboardWatcher:
         self._last_browser_check: float = self._started_at
         self._browser_missing_since: Optional[float] = None
         self._saw_browser_at_start: bool = False
-
     def _is_any_browser_running(self) -> bool:
         """Indique si le navigateur parent ou un navigateur connu est actif."""
         if self._browser_exe and self._is_process_running(self._browser_exe):
@@ -74,6 +70,7 @@ class ClipboardWatcher:
             self._browser_missing_since = now
             return False
         return (now - self._browser_missing_since) >= timeout_sec
+
     @property
     def _root(self) -> Optional[Any]:
         """Expose la racine Tk active pour compatibilité des tests."""
@@ -87,7 +84,6 @@ class ClipboardWatcher:
     def _is_process_running(self, process_name: str) -> bool:
         """Délègue la vérification d'activité du processus navigateur."""
         return is_process_running(process_name)
-
     def _resolve_browser_close_timeout(self) -> float:
         """Retourne le délai d'arrêt (en secondes) après fermeture du navigateur."""
         raw_env: str = os.environ.get("WATCH_CLIPBOARD_BROWSER_CLOSE_TIMEOUT", "").strip()
@@ -118,48 +114,19 @@ class ClipboardWatcher:
         self._backend.recreate_tk_root()
 
     def _get_clipboard_text(self, retries: int = 3) -> Optional[str]:
-        """Lit le texte du presse-papiers (Win32 natif ou Tk en repli)."""
-        if self._backend.root is None and self._backend.use_win32:
-            res: Optional[str] = read_win32_clipboard_text(retries=retries)
-            if res is None and not self._backend.lock_warned:
-                self._backend.lock_warned = True
-                SyntaxChecker._safe_print("[CLIPBOARD] Presse-papiers verrouillé (nouvelle tentative)...")
-            elif res is not None and self._backend.lock_warned:
-                self._backend.lock_warned = False
-            return res
-        return self._backend.read_tk_text(retries=retries)
+        """Délègue la lecture du presse-papiers au backend."""
+        return self._backend.read_text(retries=retries)
 
     def _clear_clipboard_once(self) -> bool:
-        """Vide le presse-papiers pour purger tout bloc déjà traité."""
-        if self._backend.use_win32:
-            ok: bool = write_win32_clipboard_text("")
-            if not ok:
-                SyntaxChecker._safe_print("[CLIPBOARD] Impossible de vider le presse-papiers (verrouillé).")
-            return ok
-        if self._backend.root is not None:
-            try:
-                self._backend.root.clipboard_clear()
-                self._backend.root.update()
-                return True
-            except Exception:
-                self._recreate_tk_root()
-        return False
+        """Délègue le vidage du presse-papiers au backend."""
+        return self._backend.clear_once()
 
     def _restore_clipboard_text(self, previous_text: str) -> None:
         """Restaure le contenu précédent dans le presse-papiers."""
         if not previous_text or self.assembler.has_file_tags(previous_text):
             self._clear_clipboard_once()
             return
-        if self._backend.use_win32 and write_win32_clipboard_text(previous_text):
-            return
-        if self._backend.root is not None:
-            try:
-                self._backend.root.clipboard_clear()
-                self._backend.root.clipboard_append(previous_text)
-                self._backend.root.update()
-            except Exception:
-                self._recreate_tk_root()
-
+        self._backend.write_text(previous_text)
     def _handle_clipboard_text(self, current: str, last_seen: str, saved_user_clip: str) -> tuple[str, str]:
         """Traite un nouveau texte lu dans le presse-papiers et met à jour l'état."""
         if not current:
@@ -167,7 +134,14 @@ class ClipboardWatcher:
         if not self.assembler.has_file_tags(current):
             return (last_seen, saved_user_clip) if current == last_seen else (current, current)
         prev_seq: int = int(getattr(self.assembler, "processed_seq", 0))
-        if self.assembler.process_text(current) > 0:
+        try:
+            updated_count: int = self.assembler.process_text(current)
+        except (OSError, UnicodeDecodeError) as exc:
+            err_msg: str = f"Erreur disque lors de l'assemblage : {exc}"
+            GLOBAL_ACTIVITY_LOG.record("ERR", err_msg)
+            SyntaxChecker._safe_print(f"[ERREUR DISQUE] {err_msg}")
+            return current, saved_user_clip
+        if updated_count > 0:
             safe_restore: str = "" if self.assembler.has_file_tags(saved_user_clip) else saved_user_clip
             self._restore_clipboard_text(safe_restore)
             time.sleep(0.01)

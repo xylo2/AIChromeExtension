@@ -17,6 +17,7 @@ from clipboard_watcher.daemon_guard import (
     is_instance_locked,
 )
 from clipboard_watcher.native_host import NativeMessagingHost
+from clipboard_watcher.syntax_checker import SyntaxChecker
 from clipboard_watcher.watcher import ClipboardWatcher
 from clipboard_watcher.win32_process_helper import kill_stale_watcher_processes
 
@@ -115,3 +116,26 @@ class TestDaemonGuardAndBackoff(unittest.TestCase):
                 kill_stale_watcher_processes(port=19888)
                 ps_arg: str = m_ps.call_args.args[0][4]
                 self.assertIn("*--port 19888*", ps_arg)
+
+    def test_watcher_survives_io_errors_broken_pipe_and_corrupt_part_bytes(self) -> None:
+        """Vérifie la survie sur PermissionError disque, BrokenPipeError stdout et .partN binaire."""
+        with tempfile.TemporaryDirectory() as tmp_dir:
+            cfg = WatcherConfig(config_path="missing.ini")
+            asm = FileAssembler(base_dir=tmp_dir, config=cfg)
+            watcher = ClipboardWatcher(base_dir=tmp_dir, assembler=asm, config=cfg)
+
+            with patch("builtins.print", side_effect=BrokenPipeError("pipe fermé")):
+                SyntaxChecker._safe_print("message test pipe fermé")
+
+            with patch.object(asm, "process_text", side_effect=PermissionError("fichier verrouillé")):
+                payload: str = "=== FILE: locked_target.py ===\nX = 1\n"
+                last_seen, saved = watcher._handle_clipboard_text(payload, "", "user_clip")
+                self.assertEqual(last_seen, payload)
+                self.assertEqual(saved, "user_clip")
+
+            part1_path: str = os.path.join(asm.temp_dir, "corrupt_part.py.part1")
+            os.makedirs(os.path.dirname(part1_path), exist_ok=True)
+            with open(part1_path, "wb") as f_bin:
+                f_bin.write(b"A = '\xff\xfe'\n")
+            asm.process_text("=== FILE_PART: corrupt_part.py | 2/2 ===\nB = 2\n")
+            self.assertTrue(os.path.isfile(os.path.join(tmp_dir, "corrupt_part.py")))

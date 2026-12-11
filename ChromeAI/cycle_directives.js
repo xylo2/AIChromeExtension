@@ -2,74 +2,47 @@
 // Copyright (C) 2026 Utilisateur_A
 
 /**
- * Analyse de la réponse IA, détection de streaming et collecte des fichiers en attente.
+ * Analyse de la réponse IA, détection de directives et construction des prompts du cycle.
  */
 class CycleDirectivesHelper {
-  /** Initialise les compteurs internes de temporisation et de pause quota. */
+  /** Initialise l'assistant de temporisation et quota (avec repli autonome). */
   constructor() {
-    this.MIN_AUTO_SEND_INTERVAL_MS = 2000;
-    this.lastAutoSendAt = 0;
-    this.lastDispatchedTurnSig = "";
-    this.autoSendDelayTimer = null;
-    this.quotaResumeTimer = null;
+    this.quotaHelper = window.GmcCycleQuotaHelper ? new window.GmcCycleQuotaHelper() : null;
+    this.fallbackTimers = [];
   }
 
   /** Annule les minuteurs d'envoi différé et de reprise quota en cours. */
   clearTimers() {
-    this.lastAutoSendAt = 0;
-    this.lastDispatchedTurnSig = "";
-    if (this.autoSendDelayTimer) { clearTimeout(this.autoSendDelayTimer); this.autoSendDelayTimer = null; }
-    if (this.quotaResumeTimer) { clearTimeout(this.quotaResumeTimer); this.quotaResumeTimer = null; }
+    this.quotaHelper?.clearTimers?.();
+    while (this.fallbackTimers.length > 0) clearTimeout(this.fallbackTimers.pop());
   }
 
   /** Envoie un prompt au chat en respectant 2 s min et 1 seul envoi identique par tour. */
   dispatchPrompt(ctx, prompt, isEnabledFn, immediate = false, turnKey = "") {
-    const cleanKey = String(turnKey || "").trim();
-    const sig = cleanKey ? `${cleanKey}::${String(prompt || "").trim()}` : "";
-    if (sig && sig === this.lastDispatchedTurnSig) return false;
-    if (sig) this.lastDispatchedTurnSig = sig;
-    if (this.autoSendDelayTimer) { clearTimeout(this.autoSendDelayTimer); this.autoSendDelayTimer = null; }
-    const sendNow = () => {
-      this.lastAutoSendAt = Date.now();
-      ctx.blockManager?.resetAutoSuiteQuota?.();
-      ctx.tokenBudget?.recordPayload?.(prompt);
-      ctx.chatInjector?.insertPrompt?.(prompt, true);
-    };
-    const elapsed = this.lastAutoSendAt > 0 ? (Date.now() - this.lastAutoSendAt) : this.MIN_AUTO_SEND_INTERVAL_MS;
-    if (immediate || elapsed >= this.MIN_AUTO_SEND_INTERVAL_MS) { sendNow(); return true; }
-    this.autoSendDelayTimer = setTimeout(() => { this.autoSendDelayTimer = null; if (isEnabledFn()) sendNow(); }, this.MIN_AUTO_SEND_INTERVAL_MS - elapsed);
+    if (this.quotaHelper) {
+      return this.quotaHelper.dispatchPrompt(ctx, prompt, isEnabledFn, immediate, turnKey);
+    }
+    ctx.blockManager?.resetAutoSuiteQuota?.();
+    ctx.tokenBudget?.recordPayload?.(prompt);
+    ctx.chatInjector?.insertPrompt?.(prompt, true);
     return true;
   }
 
   /** Programme la reprise après quota horaire (via bannière ou minuteur interne). */
   scheduleQuotaPause(prose, suiteHelper, onResume, onCancel) {
+    if (this.quotaHelper) {
+      return this.quotaHelper.scheduleQuotaPause(prose, suiteHelper, onResume, onCancel);
+    }
     const res = this.detectQuotaReset(prose);
     if (!res || res.delayMs <= 0) return 0;
     if (suiteHelper?.scheduleQuotaResume) suiteHelper.scheduleQuotaResume(res.delayMs, res.labelHHMM, onResume, onCancel);
-    else {
-      if (this.quotaResumeTimer) clearTimeout(this.quotaResumeTimer);
-      this.quotaResumeTimer = setTimeout(() => { this.quotaResumeTimer = null; onResume(); }, res.delayMs);
-    }
+    else this.fallbackTimers.push(setTimeout(() => onResume(), res.delayMs));
     return res.resetAtMs;
   }
+
   /** Détecte si l'IA est encore en train de générer sa réponse dans le DOM. */
   isAssistantStreaming() {
-    if (typeof document === "undefined" || typeof document.querySelectorAll !== "function") return false;
-    const stopSel = [
-      'button[aria-label*="Arrêter" i]',
-      'button[aria-label*="Stop" i]',
-      'button[title*="Arrêter" i]',
-      'button[title*="Stop" i]',
-      '[data-testid*="stop" i]',
-      '.ds-icon-button--stop',
-      '.stop-generating'
-    ].join(", ");
-    for (const el of Array.from(document.querySelectorAll(stopSel))) {
-      if (el.closest?.(".gmc-floating-bar, .gmc-git-panel, .gmc-autosuite-banner")) continue;
-      if (el.disabled || el.offsetParent === null) continue;
-      return true;
-    }
-    return false;
+    return Boolean(this.quotaHelper?.isAssistantStreaming?.());
   }
 
   /** Vérifie que tous les blocs non purgés ont bien atteint leur fin (hors streaming). */
@@ -77,20 +50,17 @@ class CycleDirectivesHelper {
     const list = Array.isArray(blocks) ? blocks : [];
     if (list.length === 0) return false;
     const lastBlk = list.at(-1);
-    const hasSourceRef = Boolean(lastBlk?.virtualRawCode || lastBlk?.el);
-    if (!hasSourceRef) return true;
+    if (!Boolean(lastBlk?.virtualRawCode || lastBlk?.el)) return true;
     const raw = String(lastBlk?.virtualRawCode || lastBlk?.el?.textContent || "");
     if (!raw.trim()) return true;
     const openMatch = raw.match(/===\s*FILE(?:_PART)?:\s*[^\n=]+===/g);
     const endMatch = raw.match(/===\s*END_FILE\s*===/g);
     if (openMatch && (!endMatch || endMatch.length < openMatch.length)) {
-      const sib = lastBlk?.el?.parentElement?.nextElementSibling;
-      const sibTxt = String(sib?.textContent || "");
+      const sibTxt = String(lastBlk?.el?.parentElement?.nextElementSibling?.textContent || "");
       if (!/===\s*END_FILE\s*===/.test(sibTxt) && this.isAssistantStreaming()) return false;
     }
     return true;
   }
-
   /** Retourne les événements [ATTENTE] non encore résolus dans l'historique du watcher. */
   collectPendingIncompleteFiles(watcherState) {
     const latest = new Map();
@@ -109,6 +79,7 @@ class CycleDirectivesHelper {
     const clean = String(filePath || "").trim().toLowerCase();
     return Boolean(clean && !clean.endsWith(".md") && !clean.endsWith(".txt"));
   }
+
   /** Retourne la liste ordonnée des nœuds de tours assistant visibles dans le DOM. */
   getAssistantTurnNodes() {
     if (typeof document === "undefined" || typeof document.querySelectorAll !== "function") return [];
@@ -143,7 +114,6 @@ class CycleDirectivesHelper {
     if (count === 0 && !prose) return { count: 0, key: "" };
     return { count, key: `t${count}:${prose.slice(0, 120)}:${prose.slice(-120)}` };
   }
-
   /** Détecte un message d'échec ou de plantage de génération de l'assistant IA. */
   isAiCrashMessage(cleanProse) {
     return /(?:aucune reponse ne soit disponible|essayez de demander autre chose|no response (?:is )?available|try asking something else|une erreur s est produite|something went wrong|server is busy|network error)/i.test(cleanProse);
@@ -153,35 +123,17 @@ class CycleDirectivesHelper {
   hasExplicitContinueInvite(clean, hasQuestion) {
     if (/\b(?:continue\w*|suite)\b/.test(clean) && /(?:partie suivante|fichier suivant|lot suivant|suite des fichiers|livrer la suite|recevoir|repond\w*|dire|dis|dites|ecri\w*|tape\w*|envoie\w*|indique\w*|demande\w*|saisi\w*|attend\w*|puis les tests|\?)/.test(clean)) return true;
     const tail = clean.slice(-280);
-    const announcesMore = /\b(?:livrer(?:\s+\w+){0,2}\s+la\s+suite|suite\s+des\s+(?:fichiers|parties|blocs)|partie\s+suivante|prochain(?:e)?\s+(?:fichier|partie|etape)|puis\s+les\s+tests)\b/.test(tail);
-    if (announcesMore) return true;
-    const asksToDeliver = /\b(?:veux tu|souhaites tu|dois je|puis je|je peux)\s+(?:que\s+je\s+)?(?:te\s+|vous\s+)?(?:livr\w*|fourn\w*|envoy\w*|gener\w*|ecri\w*|pass\w*)\b/.test(tail);
-    if (hasQuestion && asksToDeliver) return true;
+    if (/\b(?:livrer(?:\s+\w+){0,2}\s+la\s+suite|suite\s+des\s+(?:fichiers|parties|blocs)|partie\s+suivante|prochain(?:e)?\s+(?:fichier|partie|etape)|puis\s+les\s+tests)\b/.test(tail)) return true;
+    if (hasQuestion && /\b(?:veux tu|souhaites tu|dois je|puis je|je peux)\s+(?:que\s+je\s+)?(?:te\s+|vous\s+)?(?:livr\w*|fourn\w*|envoy\w*|gener\w*|ecri\w*|pass\w*)\b/.test(tail)) return true;
     const mentionsFile = /\b[\w./-]+\.(?:py|js|ts|jsx|tsx|css|html|json|ini|yml|yaml|md)\b/.test(tail);
     const invitesNext = /\b(?:passer a|poursuiv\w*|gener\w*|modifi\w*|livr\w*|trait\w*|etape suivante|prochain fichier|continu\w*)\b/.test(tail);
     return Boolean(hasQuestion && (mentionsFile || invitesNext));
   }
-  /** Détecte une limite de quota horaire et extrait l'heure de réinitialisation (HH:MM + 15s). */
+
+  /** Délègue la détection de quota horaire à CycleQuotaHelper (avec repli minimal). */
   detectQuotaReset(prose, nowMs = Date.now()) {
-    const raw = String(prose || "").trim();
-    if (!raw) return null;
-    const clean = raw.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
-    const isQuota = /(?:limite\s+horaire|quota\s+horaire|limite\s+(?:de\s+)?(?:requetes|messages|utilisation)|hourly\s+limit|usage\s+limit|rate\s+limit|trop\s+de\s+requetes|too\s+many\s+requests|reessayer\s+a|try\s+again\s+at|resets?\s+at|reinitialis\w*\s+a)/i.test(clean);
-    if (!isQuota) return null;
-    const m = raw.match(/\b(\d{1,2})\s*[:hH]\s*(\d{2})(?:\s*(am|pm))?\b/i);
-    if (!m) return { resetAtMs: 0, delayMs: 0, labelHHMM: "" };
-    let hh = Number(m[1]);
-    const mm = Number(m[2]);
-    const ampm = String(m[3] || "").toLowerCase();
-    if (ampm === "pm" && hh < 12) hh += 12;
-    if (ampm === "am" && hh === 12) hh = 0;
-    if (hh < 0 || hh > 23 || mm < 0 || mm > 59) return { resetAtMs: 0, delayMs: 0, labelHHMM: "" };
-    const target = new Date(nowMs);
-    target.setHours(hh, mm, 15, 0);
-    if (target.getTime() <= nowMs) target.setDate(target.getDate() + 1);
-    const delayMs = Math.max(15000, target.getTime() - nowMs);
-    const labelHHMM = `${String(hh).padStart(2, "0")}:${String(mm).padStart(2, "0")}`;
-    return { resetAtMs: target.getTime(), delayMs, labelHHMM };
+    if (this.quotaHelper) return this.quotaHelper.detectQuotaReset(prose, nowMs);
+    return new CycleQuotaHelper().detectQuotaReset(prose, nowMs);
   }
 
   /** Détermine la directive attendue par l'IA ('quota_limit', 'ai_crash', 'continue', 'resend_inquiry', 'tests' ou ''). */
@@ -189,8 +141,7 @@ class CycleDirectivesHelper {
     const raw = String(prose || "").trim();
     if (!raw) return "";
     if (this.detectQuotaReset(raw)) return "quota_limit";
-    const noAccents = raw.normalize("NFD").replace(/[\u0300-\u036f]/g, "");
-    const clean = noAccents.toLowerCase().replace(/[^a-z0-9\s?.\/_-]+/g, " ").replace(/\s+/g, " ").trim();
+    const clean = raw.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9\s?.\/_-]+/g, " ").replace(/\s+/g, " ").trim();
     if (!clean) return "";
     if (this.isAiCrashMessage(clean)) return "ai_crash";
     const hasQuestion = raw.includes("?");
@@ -204,13 +155,11 @@ class CycleDirectivesHelper {
   resolveTurnAction(st, hasVerifiedCode, crashCount = 0) {
     const prose = this.readLastAssistantProse();
     const detected = this.detectDirective(prose);
-    const turnSnap = this.computeAssistantTurnSnapshot();
-    const turnKey = turnSnap.key || `ev:${prose.slice(-120)}`;
+    const turnKey = this.computeAssistantTurnSnapshot().key || `ev:${prose.slice(-120)}`;
     const pendingList = this.collectPendingIncompleteFiles(st);
     const action = (detected === "quota_limit" || detected === "ai_crash" || detected === "resend_inquiry") ? detected
       : (detected === "continue" || pendingList.length > 0 ? "continue" : (detected || (hasVerifiedCode ? "tests" : "")));
-    const sig = `${action}${action === "ai_crash" ? `:${crashCount}` : ""}:${turnKey}:${pendingList.join(",")}`;
-    return { action, turnKey, pendingList, sig, prose };
+    return { action, turnKey, pendingList, sig: `${action}${action === "ai_crash" ? `:${crashCount}` : ""}:${turnKey}:${pendingList.join(",")}`, prose };
   }
 
   /** Construit le prompt Continue (avec consigne explicite au 1er envoi du cycle). */
@@ -227,16 +176,13 @@ class CycleDirectivesHelper {
       const items = pendingList.map((e) => `- ${bt}${e}${bt}`).join("\n");
       return `⏳ Des fichiers découpés sont encore incomplets côté watcher :\n${items}\nPeux-tu fournir uniquement les blocs/fragments manquants (en blocs courts <= 65 lignes) ?`;
     }
-    if (explicitQuestion) return "Tous les fichiers et fragments reçus sont complets et valides côté watcher : rien ne manque, tu peux passer à la suite ou valider les tests.";
-    return "";
+    return explicitQuestion ? "Tous les fichiers et fragments reçus sont complets et valides côté watcher : rien ne manque, tu peux passer à la suite ou valider les tests." : "";
   }
 
   /** Calcule le ratio d'utilisation du budget de tokens (0.0 à 1.0+). */
   computeBudgetRatio(budget) {
-    if (!budget) return 0;
-    if (typeof budget.getUsageRatio === "function") return Number(budget.getUsageRatio()) || 0;
-    if (typeof budget.usedTokens === "number" && budget.maxTokens > 0) return budget.usedTokens / budget.maxTokens;
-    return budget.formatBadgeState?.()?.level === "fail" ? 0.85 : 0;
+    if (this.quotaHelper) return this.quotaHelper.computeBudgetRatio(budget);
+    return budget?.formatBadgeState?.()?.level === "fail" ? 0.85 : 0;
   }
 
   /** Construit les messages d'arrêt ou de relance du cycle automatique. */

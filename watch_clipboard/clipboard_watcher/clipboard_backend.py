@@ -7,6 +7,11 @@ import os
 import time
 import tkinter as tk
 from typing import Any, Optional
+from clipboard_watcher.syntax_checker import SyntaxChecker
+from clipboard_watcher.win32_clipboard import (
+    read_win32_clipboard_text,
+    write_win32_clipboard_text,
+)
 
 
 class ClipboardBackend:
@@ -40,6 +45,7 @@ class ClipboardBackend:
             return int(ctypes.windll.user32.GetClipboardSequenceNumber())
         except Exception:
             return None
+
     def pump_tk_events(self) -> None:
         """Pompe les événements de la fenêtre Tk cachée si active."""
         if self.root is None or not hasattr(self.root, "update_idletasks"):
@@ -48,7 +54,6 @@ class ClipboardBackend:
             self.root.update_idletasks()
         except Exception:
             self.recreate_tk_root()
-
     def recreate_tk_root(self) -> None:
         """Recrée la fenêtre Tk cachée (Unix/macOS ou tests)."""
         if self.root is not None:
@@ -88,3 +93,43 @@ class ClipboardBackend:
         if self.consecutive_read_errors >= self.MAX_READ_ERRORS_BEFORE_RESET:
             self.recreate_tk_root()
         return None
+
+    def read_text(self, retries: int = 3) -> Optional[str]:
+        """Lit le texte du presse-papiers (Win32 natif ou Tk en repli)."""
+        if self.root is None and self.use_win32:
+            res: Optional[str] = read_win32_clipboard_text(retries=retries)
+            if res is None and not self.lock_warned:
+                self.lock_warned = True
+                SyntaxChecker._safe_print("[CLIPBOARD] Presse-papiers verrouillé (nouvelle tentative)...")
+            elif res is not None and self.lock_warned:
+                self.lock_warned = False
+            return res
+        return self.read_tk_text(retries=retries)
+
+    def clear_once(self) -> bool:
+        """Vide le presse-papiers pour purger tout bloc déjà traité."""
+        if self.use_win32:
+            ok: bool = write_win32_clipboard_text("")
+            if not ok:
+                SyntaxChecker._safe_print("[CLIPBOARD] Impossible de vider le presse-papiers (verrouillé).")
+            return ok
+        if self.root is not None:
+            try:
+                self.root.clipboard_clear()
+                self.root.update()
+                return True
+            except Exception:
+                self.recreate_tk_root()
+        return False
+
+    def write_text(self, text: str) -> None:
+        """Écrit text dans le presse-papiers (Win32 natif ou Tk)."""
+        if self.use_win32 and write_win32_clipboard_text(text):
+            return
+        if self.root is not None:
+            try:
+                self.root.clipboard_clear()
+                self.root.clipboard_append(text)
+                self.root.update()
+            except Exception:
+                self.recreate_tk_root()
