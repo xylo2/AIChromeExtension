@@ -41,3 +41,9 @@ Document de référence embarqué automatiquement dans les exports des projets f
 - **`🔀 Modifications Git` & `💬 Message de commit`** : exécute `git status --porcelain -uall` puis `git diff -U2 HEAD` (choix *Diff seul* ou *Diff + Commit*), nettoie en pré-commit (URLs, LF, espaces traînants), exécute `git add` / `git commit` et propose `🚀 git push origin HEAD` ainsi que `🆕 Nouveau chat & Exporter`.
 - **`📝 TODO`** : découvre `TODO.md` et `doc(s)/TODO_*.md`, ouvre un éditeur à onglets avec sauvegarde disque directe (`POST /todo-file`) ou envoi à l'IA.
 - **`📦 Exporter le projet`** : appelle `ProjectExporter` (`modified`, `skeleton`, `code`, `tests`, `full`), filtre par sous-dossiers, permet d'inclure les fichiers TODO (décoché par défaut) et les contrats `../[projet_frère]/doc(s)/*_interface.md` (cochés par défaut), découpe automatiquement en lots enchaînés (≤ `180k` tokens sur Google AI Mode, ≤ `22k` tokens sur DeepSeek, avec fusion des reliquats < 15 %) et bloque l'envoi automatique si la pièce jointe n'est pas confirmée dans le compositeur.
+
+
+
+## 5. Tester de nouvelles IA
+• DeepSeek Chat : chat.deepseek.com (accès gratuit aux modèles DeepSeek V4 / R1 avec téléversement de fichiers et mode raisonnement DeepThink).
+• Qwen Chat (Alibaba) : chat.qwen.ai (accès gratuit aux modèles Qwen 3 / Qwen-Coder avec mode Artifacts et développement Web)

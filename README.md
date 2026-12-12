@@ -19,6 +19,20 @@ Suite d'outils locaux permettant d'assembler, vérifier, tester et versionner au
 - **Résolution de fichiers cités (`file_request_parser.js`, `file_request_detector.js`)** : détection des fichiers mentionnés par l'IA et dépôt direct en pièce jointe.
 - **Git, Tests & Build (`git_panel.js`, `test_actions.js`, `build_package_runner.js`)** : pilotage complet du cycle de développement depuis la barre flottante.
 
-## Exécution des tests et de l'audit qualité
-```bash
-python tools/watch_clipboard/run_tests_clip.py --no-clipboard
+## Exécution des tests, validation navigateur (E2E) et audit qualité
+- **Installation des dépendances de test & navigateur (une seule fois)** :
+  ```bash
+  pip install -r tools/requirements.txt
+  # Avec affichage détaillé de l'avancement du téléchargement et de l'installation :
+  python -u -m pip install -v -r tools/requirements.txt
+  ```
+- **Tests unitaires & qualité (quotidien)** :
+  ```bash
+  python tools/run_tests_clip.py --no-clipboard
+  ```
+- **Validation complète avec vrai navigateur Chromium (obligatoire avant tout commit modifiant `ChromeAI/`)** :
+  ```bash
+  python tools/run_tests_clip.py --no-clipboard --e2e
+  ```
+  *(Télécharge automatiquement le binaire Chromium au premier lancement si absent.)*
+  > Tout `git commit` touchant `ChromeAI/` est automatiquement bloqué par le contrôle pré-commit tant que cette validation E2E n'a pas réussi après la dernière modification des fichiers de l'extension.

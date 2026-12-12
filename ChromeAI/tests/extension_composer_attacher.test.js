@@ -12,14 +12,26 @@ test("ComposerQuickButtonsManager affiche l'indicateur de tokens près du micro 
   const baseSearch = ["https:", "", "https://www.google.com", "search"].join("/");
   const wireParent = (parent, children) => {
     parent.children = children;
-    children.forEach((c, idx) => { c.parentElement = parent; c.nextElementSibling = children.at(idx + 1) || null; c.nextSibling = children.at(idx + 1) || null; });
+    children.forEach((c, idx) => {
+      c.parentElement = parent;
+      c.nextElementSibling = children.at(idx + 1) || null;
+      c.nextSibling = children.at(idx + 1) || null;
+    });
   };
   const makeEl = (tag) => ({
     tagName: tag, className: "", textContent: "", title: "", style: {}, children: [],
     parentElement: null, nextElementSibling: null, nextSibling: null, isConnected: false, removed: false, rectTop: 650,
-    classList: { set: new Set(), add(c) { this.set.add(c); }, remove(c) { this.set.delete(c); }, toggle(c, f) { f ? this.set.add(c) : this.set.delete(c); }, contains(c) { return this.set.has(c); } },
+    classList: {
+      set: new Set(),
+      add(c) { this.set.add(c); },
+      remove(c) { this.set.delete(c); },
+      toggle(c, f) { f ? this.set.add(c) : this.set.delete(c); },
+      contains(c) { return this.set.has(c); }
+    },
     getBoundingClientRect() { return { top: this.rectTop, height: 40 }; },
-    getAttribute() { return ""; }, closest() { return null; }, remove() { this.removed = true; this.parentElement = null; },
+    getAttribute() { return ""; },
+    closest() { return null; },
+    remove() { this.removed = true; this.parentElement = null; },
     appendChild(node) { node.parentElement = this; node.isConnected = true; this.children.push(node); return node; },
     querySelectorAll(sel) {
       if (!sel.includes("button")) return [];
@@ -31,10 +43,18 @@ test("ComposerQuickButtonsManager affiche l'indicateur de tokens près du micro 
       return res;
     },
     contains(target) { return target === this || this.children.some((c) => c.contains && c.contains(target)); },
-    insertBefore(node, ref) { node.parentElement = this; node.nextSibling = ref || null; node.isConnected = true; const idx = this.children.indexOf(ref); if (idx >= 0) this.children.splice(idx, 0, node); else this.children.push(node); }
+    insertBefore(node, ref) {
+      node.parentElement = this;
+      node.nextSibling = ref || null;
+      node.isConnected = true;
+      const idx = this.children.indexOf(ref);
+      if (idx >= 0) this.children.splice(idx, 0, node);
+      else this.children.push(node);
+    }
   });
   const outerWrapper = makeEl("DIV"), composerBox = makeEl("DIV"), bottomToolbar = makeEl("DIV");
-  const plusPillShell = makeEl("DIV"), plusBtn = makeEl("BUTTON"), micBtn = makeEl("BUTTON"), inputWrapper = makeEl("DIV"), inputEl = makeEl("DIV");
+  const plusPillShell = makeEl("DIV"), plusBtn = makeEl("BUTTON"), micBtn = makeEl("BUTTON");
+  const inputWrapper = makeEl("DIV"), inputEl = makeEl("DIV");
   plusBtn.textContent = "+";
   micBtn.getAttribute = (k) => (k === "aria-label" ? "Utiliser le microphone" : "");
   wireParent(inputWrapper, [inputEl]);
@@ -112,7 +132,7 @@ test("ChatInjector protège la saisie utilisateur via file d'attente interactive
     DragEvent: class FakeDragEvent { constructor(type, opts) { this.type = type; this.dataTransfer = opts?.dataTransfer; } }
   };
   vm.createContext(sandbox);
-  for (const mod of ["prompt_queue_ui.js", "file_attacher.js", "chat_injector.js"]) vm.runInContext(fs.readFileSync(path.join(EXTENSION_DIR, mod), "utf-8"), sandbox);
+  for (const mod of ["prompt_queue_ui.js", "file_attacher_shield.js", "file_attacher.js", "chat_injector.js"]) vm.runInContext(fs.readFileSync(path.join(EXTENSION_DIR, mod), "utf-8"), sandbox);
   const injector = new sandbox.window.GmcChatInjector();
   const mkBtn = (cls, lbl, extra = {}) => {
     const btn = {
@@ -176,7 +196,7 @@ test("ChatInjector et ChatFileAttacher excluent les champs de l'historique et bl
     clearTimeout() {}, setInterval: () => 1, clearInterval() {}
   };
   vm.createContext(sandbox);
-  for (const mod of ["file_attacher.js", "chat_injector.js"]) {
+  for (const mod of ["file_attacher_shield.js", "file_attacher.js", "chat_injector.js"]) {
     vm.runInContext(fs.readFileSync(path.join(EXTENSION_DIR, mod), "utf-8"), sandbox);
   }
   const injector = new sandbox.window.GmcChatInjector();

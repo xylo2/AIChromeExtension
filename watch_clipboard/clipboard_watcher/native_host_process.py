@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Copyright (C) 2026 Utilisateur_A
-# Gestion du lancement détaché, du jeton de session et des logs stderr pour native_host.
+# Lancement détaché, jeton de session et logs stderr pour native_host.
 
 """Module native_host_process.py."""
 from datetime import datetime
@@ -17,7 +17,7 @@ from clipboard_watcher.win32_process_helper import (
 
 
 def resolve_native_work_dir(script_path: str) -> str:
-    """Déduit la racine de travail (workspace parent de tools/watch_clipboard)."""
+    """Déduit la racine de travail (workspace parent)."""
     script_dir: str = os.path.dirname(script_path)
     repo_dir: str = os.path.dirname(script_dir)
     if os.path.basename(repo_dir).lower() == "tools":
@@ -26,11 +26,13 @@ def resolve_native_work_dir(script_path: str) -> str:
 
 
 def save_session_token(token_cache_path: str, api_token: str) -> None:
-    """Enregistre le jeton de session HTTP dans .native_host/session_token.txt."""
+    """Enregistre le jeton HTTP dans session_token.txt."""
     clean: str = api_token.strip()
     os.makedirs(os.path.dirname(token_cache_path), exist_ok=True)
     if clean:
-        with open(token_cache_path, "w", encoding="utf-8", newline="\n") as f_tok:
+        with open(
+            token_cache_path, "w", encoding="utf-8", newline="\n"
+        ) as f_tok:
             f_tok.write(clean + "\n")
     elif os.path.isfile(token_cache_path):
         os.remove(token_cache_path)
@@ -45,45 +47,55 @@ def load_session_token(token_cache_path: str) -> str:
     except OSError:
         pass
     return ""
-
-
-def open_stderr_log(stderr_log_path: str, work_dir: str, cmd: Optional[List[str]] = None) -> Any:
-    """Ouvre le journal stderr avec rotation auto (>512 Ko) et consigne le démarrage."""
+def open_stderr_log(
+    stderr_log_path: str,
+    work_dir: str,
+    cmd: Optional[List[str]] = None,
+) -> Any:
+    """Ouvre le journal stderr avec rotation auto (>512 Ko)."""
     try:
         os.makedirs(os.path.dirname(stderr_log_path), exist_ok=True)
         rotate_log_if_oversized(stderr_log_path)
         stream = open(stderr_log_path, "a", encoding="utf-8")
         if cmd:
             ts: str = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
-            stream.write(f"\n[{ts}] START cwd={work_dir} cmd={' '.join(cmd)}\n")
+            stream.write(
+                f"\n[{ts}] START cwd={work_dir} cmd={' '.join(cmd)}\n"
+            )
             stream.flush()
         return stream
     except OSError:
         return subprocess.DEVNULL
 
 
-def read_recent_stderr(stderr_log_path: str, max_chars: int = 900) -> str:
-    """Lit les dernières lignes de watch_clipboard_stderr.log en cas d'échec."""
+def read_recent_stderr(
+    stderr_log_path: str, max_chars: int = 900
+) -> str:
+    """Lit les dernières lignes de watch_clipboard_stderr.log."""
     try:
         if not os.path.isfile(stderr_log_path):
             return ""
-        with open(stderr_log_path, "r", encoding="utf-8", errors="replace") as f_err:
-            lines: List[str] = [ln.strip() for ln in f_err.read().splitlines() if ln.strip()]
+        with open(
+            stderr_log_path, "r", encoding="utf-8", errors="replace"
+        ) as f_err:
+            lines: List[str] = [
+                ln.strip() for ln in f_err.read().splitlines() if ln.strip()
+            ]
         relevant: List[str] = [
-            ln for ln in lines[-8:] if not ln.startswith("[") or "EXIT" in ln or "ERROR" in ln
+            ln
+            for ln in lines[-8:]
+            if not ln.startswith("[") or "EXIT" in ln or "ERROR" in ln
         ]
         return " | ".join(relevant)[-max_chars:]
     except OSError:
         return ""
-
-
 def build_watcher_command(
     script_path: str,
     py_exe: Optional[str] = None,
     target_dir: str = ".",
     extra_args: str = "",
 ) -> List[str]:
-    """Construit la ligne de commande complète pour démarrer watch_clipboard.py."""
+    """Construit la ligne de commande de watch_clipboard.py."""
     resolved_py: str = py_exe or resolve_python_executable(
         project_dir=os.path.dirname(script_path)
     )
@@ -103,7 +115,7 @@ def spawn_detached_watcher(
     env: Dict[str, str],
     stderr_log_path: str,
 ) -> Dict[str, Any]:
-    """Lance le processus détaché et contrôle l'absence de crash immédiat."""
+    """Lance le processus détaché et contrôle son démarrage."""
     kw: Dict[str, Any] = {
         "cwd": work_dir,
         "env": env,
@@ -120,14 +132,23 @@ def spawn_detached_watcher(
     try:
         proc = subprocess.Popen(cmd, stderr=err_stream, **kw)
         exit_code = None
-        if isinstance(proc, subprocess.Popen):
+        poll_fn = getattr(proc, "poll", None)
+        if callable(poll_fn):
             time.sleep(0.25)
-            exit_code = proc.poll()
+            exit_code = poll_fn()
     finally:
         if err_stream is not subprocess.DEVNULL:
             err_stream.close()
     if exit_code is not None and exit_code != 0:
         stderr_txt: str = read_recent_stderr(stderr_log_path)
-        err_msg: str = stderr_txt or f"watch_clipboard arrêté immédiatement (code {exit_code})"
-        return {"ok": False, "error": err_msg, "stderr": stderr_txt, "work_dir": work_dir}
+        fallback: str = (
+            f"watch_clipboard arrêté immédiatement (code {exit_code})"
+        )
+        err_msg: str = stderr_txt or fallback
+        return {
+            "ok": False,
+            "error": err_msg,
+            "stderr": stderr_txt,
+            "work_dir": work_dir,
+        }
     return {"ok": True, "pid": proc.pid, "work_dir": work_dir}

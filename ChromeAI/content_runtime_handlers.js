@@ -1,0 +1,177 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 Utilisateur_A
+
+/**
+ * Gestionnaires d'état, barre minimale de repli et scan DOM pour content.js.
+ */
+class ContentRuntimeHandlersHelper {
+  /** Crée une barre minimale de repli lorsque uiHelper et startDlg sont absents. */
+  static createMinimalBar() {
+    const mk = (tag, cls) => Object.assign(
+      document.createElement(tag),
+      { className: cls, style: { display: "none" } }
+    );
+    const els = { projectSelect: mk("select", "gmc-project-select") };
+    const defs = [
+      ["statusPill", "gmc-global-status-pill"],
+      ["budgetPill", "gmc-budget-pill"],
+      ["autoSyntaxBtn", "gmc-auto-syntax-btn"],
+      ["autoTestBtn", "gmc-auto-test-btn"],
+      ["newChatBtn", "gmc-new-chat-btn"],
+      ["todoBtn", "gmc-todo-btn"],
+      ["exportBtn", "gmc-export-btn"],
+      ["buildBtn", "gmc-build-btn"],
+      ["buildLogBtn", "gmc-build-log-btn"],
+      ["gitBtn", "gmc-git-btn"],
+      ["commitMsgBtn", "gmc-commit-msg-btn"],
+      ["testsBtn", "gmc-tests-btn"],
+      ["rerunFailedBtn", "gmc-rerun-failed-btn"],
+      ["testLogBtn", "gmc-test-log-btn"],
+      ["coverageBtn", "gmc-coverage-btn"],
+      ["eventPill", "gmc-global-event-pill"],
+      ["purgeBtn", "gmc-purge-all-btn"],
+      ["guidedBtn", "gmc-guided-btn"],
+      ["nextChunkBtn", "gmc-next-chunk-btn"],
+      ["yesBtn", "gmc-yes-btn"],
+      ["nextBtn", "gmc-next-btn"],
+      ["consignesBtn", "gmc-composer-consignes"],
+      ["excuseBtn", "gmc-composer-excuse"]
+    ];
+    for (const [k, cls] of defs) {
+      els[k] = mk("button", cls);
+    }
+    return {
+      floatingBar: mk("div", "gmc-floating-bar"),
+      projectRow: mk("div", "gmc-floating-row"),
+      testsRow: mk("div", "gmc-floating-row"),
+      domRow: mk("div", "gmc-floating-row"),
+      els
+    };
+  }
+  /** Synchronise la visibilité principale de la barre flottante. */
+  static syncBarState(cfg, st, running) {
+    if (cfg.uiHelper) {
+      cfg.uiHelper.syncBarVisibility({
+        floatingBar: cfg.floatingBar,
+        projectRow: cfg.projectRow,
+        testsRow: cfg.testsRow,
+        domRow: cfg.domRow,
+        els: cfg.els,
+        watcherState: st,
+        isStartingWatcher: cfg.isStarting(),
+        tokenBudget: cfg.tokenBudget,
+        setBtnState: cfg.setBtnState,
+        blockManager: cfg.blockManager,
+        canRequestCommitMsg: cfg.canRequestCommitMsg(),
+        todoPanel: cfg.todoPanel,
+        testActions: cfg.testActions,
+        eventsCtrl: cfg.eventsCtrl,
+        eventHistoryPanel: cfg.eventHistoryPanel
+      });
+      return;
+    }
+    cfg.floatingBar.classList.toggle("gmc-offline-bar", !running);
+    cfg.els.statusPill.textContent = running
+      ? "🟢 Watcher actif"
+      : "🔴 Watcher OFF";
+    cfg.els.todoBtn.style.display = running && st.hasTodo
+      ? "inline-flex"
+      : "none";
+  }
+
+  /** Met à jour les modules dépendants de l'état actif ou hors ligne. */
+  static syncDependentWidgets(cfg, st, running, curProj, budgetLvl) {
+    if (running) {
+      cfg.syncWorkspaceProjects(false);
+      if (cfg.promptTemplates?.templates.length === 0) {
+        cfg.promptTemplates.syncFromServer(curProj);
+      }
+      cfg.composerUi.mount(cfg.els.budgetPill, budgetLvl());
+      cfg.chunkSender?.checkPendingFreshExport();
+      cfg.chunkSender?.checkAutoNextChunk();
+    } else {
+      cfg.resetWorkspaceProjects();
+      cfg.promptTemplates?.closeMenu?.();
+      cfg.fileRequestDetector?.resetCache?.();
+      cfg.composerUi.groupEl.remove?.();
+      cfg.els.budgetPill?.remove?.();
+    }
+    const next = running ? cfg.chunkSender?.peekNextChunk() : null;
+    cfg.els.nextChunkBtn.style.display = next ? "inline-flex" : "none";
+    const guided = running
+      ? cfg.composerUi.resolveGuidedAction({
+        watcherState: st,
+        canCommitMsg: cfg.canRequestCommitMsg()
+      })
+      : null;
+    cfg.setGuidedActionId(guided ? guided.id : "");
+    cfg.els.guidedBtn.style.display = guided ? "inline-flex" : "none";
+  }
+  /** Installe updateIndicators, scanAll et applyStateScopedToTab. */
+  static attachRuntimeHandlers(cfg) {
+    const budgetLvl = () => (
+      cfg.tokenBudget ? cfg.tokenBudget.formatBadgeState().level : "pass"
+    );
+    const updateIndicators = () => {
+      const st = cfg.getWatcherState();
+      const running = Boolean(st?.running);
+      const curProj = String(st?.activeProject || "").trim();
+      if (curProj !== cfg.getLastDetectorProject()) {
+        cfg.setLastDetectorProject(curProj);
+        cfg.fileRequestDetector?.resetCache?.();
+      }
+      if (running) {
+        cfg.setStarting(false);
+        cfg.testActions.invalidateOnNewFiles();
+      }
+      ContentRuntimeHandlersHelper.syncBarState(cfg, st, running);
+      ContentRuntimeHandlersHelper.syncDependentWidgets(
+        cfg, st, running, curProj, budgetLvl
+      );
+    };
+    cfg.updateIndicators = updateIndicators;
+    cfg.setUpdateIndicators?.(updateIndicators);
+    cfg.scanAll = (preExisting = false) => {
+      if (!cfg.isAlive() || !cfg.getWatcherState()?.running) {
+        updateIndicators();
+        return;
+      }
+      cfg.composerUi.mount(cfg.els.budgetPill, budgetLvl());
+      cfg.gitManager.scanCommitBlocks();
+      cfg.blockManager.scan(preExisting);
+      cfg.svgPreview?.scanStandaloneBlocks?.();
+      cfg.fileRequestDetector?.scanLastTurn(true);
+      if (!preExisting) cfg.eventsCtrl?.processScannedBlocks?.();
+      updateIndicators();
+    };
+    const scanIfNeeded = (wasOff) => {
+      const cur = cfg.getWatcherState();
+      if (cur?.running && (wasOff || !cfg.getHasInitialScanDone())) {
+        cfg.setHasInitialScanDone(true);
+        cfg.syncWorkspaceProjects(true);
+        cfg.promptTemplates?.syncFromServer?.(cur.activeProject);
+        cfg.scanAll(true);
+        setTimeout(() => cfg.scanAll(true), 800);
+      }
+    };
+    cfg.applyStateScopedToTab = (incoming) => {
+      if (!incoming) return;
+      const prev = cfg.getWatcherState();
+      const wasOff = !prev?.running;
+      const pinned = cfg.readTabProject();
+      const incProj = String(incoming.activeProject || "").trim();
+      if (pinned !== null && incProj !== pinned) {
+        cfg.setWatcherState({ ...prev, ...incoming, activeProject: pinned });
+        scanIfNeeded(wasOff);
+        cfg.getRefreshState?.()?.();
+        return;
+      }
+      if (pinned === null && typeof incoming.activeProject === "string") {
+        cfg.writeTabProject(incoming.activeProject);
+      }
+      cfg.setWatcherState(incoming);
+      scanIfNeeded(wasOff);
+    };
+  }
+}
+window.GmcContentRuntimeHandlersHelper = ContentRuntimeHandlersHelper;

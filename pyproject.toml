@@ -13,6 +13,11 @@ dependencies = [
     "tests-runner @ git+https://github.com/xylo2/TestsRunner.git",
 ]
 
+[project.optional-dependencies]
+e2e = [
+    "playwright>=1.50.0",
+]
+
 [tool.setuptools]
 packages = []
 
