@@ -8,7 +8,7 @@ Document de référence embarqué automatiquement dans les exports des projets f
 2. **Renvoi Copilot** : créer `.github/copilot-instructions.md` renvoyant vers `INSTRUCTIONS_IA.md` à la racine.
 3. **Outils qualité et tests obligatoires** : tout nouveau dépôt Python **doit** embarquer dès sa création :
    - **`tools/check_code_rules.py`** : audite SPDX GPL v3, docstrings françaises et absence de triples backticks littéraux sur les dossiers sources du projet.
-   - **`tools/run_tests_clip.py`** : appelle automatiquement l'assainissement d'URLs/SVG et `check_code_rules.py` au démarrage, lance la suite `unittest` en mode strict et supporte `--report-file`, `--coverage-file` et `--failed-tests`.
+   - **`tools/run_tests_clip.py`** : délègue intégralement à `tests_runner.run_cli` (assainissement URLs/SVG, audits, streaming coloré Python/Node/E2E, `--report-file`, `--coverage-file`, `--console-log-file` et `--failed-tests`).
 
 ## 2. Assemblage, sauvegarde `.prev` & validation syntaxique (`watch_clipboard`)
 - Le service local `watch_clipboard` surveille le presse-papiers et assemble automatiquement les blocs conformes à `INSTRUCTIONS_IA.md` (`=== FILE: ... ===`, `=== FILE_PART: ... | k/N ===`) vers le dossier cible du projet actif.
@@ -21,13 +21,12 @@ Document de référence embarqué automatiquement dans les exports des projets f
 ### Résolution du script de tests (emplacement par défaut et surcharge)
 - **Emplacement standard** : `tools/run_tests_clip.py` à la racine de chaque projet Python (ou résolu dans `workspace/tools/run_tests_clip.py` uniquement pour un sous-dossier non autonome).
 - **Surcharge sur un projet spécifique** : dans la popup de l'extension (champ *Script de tests*), l'utilisateur peut configurer un chemin relatif personnalisé (ex. `scripts/run_custom_tests.py`). L'IA ne doit jamais créer de lanceur alternatif ailleurs que `tools/run_tests_clip.py` sauf demande explicite.
-
 ### Découverte des arguments CLI, suivi en direct et artefacts générés
 1. **`🧪 Lancer les tests` (fenêtre d'options CLI puis exécution)** :
    - Au clic sur `🧪 Lancer les tests`, l'extension interroge `GET /test-runner-args` : le serveur inspecte statiquement via `ast` les déclarations `argparse` et drapeaux `sys.argv` du script (y compris lorsqu'il délègue à `tests_runner`).
-   - Une fenêtre flottante déplaçable (`Options de <script> [<projet>]`) présente des cases à cocher pour les booléens (`--no-clipboard` coché et verrouillé obligatoire), une liste cochable pour `--failed-tests` et des champs texte pour les options à valeur (`--report-file`, `--coverage-file` avec `<auto>` par défaut).
-   - Exécute en streaming non tamponné : `python -u [chemin_lanceur] [--no-clipboard --report-file ... --coverage-file ...] [arguments_choisis]`.
-   - **Console de sortie (`📋 Sortie tests`)** : affiche le flux en direct (`done/total` et nom du test courant), bascule entre **Synthèse** (`📋 Voir synthèse`) et **Détail** (`🔍 Voir détail`), et propose un bouton **`📄 Voir <fichier>`** pour chaque artefact `--report-file` ou `--coverage-file` généré (aperçu modal et envoi direct à l'IA).
+   - Une fenêtre flottante déplaçable (`Options de <script> [<projet>]`) présente des cases à cocher pour les booléens (`--no-clipboard` coché et verrouillé obligatoire, `--e2e`, `--e2e-strict`), une liste cochable pour `--failed-tests` et des champs texte pour les options à valeur (`--report-file`, `--coverage-file`, `--console-log-file` avec `<auto>` par défaut).
+   - Exécute en streaming non tamponné : `python -u [chemin_lanceur] [--no-clipboard --report-file ... --coverage-file ... --console-log-file ...] [arguments_choisis]`.
+   - **Console de sortie (`📋 Sortie tests`)** : affiche le flux unifié en direct (`[idx/total]` coloré avec pictos `✔`/`✖`/`⚠` et récapitulatif final des échecs portés par `TestsRunner`), bascule entre **Synthèse** (`📋 Voir synthèse`) et **Détail** (`🔍 Voir détail`), et propose un bouton **`📄 Voir <fichier>`** pour chaque artefact généré (`--report-file`, `--coverage-file`, `--console-log-file`).
 2. **`🎯 Relancer les tests KO (N)`** :
    - Apparaît après un échec et pré-coche les identifiants des tests en échec dans `--failed-tests`.
 3. **`📊 Couverture de tests` / `✅ Couv. 100.0%`** :
@@ -41,8 +40,6 @@ Document de référence embarqué automatiquement dans les exports des projets f
 - **`🔀 Modifications Git` & `💬 Message de commit`** : exécute `git status --porcelain -uall` puis `git diff -U2 HEAD` (choix *Diff seul* ou *Diff + Commit*), nettoie en pré-commit (URLs, LF, espaces traînants), exécute `git add` / `git commit` et propose `🚀 git push origin HEAD` ainsi que `🆕 Nouveau chat & Exporter`.
 - **`📝 TODO`** : découvre `TODO.md` et `doc(s)/TODO_*.md`, ouvre un éditeur à onglets avec sauvegarde disque directe (`POST /todo-file`) ou envoi à l'IA.
 - **`📦 Exporter le projet`** : appelle `ProjectExporter` (`modified`, `skeleton`, `code`, `tests`, `full`), filtre par sous-dossiers, permet d'inclure les fichiers TODO (décoché par défaut) et les contrats `../[projet_frère]/doc(s)/*_interface.md` (cochés par défaut), découpe automatiquement en lots enchaînés (≤ `180k` tokens sur Google AI Mode, ≤ `22k` tokens sur DeepSeek, avec fusion des reliquats < 15 %) et bloque l'envoi automatique si la pièce jointe n'est pas confirmée dans le compositeur.
-
-
 
 ## 5. Tester de nouvelles IA
 • DeepSeek Chat : chat.deepseek.com (accès gratuit aux modèles DeepSeek V4 / R1 avec téléversement de fichiers et mode raisonnement DeepThink).
