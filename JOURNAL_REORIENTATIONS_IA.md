@@ -68,6 +68,46 @@ Suivi chronologique des sessions de développement assistées par IA sur l'espac
 7. **Suppression tests / contournement** : tentative de supprimer un test existant ou d'ajuster artificiellement un seuil au lieu de corriger la cause racine.
 8. **Micro-décision non validée** : choix UX ou fonctionnel tranché sans soumettre d'options nommées (A/B/C) à l'utilisateur.
 
+# Journal de session — Centralisation de l'affichage des tests & `--console-log-file`
+
+- **Date** : samedi 12 décembre 2026
+- **Durée** : ~26 min (de 22 h 20 à 22 h 46, UTC+1)
+- **Estimation tokens** : ~49 038 tokens sur l'export initial `TestsRunner` (42 fichiers, 4 297 lignes) ; ~65 000 à 75 000 tokens cumulés avec les fichiers `tools`, les `git diff`, les rapports de tests et les échanges.
+
+## État avant
+- L'affichage en direct des tests était éclaté entre `TestsRunner` et `tools` (`tools/live_test_stream.py` et `tools/run_tests_clip.py` réimplémentaient le streaming Python, Node.js et E2E).
+- `TestsRunner` masquait la sortie `node --test` quand `returncode == 0` lorsque `progress_cb` était absent.
+- Les sorties Python affichaient `[idx] <nom>` sans coloration, sans pictos d'état ni regroupement lisible, et sans récapitulatif final unifié avec Node.js.
+- Aucune option CLI ne permettait de dupliquer fidèlement la sortie console vers un fichier texte brut sans codes ANSI.
+- Un run découvrant `0` test pouvait renvoyer `SUCCÈS : 0 test(s) exécuté(s)`.
+
+## État à la fin
+- **Tests `TestsRunner`** : OK (`33/33` tests au vert après découpage et ajout de `tests/test_console_display.py`).
+- **Fonctionnalités ajoutées dans `TestsRunner`** :
+  - `src/tests_runner/display_formatter.py` : formatage unifié `[idx/total]` avec pictos colorés (`✔`, `✖`, `⚠`), en-têtes de groupe, coloration active sur TTY ou `FORCE_COLOR=1` (coupée si `NO_COLOR`), et récapitulatif final commun des échecs.
+  - `src/tests_runner/console_tee.py` : `ConsoleLogSession` et `strip_ansi` pour dupliquer `sys.stdout` vers le fichier passé à `--console-log-file` sans séquences ANSI.
+  - `src/tests_runner/e2e_runner.py` : découverte et exécution de `run_e2e_chromium.py` via `--e2e` et `--e2e-strict`.
+  - `src/tests_runner/cli_args.py` et `src/tests_runner/suite_delegates.py` : extraction du parseur CLI, de la couverture combinée et des fonctions déléguées pour respecter le plafond de 250 lignes par fichier.
+  - `src/tests_runner/worker_script.py`, `src/tests_runner/suite_executor.py`, `src/tests_runner/runner.py` : émission structurée (`__TOTAL__`, `__EVENT__`, `__WORKER_JSON__`), streaming Node.js, rejet de `0` test découvert quand l'audit qualité strict est actif sans avertissement.
+  - Documentation mise à jour : `README.md`, `TODO.md` (ajout du sujet à discuter sur les contrats d'interface JSON générés depuis l'AST) et `docs/TESTS_RUNNER_INTERFACE.md`.
+- **Fichiers détectés dans `tools` à corriger / nettoyer** :
+  - `tools/run_tests_clip.py` : simplifié pour déléguer intégralement à `tests_runner.run_cli`.
+  - `tools/live_test_stream.py` : obsolète, aucune référence restante dans le code ou les tests (uniquement cité dans l'historique `JOURNAL_REORIENTATIONS_IA.md`), à supprimer avec `git rm live_test_stream.py`.
+  - `tools/docs/TOOLS_ENVIRONMENT_INTERFACE.md` : mis à jour avec `--e2e`, `--e2e-strict` et `--console-log-file`.
+  - `tools/run_e2e_chromium.py` : conservé tel quel, appelé directement par `tests_runner.e2e_runner`.
+- **Validation restante côté `tools`** : exécution complète non encore retournée dans la session ; commande prête : `python -u run_tests_clip.py --no-clipboard --e2e --console-log-file console.log`.
+
+## Couacs rencontrés et résolus
+1. **Absence de réponse sur le premier message d'analyse** : aucun contenu retourné au tour initial, repris au tour suivant.
+2. **`SyntaxError` dans `src/tests_runner/worker_script.py` (ligne 118)** : triple guillemet de fermeture ajouté par erreur à la fin de la partie `1/2`, rendant celui de `2/2` orphelin (corrigé en renvoyant `1/2` et `2/2`).
+3. **Dépassements du plafond de 250 lignes** : `runner.py` (284l puis 298l et 280l) et `suite_executor.py` (302l) bloqués par l'audit qualité, résolus par extraction dans `e2e_runner.py`, `suite_delegates.py` et `cli_args.py`.
+4. **Régression temporaire sur `test_runner_blocking_vs_warning_config`** : la règle refusant `0` test exécuté faisait échouer le cas `fail_on_weak_tests = false` ; condition restreinte aux exécutions avec audit qualité actif, `fail_on_weak_tests` vrai et sans `audit_warnings`.
+5. **Clôtures de blocs Markdown retirées dans `README.md`** : constatées dans le `git diff`, restaurées avec des tildes (`~~~`). Coquille signalée sur le lien `docs/DESCRIPTION_FONCTIONNELLES.md` (à garder au singulier `docs/DESCRIPTION_FONCTIONNELLE.md`).
+
+## Points utiles pour la suite
+- Avertissements de taille préexistants ou mineurs encore affichés (non bloquants) : `code_rules.py` (236 lignes), `code_size_checker.py::check_directory_sizes` (47l), `e2e_runner.py::run_e2e_suite` (42l), `env_discovery.py::_install_venv_deps` (38l), `suite_executor.py::_stream_worker_process` (37l) et `suite_executor.py::run_unittest_suite` (39l).
+- Sujet inscrit dans `TestsRunner/TODO.md` : génération automatique d'un manifeste JSON depuis l'AST en complément de `docs/*_INTERFACE.md` (sans l'inclure dans les exports IA).
+
 ## Journal de session — `TestsRunner` (2026-12-12)
 
 - **Durée** : ~13 min (`22 h 05` → `22 h 18` CET, UTC+1)
