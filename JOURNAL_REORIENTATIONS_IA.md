@@ -68,6 +68,25 @@ Suivi chronologique des sessions de développement assistées par IA sur l'espac
 7. **Suppression tests / contournement** : tentative de supprimer un test existant ou d'ajuster artificiellement un seuil au lieu de corriger la cause racine.
 8. **Micro-décision non validée** : choix UX ou fonctionnel tranché sans soumettre d'options nommées (A/B/C) à l'utilisateur.
 
+## Journal de session — 2026-12-12
+
+- **Début** : 22:54 (Europe/Paris)
+- **Fin** : 23:03 (Europe/Paris)
+- **Durée** : 9 min
+- **Tokens consommés** : non exposés par l'interface (à relever dans la jauge de contexte de `ChromeAI`)
+- **Objectif** : fusionner le `README.md` du commit `0ba184c4440ac1cd4b4740271cdf61a43d62ef9b` avec les ajouts techniques produits par Antigravity.
+
+### Résultat livré
+- Commande Git fournie pour restaurer `README.md` depuis `0ba184c4440ac1cd4b4740271cdf61a43d62ef9b`.
+- Découpage en 3 blocs Markdown à insérer manuellement (compléments `ChromeAI`, compléments `watch_clipboard`, nouvelle section `Exécution des tests, validation navigateur (E2E) et audit qualité`).
+
+### Couacs rencontrés
+1. Réponses vides ou interrompues sur plusieurs tours lors de la génération complète du `README.md`.
+2. Coupure du rendu juste après la ligne de licence à la tentative d'affichage visuel avec liens externes et séries d'icônes.
+3. Échec d'une génération directe du Markdown brut complet, contourné en restaurant d'abord `0ba184c` via Git puis en livrant les 3 blocs d'ajouts séparément.
+4. Compteur exact de tokens non accessible côté modèle (indisponible sans lecture directe de la jauge côté client).
+
+
 # Journal de session — Centralisation de l'affichage des tests & `--console-log-file`
 
 - **Date** : samedi 12 décembre 2026
