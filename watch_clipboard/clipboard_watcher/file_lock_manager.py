@@ -7,7 +7,7 @@ from typing import Any, Callable, List, Optional, Set, Tuple
 
 
 class FileLockManager:
-    """Gère le verrouillage manuel 🔒/🔓 et le stockage intermédiaire .staged."""
+    """Gère le verrouillage manuel 🔒/🔓 et le stockage .staged."""
 
     def __init__(
         self,
@@ -16,7 +16,7 @@ class FileLockManager:
         is_within_roots_fn: Callable[[str, List[str]], bool],
         encoding: str = "utf-8",
     ) -> None:
-        """Initialise les chemins racine, cache miroir et fichier locked.txt."""
+        """Initialise les chemins racine, cache miroir et locked.txt."""
         self.base_dir: str = os.path.realpath(base_dir)
         self.temp_dir: str = os.path.realpath(temp_dir)
         self._is_within_allowed_roots = is_within_roots_fn
@@ -25,16 +25,18 @@ class FileLockManager:
 
     @staticmethod
     def normalize_rel(rel_path: str) -> str:
-        """Normalise un chemin relatif en format POSIX sans préfixe superflu."""
+        """Normalise un chemin relatif en format POSIX."""
         return str(rel_path or "").strip().replace("\\", "/").lstrip("/")
 
     def resolve_pair(self, rel_path: str) -> Optional[Tuple[str, str]]:
-        """Résout et valide le couple (fichier_cible, fichier_staged) sous base_dir."""
+        """Résout et valide le couple (fichier_cible, fichier_staged)."""
         clean_rel: str = self.normalize_rel(rel_path)
         if not clean_rel or clean_rel.startswith("/") or os.path.isabs(clean_rel):
             return None
         target_p: str = os.path.realpath(os.path.join(self.base_dir, clean_rel))
-        staged_p: str = os.path.realpath(os.path.join(self.temp_dir, f"{clean_rel}.staged"))
+        staged_p: str = os.path.realpath(
+            os.path.join(self.temp_dir, f"{clean_rel}.staged")
+        )
         if not self._is_within_allowed_roots(target_p, [self.base_dir]):
             return None
         if not self._is_within_allowed_roots(staged_p, [self.temp_dir]):
@@ -42,17 +44,26 @@ class FileLockManager:
         return target_p, staged_p
 
     def load_locked_files(self) -> Set[str]:
-        """Lit l'ensemble des chemins relatifs verrouillés depuis locked.txt."""
+        """Lit l'ensemble des chemins verrouillés depuis locked.txt."""
         if not os.path.isfile(self.lock_file_path):
             return set()
+        locked: Set[str] = set()
         try:
             with open(self.lock_file_path, "r", encoding="utf-8") as f_lock:
-                return {self.normalize_rel(ln) for ln in f_lock if self.normalize_rel(ln)}
+                for line in f_lock:
+                    norm: str = self.normalize_rel(line)
+                    if norm:
+                        locked.add(norm)
+            return locked
         except OSError:
             return set()
     def save_locked_files(self, locked: Set[str]) -> None:
-        """Persiste la liste triée des fichiers verrouillés dans locked.txt."""
-        clean_items: List[str] = sorted(p for p in locked if self.resolve_pair(p) is not None)
+        """Persiste la liste triée des fichiers verrouillés."""
+        valid_items: List[str] = []
+        for path_item in locked:
+            if self.resolve_pair(path_item) is not None:
+                valid_items.append(path_item)
+        clean_items: List[str] = sorted(valid_items)
         if not clean_items:
             if os.path.isfile(self.lock_file_path):
                 os.remove(self.lock_file_path)
@@ -67,12 +78,12 @@ class FileLockManager:
         return bool(clean_rel and clean_rel in self.load_locked_files())
 
     def has_staged_content(self, rel_path: str) -> bool:
-        """Indique si une mise à jour en attente (.staged) existe pour rel_path."""
+        """Indique si un fichier .staged existe pour rel_path."""
         pair = self.resolve_pair(rel_path)
         return bool(pair and os.path.isfile(pair[1]))
 
     def stage_content(self, rel_path: str, content: str) -> bool:
-        """Écrit le contenu reçu dans .watch_clipboard/<chemin>.staged sans toucher au disque."""
+        """Écrit le contenu reçu dans .staged sans toucher au disque."""
         pair = self.resolve_pair(rel_path)
         if pair is None:
             return False
@@ -83,15 +94,19 @@ class FileLockManager:
         return True
 
     def clear_staged(self, rel_path: str) -> None:
-        """Supprime un éventuel fichier .staged résiduel pour rel_path."""
+        """Supprime un éventuel fichier .staged résiduel."""
         pair = self.resolve_pair(rel_path)
         if pair and os.path.isfile(pair[1]):
             os.remove(pair[1])
 
     def apply_staged_if_present(
-        self, target_p: str, staged_p: str, backup_fn: Callable[[str], bool], assembler: Any
+        self,
+        target_p: str,
+        staged_p: str,
+        backup_fn: Callable[[str], bool],
+        assembler: Any,
     ) -> bool:
-        """Applique sur disque un fichier .staged en attente lors du déverrouillage."""
+        """Applique sur disque un fichier .staged au déverrouillage."""
         if not os.path.isfile(staged_p):
             return False
         with open(staged_p, "r", encoding=self.encoding, errors="replace") as f_stg:
@@ -102,5 +117,7 @@ class FileLockManager:
         with open(target_p, "w", encoding=self.encoding, newline="\n") as f_out:
             f_out.write(staged_code)
         if assembler is not None and hasattr(assembler, "_verify_written_syntax"):
-            assembler._verify_written_syntax(target_p, ok_tag="OK", ok_detail="déverrouillé 🔓")
+            assembler._verify_written_syntax(
+                target_p, ok_tag="OK", ok_detail="déverrouillé 🔓"
+            )
         return True

@@ -2,12 +2,13 @@
 // Copyright (C) 2026 Utilisateur_A
 
 /**
- * Extraction, assainissement (avec animations autorisées), icônes UI et téléchargement SVG.
+ * Extraction, assainissement, icônes UI et téléchargement SVG.
  */
 class SvgSanitizerHelper {
-  /** Construit une icône SVG vectorielle standardisée pour les boutons de l'interface. */
+  /** Construit une icône SVG vectorielle standardisée pour l'interface. */
   static buildIconSvg(kind) {
     const ns = ["http://www", "w3", "org/2000/svg"].join(".");
+    /** Crée un élément SVG avec espace de noms XML si disponible. */
     const mk = (t) => (typeof document.createElementNS === "function"
       ? document.createElementNS(ns, t)
       : document.createElement(t));
@@ -47,17 +48,18 @@ class SvgSanitizerHelper {
       r.setAttribute("height", "13");
       r.setAttribute("rx", "2");
       const p = mk("path");
-      p.setAttribute("d", "M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1");
+      const d = "M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1";
+      p.setAttribute("d", d);
       svg.append(r, p);
     }
     return svg;
   }
-
   /** Construit l'URI canonique de l'espace de noms XML SVG. */
   getCanonicalSvgNamespace() {
     return ["http://www", "w3", "org/2000/svg"].join(".");
   }
-  /** Nettoie un bloc CSS interne en conservant keyframes/animations sans import externe. */
+
+  /** Nettoie un bloc CSS interne sans import externe. */
   sanitizeCssBlock(cssText) {
     return String(cssText || "")
       .replace(/@import\b[^;]*;?/gi, "")
@@ -66,45 +68,63 @@ class SvgSanitizerHelper {
       .replace(/url\s*\(\s*['"]?\s*(?:https?:|\/\/|data:)[^)]*\)/gi, "none");
   }
 
-  /** Normalise xmlns et supprime scripts/objets actifs tout en préservant les animations. */
+  /** Normalise xmlns et supprime scripts et objets actifs. */
   sanitizeSvgMarkup(rawSvg) {
     let svg = String(rawSvg || "");
     const svgNs = this.getCanonicalSvgNamespace();
-    const blockedTags = "(?:script|foreignObject|embed|object|iframe|use|set)";
+    const blocked = "(?:script|foreignObject|embed|object|iframe|use|set)";
     svg = svg.replace(/<svg\b([^>]*)>/i, (_full, attrs) => {
-      const cleanedAttrs = String(attrs || "").replace(/\s+xmlns\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)/gi, "");
-      return `<svg${cleanedAttrs} xmlns="${svgNs}">`;
+      const clean = String(attrs || "").replace(
+        /\s+xmlns\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)/gi,
+        ""
+      );
+      return `<svg${clean} xmlns="${svgNs}">`;
     });
-    svg = svg.replace(new RegExp(`<${blockedTags}\\b[\\s\\S]*?<\\/\\1\\s*>`, "gi"), "");
-    svg = svg.replace(new RegExp(`<${blockedTags}\\b[^>]*\\/?>`, "gi"), "");
-    svg = svg.replace(/<animate\b[^>]*attributeName\s*=\s*["']?\s*(?:xlink:)?href\b[^>]*\/?>/gi, "");
-    svg = svg.replace(/<style\b([^>]*)>([\s\S]*?)<\/style\s*>/gi, (_m, attrs, css) => `<style${attrs}>${this.sanitizeCssBlock(css)}</style>`);
+    svg = svg.replace(
+      new RegExp(`<${blocked}\\b[\\s\\S]*?<\\/\\1\\s*>`, "gi"),
+      ""
+    );
+    svg = svg.replace(new RegExp(`<${blocked}\\b[^>]*\\/?>`, "gi"), "");
+    svg = svg.replace(
+      /<animate\b[^>]*attributeName\s*=\s*["']?\s*(?:xlink:)?href\b[^>]*\/?>/gi,
+      ""
+    );
+    svg = svg.replace(
+      /<style\b([^>]*)>([\s\S]*?)<\/style\s*>/gi,
+      (_m, attrs, css) => `<style${attrs}>${this.sanitizeCssBlock(css)}</style>`
+    );
     svg = svg.replace(/\son[a-z]+\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)/gi, "");
-    svg = svg.replace(/\s(?:xlink:)?href\s*=\s*("[^"]*"|'[^']*'|[^\s>]+)/gi, (full, rawVal) => {
-      const target = String(rawVal || "").replace(/^['"]|['"]$/g, "").trim();
-      return target.startsWith("#") ? full : "";
-    });
+    svg = svg.replace(
+      /\s(?:xlink:)?href\s*=\s*("[^"]*"|'[^']*'|[^\s>]+)/gi,
+      (full, rawVal) => {
+        const target = String(rawVal || "").replace(/^['"]|['"]$/g, "").trim();
+        return target.startsWith("#") ? full : "";
+      }
+    );
     return svg;
   }
 
-  /** Extrait et assainit le premier bloc complet <svg>...</svg> présent dans rawText. */
+  /** Extrait et assainit le premier bloc complet <svg>...</svg>. */
   extractSvgMarkup(rawText) {
     const text = String(rawText || "");
     const startIdx = text.search(/<svg\b[^>]*>/i);
     if (startIdx === -1) return "";
     const endMatch = /<\/svg\s*>/i.exec(text.slice(startIdx));
     if (!endMatch) return "";
-    return this.sanitizeSvgMarkup(text.slice(startIdx, startIdx + endMatch.index + endMatch.at(0).length));
+    const endIdx = startIdx + endMatch.index + endMatch.at(0).length;
+    return this.sanitizeSvgMarkup(text.slice(startIdx, endIdx));
   }
 
-  /** Nettoie l'en-tête pour produire un nom de fichier .svg valide. */
+  /** Nettoie l'en-tête pour produire un nom .svg valide. */
   normalizeDownloadFilename(headerName) {
-    const rawBase = String(headerName || "image.svg").split("|").at(0).trim().split(/[\\/]/).filter(Boolean).pop() || "image.svg";
+    const head = String(headerName || "image.svg").split("|").at(0).trim();
+    const rawBase = head.split(/[\\/]/).filter(Boolean).pop() || "image.svg";
     const safeBase = rawBase.replace(/[^\w.-]/g, "_") || "image.svg";
-    return safeBase.toLowerCase().endsWith(".svg") ? safeBase : `${safeBase.replace(/\.[^.]+$/, "")}.svg`;
+    if (safeBase.toLowerCase().endsWith(".svg")) return safeBase;
+    return `${safeBase.replace(/\.[^.]+$/, "")}.svg`;
   }
 
-  /** Génère un fichier XML SVG et déclenche son téléchargement local. */
+  /** Génère un fichier XML SVG et déclenche son téléchargement. */
   downloadSvg(rawText, headerName = "image.svg") {
     const svgMarkup = this.extractSvgMarkup(rawText);
     if (!svgMarkup) return false;

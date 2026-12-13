@@ -26,17 +26,33 @@ def _extract_const_str(node: ast.AST) -> str:
 
 
 def _parse_add_argument_call(call: ast.Call) -> Dict[str, Any]:
-    """Convertit un appel AST add_argument(...) en descripteur d'option."""
-    flags: List[str] = [_extract_const_str(a) for a in call.args if _extract_const_str(a)]
+    """Convertit un appel AST add_argument en descripteur d'option."""
+    flags: List[str] = []
+    for arg in call.args:
+        val: str = _extract_const_str(arg)
+        if val:
+            flags.append(val)
     if not flags:
         return {}
-    primary_flag: str = next((f for f in flags if f.startswith("--")), next(iter(flags)))
-    if primary_flag in HELP_FLAGS or any(f in HELP_FLAGS for f in flags):
-        return {}
-    kw_map: Dict[str, ast.AST] = {kw.arg: kw.value for kw in call.keywords if kw.arg}
-    action_val: str = _extract_const_str(kw_map["action"]) if "action" in kw_map else ""
+    primary_flag: str = flags[0]
+    for flag in flags:
+        if flag.startswith("--"):
+            primary_flag = flag
+            break
+    for flag in flags:
+        if flag in HELP_FLAGS:
+            return {}
+    kw_map: Dict[str, ast.AST] = {}
+    for kw in call.keywords:
+        if kw.arg:
+            kw_map[kw.arg] = kw.value
+    action_val: str = (
+        _extract_const_str(kw_map["action"]) if "action" in kw_map else ""
+    )
     is_bool: bool = action_val in BOOL_ACTIONS
-    help_txt: str = _extract_const_str(kw_map["help"]) if "help" in kw_map else ""
+    help_txt: str = (
+        _extract_const_str(kw_map["help"]) if "help" in kw_map else ""
+    )
     default_val: Any = False if is_bool else ""
     if "default" in kw_map and isinstance(kw_map["default"], ast.Constant):
         raw_def = kw_map["default"].value
@@ -57,7 +73,7 @@ def _parse_add_argument_call(call: ast.Call) -> Dict[str, Any]:
         "help": help_txt,
     }
 def _collect_sys_argv_flags(tree: ast.AST) -> List[Dict[str, Any]]:
-    """Détecte les drapeaux booléens testés directement via '--flag' in sys.argv."""
+    """Détecte les drapeaux testés directement via sys.argv."""
     found: List[Dict[str, Any]] = []
     seen: Set[str] = set()
     for node in ast.walk(tree):
@@ -66,7 +82,11 @@ def _collect_sys_argv_flags(tree: ast.AST) -> List[Dict[str, Any]]:
         left_flag: str = _extract_const_str(node.left)
         if not left_flag.startswith("-") or left_flag in HELP_FLAGS:
             continue
-        has_in_op: bool = any(isinstance(op, (ast.In, ast.NotIn)) for op in node.ops)
+        has_in_op: bool = False
+        for op in node.ops:
+            if isinstance(op, (ast.In, ast.NotIn)):
+                has_in_op = True
+                break
         if not has_in_op or left_flag in seen:
             continue
         for comp in node.comparators:
@@ -89,13 +109,14 @@ def _collect_sys_argv_flags(tree: ast.AST) -> List[Dict[str, Any]]:
 def _collect_options_from_tree(
     tree: ast.AST, options: List[Dict[str, Any]], seen_names: Set[str]
 ) -> None:
-    """Extrait et fusionne les options argparse et sys.argv d'un arbre AST."""
+    """Extrait et fusionne les options argparse et sys.argv."""
     for node in ast.walk(tree):
         if not isinstance(node, ast.Call):
             continue
         func = node.func
         func_name: str = (
-            func.attr if isinstance(func, ast.Attribute)
+            func.attr
+            if isinstance(func, ast.Attribute)
             else (func.id if isinstance(func, ast.Name) else "")
         )
         if func_name != "add_argument":
@@ -109,28 +130,36 @@ def _collect_options_from_tree(
             seen_names.add(argv_opt["name"])
             options.append(argv_opt)
 def _delegates_to_tests_runner(tree: ast.AST) -> bool:
-    """Indique si le script importe run_cli ou le package tests_runner."""
+    """Indique si le script importe run_cli ou tests_runner."""
     for node in ast.walk(tree):
-        if isinstance(node, ast.ImportFrom) and node.module and node.module.startswith("tests_runner"):
+        if (
+            isinstance(node, ast.ImportFrom)
+            and node.module
+            and node.module.startswith("tests_runner")
+        ):
             return True
         if isinstance(node, ast.Import):
-            if any(alias.name.startswith("tests_runner") for alias in node.names):
-                return True
+            for alias in node.names:
+                if alias.name.startswith("tests_runner"):
+                    return True
     return False
 
 
 def _resolve_tests_runner_files(script_path: str) -> List[str]:
-    """Localise les fichiers .py du package tests_runner installé ou frère."""
+    """Localise les fichiers .py du package tests_runner."""
     pkg_dirs: List[str] = []
     try:
         spec = importlib.util.find_spec("tests_runner")
         if spec and spec.submodule_search_locations:
-            pkg_dirs.extend(str(p) for p in spec.submodule_search_locations)
+            for loc in spec.submodule_search_locations:
+                pkg_dirs.append(str(loc))
     except Exception:
         pass
     curr: str = os.path.dirname(os.path.abspath(script_path))
     for _ in range(4):
-        sibling_pkg: str = os.path.join(curr, "TestsRunner", "src", "tests_runner")
+        sibling_pkg: str = os.path.join(
+            curr, "TestsRunner", "src", "tests_runner"
+        )
         if os.path.isdir(sibling_pkg):
             pkg_dirs.append(sibling_pkg)
         parent: str = os.path.dirname(curr)
@@ -162,7 +191,10 @@ def inspect_python_script_args(script_path: str) -> List[Dict[str, Any]]:
         mtime = 0.0
     cached = _ARGS_AST_CACHE.get((real_p, mtime))
     if cached is not None:
-        return [dict(item) for item in cached]
+        copied: List[Dict[str, Any]] = []
+        for item in cached:
+            copied.append(dict(item))
+        return copied
     try:
         with open(real_p, "r", encoding="utf-8", errors="replace") as f_src:
             source: str = f_src.read()
@@ -175,10 +207,17 @@ def inspect_python_script_args(script_path: str) -> List[Dict[str, Any]]:
     if _delegates_to_tests_runner(tree):
         for pkg_file in _resolve_tests_runner_files(real_p):
             try:
-                with open(pkg_file, "r", encoding="utf-8", errors="replace") as f_pkg:
-                    pkg_tree: ast.AST = ast.parse(f_pkg.read(), filename=pkg_file)
+                with open(
+                    pkg_file, "r", encoding="utf-8", errors="replace"
+                ) as f_pkg:
+                    pkg_tree: ast.AST = ast.parse(
+                        f_pkg.read(), filename=pkg_file
+                    )
                 _collect_options_from_tree(pkg_tree, options, seen_names)
             except (OSError, SyntaxError):
                 continue
-    _ARGS_AST_CACHE[(real_p, mtime)] = [dict(item) for item in options]
+    saved: List[Dict[str, Any]] = []
+    for item in options:
+        saved.append(dict(item))
+    _ARGS_AST_CACHE[(real_p, mtime)] = saved
     return options

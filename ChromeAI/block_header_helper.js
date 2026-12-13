@@ -46,13 +46,20 @@ class BlockHeaderUiHelper {
     }
     return null;
   }
-  /** Localise le nœud texte affichant le nom du langage dans l'en-tête natif. */
+
+  /** Localise le nœud texte affichant le nom du langage dans l'en-tête. */
   findHeaderLanguageNode(wrapper) {
     if (!wrapper) return null;
     const roots = [wrapper, wrapper.parentElement].filter(
       (r) => r && typeof r.querySelectorAll === "function"
     );
-    const langRe = /^(?:javascript|jsx|typescript|tsx|python|css|html|json|markdown|ini|toml|yaml|xml|bash|sh|sql|text|txt|svg|code|[a-z0-9_-]{1,12})(?:\s*(?:,|et)\s*[a-z0-9_-]+)*$/i;
+    const known = "javascript|jsx|typescript|tsx|python|css|html|json"
+      + "|markdown|ini|toml|yaml|xml|bash|sh|sql|text|txt|svg|code"
+      + "|[a-z0-9_-]{1,12}";
+    const langRe = new RegExp(
+      `^(?:${known})(?:\\s*(?:,|et)\\s*[a-z0-9_-]+)*$`,
+      "i"
+    );
     for (const root of roots) {
       for (const node of Array.from(root.querySelectorAll("span, div"))) {
         if (node.closest?.(".gmc-placeholder, pre, code, button")) continue;
@@ -62,8 +69,7 @@ class BlockHeaderUiHelper {
     }
     return null;
   }
-
-  /** Remplace le libellé de langage natif par la synthèse des types du tour. */
+  /** Remplace le libellé de langage natif par la synthèse du tour. */
   updateHeaderLanguageLabel(wrapper, labelText) {
     const node = this.findHeaderLanguageNode(wrapper);
     if (node && labelText) {
@@ -74,7 +80,7 @@ class BlockHeaderUiHelper {
     }
   }
 
-  /** Masque les boutons natifs superflus dans la barre d'en-tête compactée. */
+  /** Masque les boutons natifs superflus dans l'en-tête compacté. */
   hideExtraHeaderControls(anchorParent, langNode) {
     for (const child of Array.from(anchorParent.children || [])) {
       const cls = child.classList;
@@ -87,7 +93,7 @@ class BlockHeaderUiHelper {
     }
   }
 
-  /** Attache le bouton Copier & purger et l'icône Vérifier dans l'en-tête du bloc. */
+  /** Attache les boutons Copier & purger et Vérifier dans l'en-tête. */
   attachHeaderControls(spill, pre, item) {
     if (item.isSecondaryInGroup) return;
     const wrapper = spill.findCodeBlockWrapper(pre) || pre.parentElement;
@@ -96,12 +102,21 @@ class BlockHeaderUiHelper {
     const nativeCopy = this.findNativeCopyButton(wrapper);
     nativeCopy?.classList?.add("gmc-hidden-native-copy");
     const langNode = this.findHeaderLanguageNode(wrapper);
-    const anchorParent = langNode?.parentElement || nativeCopy?.parentElement || wrapper;
+    const anchorParent = langNode?.parentElement
+      || nativeCopy?.parentElement
+      || wrapper;
     anchorParent.classList?.add("gmc-code-header-compact");
-    if (item.placeholderPurgeBtn) item.placeholderPurgeBtn.style.display = "none";
+    if (item.placeholderPurgeBtn) {
+      item.placeholderPurgeBtn.style.display = "none";
+    }
+    /** Insère un bouton juste après le nœud de référence donné. */
     const insertAfter = (node, afterNode) => {
-      if (node && typeof document !== "undefined" && node.parentElement !== anchorParent) {
-        const ref = (afterNode ? afterNode.nextSibling : anchorParent.firstChild) || null;
+      const canInsert = node
+        && typeof document !== "undefined"
+        && node.parentElement !== anchorParent;
+      if (canInsert) {
+        const ref = (afterNode ? afterNode.nextSibling : anchorParent.firstChild)
+          || null;
         anchorParent.insertBefore(node, ref);
       }
     };

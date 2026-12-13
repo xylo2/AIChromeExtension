@@ -2,11 +2,11 @@
 // Copyright (C) 2026 Utilisateur_A
 
 /**
- * Construction, fusion d'état /status et tolérance aux coupures transitoires
- * pour WatcherBackgroundService.
+ * Construction, fusion d'état /status et tolérance aux coupures
+ * transitoires pour WatcherBackgroundService.
  */
 class GmcBgStatusHelper {
-  /** Déduit la racine du workspace parent à partir du chemin cible actif. */
+  /** Déduit la racine du workspace depuis le chemin cible actif. */
   static extractWorkspaceRoot(fullPath, runnerPath = "") {
     if (!fullPath || typeof fullPath !== "string") return null;
     const normalized = fullPath.replace(/[\\/]+$/, "");
@@ -15,14 +15,16 @@ class GmcBgStatusHelper {
     const runnerClean = String(runnerPath || "").replace(/\\/g, "/");
     const subMatch = runnerClean.match(/^([^/]+)\/run_tests_clip\.py$/i);
     const tailName = parts.at(-1) || "";
-    if (subMatch && tailName.toLowerCase() === subMatch.at(1).toLowerCase()) {
+    const matchName = subMatch ? subMatch.at(1).toLowerCase() : "";
+    if (subMatch && tailName.toLowerCase() === matchName) {
       const idx = normalized.lastIndexOf(tailName);
-      if (idx > 0) return normalized.slice(0, idx).replace(/[\\/]+$/, "") || null;
+      const sliced = idx > 0 ? normalized.slice(0, idx) : "";
+      if (idx > 0) return sliced.replace(/[\\/]+$/, "") || null;
     }
     return normalized || null;
   }
 
-  /** Construit l'objet d'état par défaut avant interrogation de /status. */
+  /** Construit l'objet d'état par défaut avant appel à /status. */
   static createDefaultState(activeProject, customRunner, defaultRunner) {
     return {
       running: false,
@@ -52,8 +54,16 @@ class GmcBgStatusHelper {
       checkedAt: new Date().toLocaleTimeString()
     };
   }
-  /** Applique les données reçues depuis /status à l'objet d'état local. */
+  /** Applique les données reçues depuis /status à l'état local. */
   static async applyRemoteStatusData(state, data, activeProject) {
+    const rawTs = data.event_timestamps;
+    const eventTs = rawTs && typeof rawTs === "object" ? rawTs : {};
+    const rawCounts = data.processed_header_counts;
+    const headerCounts = rawCounts && typeof rawCounts === "object"
+      ? rawCounts
+      : {};
+    /** Normalise une entrée optionnelle en tableau. */
+    const toList = (val) => (Array.isArray(val) ? val : []);
     Object.assign(state, {
       running: true,
       targetDir: data.target_dir || "",
@@ -70,13 +80,13 @@ class GmcBgStatusHelper {
       hasHeaderError: Boolean(data.has_header_error),
       testRunnerPath: data.test_runner_path || null,
       lastEvent: data.last_event || null,
-      recentEvents: Array.isArray(data.recent_events) ? data.recent_events : [],
-      eventTimestamps: data.event_timestamps && typeof data.event_timestamps === "object" ? data.event_timestamps : {},
-      prevFiles: Array.isArray(data.prev_files) ? data.prev_files : [],
-      lockedFiles: Array.isArray(data.locked_files) ? data.locked_files : [],
-      stagedFiles: Array.isArray(data.staged_files) ? data.staged_files : [],
-      processedHeaders: Array.isArray(data.processed_headers) ? data.processed_headers : [],
-      processedHeaderCounts: data.processed_header_counts && typeof data.processed_header_counts === "object" ? data.processed_header_counts : {},
+      recentEvents: toList(data.recent_events),
+      eventTimestamps: eventTs,
+      prevFiles: toList(data.prev_files),
+      lockedFiles: toList(data.locked_files),
+      stagedFiles: toList(data.staged_files),
+      processedHeaders: toList(data.processed_headers),
+      processedHeaderCounts: headerCounts,
       processedSeq: Number(data.processed_seq || 0)
     });
     if (data.configured_test_runner) {
@@ -91,7 +101,7 @@ class GmcBgStatusHelper {
     }
   }
 
-  /** Calcule une empreinte sérialisée des champs significatifs de l'état. */
+  /** Calcule une empreinte sérialisée des champs clés de l'état. */
   static computeSignature(state) {
     return JSON.stringify([
       state.running, state.targetDir, state.activeProject, state.pid,

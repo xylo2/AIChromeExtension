@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Copyright (C) 2026 Utilisateur_A
-"""Tests unitaires et d'intégration HTTP pour run_e2e_chromium.py et le verrou pré-commit."""
+"""Tests du garde-fou E2E Chromium avant commit et du serveur mock."""
 
 import json
 import os
@@ -12,6 +12,12 @@ import unittest
 from unittest.mock import patch
 import urllib.request
 
+_TOOLS_ROOT: Path = Path(__file__).resolve().parents[2]
+_E2E_DIR: Path = _TOOLS_ROOT / "ChromeAI" / "tests" / "e2e"
+for _p in (str(_TOOLS_ROOT), str(_E2E_DIR)):
+    if _p not in sys.path:
+        sys.path.insert(0, _p)
+
 from clipboard_watcher.git_api import GitOperations
 from clipboard_watcher.git_precommit import verify_chrome_e2e_before_commit
 from e2e_mock_server import start_e2e_mock_server
@@ -19,48 +25,33 @@ import run_e2e_chromium
 
 
 class TestChromiumE2EGate(unittest.TestCase):
-    """Vérifie le marqueur E2E Chromium, le serveur local et le blocage pré-commit."""
+    """Vérifie le garde pré-commit E2E Chromium et les endpoints mock."""
 
     def test_verify_chrome_e2e_before_commit_blocks_stale_or_missing_stamp(self) -> None:
+        """Vérifie le blocage pré-commit si le marqueur E2E est absent ou périmé."""
         with tempfile.TemporaryDirectory() as tmp_dir:
             root = Path(tmp_dir)
             chrome_file = root / "ChromeAI" / "popup.js"
             chrome_file.parent.mkdir(parents=True)
             chrome_file.write_text("console.log('v1');\n", encoding="utf-8")
-
             ok_other, err_other = verify_chrome_e2e_before_commit(tmp_dir, ["README.md"])
             self.assertTrue(ok_other)
             self.assertEqual(err_other, "")
-
             ok_missing, err_missing = verify_chrome_e2e_before_commit(tmp_dir, ["ChromeAI/popup.js"])
             self.assertFalse(ok_missing)
             self.assertIn("--e2e", err_missing)
-
             stamp_p = root / ".watch_clipboard" / "e2e_chromium_ok.json"
             stamp_p.parent.mkdir(parents=True)
-            stamp_p.write_text(
-                json.dumps({"passed": True, "timestamp": time.time() + 10.0}),
-                encoding="utf-8",
-            )
-            ok_fresh, err_fresh = verify_chrome_e2e_before_commit(tmp_dir, ["ChromeAI/popup.js"])
-            self.assertTrue(ok_fresh, err_fresh)
-
-            git_ops = GitOperations(
-                target_dir=tmp_dir,
-                is_within_roots_fn=lambda _c, _r: True,
-                find_git_root_fn=lambda: tmp_dir,
-            )
-            stamp_p.write_text(
-                json.dumps({"passed": True, "timestamp": time.time() - 60.0}),
-                encoding="utf-8",
-            )
-            ok_commit, err_commit = git_ops.commit_and_push(
-                "commit", message="feat: ui", files=["ChromeAI/popup.js"]
-            )
+            stamp_p.write_text(json.dumps({"passed": True, "timestamp": time.time() + 10.0}), encoding="utf-8")
+            self.assertTrue(verify_chrome_e2e_before_commit(tmp_dir, ["ChromeAI/popup.js"])[0])
+            git_ops = GitOperations(tmp_dir, lambda _c, _r: True, find_git_root_fn=lambda: tmp_dir)
+            stamp_p.write_text(json.dumps({"passed": True, "timestamp": time.time() - 60.0}), encoding="utf-8")
+            ok_commit, err_commit = git_ops.commit_and_push("commit", message="feat: ui", files=["ChromeAI/popup.js"])
             self.assertFalse(ok_commit)
             self.assertIn("--e2e", err_commit)
 
     def test_mock_server_endpoints_and_linux_display_guard(self) -> None:
+        """Vérifie les endpoints du serveur mock E2E et le garde d'affichage Linux."""
         opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
         srv, port, state = start_e2e_mock_server()
         base = f"http://127.0.0.1:{port}"

@@ -1,9 +1,18 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Copyright (C) 2026 Utilisateur_A
-"""Collecte documentaire, lecture réparée et diagnostic git push."""
+"""Collecte documentaire, diff Git et diagnostic git push."""
 
 import os
-from typing import Callable, List, Tuple
+from typing import Any, Callable, List, Tuple
+
+
+def _line_has_push_prefix(line: str, prefixes: Tuple[str, ...]) -> bool:
+    """Indique si la ligne débute par un préfixe d'erreur Git."""
+    low_line: str = line.lower()
+    for prefix in prefixes:
+        if low_line.startswith(prefix):
+            return True
+    return False
 
 
 def collect_project_docs_sections(
@@ -33,15 +42,19 @@ def collect_project_docs_sections(
 
 def format_git_push_diagnostic(raw_output: str) -> str:
     """Extrait le diagnostic principal et un conseil d'un échec push."""
-    lines: List[str] = [ln.strip() for ln in raw_output.splitlines() if ln.strip()]
+    lines: List[str] = []
+    for ln in raw_output.splitlines():
+        if ln.strip():
+            lines.append(ln.strip())
     if not lines:
         return "Échec de git push (sortie vide)."
     prefixes: Tuple[str, ...] = (
         "fatal:", "error:", "! [", "remote: error", "permission denied",
     )
-    important: List[str] = [
-        ln for ln in lines if any(ln.lower().startswith(p) for p in prefixes)
-    ]
+    important: List[str] = []
+    for ln in lines:
+        if _line_has_push_prefix(ln, prefixes):
+            important.append(ln)
     summary: str = " | ".join(important[:2]) if important else lines[-1]
     low: str = raw_output.lower()
     if "terminal prompts disabled" in low or "could not read username" in low:
@@ -52,8 +65,6 @@ def format_git_push_diagnostic(raw_output: str) -> str:
     if len(lines) > 1:
         return f"{summary}\n\nSortie complète Git :\n{raw_output.strip()}"
     return summary
-
-
 def read_repaired_files_sections(
     base_root: str, safe_files: List[str]
 ) -> Tuple[List[str], List[str]]:
@@ -67,3 +78,52 @@ def read_repaired_files_sections(
                 sections.append(f"--- {rel} ---\n{fi.read()}")
             read_paths.append(rel)
     return sections, read_paths
+
+
+def build_selected_diff_text(
+    git_root: str,
+    clean_files: List[str],
+    run_fn: Callable[..., Any],
+    is_noisy_fn: Callable[[str], bool],
+    tracked_diff_fn: Callable[..., List[str]],
+    summarize_test_fn: Callable[[str, str], str],
+) -> str:
+    """Construit le rapport status + diff (-U2) + nouveaux fichiers."""
+    diffable: List[str] = []
+    for fname in clean_files:
+        if not is_noisy_fn(fname):
+            diffable.append(fname)
+    chunks: List[str] = []
+    st_cmd: List[str] = [
+        "git", "-c", "safe.directory=*", "status", "--short",
+        "--", *clean_files,
+    ]
+    st_proc = run_fn(
+        st_cmd, cwd=git_root, capture_output=True, text=True,
+        encoding="utf-8", errors="replace", timeout=15, check=False,
+    )
+    if st_proc.stdout.strip():
+        chunks.append("=== GIT STATUS ===\n" + st_proc.stdout.strip())
+    if diffable:
+        chunks.extend(tracked_diff_fn(git_root, diffable, run_fn))
+        ut_cmd: List[str] = [
+            "git", "-c", "safe.directory=*", "-c", "core.quotepath=false",
+            "ls-files", "--others", "--exclude-standard", "--", *diffable,
+        ]
+        ut_proc = run_fn(
+            ut_cmd, cwd=git_root, capture_output=True, text=True,
+            encoding="utf-8", errors="replace", check=False,
+        )
+        untracked_set: set[str] = set()
+        for raw_ut in (ut_proc.stdout or "").splitlines():
+            clean_ut: str = raw_ut.strip().strip('"').replace("\\", "/")
+            if clean_ut:
+                untracked_set.add(clean_ut)
+        for rel in diffable:
+            full_p: str = os.path.join(git_root, rel)
+            if rel.replace("\\", "/") in untracked_set and os.path.isfile(full_p):
+                with open(full_p, "r", encoding="utf-8", errors="replace") as f_ut:
+                    summary: str = summarize_test_fn(rel, f_ut.read())
+                    chunks.append(f"=== NOUVEAU FICHIER : {rel} ===\n" + summary)
+    body: str = "\n\n".join(chunks).strip()
+    return body or "Modifications sélectionnées sans diff textuel."

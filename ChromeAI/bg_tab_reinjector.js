@@ -26,14 +26,15 @@ class GmcBgTabReinjector {
       "suite_banner.js", "suite_prompt_detector.js",
       "block_verifier.js", "block_header_helper.js",
       "block_controls_ui.js", "turn_compactor.js",
-      "turn_grouper.js", "block_ack_helper.js",
-      "block_manager.js", "file_request_parser.js",
-      "file_request_detector.js", "floating_bar_ui.js",
-      "cycle_quota_helper.js", "cycle_directives.js",
-      "cycle_action_runner.js", "cycle_automation.js",
-      "content_automation.js", "watcher_start_dialog.js",
-      "content_events.js", "content_runtime_handlers.js",
-      "content_bootstrap.js", "content.js"
+      "turn_grouper.js", "block_scan_helper.js",
+      "block_ack_helper.js", "block_manager.js",
+      "file_request_parser.js", "file_request_detector.js",
+      "floating_bar_ui.js", "cycle_quota_helper.js",
+      "cycle_directives.js", "cycle_action_runner.js",
+      "cycle_automation.js", "content_automation.js",
+      "watcher_start_dialog.js", "content_events.js",
+      "content_runtime_handlers.js", "content_bootstrap.js",
+      "content.js"
     ];
   }
   /** Réinjecte uniquement content.js si les classes existent. */

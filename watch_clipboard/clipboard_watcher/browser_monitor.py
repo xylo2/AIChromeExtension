@@ -11,7 +11,7 @@ from typing import Iterable
 
 
 class _PROCESSENTRY32W(ctypes.Structure):
-    """Structure Win32 décrivant une entrée de processus dans un instantané Toolhelp32."""
+    """Structure Win32 décrivant une entrée de processus Toolhelp32."""
 
     _fields_ = [
         ("dwSize", wintypes.DWORD),
@@ -29,19 +29,38 @@ class _PROCESSENTRY32W(ctypes.Structure):
 
 def _configure_toolhelp_types(kernel32: object) -> None:
     """Déclare les signatures ctypes 64-bit pour Toolhelp32."""
-    kernel32.CreateToolhelp32Snapshot.argtypes = [wintypes.DWORD, wintypes.DWORD]  # type: ignore[attr-defined]
-    kernel32.CreateToolhelp32Snapshot.restype = wintypes.HANDLE  # type: ignore[attr-defined]
-    kernel32.Process32FirstW.argtypes = [wintypes.HANDLE, ctypes.POINTER(_PROCESSENTRY32W)]  # type: ignore[attr-defined]
-    kernel32.Process32FirstW.restype = wintypes.BOOL  # type: ignore[attr-defined]
-    kernel32.Process32NextW.argtypes = [wintypes.HANDLE, ctypes.POINTER(_PROCESSENTRY32W)]  # type: ignore[attr-defined]
-    kernel32.Process32NextW.restype = wintypes.BOOL  # type: ignore[attr-defined]
-    kernel32.CloseHandle.argtypes = [wintypes.HANDLE]  # type: ignore[attr-defined]
+    kernel32.CreateToolhelp32Snapshot.argtypes = [  # type: ignore[attr-defined]
+        wintypes.DWORD,
+        wintypes.DWORD,
+    ]
+    kernel32.CreateToolhelp32Snapshot.restype = (  # type: ignore[attr-defined]
+        wintypes.HANDLE
+    )
+    kernel32.Process32FirstW.argtypes = [  # type: ignore[attr-defined]
+        wintypes.HANDLE,
+        ctypes.POINTER(_PROCESSENTRY32W),
+    ]
+    kernel32.Process32FirstW.restype = (  # type: ignore[attr-defined]
+        wintypes.BOOL
+    )
+    kernel32.Process32NextW.argtypes = [  # type: ignore[attr-defined]
+        wintypes.HANDLE,
+        ctypes.POINTER(_PROCESSENTRY32W),
+    ]
+    kernel32.Process32NextW.restype = (  # type: ignore[attr-defined]
+        wintypes.BOOL
+    )
+    kernel32.CloseHandle.argtypes = [  # type: ignore[attr-defined]
+        wintypes.HANDLE
+    ]
     kernel32.CloseHandle.restype = wintypes.BOOL  # type: ignore[attr-defined]
-
-
 def any_process_running(process_names: Iterable[str]) -> bool:
-    """Vérifie en un seul instantané système si au moins un processus cible est actif."""
-    targets_low: set[str] = {str(n).strip().lower() for n in process_names if str(n).strip()}
+    """Vérifie en un instantané si au moins un processus cible est actif."""
+    targets_low: set[str] = set()
+    for raw_name in process_names:
+        clean_name: str = str(raw_name).strip().lower()
+        if clean_name:
+            targets_low.add(clean_name)
     if not targets_low:
         return True
     if os.name == "nt":
@@ -65,13 +84,18 @@ def any_process_running(process_names: Iterable[str]) -> bool:
                 kernel32.CloseHandle(snap)
         except Exception:
             return True
-    return any(_is_unix_process_running(name) for name in targets_low)
+    for name in targets_low:
+        if _is_unix_process_running(name):
+            return True
+    return False
 
 
 def _is_unix_process_running(process_name: str) -> bool:
     """Vérifie sous Unix/macOS si un processus porte process_name."""
     try:
-        res = subprocess.run(["pgrep", "-f", process_name], capture_output=True, check=False)
+        res = subprocess.run(
+            ["pgrep", "-f", process_name], capture_output=True, check=False
+        )
         return res.returncode == 0
     except Exception:
         return True

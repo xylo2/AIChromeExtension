@@ -165,29 +165,72 @@ test("SpillDetector, CodeBlockManager, GitPanel et Popup", async () => {
     "block_ack_helper.js", "block_manager.js", "cycle_quota_helper.js",
     "cycle_directives.js", "cycle_action_runner.js", "cycle_automation.js",
     "content_events.js", "popup_view.js", "popup.js"
-  ]) vm.runInContext(fs.readFileSync(path.join(EXTENSION_DIR, mod), "utf-8"), sandbox);
+  ]) {
+    vm.runInContext(
+      fs.readFileSync(path.join(EXTENSION_DIR, mod), "utf-8"), sandbox
+    );
+  }
   const budget = new sandbox.window.GmcTokenBudgetManager();
   assert.equal(budget.getTotalEstimatedTokens(), 100);
   const spill = new sandbox.window.GmcSpillDetector();
   assert.equal(spill.looksLikeSpilledCode("const x = 42;"), true);
   assert.equal(spill.isBoundaryTag("=== END_FILE ==="), true);
   let purgeNotified = 0;
-  const blockMgr = new sandbox.window.GmcCodeBlockManager(spill, null, () => { purgeNotified += 1; });
+  const blockMgr = new sandbox.window.GmcCodeBlockManager(
+    spill, null, () => { purgeNotified += 1; }
+  );
   assert.equal(blockMgr.MAX_SAFE_LINES, 75);
-  assert.equal(blockMgr.buildFallbackAttachmentName("tools/ChromeAI/content.js | 2/4"), "content.js.part2.txt");
-  const fakePre = { tagName: "PRE", textContent: "print(1)", attrs: {}, getAttribute(k) { return this.attrs[k] || null; }, setAttribute(k, v) { this.attrs[k] = v; }, querySelector: () => null, classList: { add() {} } };
-  const item = { el: fakePre, headerName: "a.py", spilledNodes: [], purgeButtons: [] };
-  assert.equal(blockMgr.extractSingleItemCode(item), "=== FILE: a.py ===\nprint(1)");
+  const partName = blockMgr.buildFallbackAttachmentName(
+    "tools/ChromeAI/content.js | 2/4"
+  );
+  assert.equal(partName, "content.js.part2.txt");
+  const fakePre = {
+    tagName: "PRE", textContent: "print(1)", attrs: {},
+    getAttribute(k) { return this.attrs[k] || null; },
+    setAttribute(k, v) { this.attrs[k] = v; },
+    querySelector: () => null, classList: { add() {} }
+  };
+  const item = {
+    el: fakePre, headerName: "a.py", spilledNodes: [], purgeButtons: []
+  };
+  const codeA = blockMgr.extractSingleItemCode(item);
+  assert.equal(codeA, "=== FILE: a.py ===\nprint(1)");
   await blockMgr.copyAndPurge(item);
   assert.equal(purgeNotified, 1);
   statusCalls = 0;
-  const gitMgr = new sandbox.window.GmcGitPanelManager(spill, { insertPrompt(t, a) { sentJournalPrompts.push({ t, a }); return true; } });
+  const fakeChat = {
+    insertPrompt(t, a) { sentJournalPrompts.push({ t, a }); return true; }
+  };
+  const gitMgr = new sandbox.window.GmcGitPanelManager(spill, fakeChat);
   gitMgr.scanCommitBlocks();
-  await scrollerParent.children.at(0).children.at(0).listeners.click({ preventDefault() {}, stopPropagation() {}, stopImmediatePropagation() {} });
-  assert.equal(blurred && scrollerParent.scrollTop === 420 && sandbox.window.scrollY === 310 && scrollRestores >= 1 && sentJournalPrompts.length === 0, true);
-  assert.ok(gitMgr.buildCommitPrompt(["app.py"], "git_changes.diff.txt", "commit").includes("toute la documentation impactée"));
-  assert.equal(gitMgr.buildCommitPrompt(["app.py"], "git_changes.diff.txt", "diff").includes("toute la documentation impactée"), false);
-  assert.equal(new sandbox.window.GmcExportMenuManager(budget).buildExportPrompt("full", "proj_export.txt", 10, 60000).includes("INSTRUCTIONS_IA.md"), false);
-  const pushSample = "To https:" + "https://example.com ! [rejected] HEAD -> main (non-fast-forward)\nfatal: failed to push";
-  assert.equal(gitMgr.extractPushErrorSummary(pushSample), "! [rejected] HEAD -> main (non-fast-forward)");
+  const commitBtn = scrollerParent.children.at(0).children.at(0);
+  await commitBtn.listeners.click({
+    preventDefault() {}, stopPropagation() {}, stopImmediatePropagation() {}
+  });
+  assert.equal(
+    blurred && scrollerParent.scrollTop === 420
+      && sandbox.window.scrollY === 310
+      && scrollRestores >= 1 && sentJournalPrompts.length === 0,
+    true
+  );
+  const pCommit = gitMgr.buildCommitPrompt(
+    ["app.py"], "git_changes.diff.txt", "commit"
+  );
+  assert.ok(pCommit.includes("toute la documentation impactée"));
+  const pDiff = gitMgr.buildCommitPrompt(
+    ["app.py"], "git_changes.diff.txt", "diff"
+  );
+  assert.equal(pDiff.includes("toute la documentation impactée"), false);
+  const expPrompt = new sandbox.window.GmcExportMenuManager(budget)
+    .buildExportPrompt("full", "proj_export.txt", 10, 60000);
+  assert.equal(expPrompt.includes("INSTRUCTIONS_IA.md"), false);
+  const pushSample = [
+    "To https:" + "//example.com",
+    " ! [rejected] HEAD -> main (non-fast-forward)",
+    "fatal: failed to push"
+  ].join("\n");
+  assert.equal(
+    gitMgr.extractPushErrorSummary(pushSample),
+    "! [rejected] HEAD -> main (non-fast-forward)"
+  );
 });

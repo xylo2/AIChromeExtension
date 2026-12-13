@@ -1,10 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Utilisateur_A
 
-/**
- * File d'attente interactive protégeant la saisie en cours contre
- * les insertions automatiques intempestives.
- */
+/** File d'attente interactive protégeant la saisie en cours. */
 class PromptQueueHelper {
   /** Initialise la file et installe le suivi de saisie. */
   constructor(injector) {
@@ -20,22 +17,19 @@ class PromptQueueHelper {
   /** Vérifie si un prompt attendu figure déjà dans l'historique. */
   static isPromptAlreadyInHistory(expectedPrompt, turnSelector) {
     const clean = String(expectedPrompt || "").trim();
-    const canQuery = typeof document !== "undefined"
-      && typeof document.querySelectorAll === "function";
-    if (!clean || !canQuery) return false;
+    if (!clean || typeof document?.querySelectorAll !== "function") {
+      return false;
+    }
     const probe = clean.slice(0, 90);
-    const all = Array.from(document.querySelectorAll(turnSelector));
-    const turns = all.slice(-4);
+    const turns = Array.from(document.querySelectorAll(turnSelector)).slice(-4);
     return turns.some((t) => String(t.textContent || "").includes(probe));
   }
 
   /** Construit un DataTransfer contenant un fichier texte UTF-8. */
   static buildFileDataTransfer(filename, textContent) {
     const dt = new DataTransfer();
-    const file = new File([textContent], filename, {
-      type: "text/plain;charset=utf-8"
-    });
-    dt.items.add(file);
+    const opts = { type: "text/plain;charset=utf-8" };
+    dt.items.add(new File([textContent], filename, opts));
     return dt;
   }
 
@@ -45,11 +39,7 @@ class PromptQueueHelper {
       const bt = String.fromCharCode(96);
       this.enqueue({
         promptText: `Fichier joint (${bt}${filename}${bt}) :`,
-        autoSubmit: {
-          minDelayMs: 1000,
-          maxWaitMs: 5000,
-          waitForFile: filename
-        },
+        autoSubmit: { minDelayMs: 1000, maxWaitMs: 5000, waitForFile: filename },
         attachment: { filename, textContent }
       });
     } else {
@@ -59,23 +49,23 @@ class PromptQueueHelper {
   }
   /** Écoute les frappes clavier et saisies dans les champs du chat. */
   bindTypingTracker() {
-    const noDoc = typeof document === "undefined"
-      || typeof document.addEventListener !== "function";
-    if (noDoc || document.__gmcTypingTrackerInstalled) return;
+    if (typeof document?.addEventListener !== "function") return;
+    if (document.__gmcTypingTrackerInstalled) return;
     document.__gmcTypingTrackerInstalled = true;
     const ownSel = [
       ".gmc-floating-bar", ".gmc-git-panel",
       ".gmc-todo-panel", ".gmc-prompt-queue-pill"
     ].join(", ");
+    /** Mémorise l'horodatage de frappe utilisateur dans le chat. */
     const onUserInput = (ev) => {
       if (!ev || ev.isTrusted === false) return;
-      const target = ev.target;
-      if (!target || target.closest?.(ownSel)) return;
-      const isEditable = target.tagName === "TEXTAREA"
-        || target.tagName === "INPUT"
-        || target.isContentEditable
-        || target.getAttribute?.("contenteditable") === "true";
-      if (isEditable) this.lastUserTypingAt = Date.now();
+      const t = ev.target;
+      if (!t || t.closest?.(ownSel)) return;
+      const editable = t.tagName === "TEXTAREA"
+        || t.tagName === "INPUT"
+        || t.isContentEditable
+        || t.getAttribute?.("contenteditable") === "true";
+      if (editable) this.lastUserTypingAt = Date.now();
     };
     for (const evtName of ["keydown", "input", "compositionstart"]) {
       document.addEventListener(evtName, onUserInput, true);
@@ -85,8 +75,7 @@ class PromptQueueHelper {
   /** Indique si l'utilisateur saisit ou vient de saisir du texte. */
   isUserBusyTyping(inputEl = null) {
     const target = inputEl || this.resolveDraftInput();
-    const draft = this.injector?.getInputText?.(target) || "";
-    if (draft.length > 0) return true;
+    if ((this.injector?.getInputText?.(target) || "").length > 0) return true;
     return (Date.now() - this.lastUserTypingAt) < this.TYPING_COOLDOWN_MS;
   }
 
@@ -106,20 +95,15 @@ class PromptQueueHelper {
       clearInterval(this.freePollTimer);
       this.freePollTimer = null;
     }
-    if (this.pillEl) {
-      this.pillEl.remove();
-      this.pillEl = null;
-    }
+    this.pillEl?.remove();
+    this.pillEl = null;
   }
   /** Surveille l'effacement du brouillon pour libérer la file. */
   startAutoReleasePoll() {
     if (this.freePollTimer || typeof setInterval !== "function") return;
     this.freePollTimer = setInterval(() => {
-      if (this.queue.length === 0) {
-        this.clearQueue();
-        return;
-      }
-      if (!this.isUserBusyTyping()) this.flushNext(false);
+      if (this.queue.length === 0) this.clearQueue();
+      else if (!this.isUserBusyTyping()) this.flushNext(false);
     }, 500);
   }
 
@@ -127,13 +111,10 @@ class PromptQueueHelper {
   resolveDraftInput() {
     const found = this.injector?.findChatInputElement?.();
     if (found) return found;
-    if (typeof document !== "undefined" && document.querySelector) {
-      return document.querySelector("#chat-input, textarea");
-    }
-    return null;
+    return document?.querySelector?.("#chat-input, textarea") || null;
   }
 
-  /** Dépile le prochain élément (envoi direct ou fusion brouillon). */
+  /** Dépile le prochain élément (envoi direct ou fusion). */
   flushNext(mergeWithDraft = false) {
     if (this.queue.length === 0) {
       this.clearQueue();
@@ -148,10 +129,10 @@ class PromptQueueHelper {
     }
     if (mergeWithDraft) {
       const inputEl = this.resolveDraftInput();
-      const current = this.injector?.getRawInputText?.(inputEl)
+      const raw = this.injector?.getRawInputText?.(inputEl)
         ?? String(inputEl?.value || "");
-      const merged = current.trim()
-        ? `${current.trim()}\n\n${item.promptText}`
+      const merged = raw.trim()
+        ? `${raw.trim()}\n\n${item.promptText}`
         : item.promptText;
       this.injector?.focusWithoutScroll?.(inputEl);
       if (this.injector?.setRawInputText) {
@@ -160,10 +141,7 @@ class PromptQueueHelper {
         inputEl.value = merged;
       }
     } else {
-      this.injector?.insertPromptImmediate?.(
-        item.promptText,
-        item.autoSubmit
-      );
+      this.injector?.insertPromptImmediate?.(item.promptText, item.autoSubmit);
     }
     if (this.queue.length === 0) this.clearQueue();
     else this.renderPill();
@@ -237,9 +215,24 @@ class PromptQueueHelper {
     }
     const lbl = document.createElement("span");
     lbl.textContent = labelTxt;
-    const sendBtn = this.makePillBtn("▶️ Envoyer", "Envoyer maintenant", "gmc-queue-send", () => this.flushNext(false));
-    const mergeBtn = this.makePillBtn("➕ Fusionner", "Ajouter au brouillon", "gmc-queue-merge", () => this.flushNext(true));
-    const cancelBtn = this.makePillBtn("✕", "Annuler la file", "gmc-queue-cancel", () => this.clearQueue());
+    const sendBtn = this.makePillBtn(
+      "▶️ Envoyer",
+      "Envoyer maintenant",
+      "gmc-queue-send",
+      () => this.flushNext(false)
+    );
+    const mergeBtn = this.makePillBtn(
+      "➕ Fusionner",
+      "Ajouter au brouillon",
+      "gmc-queue-merge",
+      () => this.flushNext(true)
+    );
+    const cancelBtn = this.makePillBtn(
+      "✕",
+      "Annuler la file",
+      "gmc-queue-cancel",
+      () => this.clearQueue()
+    );
     this.pillEl.append(lbl, sendBtn, mergeBtn, cancelBtn);
   }
 }

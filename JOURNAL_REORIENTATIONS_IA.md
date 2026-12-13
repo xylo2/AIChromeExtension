@@ -24,6 +24,19 @@ Gabarit d'une session :
 - Écarts :
   - [<étiquette>] (x<N>) <explication courte>
 
+## 2026-12-13 18:24 (durée : 13 min)
+- IA : Gemini | Web
+- Échanges : 12
+- Tests : ko -> ok
+- Accompli : Rétablissement de l'autonomie du module d'acquittement et remise au vert des 174 vérifications.
+- RAF session : Trancher la micro-décision sur le chargement du module auxiliaire pour repasser sous le plafond de lignes.
+- Écarts :
+  - [code tassé] (x2) Plusieurs appels et affectations enchaînés sur la même ligne avant aération.
+  - [défaut produit] (x1) Accolade déséquilibrée lors d'un redécoupage partiel provoquant une erreur de syntaxe.
+  - [bloc trop long] (x1) Module maintenu au-dessus du plafond de 250 lignes une fois décompacté.
+  - [plantage IA] (x1) Interruption côté réponse avant reprise du fil.
+  - [dérive / oubli de contexte] (x1) Écrasement de l'historique du journal avec un gabarit non conforme.
+  
 ## 2026-12-13 13:59 (durée : 16 min)
 - IA : Gemini | Web
 - Échanges : 23
@@ -42,7 +55,7 @@ Gabarit d'une session :
   - [dérive / oubli de contexte] (x2) Perte de l'export initial et omission du dossier racine sur un lot découpé.
   - [défaut produit] (x1) Scission incompatible avec l'environnement de vérification isolé.
   - [bloc trop long] (x1) Dépassement du plafond après aération d'instructions compactées.
-  
+
 ## 2026-12-13 11:59 (durée : 19 min)
 - IA : Gemini | Web
 - Tokens : ~38 000 à 48 000
@@ -64,7 +77,6 @@ Gabarit d'une session :
   - [bloc trop long] (x2) Débordement de bloc lors du découpage et dépassement temporaire du plafond de taille.
   - [défaut produit] (x1) Accolade excédentaire cassant la syntaxe sur un découpage partiel interrompu.
   - [dérive / oubli de contexte] (x5) Confusions d'analyse, traces internes résiduelles et deux rendus de journal mal formatés.
-
 ## 2026-12-13 11:13 (durée : 16 min)
 - IA : Gemini | Web
 - Tokens : ~66 000
@@ -92,6 +104,7 @@ Gabarit d'une session :
   - [défaut produit] (x2) Guillemets de fermeture déséquilibrés et régression sur le cas sans vérification.
   - [bloc trop long] (x1) Dépassements du plafond de lignes avant extraction modulaire.
   - [dérive / oubli de contexte] (x1) Clôtures de blocs retirées et coquille sur un lien documentaire.
+
 ## 2026-12-12 22:05 (durée : 13 min)
 - IA : Gemini | Web
 - Tokens : ~52 000 à 56 000
@@ -107,7 +120,6 @@ Gabarit d'une session :
 - RAF session : Implémenter la nouvelle règle d'audit validée.
 - Écarts :
   - [bloc trop long] (x1) Débordement lors de la première livraison documentaire.
-
 ## 2026-12-12 21:27 (durée : 22 min)
 - IA : Gemini | Web
 - Tokens : ~415 000
@@ -142,7 +154,7 @@ Gabarit d'une session :
   - [bloc trop long] (x1) Livraisons trop longues avec débordement hors clôture.
   - [code tassé] (x1) Tentative de compression sur une même ligne.
   - [contournement de contrôle] (x1) Proposition de remplacement partiel au lieu d'une livraison complète.
-  
+
 ## 2026-12-11 22:45 (durée : 57 min)
 - IA : Gemini | Web
 - Tokens : ~118 000
@@ -154,7 +166,6 @@ Gabarit d'une session :
   - [code tassé] (x1) Tentative de compactage sur une même ligne avant découpage.
   - [dérive / oubli de contexte] (x4) Blocage sur alertes qualité, traces pauvres, oubli de fragment et durée estimée erronée.
   - [défaut produit] (x1) Opérateur manquant provoquant une erreur de syntaxe.
-
 ## 2026-12-11 22:14 (durée : 9 min)
 - IA : Gemini | Web
 - Tokens : ~405 000
@@ -192,7 +203,7 @@ Gabarit d'une session :
 - RAF session : aucun
 - Écarts :
   - [contrôle à revoir] (x1) Tour supplémentaire lié à un contexte tronqué avant réception de l'export complet.
-  
+
 ## 2026-12-11 16:44 (durée : 31 min)
 - IA : Gemini | Web
 - Tokens : ~435 000
@@ -203,7 +214,6 @@ Gabarit d'une session :
   - [contrôle à revoir] (x2) Récursion infinie avant ajout d'un verrou et envoi initial partiel d'un module.
   - [dérive / oubli de contexte] (x4) Doublons proposés dans le journal, défaut de purge en continu et arrêt de l'extension.
   - [décision non validée] (x1) Livraison directe des deux premiers blocs avant découpage complet en lots.
-
 ## 2026-12-11 16:26 (durée : 9 min)
 - IA : Gemini | Web
 - Tokens : ~390 000
@@ -242,7 +252,7 @@ Gabarit d'une session :
 - Écarts :
   - [bloc trop long] (x2) Débordements hors clôture lors de la première livraison du verrou réentrant.
   - [contrôle à revoir] (x1) Assertion résiduelle alignée sur l'isolation par onglet.
-  
+
 ## 2026-12-11 14:41 (durée : 27 min)
 - IA : Gemini | Web
 - Tokens : ~465 000
@@ -253,7 +263,6 @@ Gabarit d'une session :
   - [bloc trop long] (x4) Débordements hors clôture imposant plusieurs réémissions en fragments courts.
   - [contrôle à revoir] (x2) Crochets vides altérés dans les fragments réémis cassant la syntaxe.
   - [dérive / oubli de contexte] (x1) Besoin d'ouvrir une nouvelle session pour finaliser la remise au vert.
-
 ## 2026-12-11 14:16 (durée : 22 min)
 - IA : Gemini | Web
 - Tests : nc -> nc
@@ -292,7 +301,7 @@ Gabarit d'une session :
   - [contrôle à revoir] (x3) Trois assertions résiduelles liées aux fragments non encore appliqués.
   - [bloc trop long] (x1) Module principal resté au-dessus du plafond de lignes.
   - [dérive / oubli de contexte] (x1) Format de livraison initial non conforme à la demande manuelle.
-  
+
 ## 2026-12-11 07:45 (durée : 22 min)
 - IA : Gemini | Web
 - Tests : nc -> nc

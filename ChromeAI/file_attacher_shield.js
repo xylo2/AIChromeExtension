@@ -78,9 +78,11 @@ class FileAttacherShield {
       ".gmc-placeholder", ".gmc-code-header-btn", ".gmc-batch-purge-btn",
       ".gmc-commit-action-bar", ".gmc-prompt-queue-pill", ".gmc-file-req-bar"
     ].join(", ");
+    /** Réarme les boucliers lors d'une interaction sur l'UI ChromeAI. */
     const arm = (ev) => {
       if (ev?.target?.closest?.(ownSel)) this.armShield(2500);
     };
+    /** Bloque le clic ou focus sur les contrôles natifs protégés. */
     const block = (ev) => {
       const now = Date.now();
       const plus = now <= this.plusMenuGuardUntil
