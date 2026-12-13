@@ -1,0 +1,317 @@
+
+▸ watch_clipboard/core (48 fichiers)
+  ✔ [1/107] TestActivityLog.test_assembler_and_http_route_expose_activity_log
+  ✔ [2/107] TestActivityLog.test_buffer_records_caps_and_clears
+  ✔ [3/107] TestFileAssembler.test_history_deduplicates_per_file_and_caps_ten_distinct_files
+  ✔ [4/107] TestFileAssembler.test_merged_blocks_in_single_payload_split_cleanly
+  ✔ [5/107] TestFileAssembler.test_partial_assembly_and_excess_cleanup
+  ✔ [6/107] TestFileAssembler.test_processed_headers_and_direct_process_endpoint
+  ✔ [7/107] TestFileAssembler.test_reset_and_ignore_event_entries_purge_cache
+  ✔ [8/107] TestFileAssembler.test_safe_join_and_part_bounds_validation
+  ✔ [9/107] TestFileAssembler.test_single_file_creation_and_end_file_stripping
+  ✔ [10/107] TestFileAssembler.test_strip_redundant_base_prefix_even_if_duplicate_dir_exists
+  ✔ [11/107] TestAssemblerAndGitCompact.test_assembler_strips_trailing_whitespace_on_lines
+  ✔ [12/107] TestAssemblerAndGitCompact.test_git_diff_uses_u2_and_skips_noisy_lockfiles
+  ✔ [13/107] TestBuildPackageEndpoint.test_status_sync_and_streaming_build_lifecycle
+  ✖ [14/107] _FailedTest.test_chromium_e2e_gate
+  ✔ [15/107] TestCoverageBoost.test_application_runner_and_main
+  ✔ [16/107] TestCoverageBoost.test_native_host_installer_wrapper_manifest_and_cli
+  ✔ [17/107] TestCoverageBoost.test_native_messaging_host_actions
+  ✔ [18/107] TestCoverageBoost.test_watcher_loop_and_status_server_404
+  ✔ [19/107] TestCrossProjectFileRequest.test_falls_back_to_sibling_projects_and_suggests_project
+  ✔ [20/107] TestCrossProjectFileRequest.test_resolves_files_across_multiple_workspace_projects
+  ✔ [21/107] TestDaemonGuardAndBackoff.test_browser_unknown_does_not_auto_exit_and_assembler_is_threadsafe
+  ✔ [22/107] TestDaemonGuardAndBackoff.test_instance_lock_prevents_concurrent_daemon_and_rotates_log
+  ✔ [23/107] TestDaemonGuardAndBackoff.test_watcher_idle_backoff_and_locked_clipboard_sequence_advance
+  ✔ [24/107] TestDaemonGuardAndBackoff.test_watcher_survives_io_errors_broken_pipe_and_corrupt_part_bytes
+  ✔ [25/107] TestDaemonResilienceFixes.test_header_counts_and_project_states_are_bounded_lru
+  ✔ [26/107] TestDaemonResilienceFixes.test_watcher_start_handles_makedirs_oserror_and_server_stop_resilience
+  ✔ [27/107] TestDaemonResilienceFixes.test_win32_write_frees_global_memory_on_memmove_error
+  ✔ [28/107] TestDeepBranches.test_status_server_git_and_resolution_edge_cases
+  ✔ [29/107] TestDeepBranchesPart2.test_native_host_and_installer_lookup_paths
+  ✔ [30/107] TestDeepBranchesPart2.test_status_server_runner_resolution_and_socket_errors
+  ✔ [31/107] TestDeleteFileTag.test_delete_file_backs_up_to_prev_and_supports_restore
+  ✔ [32/107] TestDeleteFileTag.test_delete_file_respects_lock_and_blocks_traversal
+  ✔ [33/107] TestExtraBranches.test_find_node_binary_adjacent_to_python_executable
+  ✔ [34/107] TestExtraBranches.test_native_host_glob_which_and_truncated_body
+  ✔ [35/107] TestExtraBranches.test_status_server_misc_error_branches
+  ✔ [36/107] TestExtraModulesCoverage.test_native_host_and_watcher_remaining_branches
+  ✔ [37/107] TestExtraModulesCoverage.test_status_server_remaining_routes_and_helpers
+  ✔ [38/107] TestFileLockStaging.test_lock_stage_and_unlock_applies_to_disk
+  ✔ [39/107] TestFileRequestResolver.test_resolves_incomplete_paths_related_tests_and_blocks_traversal
+  ✔ [40/107] TestFinalCoverage.test_installer_windows_registry_and_native_host_stdio
+  ✔ [41/107] TestFinalCoverage.test_status_server_and_watcher_remaining_branches
+  ✔ [42/107] TestFinalCoverage.test_watch_clipboard_cli_and_installer_branches
+  ✔ [43/107] TestFinalPolishCoverage.test_native_host_detect_browser_and_error_branches
+  ✔ [44/107] TestFinalPolishCoverage.test_status_server_remaining_branches
+  ✔ [45/107] TestNodeDiscovery.test_find_node_binary_prefers_venv_when_present
+  ✔ [46/107] TestGenerateIcons.test_generate_all_icons_creates_valid_pngs
+  ✔ [47/107] TestGitEndpoints.test_format_git_push_error_extracts_fatal_and_credential_hint
+  ✔ [48/107] TestGitEndpoints.test_git_status_selective_diff_commit_and_push
+  ✔ [49/107] TestGitErrorBranches.test_git_add_commit_and_push_failures
+  ✔ [50/107] TestGitRepairAndRead.test_post_git_diff_repairs_selected_files_silently_before_diff
+  ✔ [51/107] TestGitRepairAndRead.test_repair_files_and_read_bundle_normalizes_and_blocks_traversal
+  ✔ [52/107] TestHostsAndWatcherExtra.test_watcher_and_hosts_branches
+  ✔ [53/107] TestHttpAndTools.test_mem_handler_git_and_http_routes
+  ✔ [54/107] TestJournalAndGitLotD.test_git_commit_refuses_invalid_scoped_files_and_resolves_ci_url
+  ✔ [55/107] TestJournalAndGitLotD.test_journal_entry_insert_and_idempotent_update
+  ✔ [56/107] TestMultiProjectRouting.test_concurrent_test_and_build_states_isolated_by_project
+  ✔ [57/107] TestMultiProjectRouting.test_unprefixed_path_routed_to_active_project
+  ✔ [58/107] TestNativeMessagingHost.test_detect_browser_executable_deep_tree_and_no_fallback
+  ✔ [59/107] TestNativeMessagingHost.test_find_real_windows_python_prefers_local_venv
+  ✔ [60/107] TestNativeMessagingHost.test_list_workspace_folders_and_protocol_action
+  ✔ [61/107] TestNativeMessagingHost.test_read_and_send_message_protocol
+  ✔ [62/107] TestNativeMessagingHost.test_work_dir_resolution_and_command_building
+  ✔ [63/107] TestNativeWrapperStandalone.test_native_host_ping_without_external_pythonpath
+  ✔ [64/107] TestNativeWrapperStandalone.test_wrapper_exports_pythonpath_on_windows_and_posix
+  ✔ [65/107] TestParserAndExporterCov.test_clipboard_block_parser_files_parts_and_commit
+  ✔ [66/107] TestParserAndExporterCov.test_resolve_sibling_project_exporter_repo
+  ✔ [67/107] TestPartBatchReset.test_changing_total_parts_purges_stale_parts_before_assembly
+  ✔ [68/107] TestPartBatchReset.test_increasing_total_parts_keeps_existing_parts_and_allows_partial_patch
+  ✔ [69/107] TestPartBatchReset.test_receiving_part_1_with_same_total_keeps_existing_parts
+  ✔ [70/107] TestPrecommitAndExportPreview.test_export_preview_endpoint_and_error_branches
+  ✔ [71/107] TestPrecommitAndExportPreview.test_git_commit_normalizes_crlf_trailing_ws_and_urls_before_staging
+  ✔ [72/107] TestPrecommitExportBuildCov.test_export_api_and_build_api_edge_cases
+  ✔ [73/107] TestPrecommitExportBuildCov.test_git_precommit_helpers_and_fallback_url_repair
+  ✔ [74/107] TestPrevBackupAndRestore.test_backup_diff_and_restore_end_to_end
+  ✔ [75/107] TestProjectSwitchRoutes.test_git_status_ignores_windows_drive_case_mismatch_at_repo_root
+  ✔ [76/107] TestProjectSwitchRoutes.test_project_resolver_security_and_listing_edge_cases
+  ✔ [77/107] TestProjectSwitchRoutes.test_workspace_projects_status_git_tests_build_export_and_cache
+  ✔ [78/107] TestPromptTemplatesApi.test_load_and_override_project_prompts
+  ✔ [79/107] TestPyprojectConfig.test_pyproject_dependencies_and_precommit_url_preservation
+  ✔ [80/107] TestRunnerAndInstallCoverage.test_native_host_installer_watcher_and_server_export_branches
+  ✔ [81/107] TestRunnerAndInstallCoverage.test_node_runner_and_v8_coverage_edge_cases
+  ✔ [82/107] TestScriptArgsInspector.test_collect_user_artifacts_reads_explicit_report_and_coverage_files
+  ✔ [83/107] TestScriptArgsInspector.test_follows_tests_runner_delegation_wrapper
+  ✔ [84/107] TestScriptArgsInspector.test_inspects_argparse_and_sys_argv_with_managed_defaults
+  ✔ [85/107] TestServerAndToolsCoverage.test_generate_icons_node_runner_and_hosts_coverage
+  ✔ [86/107] TestServerAndToolsCoverage.test_status_handler_routes_git_and_streaming_tests
+  ✔ [87/107] TestStatusServer.test_case_mismatch_target_dir_resolves_test_runner
+  ✔ [88/107] TestStatusServer.test_config_loads_custom_test_runner_path
+  ✔ [89/107] TestStatusServer.test_export_project_and_folders_endpoints
+  ✔ [90/107] TestStatusServer.test_read_file_endpoint_for_parts_and_complete_files
+  ✔ [91/107] TestStatusServer.test_status_endpoint_and_security_controls
+  ✔ [92/107] TestStatusServerStreamAndStop.test_stop_endpoint_and_live_test_manager
+  ✔ [93/107] TestStatusServerStreamAndStop.test_terminate_process_tree_calls_taskkill_on_windows
+  ✔ [94/107] TestSyntaxCheckerAndIntegration.test_assembler_and_http_endpoint_report_and_clear_syntax_error
+  ✔ [95/107] TestSyntaxCheckerAndIntegration.test_line_limit_warn_210_and_block_250
+  ✔ [96/107] TestSyntaxCheckerAndIntegration.test_syntax_checker_python_json_and_js
+  ✔ [97/107] TestTodoEndpoint.test_status_has_todo_and_multi_todo_routes
+  ✔ [98/107] TestTruncationGuard.test_allows_valid_ellipsis_in_strings_and_docstrings
+  ✔ [99/107] TestTruncationGuard.test_blocks_truncated_single_and_partial_files
+  ✔ [100/107] TestClipboardWatcher.test_auto_exit_on_browser_close_logic
+  ✔ [101/107] TestClipboardWatcher.test_get_clipboard_text_handles_empty_selection_and_tk_recovery
+  ✔ [102/107] TestWatcherAutoExit.test_default_ini_enables_auto_exit_with_60s_timeout
+  ✔ [103/107] TestWatcherAutoExit.test_native_host_tags_extension_launch_and_ignores_mv3_pipe_eof
+  ✔ [104/107] WorkspaceRootGuardTests.test_purges_all_cached_parts_on_syntax_error
+  ✔ [105/107] WorkspaceRootGuardTests.test_rejects_orphan_file_without_root_project_folder
+  ✔ [106/107] WorkspaceRootGuardTests.test_rejects_unknown_root_and_does_not_create_subproject_folder
+  ✔ [107/107] WorkspaceRootGuardTests.test_status_and_last_path_and_header_error_endpoints
+
+▸ ChromeAI (JS) (31 fichiers)
+  ✔ [1] BlockAckHelper.syncSingleTargetPending supporte HTMLCollection sans .at() et vérifie les compteurs monotones
+  ✔ [2] BlockAckHelper et CodeBlockManager transmettent en HTTP direct ou basculent en repli presse-papiers
+  ✔ [3] Parcours métier 1 : HTTP direct, acquittement monotone, repli presse-papiers et verrou purge DOM
+  ✔ [4] Parcours métier 2 : Verrou 🔒 .staged, blocage DELETE_FILE, déverrouillage 🔓, .prev et [TRUNC]/[TAILLE]
+  ✔ [5] Parcours métier 3 : Résolution inter-projets des fichiers demandés et exclusion des blocs purgés
+  ✔ [6] Parcours métier 4 : Cycle ON complet
+  ✔ [7] Parcours métier 5 : Résilience cycle de vie Service Worker
+  ✔ [8] Cycle automatique complet et Auto-fix
+  ✔ [9] Correctifs Lot 1 : crédit, tests, Fix OFF et purge
+  ✔ [10] CodeBlockManager active auto-Continue uniquement en Cycle ON et annule sur saisie
+  ✔ [11] TokenBudgetManager persiste, reste monotone sur transition SPA/2e export et gère DeepSeek 128k
+  ✔ [12] ExportMenuManager, TestActionsController, clic pastille budget et ComposerQuickButtonsManager
+  ✔ [13] ContentEventsController streame les logs de build_package.py en direct, arrête et envoie les échecs à l'IA
+  ✔ [14] ComposerQuickButtonsManager affiche l'indicateur de tokens près du micro et place les boutons hors de la pilule +
+  ✔ [15] ChatInjector protège la saisie utilisateur via file d'attente interactive, bloque micro/+ et gère les pièces jointes
+  ✔ [16] ChatInjector et ChatFileAttacher excluent les champs de l'historique et bloquent les boutons d'édition d'ancien prompt
+  ✔ [17] content.js initialise fallbackBar sans uiHelper ni startDlg
+  ✔ [18] FileRequestDetectorManager détecte les listes à puces Google AI Mode et affiche les noms
+  ✔ [19] Découpage multi-lots Google AI, bascule inter-projet et anti-brouillon fantôme
+  ✔ [20] Cycle ON sur Google AI Mode : stabilisation, verrou 1 Continue/tour, quota 12 et livraison partielle
+  ✔ [21] Cycle ON : quota horaire HH:MM
+  ✔ [22] ChromeAI supporte deepseek.com et les lots <= 22k
+  ✔ [23] SpillDetector, CodeBlockManager et FloatingBarUiHelper gèrent === DELETE_FILE: ... ===
+  ✔ [24] SpillDetector, BlockVerificationHelper et TokenBudgetManager reconnaissent [data-scope-id='turn'] et .aiModeUiCodeBlock__Container
+  ✔ [25] SpillDetector récupère les titres, listes et citations Markdown débordés jusqu'à === END_FILE ===
+  ✔ [26] EventHistoryPanelManager affiche le dernier statut par fichier, le diff .prev, gère Restaurer/Réinitialiser/Ignorer et épure la pastille
+  ✔ [27] ContentEventsController active Auto-fix par défaut, gère Alt+P/S/T, Nouveau chat avec confirmation et export dossiers
+  ✔ [28] startWatcherFromPill affiche la popin d'erreur et la commande install_native_host.py si missingHost
+  ✔ [29] EventHistoryPanelManager et FloatingBarUiHelper gèrent le cadenas 🔒/🔓 et le badge .staged
+  ✔ [30] FileRequestDetectorManager détecte les chemins cités et dépose le bundle
+  ✔ [31] ChatFileAttacher vérifie la vignette, exempte .gmc-file-req-bar du bouclier et bascule sur le presse-papiers si rejeté
+  ✔ [32] FileRequestDetectorManager exclut les blocs déjà fournis, ré-injecte après re-rendu DOM et supprime après envoi
+  ✔ [33] FileRequestDetectorManager détecte les fichiers cités en puces sans balise code ni slash
+  ✔ [34] FileRequestDetectorManager gère puces variées, paires, répétitions, purge DOM
+  ✔ [35] ChatFileAttacher empêche la double pièce jointe lors du premier dépôt asynchrone
+  ✔ [36] Workflow Git Diff -> Docs & Commit + pièce jointe contexte sur Générer commit
+  ✔ [37] Lot D : scanJournalBlocks, bouton CI GitHub, bloc code commit et préfixe TODO
+  ✔ [38] CodeBlockManager regroupe les blocs d'un tour malgré des data-turn-id individuels et masque la 2e carte
+  ✔ [39] SpillDetector rattache le Markdown avant END_FILE, colore la ligne de groupe en rouge et permet la purge individuelle du dernier bloc
+  ✔ [40] CodeBlockManager scinde les blocs fusionnés dans un seul <pre> et absorbe les lignes isolées jusqu'à === END_FILE ===
+  ✔ [41] WatcherBackgroundService maintient watch_lifecycle au vert et le ferme dès OFF
+  ✔ [42] manifest.json déclare les permissions et tous les modules
+  ✔ [43] chaque module respecte les règles d'affichage web
+  ✖ [44] SpillDetector, CodeBlockManager, GitPanel et Popup
+  ✔ [45] aucun fichier .js ou .css orphelin dans ChromeAI et syntaxe JS valide
+  ✔ [46] BgNativeHelper et GmcBgTabReinjector réinjectent uniquement si runtimeId diffère et stoppent sur hôte absent
+  ✔ [47] TestOutputPanelManager streame, bascule synthèse/détail, affiche l'aperçu des artefacts, déplace et arrête
+  ✔ [48] ChatInjector.insertPrompt utilise focus({ preventScroll: true }) sans scrollTo
+  ✔ [49] SvgPreviewManager préserve les animations SVG/CSS tout en bloquant scripts et onclick
+  ✔ [50] CodeBlockManager garde un bouton Copier le reste après copie partielle d'un tour
+  ✔ [51] En-têtes projet sur les popins, fermeture auto Export/Git
+  ✔ [52] Bouton 'git status et fermer' au vert, fermeture sur envoi échec, arrêt neutre et préservation des KO sur copie
+  ✔ [53] WatcherPopupController configure les 4 champs actifs, réactive stopBtn en échec et synchronise customRootDir
+  ✔ [54] WatcherBackgroundService propage activeWorkspaceProject
+  ✔ [55] content.js isole le projet actif par onglet
+  ✔ [56] SvgSanitizerHelper et SvgPreviewManager bloquent <use>, <set>, animate href et attributs on*
+  ✔ [57] WatcherBackgroundService purge le jeton si l'hôte natif échoue au démarrage
+  ✔ [58] WatcherBackgroundService absorbe 5 timeouts /status transitoires avant de passer OFF
+  ✔ [59] TestActionsController gère les options CLI, verrouille --no-clipboard, failed-tests en cases cochables et les états du bouton tests
+  ✔ [60] TestActionsController bloque tout lancement de tests tant qu'un fichier est en [ATTENTE]
+  ✖ [61] C:\git\tools\ChromeAI\tests\extension_todo_panel.test.js
+  ✔ [62] ContentAutomationHelper signale automatiquement à l'IA les emplacements hors workspace
+  ✔ [63] ContentAutomationHelper demande un meilleur découpage et le fichier intégral sur erreur de syntaxe
+  ✔ [64] ContentAutomationHelper signale automatiquement à l'IA les en-têtes FILE/FILE_PART cassés
+  ✔ [65] PromptTemplatesManager interpole, synchronise et insere sans envoi
+  ✖ [66] failing tests:
+  ✖ [67] SpillDetector, CodeBlockManager, GitPanel et Popup
+  ✖ [68] C:\git\tools\ChromeAI\tests\extension_todo_panel.test.js
+
+=== RÉCAPITULATIF DES ÉCHECS (6) ===
+  ✖ [watch_clipboard] _FailedTest.test_chromium_e2e_gate
+  ✖ [ChromeAI (JS)] SpillDetector, CodeBlockManager, GitPanel et Popup
+  ✖ [ChromeAI (JS)] C:\git\tools\ChromeAI\tests\extension_todo_panel.test.js
+  ✖ [ChromeAI (JS)] failing tests:
+  ✖ [ChromeAI (JS)] SpillDetector, CodeBlockManager, GitPanel et Popup
+  ✖ [ChromeAI (JS)] C:\git\tools\ChromeAI\tests\extension_todo_panel.test.js
+ÉCHEC (3/172 tests KO, 34 erreurs qualité)
+
+=== ÉCHECS watch_clipboard (1/107) ===
+.............E.............................................................................................
+======================================================================
+ERROR: test_chromium_e2e_gate (unittest.loader._FailedTest.test_chromium_e2e_gate)
+----------------------------------------------------------------------
+ImportError: Failed to import test module: test_chromium_e2e_gate
+Traceback (most recent call last):
+  File "C:\Users\Lilou\AppData\Local\Programs\Python\Python313\Lib\unittest\loader.py", line 403, in _find_test_path
+    module = self._get_module_from_name(name)
+  File "C:\Users\Lilou\AppData\Local\Programs\Python\Python313\Lib\unittest\loader.py", line 346, in _get_module_from_name
+    __import__(name)
+    ~~~~~~~~~~^^^^^^
+  File "C:\git\tools\watch_clipboard\tests\test_chromium_e2e_gate.py", line 17, in <module>
+    from e2e_mock_server import start_e2e_mock_server
+ModuleNotFoundError: No module named 'e2e_mock_server'
+
+
+----------------------------------------------------------------------
+Ran 107 tests in 16.561s
+
+FAILED (errors=1)
+
+=== WARNINGS watch_clipboard (1) ===
+  - RuntimeWarning: the Tcl interpreter is leaked because it was deallocated in a thread other than the one it was created in (see gh-83274) (_parser.py:255)
+
+ÉCHECS ChromeAI (JS) (2/65)
+✔ BlockAckHelper.syncSingleTargetPending supporte HTMLCollection sans .at() et vérifie les compteurs monotones (6.5555ms)
+✔ BlockAckHelper et CodeBlockManager transmettent en HTTP direct ou basculent en repli presse-papiers (22.7919ms)
+✔ Parcours métier 1 : HTTP direct, acquittement monotone, repli presse-papiers et verrou purge DOM (1085.3608ms)
+✔ Parcours métier 2 : Verrou 🔒 .staged, blocage DELETE_FILE, déverrouillage 🔓, .prev et [TRUNC]/[TAILLE] (523.2153ms)
+✔ Parcours métier 3 : Résolution inter-projets des fichiers demandés et exclusion des blocs purgés (396.4237ms)
+✔ Parcours métier 4 : Cycle ON complet (blocage [ATTENTE], exécution tests réels, KO puis vert) (645.0012ms)
+✔ Parcours métier 5 : Résilience cycle de vie Service Worker (EOF pipe) et refus popin tests hors ligne (964.2488ms)
+✔ Cycle automatique complet et Auto-fix (60.0018ms)
+✔ Correctifs Lot 1 : crédit, tests, Fix OFF et purge (8.8228ms)
+✔ CodeBlockManager active auto-Continue uniquement en Cycle ON et annule sur saisie (20.8746ms)
+✔ TokenBudgetManager persiste, reste monotone sur transition SPA/2e export et gère DeepSeek 128k (10.1479ms)
+✔ ExportMenuManager, TestActionsController, clic pastille budget et ComposerQuickButtonsManager (24.6703ms)
+✔ ContentEventsController streame les logs de build_package.py en direct, arrête et envoie les échecs à l'IA (20.2022ms)
+✔ ComposerQuickButtonsManager affiche l'indicateur de tokens près du micro et place les boutons hors de la pilule + (9.9666ms)
+✔ ChatInjector protège la saisie utilisateur via file d'attente interactive, bloque micro/+ et gère les pièces jointes (17.0258ms)
+✔ ChatInjector et ChatFileAttacher excluent les champs de l'historique et bloquent les boutons d'édition d'ancien prompt (4.3335ms)
+✔ content.js initialise fallbackBar sans uiHelper ni startDlg (16.7341ms)
+✔ FileRequestDetectorManager détecte les listes à puces Google AI Mode et affiche les noms (3.36, 3.37) (12.1281ms)
+✔ Découpage multi-lots Google AI, bascule inter-projet et anti-brouillon fantôme (3.37, 3.45) (28.9701ms)
+✔ Cycle ON sur Google AI Mode : stabilisation, verrou 1 Continue/tour, quota 12 et livraison partielle (19.0804ms)
+✔ Cycle ON : quota horaire HH:MM (+15s), bannière pause, 2e Continue court et question Tests OK (18.6001ms)
+✔ ChromeAI supporte deepseek.com et les lots <= 22k (42.1369ms)
+✔ SpillDetector, CodeBlockManager et FloatingBarUiHelper gèrent === DELETE_FILE: ... === (19.9622ms)
+✔ SpillDetector, BlockVerificationHelper et TokenBudgetManager reconnaissent [data-scope-id='turn'] et .aiModeUiCodeBlock__Container (8.7306ms)
+✔ SpillDetector récupère les titres, listes et citations Markdown débordés jusqu'à === END_FILE === (14.38ms)
+✔ EventHistoryPanelManager affiche le dernier statut par fichier, le diff .prev, gère Restaurer/Réinitialiser/Ignorer et épure la pastille (28.7446ms)
+✔ ContentEventsController active Auto-fix par défaut, gère Alt+P/S/T, Nouveau chat avec confirmation et export dossiers (25.1155ms)
+✔ startWatcherFromPill affiche la popin d'erreur et la commande install_native_host.py si missingHost (10.7738ms)
+✔ EventHistoryPanelManager et FloatingBarUiHelper gèrent le cadenas 🔒/🔓 et le badge .staged (7.7912ms)
+✔ FileRequestDetectorManager détecte les chemins cités et dépose le bundle (15.8579ms)
+✔ ChatFileAttacher vérifie la vignette, exempte .gmc-file-req-bar du bouclier et bascule sur le presse-papiers si rejeté (16.035ms)
+✔ FileRequestDetectorManager exclut les blocs déjà fournis, ré-injecte après re-rendu DOM et supprime après envoi (7.0303ms)
+✔ FileRequestDetectorManager détecte les fichiers cités en puces sans balise code ni slash (4.215ms)
+✔ FileRequestDetectorManager gère puces variées, paires, répétitions, purge DOM (3.46) et nouveau tour (3.42/3.43/3.48) (5.5805ms)
+✔ ChatFileAttacher empêche la double pièce jointe lors du premier dépôt asynchrone (3.54) (3.5037ms)
+✔ Workflow Git Diff -> Docs & Commit + pièce jointe contexte sur Générer commit (14.6366ms)
+✔ Lot D : scanJournalBlocks, bouton CI GitHub, bloc code commit et préfixe TODO (8.9413ms)
+✔ CodeBlockManager regroupe les blocs d'un tour malgré des data-turn-id individuels et masque la 2e carte (40.3017ms)
+✔ SpillDetector rattache le Markdown avant END_FILE, colore la ligne de groupe en rouge et permet la purge individuelle du dernier bloc (11.4373ms)
+✔ CodeBlockManager scinde les blocs fusionnés dans un seul <pre> et absorbe les lignes isolées jusqu'à === END_FILE === (12.4131ms)
+✔ WatcherBackgroundService maintient watch_lifecycle au vert et le ferme dès OFF (3.35, 3.41) (160.3533ms)
+✔ manifest.json déclare les permissions et tous les modules (8.4
+... [5197 caractères tronqués] ...
+> 88 car. (99 car.)
+  - file_request_resolver.py (ligne 218): compréhension > 88 car. (137 car.)
+  - git_precommit_docs.py (ligne 42): compréhension imbriquée interdite
+  - http_routes.py (ligne 93): compréhension > 88 car. (101 car.)
+  - http_routes.py (ligne 94): compréhension > 88 car. (155 car.)
+  - http_routes_tests.py (ligne 55): compréhension > 88 car. (124 car.)
+  - http_routes_tests.py (ligne 57): compréhension > 88 car. (120 car.)
+  - journal_api.py (ligne 112): compréhension > 88 car. (97 car.)
+  - part_assembler.py (ligne 127): compréhension > 88 car. (121 car.)
+  - part_assembler.py (ligne 105): compréhension > 88 car. (94 car.)
+  - part_assembler.py (ligne 133): compréhension > 88 car. (116 car.)
+  - part_assembler.py (ligne 102): compréhension > 88 car. (137 car.)
+  - script_args_inspector.py (ligne 30): compréhension > 88 car. (90 car.)
+  - script_args_inspector.py (ligne 33): compréhension > 88 car. (89 car.)
+  - syntax_checker.py (ligne 162): compréhension > 88 car. (187 car.)
+  - watcher.py (ligne 56): compréhension > 88 car. (95 car.)
+  - git_api.py: 336 lignes > 250 — vérifie ta méthode de comptage (sauts de ligne / outil Python) et découpe en classes/modules dédiés
+
+=== AVERTISSEMENTS TAILLE ===
+  - assembler.py: 227 lignes >= 210 (max 250) — vérifie ta méthode de comptage (sauts de ligne / outil Python) et anticipe le découpage
+  - file_request_resolver.py: 221 lignes >= 210 (max 250) — vérifie ta méthode de comptage (sauts de ligne / outil Python) et anticipe le découpage
+  - git_api.py::status_entries (ligne 81): 45 lignes > 35
+  - git_api.py::diff_selected (ligne 126): 49 lignes > 35
+  - git_api.py::_execute_commit (ligne 227): 47 lignes > 35
+  - git_precommit.py: 235 lignes >= 210 (max 250) — vérifie ta méthode de comptage (sauts de ligne / outil Python) et anticipe le découpage
+  - git_precommit.py::verify_chrome_e2e_before_commit (ligne 33): 39 lignes > 35
+  - http_routes_files.py::handle_post_file_event (ligne 115): 47 lignes > 35
+  - http_routes_post.py: 217 lignes >= 210 (max 250) — vérifie ta méthode de comptage (sauts de ligne / outil Python) et anticipe le découpage
+  - http_routes_post.py::_handle_post_build_or_export (ligne 66): 36 lignes > 35
+  - native_host.py: 213 lignes >= 210 (max 250) — vérifie ta méthode de comptage (sauts de ligne / outil Python) et anticipe le découpage
+  - native_host_process.py::spawn_detached_watcher (ligne 112): 43 lignes > 35
+  - status_server.py: 229 lignes >= 210 (max 250) — vérifie ta méthode de comptage (sauts de ligne / outil Python) et anticipe le découpage
+  - syntax_checker.py: 240 lignes >= 210 (max 250) — vérifie ta méthode de comptage (sauts de ligne / outil Python) et anticipe le découpage
+  - watcher.py: 248 lignes >= 210 (max 250) — vérifie ta méthode de comptage (sauts de ligne / outil Python) et anticipe le découpage
+  - win32_clipboard.py::write_win32_clipboard_text (ligne 78): 36 lignes > 35
+  - win32_process_helper.py: 239 lignes >= 210 (max 250) — vérifie ta méthode de comptage (sauts de ligne / outil Python) et anticipe le découpage
+  - background.js: 244 lignes >= 210 (max 250) — vérifie ta méthode de comptage (sauts de ligne / outil Python) et anticipe le découpage
+  - background.js::checkStatus (ligne 135): 47 lignes > 35
+  - bg_native_helper.js: 236 lignes >= 210 (max 250) — vérifie ta méthode de comptage (sauts de ligne / outil Python) et anticipe le découpage
+  - bg_native_helper.js::startWatcherFlow (ligne 163): 37 lignes > 35
+  - bg_routes.js: 231 lignes >= 210 (max 250) — vérifie ta méthode de comptage (sauts de ligne / outil Python) et anticipe le découpage
+  - block_ack_helper.js: 224 lignes >= 210 (max 250) — vérifie ta méthode de comptage (sauts de ligne / outil Python) et anticipe le découpage
+  - block_manager.js: 241 lignes >= 210 (max 250) — vérifie ta méthode de comptage (sauts de ligne / outil Python) et anticipe le découpage
+  - chat_injector.js: 249 lignes >= 210 (max 250) — vérifie ta méthode de comptage (sauts de ligne / outil Python) et anticipe le découpage
+  - composer_ui.js: 218 lignes >= 210 (max 250) — vérifie ta méthode de comptage (sauts de ligne / outil Python) et anticipe le découpage
+  - content.js: 223 lignes >= 210 (max 250) — vérifie ta méthode de comptage (sauts de ligne / outil Python) et anticipe le découpage
+  - content_automation.js: 240 lignes >= 210 (max 250) — vérifie ta méthode de comptage (sauts de ligne / outil Python) et anticipe le découpage
+  - content_bootstrap.js: 222 lignes >= 210 (max 250) — vérifie ta méthode de comptage (sauts de ligne / outil Python) et anticipe le découpage
+  - content_events.js: 236 lignes >= 210 (max 250) — vérifie ta méthode de comptage (sauts de ligne / outil Python) et anticipe le découpage
+  - event_history_panel.js: 248 lignes >= 210 (max 250) — vérifie ta méthode de comptage (sauts de ligne / outil Python) et anticipe le découpage
+  - export_menu.js: 218 lignes >= 210 (max 250) — vérifie ta méthode de comptage (sauts de ligne / outil Python) et anticipe le découpage
+  - file_attacher.js: 236 lignes >= 210 (max 250) — vérifie ta méthode de comptage (sauts de ligne / outil Python) et anticipe le découpage
+  - floating_bar_ui.js: 226 lignes >= 210 (max 250) — vérifie ta méthode de comptage (sauts de ligne / outil Python) et anticipe le découpage
+  - git_panel.js: 243 lignes >= 210 (max 250) — vérifie ta méthode de comptage (sauts de ligne / outil Python) et anticipe le découpage
+  - prompt_queue_ui.js: 246 lignes >= 210 (max 250) — vérifie ta méthode de comptage (sauts de ligne / outil Python) et anticipe le découpage
+  - prompt_queue_ui.js::renderPill (ligne 208): 37 lignes > 35
+  - todo_panel.js: 214 lignes >= 210 (max 250) — vérifie ta méthode de comptage (sauts de ligne / outil Python) et anticipe le découpage
+  - turn_grouper.js: 229 lignes >= 210 (max 250) — vérifie ta méthode de comptage (sauts de ligne / outil Python) et anticipe le découpage
+  - turn_grouper.js::renderGroupMembersList (ligne 120): 42 lignes > 35
