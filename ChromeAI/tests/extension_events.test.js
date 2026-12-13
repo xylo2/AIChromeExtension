@@ -30,6 +30,7 @@ test("ContentEventsController active Auto-fix par défaut, gère Alt+P/S/T, Nouv
   };
   vm.createContext(sandbox);
   vm.runInContext(fs.readFileSync(path.join(EXTENSION_DIR, "prompt_templates.js"), "utf-8"), sandbox);
+  vm.runInContext(fs.readFileSync(path.join(EXTENSION_DIR, "git_push_ui_helper.js"), "utf-8"), sandbox);
   vm.runInContext(fs.readFileSync(path.join(EXTENSION_DIR, "git_commit_ui.js"), "utf-8"), sandbox);
   vm.runInContext(fs.readFileSync(path.join(EXTENSION_DIR, "content_automation.js"), "utf-8"), sandbox);
   vm.runInContext(fs.readFileSync(path.join(EXTENSION_DIR, "content_events.js"), "utf-8"), sandbox);

@@ -15,7 +15,9 @@ class GitCommitUiHelper {
     const scrollers = [];
     let curr = anchorEl;
     while (curr && curr !== document.body && curr !== document.documentElement) {
-      if (typeof curr.scrollTop === "number" && curr.scrollHeight > curr.clientHeight) {
+      const scrollable = typeof curr.scrollTop === "number"
+        && curr.scrollHeight > curr.clientHeight;
+      if (scrollable) {
         scrollers.push([curr, curr.scrollTop, curr.scrollLeft || 0]);
       }
       curr = curr.parentElement;
@@ -25,7 +27,9 @@ class GitCommitUiHelper {
 
   /** Restaure immédiatement et à la frame suivante le scroll capturé. */
   restoreScrollState(snapshot) {
-    if (!snapshot) return;
+    if (!snapshot) {
+      return;
+    }
     /** Applique les coordonnées de scroll capturées. */
     const apply = () => {
       for (const [el, top, left] of snapshot.scrollers) {
@@ -35,10 +39,14 @@ class GitCommitUiHelper {
       const moved = typeof window !== "undefined"
         && typeof window.scrollTo === "function"
         && (window.scrollY !== snapshot.winY || window.scrollX !== snapshot.winX);
-      if (moved) window.scrollTo(snapshot.winX, snapshot.winY);
+      if (moved) {
+        window.scrollTo(snapshot.winX, snapshot.winY);
+      }
     };
     apply();
-    if (typeof requestAnimationFrame === "function") requestAnimationFrame(apply);
+    if (typeof requestAnimationFrame === "function") {
+      requestAnimationFrame(apply);
+    }
   }
 
   /** Exécute une mutation DOM en figeant la position de scroll. */
@@ -87,9 +95,9 @@ class GitCommitUiHelper {
       });
       const askAiBtn = this._makeErrorBtn("→ Envoyer à l'IA", () => {
         const t = String.fromCharCode(96).repeat(3);
-        const prompt = `Erreur Git (${titleText}) :\n${t}text\n${fullErrorText}\n${t}\n`;
+        const body = `Erreur Git (${titleText}) :\n${t}text\n${fullErrorText}\n${t}\n`;
         if (this.chat) {
-          this.chat.insertPrompt(prompt, true);
+          this.chat.insertPrompt(body, true);
         }
       });
       btnGroup.append(copyBtn, askAiBtn);
@@ -100,7 +108,6 @@ class GitCommitUiHelper {
       box.append(topRow, pre);
     }, existingSnapshot);
   }
-
   /** Envoie un message au service worker avec timeout et garde. */
   sendRuntimeSafe(payload, onDone, timeoutMs = 20000) {
     if (!chrome.runtime?.id) {
@@ -108,6 +115,7 @@ class GitCommitUiHelper {
       return;
     }
     let settled = false;
+    /** Termine la requête une seule fois et annule le minuteur. */
     const finish = (res) => {
       if (settled) {
         return;
@@ -134,7 +142,9 @@ class GitCommitUiHelper {
   buildFreshChatUrl(currentHref) {
     const url = new URL(currentHref);
     url.hash = "";
-    if (!url.hostname.includes("deepseek.") && url.pathname.startsWith("/search")) {
+    const isGoogleSearch = !url.hostname.includes("deepseek.")
+      && url.pathname.startsWith("/search");
+    if (isGoogleSearch) {
       const udm = url.searchParams.get("udm") || "50";
       const hl = url.searchParams.get("hl");
       url.search = `?udm=${encodeURIComponent(udm)}`
@@ -154,12 +164,12 @@ class GitCommitUiHelper {
       + `-${pad(dateObj.getDate())}`;
     return `${day} ${pad(dateObj.getHours())}:${pad(dateObj.getMinutes())}`;
   }
-
   /** Construit le prompt demandant la mise à jour du journal IA. */
   buildAiJournalPrompt() {
     const stamp = this.formatSessionTimestamp(new Date());
     const host = typeof window !== "undefined"
-      ? String(window.location?.hostname || "web") : "web";
+      ? String(window.location?.hostname || "web")
+      : "web";
     const bt = String.fromCharCode(96);
     return [
       `Mets à jour ${bt}JOURNAL_REORIENTATIONS_IA.md${bt} `
@@ -180,91 +190,23 @@ class GitCommitUiHelper {
 
   /** Crée le bouton ouvrant un nouveau chat vierge avec export. */
   createFreshExportButton() {
-    const freshBtn = document.createElement("button");
-    freshBtn.type = "button";
-    freshBtn.className = "gmc-git-btn-verify";
-    freshBtn.textContent = "🆕 Nouveau chat & Exporter";
-    freshBtn.title = "Ouvre un nouveau chat vierge et réexporte le projet";
-    freshBtn.addEventListener("click", (e) => {
-      e.preventDefault();
-      e.stopPropagation();
-      freshBtn.blur?.();
-      freshBtn.disabled = true;
-      freshBtn.textContent = "⏳ Nouveau chat...";
-      const targetUrl = this.buildFreshChatUrl(window.location.href);
-      /** Redirige l'onglet vers la nouvelle conversation. */
-      const navigate = () => {
-        window.location.href = targetUrl;
-      };
-      if (chrome.storage?.local) {
-        chrome.storage.local.set({ pendingFreshExportAt: Date.now() }, navigate);
-      } else {
-        navigate();
-      }
-    });
-    return freshBtn;
+    return window.GmcGitPushUiHelper?.createFreshExportButton(this) || null;
   }
 
   /** Traite le résultat de la requête GIT_PUSH et met à jour la barre. */
-  async _handlePushResult(bar, pushBtn, manager, res) {
-    if (res?.ok) {
-      this.preserveScroll(bar, () => {
-        pushBtn.textContent = "✅ Push origin OK";
-        pushBtn.title = res.output || "Push effectué";
-        pushBtn.classList.add("state-pass");
-        bar.querySelector(".gmc-git-error-box")?.remove();
-        if (res.ci_url && !bar.querySelector(".gmc-git-ci-btn")) {
-          const ciBtn = document.createElement("button");
-          ciBtn.type = "button";
-          ciBtn.className = "gmc-git-btn-verify gmc-git-ci-btn";
-          ciBtn.textContent = "🔗 Voir CI GitHub";
-          ciBtn.title = res.ci_url;
-          ciBtn.addEventListener("click", (ev) => {
-            ev.preventDefault();
-            ev.stopPropagation();
-            window.open?.(res.ci_url, "_blank", "noopener");
-          });
-          bar.appendChild(ciBtn);
-        }
-      });
-      return;
-    }
-    const fullErr = res?.error || "Erreur git push (aucun détail reçu).";
-    const shortErr = manager.extractPushErrorSummary(fullErr);
-    try {
-      await navigator.clipboard.writeText(fullErr);
-    } catch (_err) {
-      // Presse-papiers indisponible.
-    }
-    this.preserveScroll(bar, () => {
-      pushBtn.disabled = false;
-      pushBtn.textContent = "❌ " + shortErr.slice(0, 75);
-      pushBtn.classList.add("state-fail");
-    });
-    this.renderErrorBox(bar, "Détail de l'erreur git push", fullErr);
+  _handlePushResult(bar, pushBtn, manager, res) {
+    return window.GmcGitPushUiHelper?.handlePushResult(
+      this,
+      bar,
+      pushBtn,
+      manager,
+      res
+    );
   }
 
   /** Crée le bouton d'envoi de la branche courante vers origin. */
   createPushButton(bar, manager) {
-    const pushBtn = document.createElement("button");
-    pushBtn.type = "button";
-    pushBtn.className = "gmc-git-push-btn";
-    pushBtn.textContent = "🚀 git push origin HEAD";
-    pushBtn.title = "Pousse la branche courante vers origin";
-    pushBtn.addEventListener("click", (e) => {
-      e.preventDefault();
-      e.stopPropagation();
-      pushBtn.blur?.();
-      this.preserveScroll(bar, () => {
-        pushBtn.disabled = true;
-        pushBtn.classList.remove("state-fail", "state-pass");
-        pushBtn.textContent = "⏳ Push en cours...";
-      });
-      const proj = String(manager?.activeProject || "").trim();
-      const msg = { type: "GIT_PUSH", project: proj, remote: "origin", branch: "HEAD" };
-      this.sendRuntimeSafe(msg, (r) => this._handlePushResult(bar, pushBtn, manager, r), 68000);
-    });
-    return pushBtn;
+    return window.GmcGitPushUiHelper?.createPushButton(this, bar, manager) || null;
   }
 }
 

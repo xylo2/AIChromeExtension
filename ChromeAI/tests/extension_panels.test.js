@@ -13,16 +13,23 @@ test("TestOutputPanelManager streame, bascule synthèse/détail, affiche l'aper�
   const droppedFiles = [];
   const docListeners = {};
   const makeDomNode = (tag) => ({
-    tagName: tag, className: "", textContent: "", title: "", type: "", disabled: false, style: {}, scrollTop: 0, scrollHeight: 150, children: [], listeners: {}, removed: false,
+    tagName: tag, className: "", textContent: "", title: "", type: "",
+    disabled: false, style: {}, scrollTop: 0, scrollHeight: 150,
+    children: [], listeners: {}, removed: false,
     getBoundingClientRect: () => ({ left: 600, top: 200, width: 580, height: 240 }),
     querySelectorAll: () => [],
     append(...items) { this.children.push(...items); },
-    insertBefore(n, ref) { const i = this.children.indexOf(ref); if (i >= 0) this.children.splice(i, 0, n); else this.children.push(n); },
+    insertBefore(n, ref) {
+      const i = this.children.indexOf(ref);
+      if (i >= 0) this.children.splice(i, 0, n);
+      else this.children.push(n);
+    },
     addEventListener(ev, fn) { this.listeners[ev] = fn; },
     remove() { this.removed = true; }
   });
   const sandbox = {
-    window: { innerWidth: 1280, innerHeight: 800 }, navigator: { clipboard: { writeText: async () => {} } },
+    window: { innerWidth: 1280, innerHeight: 800 },
+    navigator: { clipboard: { writeText: async () => {} } },
     document: {
       createElement: makeDomNode, body: { appendChild(n) { appended.push(n); } },
       addEventListener(ev, fn) { docListeners[ev] = fn; },
@@ -61,7 +68,8 @@ test("ChatInjector.insertPrompt utilise focus({ preventScroll: true }) sans scro
   const scrollHistory = [];
   let focusOpts = null;
   const fakeTextarea = {
-    tagName: "TEXTAREA", value: "", selectionStart: 0, selectionEnd: 0, isConnected: true, disabled: false, readOnly: false,
+    tagName: "TEXTAREA", value: "", selectionStart: 0, selectionEnd: 0,
+    isConnected: true, disabled: false, readOnly: false,
     getBoundingClientRect: () => ({ width: 300, height: 40, top: 600 }),
     closest: () => null,
     focus(opts) { focusOpts = opts; },
@@ -87,15 +95,34 @@ test("ChatInjector.insertPrompt utilise focus({ preventScroll: true }) sans scro
 test("SvgPreviewManager préserve les animations SVG/CSS tout en bloquant scripts et onclick", () => {
   const appended = []; const downloaded = [];
   const makeNode = (tag) => ({
-    tagName: tag, nodeName: tag, className: "", textContent: "", src: "", alt: "", href: "", download: "", isConnected: true, style: {}, attrs: {}, children: [], listeners: {}, parentNode: null, parentElement: null, nextSibling: null,
+    tagName: tag, nodeName: tag, className: "", textContent: "", src: "", alt: "",
+    href: "", download: "", isConnected: true, style: {}, attrs: {}, children: [],
+    listeners: {}, parentNode: null, parentElement: null, nextSibling: null,
     classList: { add() {}, remove() {} },
-    setAttribute(k, v) { this.attrs[k] = v; }, getAttribute(k) { return this.attrs[k] || null; }, removeAttribute(k) { delete this.attrs[k]; },
-    querySelector(sel) { return sel === ".gmc-svg-standalone-dl" ? this.children.find((c) => String(c.className || "").includes("gmc-svg-standalone-dl")) || null : null; },
+    setAttribute(k, v) { this.attrs[k] = v; },
+    getAttribute(k) { return this.attrs[k] || null; },
+    removeAttribute(k) { delete this.attrs[k]; },
+    querySelector(sel) {
+      return sel === ".gmc-svg-standalone-dl"
+        ? this.children.find((c) => String(c.className || "").includes("gmc-svg-standalone-dl")) || null
+        : null;
+    },
     querySelectorAll(sel) { return sel === "button" ? this.children.filter((c) => c.tagName === "BUTTON") : []; },
     appendChild(item) { item.parentNode = this; item.parentElement = this; this.children.push(item); return item; },
-    insertBefore(item, ref) { item.parentNode = this; item.parentElement = this; const i = this.children.indexOf(ref); if (i >= 0) this.children.splice(i, 0, item); else this.children.push(item); return item; },
-    append(...items) { items.forEach((it) => this.appendChild(it)); }, addEventListener(ev, fn) { this.listeners[ev] = fn; },
-    click() { if (this.listeners.click) this.listeners.click({ stopPropagation() {} }); else downloaded.push({ href: this.href, download: this.download }); }, remove() {},
+    insertBefore(item, ref) {
+      item.parentNode = this; item.parentElement = this;
+      const i = this.children.indexOf(ref);
+      if (i >= 0) this.children.splice(i, 0, item);
+      else this.children.push(item);
+      return item;
+    },
+    append(...items) { items.forEach((it) => this.appendChild(it)); },
+    addEventListener(ev, fn) { this.listeners[ev] = fn; },
+    click() {
+      if (this.listeners.click) this.listeners.click({ stopPropagation() {} });
+      else downloaded.push({ href: this.href, download: this.download });
+    },
+    remove() {},
     getBoundingClientRect() { return { width: 200, height: 180 }; }
   });
   const parsedSvgMock = makeNode("svg");
@@ -129,23 +156,37 @@ test("SvgPreviewManager préserve les animations SVG/CSS tout en bloquant script
   assert.equal(parsedSvgMock.getAttribute("width"), "240");
 });
 test("CodeBlockManager garde un bouton Copier le reste après copie partielle d'un tour", async () => {
-  const scrolled = []; let removedKey = null; let savedJson = ""; let badgeTxt = ""; let calls = 0; const clickedLinks = []; let copiedBatch = "";
+  const scrolled = []; let removedKey = null; let savedJson = "";
+  let badgeTxt = ""; let calls = 0; const clickedLinks = []; let copiedBatch = "";
   const makeEl = (tag) => ({
-    tagName: tag, type: "", className: "", title: "", textContent: "", innerHTML: "", href: "", download: "",
-    isConnected: true, attrs: {}, dataset: {}, style: {}, children: [], listeners: {}, parentNode: null, parentElement: null,
+    tagName: tag, type: "", className: "", title: "", textContent: "",
+    innerHTML: "", href: "", download: "", isConnected: true,
+    attrs: {}, dataset: {}, style: {}, children: [], listeners: {},
+    parentNode: null, parentElement: null,
     get firstChild() { return this.children.at(0) || null; },
     removeChild(c) { this.children = this.children.filter((x) => x !== c); return c; },
-    classList: { set: new Set(), add(...cs) { cs.forEach((c) => this.set.add(c)); }, remove(...cs) { cs.forEach((c) => this.set.delete(c)); }, toggle(c, f) { f ? this.set.add(c) : this.set.delete(c); }, contains(c) { return this.set.has(c); } },
-    setAttribute(k, v) { this.attrs[k] = v; }, getAttribute(k) { return this.attrs[k] || null; }, removeAttribute(k) { delete this.attrs[k]; },
+    classList: {
+      set: new Set(),
+      add(...cs) { cs.forEach((c) => this.set.add(c)); },
+      remove(...cs) { cs.forEach((c) => this.set.delete(c)); },
+      toggle(c, f) { f ? this.set.add(c) : this.set.delete(c); },
+      contains(c) { return this.set.has(c); }
+    },
+    setAttribute(k, v) { this.attrs[k] = v; },
+    getAttribute(k) { return this.attrs[k] || null; },
+    removeAttribute(k) { delete this.attrs[k]; },
     querySelector() { return null; }, querySelectorAll: () => [],
     append(...items) { items.forEach((it) => { it.parentNode = this; it.parentElement = this; this.children.push(it); }); },
     appendChild(it) { it.parentNode = this; it.parentElement = this; this.children.push(it); return it; },
     insertBefore(it) { it.parentNode = this; it.parentElement = this; this.children.push(it); return it; },
-    addEventListener(ev, fn) { this.listeners[ev] = fn; }, click() { clickedLinks.push(this.download); }, remove() {}
+    addEventListener(ev, fn) { this.listeners[ev] = fn; },
+    click() { clickedLinks.push(this.download); }, remove() {}
   });
   const sandbox = {
-    window: { scrollBy(x, y) { scrolled.push({ x, y }); } }, globalThis: {}, Node: { ELEMENT_NODE: 1, TEXT_NODE: 3 },
-    Blob: class FakeBlob { constructor(parts) { this.parts = parts; } }, URL: { createObjectURL: () => "blob:test-svg", revokeObjectURL: () => {} },
+    window: { scrollBy(x, y) { scrolled.push({ x, y }); } },
+    globalThis: {}, Node: { ELEMENT_NODE: 1, TEXT_NODE: 3 },
+    Blob: class FakeBlob { constructor(parts) { this.parts = parts; } },
+    URL: { createObjectURL: () => "blob:test-svg", revokeObjectURL: () => {} },
     document: { createElement: makeEl, body: makeEl("BODY") }, setTimeout: () => {},
     navigator: { clipboard: { writeText: async (t) => { copiedBatch = t; } } },
     chrome: {
@@ -161,7 +202,15 @@ test("CodeBlockManager garde un bouton Copier le reste après copie partielle d'
     }
   };
   vm.createContext(sandbox);
-  for (const mod of ["spill_heuristics.js", "spill_detector.js", "file_attacher.js", "chat_injector.js", "git_commit_ui.js", "git_panel.js", "svg_sanitizer.js", "svg_preview.js", "block_verifier.js", "block_controls_ui.js", "block_ack_helper.js", "block_manager.js", "bg_native_helper.js", "bg_routes.js", "background.js"]) {
+  for (const mod of [
+    "spill_heuristics.js", "spill_detector.js", "file_attacher.js",
+    "chat_injector.js", "git_push_ui_helper.js", "git_commit_ui.js",
+    "git_scan_ui_helper.js", "git_panel.js", "svg_sanitizer.js",
+    "svg_preview.js", "block_verifier.js", "block_controls_ui.js",
+    "block_ack_helper.js", "block_purge_helper.js", "block_manager.js",
+    "bg_native_helper.js", "bg_routes.js", "bg_lifecycle_helper.js",
+    "background.js"
+  ]) {
     vm.runInContext(fs.readFileSync(path.join(EXTENSION_DIR, mod), "utf-8"), sandbox);
   }
   const spill = new sandbox.window.GmcSpillDetector();

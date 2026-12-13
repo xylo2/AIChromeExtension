@@ -32,7 +32,6 @@ test("WatcherPopupController configure les 4 champs actifs, réactive stopBtn en
     ["errText", "DIV"], ["dirText", "DIV"], ["lastText", "DIV"], ["badge", "SPAN"],
     ["activityLogBox", "DIV"], ["startBtn", "BUTTON"], ["stopBtn", "BUTTON"], ["saveDiagBtn", "BUTTON"]
   ]) makeEl(tag, id);
-
   const savedStorage = { customRootDir: "D:\\workspace", browserCloseTimeoutSec: 90, watchClipboardState: { running: false } };
   const sandbox = {
     window: { addEventListener() {} },
@@ -80,6 +79,7 @@ test("WatcherPopupController configure les 4 champs actifs, réactive stopBtn en
   vm.runInContext(fs.readFileSync(path.join(EXTENSION_DIR, "popup_view.js"), "utf-8"), sandbox);
   vm.runInContext(fs.readFileSync(path.join(EXTENSION_DIR, "popup.js"), "utf-8"), sandbox);
   vm.runInContext(fs.readFileSync(path.join(EXTENSION_DIR, "bg_routes.js"), "utf-8"), sandbox);
+  vm.runInContext(fs.readFileSync(path.join(EXTENSION_DIR, "bg_lifecycle_helper.js"), "utf-8"), sandbox);
   vm.runInContext(fs.readFileSync(path.join(EXTENSION_DIR, "background.js"), "utf-8"), sandbox);
   vm.runInContext(fs.readFileSync(path.join(EXTENSION_DIR, "content_events.js"), "utf-8"), sandbox);
   const popup = new sandbox.window.GmcPopupController();

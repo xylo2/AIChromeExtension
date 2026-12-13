@@ -30,7 +30,7 @@ test("CodeBlockManager active auto-Continue uniquement en Cycle ON et annule sur
     clearTimeout(id) { cleared.push(id); }, setInterval: () => 1, clearInterval() {}
   };
   vm.createContext(sandbox);
-  for (const mod of ["spill_heuristics.js", "spill_detector.js", "suite_banner.js", "suite_prompt_detector.js", "block_verifier.js", "turn_compactor.js", "block_manager.js"]) {
+  for (const mod of ["spill_heuristics.js", "spill_detector.js", "suite_banner.js", "suite_prompt_detector.js", "block_verifier.js", "turn_compactor.js", "block_purge_helper.js", "block_manager.js"]) {
     vm.runInContext(fs.readFileSync(path.join(EXTENSION_DIR, mod), "utf-8"), sandbox);
   }
   const spill = new sandbox.window.GmcSpillDetector();

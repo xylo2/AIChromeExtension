@@ -61,7 +61,7 @@ test("Workflow Git Diff -> Docs & Commit + pièce jointe contexte sur Générer 
     clearTimeout() {}
   };
   vm.createContext(sandbox);
-  for (const mod of ["spill_heuristics.js", "spill_detector.js", "prompt_templates.js", "git_panel.js", "composer_ui.js"]) {
+  for (const mod of ["spill_heuristics.js", "spill_detector.js", "prompt_templates.js", "git_scan_ui_helper.js", "git_panel.js", "composer_ui.js"]) {
     vm.runInContext(fs.readFileSync(path.join(EXTENSION_DIR, mod), "utf8"), sandbox);
   }
   const fakeChat = {
@@ -134,7 +134,7 @@ test("Lot D : scanJournalBlocks, bouton CI GitHub, bloc code commit et préfixe 
     }
   };
   vm.createContext(sandbox);
-  for (const mod of ["spill_detector.js", "prompt_templates.js", "git_commit_ui.js", "git_panel.js", "todo_panel.js"]) {
+  for (const mod of ["spill_detector.js", "prompt_templates.js", "git_push_ui_helper.js", "git_commit_ui.js", "git_scan_ui_helper.js", "git_panel.js", "todo_panel.js"]) {
     vm.runInContext(fs.readFileSync(path.join(EXTENSION_DIR, mod), "utf8"), sandbox);
   }
   const tplMgr = new sandbox.window.GmcPromptTemplatesManager();

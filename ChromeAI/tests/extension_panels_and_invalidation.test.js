@@ -14,7 +14,8 @@ test("En-têtes projet sur les popins, fermeture auto Export/Git (Diff seul vs C
   const sentPrompts = [];
   const makeNode = (tag = "DIV") => ({
     tagName: tag, className: "", textContent: "", title: "", type: "",
-    disabled: false, checked: false, dataset: {}, style: {}, children: [], listeners: {},
+    disabled: false, checked: false, dataset: {}, style: {},
+    children: [], listeners: {},
     get firstChild() { return this.children.at(0) || null; },
     removeChild(c) { this.children = this.children.filter((x) => x !== c); },
     classList: {
@@ -27,7 +28,10 @@ test("En-têtes projet sur les popins, fermeture auto Export/Git (Diff seul vs C
     append(...items) { this.children.push(...items); },
     appendChild(n) { this.children.push(n); return n; },
     addEventListener(ev, fn) { this.listeners[ev] = fn; },
-    remove() { const i = bodyChildren.indexOf(this); if (i >= 0) bodyChildren.splice(i, 1); }
+    remove() {
+      const i = bodyChildren.indexOf(this);
+      if (i >= 0) bodyChildren.splice(i, 1);
+    }
   });
 
   const sandbox = {
@@ -35,13 +39,20 @@ test("En-têtes projet sur les popins, fermeture auto Export/Git (Diff seul vs C
     require,
     __dirname: EXTENSION_DIR,
     Node: { ELEMENT_NODE: 1, TEXT_NODE: 3 },
-    document: { createElement: makeNode, createTextNode: (t) => ({ textContent: t }), body: { appendChild(n) { bodyChildren.push(n); } } },
+    document: {
+      createElement: makeNode,
+      createTextNode: (t) => ({ textContent: t }),
+      body: { appendChild(n) { bodyChildren.push(n); } }
+    },
     chrome: {
       runtime: {
         id: "ext-1",
         sendMessage(msg, cb) {
-          if (msg.type === "GIT_DIFF_SELECTED") cb({ ok: true, filename: "git_changes.diff.txt", content: "diff --git a/x b/x" });
-          else if (msg.type === "EXPORT_PREVIEW") cb({ ok: true, modes: {} });
+          if (msg.type === "GIT_DIFF_SELECTED") {
+            cb({ ok: true, filename: "git_changes.diff.txt", content: "diff --git a/x b/x" });
+          } else if (msg.type === "EXPORT_PREVIEW") {
+            cb({ ok: true, modes: {} });
+          }
         }
       },
       storage: { local: { set() {} } }
@@ -49,10 +60,21 @@ test("En-têtes projet sur les popins, fermeture auto Export/Git (Diff seul vs C
     setTimeout: () => 1, clearTimeout() {}
   };
   vm.createContext(sandbox);
-  for (const mod of ["spill_heuristics.js", "spill_detector.js", "panel_drag_helper.js", "prompt_templates.js", "export_menu.js", "git_panel.js", "todo_panel.js", "event_history_panel.js", "test_args_menu.js", "suite_banner.js", "suite_prompt_detector.js", "block_verifier.js"]) {
-    vm.runInContext(fs.readFileSync(path.join(EXTENSION_DIR, mod), "utf-8"), sandbox);
+  for (const mod of [
+    "spill_heuristics.js", "spill_detector.js", "panel_drag_helper.js",
+    "prompt_templates.js", "export_menu.js", "git_scan_ui_helper.js",
+    "git_panel.js", "todo_panel.js", "event_history_panel.js",
+    "test_args_menu.js", "suite_banner.js", "suite_prompt_detector.js",
+    "block_verifier.js"
+  ]) {
+    vm.runInContext(
+      fs.readFileSync(path.join(EXTENSION_DIR, mod), "utf-8"), sandbox
+    );
   }
-  const fakeChat = { dropFile() {}, insertPrompt(txt) { sentPrompts.push(txt); return true; } };
+  const fakeChat = {
+    dropFile() {},
+    insertPrompt(txt) { sentPrompts.push(txt); return true; }
+  };
   const expMenu = new sandbox.window.GmcExportMenuManager();
   let chosenMode = "";
   expMenu.toggle((m) => { chosenMode = m; }, [], "AudioTranscriber");
@@ -61,7 +83,9 @@ test("En-têtes projet sur les popins, fermeture auto Export/Git (Diff seul vs C
   assert.equal(chosenMode, "skeleton");
   assert.equal(expMenu.menuEl, null);
 
-  const gitMgr = new sandbox.window.GmcGitPanelManager(new sandbox.window.GmcSpillDetector(), fakeChat);
+  const gitMgr = new sandbox.window.GmcGitPanelManager(
+    new sandbox.window.GmcSpillDetector(), fakeChat
+  );
   gitMgr.open([{ status: "M", path: "app.py" }], "ContactsNormalizer");
   assert.ok(gitMgr.panelEl.children.at(0).textContent.includes("[ContactsNormalizer]"));
   const diffOnlyBtn = gitMgr.panelEl.children.at(2).children.at(1);
@@ -72,7 +96,9 @@ test("En-têtes projet sur les popins, fermeture auto Export/Git (Diff seul vs C
   assert.equal(gitMgr.panelEl, null);
   assert.ok(sentPrompts.at(-1).includes("ne génère pas de message de commit"));
   gitMgr.open([{ status: "M", path: "app.py" }], "ContactsNormalizer");
-  gitMgr.panelEl.children.at(2).children.at(2).listeners.click({ preventDefault() {}, stopPropagation() {} });
+  gitMgr.panelEl.children.at(2).children.at(2).listeners.click({
+    preventDefault() {}, stopPropagation() {}
+  });
   assert.equal(gitMgr.panelEl, null);
   assert.ok(sentPrompts.at(-1).includes("toute la documentation impactée"));
 
@@ -91,19 +117,27 @@ test("En-têtes projet sur les popins, fermeture auto Export/Git (Diff seul vs C
   assert.ok(argsMgr.menuEl.children.at(0).textContent.includes("[tools]"));
   argsMgr.close();
 
-  const verifier = new sandbox.window.GmcBlockVerificationHelper(fakeChat, new sandbox.window.GmcSpillDetector());
-  const turnNode = { querySelectorAll: () => [{ textContent: "Dites « Continue » pour recevoir la suite." }] };
+  const verifier = new sandbox.window.GmcBlockVerificationHelper(
+    fakeChat, new sandbox.window.GmcSpillDetector()
+  );
+  const turnNode = {
+    querySelectorAll: () => [{ textContent: "Dites « Continue » pour recevoir la suite." }]
+  };
   const blockEl = { tagName: "PRE", closest: () => turnNode };
   assert.equal(verifier.hasSuitePromptAfterBlock({ el: blockEl }), true);
 });
 test("Bouton 'git status et fermer' au vert, fermeture sur envoi échec, arrêt neutre et préservation des KO sur copie", async () => {
-  let watcherState = { running: true, hasRunTestsClip: true, activeProject: "tools", lastEvent: "[OK] app.py" };
+  let watcherState = {
+    running: true, hasRunTestsClip: true,
+    activeProject: "tools", lastEvent: "[OK] app.py"
+  };
   let resetBtnCalls = 0;
   let gitOpenedCalls = 0;
 
   const makeNode = (tag = "DIV") => ({
     tagName: tag, className: "", textContent: "", title: "", type: "",
-    disabled: false, style: {}, scrollTop: 0, scrollHeight: 100, children: [], listeners: {},
+    disabled: false, style: {}, scrollTop: 0, scrollHeight: 100,
+    children: [], listeners: {},
     classList: {
       set: new Set(),
       add(...cs) { cs.forEach((c) => this.set.add(c)); },
@@ -122,8 +156,13 @@ test("Bouton 'git status et fermer' au vert, fermeture sur envoi échec, arrêt 
     setTimeout: () => 1, clearTimeout() {}, setInterval: () => 1, clearInterval() {}
   };
   vm.createContext(sandbox);
-  for (const mod of ["panel_drag_helper.js", "test_panel.js", "test_args_menu.js", "test_actions_helper.js", "test_runner_launcher.js", "test_actions.js"]) {
-    vm.runInContext(fs.readFileSync(path.join(EXTENSION_DIR, mod), "utf-8"), sandbox);
+  for (const mod of [
+    "panel_drag_helper.js", "test_panel.js", "test_args_menu.js",
+    "test_actions_helper.js", "test_runner_launcher.js", "test_actions.js"
+  ]) {
+    vm.runInContext(
+      fs.readFileSync(path.join(EXTENSION_DIR, mod), "utf-8"), sandbox
+    );
   }
 
   const testsBtn = makeNode("BUTTON");

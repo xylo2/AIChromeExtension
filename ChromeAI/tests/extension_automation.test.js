@@ -71,12 +71,13 @@ test("Cycle automatique complet et Auto-fix", async () => {
   vm.createContext(sandbox);
   for (const mod of [
     "spill_heuristics.js", "spill_detector.js", "prompt_templates.js",
-    "git_panel.js", "event_history_panel.js", "test_panel.js",
-    "test_actions_helper.js", "test_runner_launcher.js", "test_actions.js",
-    "suite_banner.js", "block_verifier.js", "block_controls_ui.js",
-    "block_manager.js", "cycle_quota_helper.js", "cycle_directives.js",
-    "cycle_action_runner.js", "cycle_automation.js",
-    "content_automation.js", "build_package_runner.js", "content_events.js"
+    "git_scan_ui_helper.js", "git_panel.js", "event_history_panel.js",
+    "test_panel.js", "test_actions_helper.js", "test_runner_launcher.js",
+    "test_actions.js", "suite_banner.js", "block_verifier.js",
+    "block_controls_ui.js", "block_purge_helper.js", "block_manager.js",
+    "cycle_quota_helper.js", "cycle_directives.js", "cycle_action_runner.js",
+    "cycle_automation.js", "content_automation.js", "build_package_runner.js",
+    "content_events.js"
   ]) {
     const src = fs.readFileSync(path.join(EXTENSION_DIR, mod), "utf-8");
     vm.runInContext(src, sandbox);

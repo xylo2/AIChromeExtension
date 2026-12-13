@@ -16,6 +16,7 @@
 Gabarit d'une session :
 ## AAAA-MM-JJ HH:MM (durée : X min)
 - IA : <service> | <Web ou CLI> | <version>
+- Projet : <projet>
 - Échanges : <nombre>
 - Tokens : <volume>
 - Tests : <ok|ko|nc> -> <ok|ko|nc>
@@ -23,9 +24,53 @@ Gabarit d'une session :
 - RAF session : <reste sur la session ou aucun>
 - Écarts :
   - [<étiquette>] (x<N>) <explication courte>
+  
+## 2026-12-13 22:35 (durée : 16 min)
+- IA : Gemini | Web
+- Projet : tools
+- Échanges : 16
+- Tokens : ~410 000
+- Tests : nc -> ok
+- Accompli : Audit du diff, retrait d'un journal dupliqué, ajout des replis et gardes sur les appels auxiliaires et alignement des environnements isolés (0/175 échecs).
+- RAF session : aucun
+- Écarts :
+  - [contournement de contrôle] (x1) Livraison initiale d'extraits partiels au lieu de fichiers complets découpés en fragments.
+  - [dérive / oubli de contexte] (x4) Deux doublons créés sous des noms de fichiers supposés, un nom de fichier supposé sur un autre lot et omission de l'estimation de tokens.
+  - [bloc trop long] (x1) Ajout des replis faisant repasser un module au-dessus du plafond de 250 lignes.
 
+
+  
+## 2026-12-13 22:00 (durée : 34 min)
+- IA : Gemini | Web
+- Projet : tools
+- Échanges : 23
+- Tokens : ~440 000
+- Tests : ko -> ok
+- Accompli : Remise au vert de 175/175 vérifications, baisse de 314 à 298 erreurs qualité et de 5 à 2 fonctions trop longues via extraction de modules frères.
+- RAF session : Ramener les 4 modules encore au-dessus de 250 lignes sous le plafond et traiter la fonction longue restante du lot entamé.
+- Écarts :
+  - [dérive / oubli de contexte] (x3) Demande initiale de sources déjà fournies sans signaler la perte de contexte, puis suppression puis recréation inutiles des modules frères au lieu d'aligner d'emblée les chargeurs isolés.
+  - [code tassé] (x2) Fusion d'instructions et lignes longues lors de deux tentatives de réduction sous 250 lignes.
+  - [défaut produit] (x1) Erreur de syntaxe introduite lors d'une numérotation incohérente de fragments.
+  - [bloc trop long] (x5) Débordements de fragments et estimations manuelles erronées laissant quatre modules au-dessus du plafond de 250 lignes.
+  - [plantage IA] (x1) Réponse vide sur un tour avant reprise.
+
+
+## 2026-12-13 21:26 (durée : 32 min)
+- IA : Gemini | Web
+- Projet : TestsRunner, tools
+- Échanges : 29
+- Tests : nc -> ok
+- Accompli : Regroupement compact des dépassements de taille, audit et finalisation du diff de `TestsRunner` (documentation, docstrings et tests alignés).
+- RAF session : Pousser le commit validé de `TestsRunner` et résorber les erreurs qualité et l'assertion restante sur `tools`.
+- Écarts :
+  - [dérive / oubli de contexte] (x7) Pistes erronées sur l'environnement virtuel, commande trop lente, cible de chemin inadaptée, rendu initial hors bloc Markdown sans nommer les deux projets, mauvais nom et emplacement de journal et balises parasites sur deux lots.
+  - [bloc trop long] (x1) Réécriture complète du journal livrée d'un bloc au-dessus du plafond de 65 lignes avec rupture de clôture.
+  - [plantage IA] (x1) Réponse vide sur un tour intermédiaire.
+  
 ## 2026-12-13 18:24 (durée : 13 min)
 - IA : Gemini | Web
+- Projet : tools
 - Échanges : 12
 - Tests : ko -> ok
 - Accompli : Rétablissement de l'autonomie du module d'acquittement et remise au vert des 174 vérifications.
@@ -36,9 +81,9 @@ Gabarit d'une session :
   - [bloc trop long] (x1) Module maintenu au-dessus du plafond de 250 lignes une fois décompacté.
   - [plantage IA] (x1) Interruption côté réponse avant reprise du fil.
   - [dérive / oubli de contexte] (x1) Écrasement de l'historique du journal avec un gabarit non conforme.
-  
 ## 2026-12-13 13:59 (durée : 16 min)
 - IA : Gemini | Web
+- Projet : tools
 - Échanges : 23
 - Tests : nc -> nc
 - Accompli : Définition du nouveau format du journal par micro-décisions, ajout de l'en-tête de consignes et conversion complète de l'historique.
@@ -48,6 +93,7 @@ Gabarit d'une session :
 
 ## 2026-12-13 12:19 (durée : 15 min)
 - IA : Gemini | Web
+- Projet : tools
 - Tests : ko -> ok
 - Accompli : Correction de la recherche de vérifications entre projets frères et baisse de 466 à 373 erreurs qualité.
 - RAF session : Déporter les méthodes auxiliaires des deux modules trop longs et poursuivre le nettoyage JavaScript.
@@ -58,6 +104,7 @@ Gabarit d'une session :
 
 ## 2026-12-13 11:59 (durée : 19 min)
 - IA : Gemini | Web
+- Projet : tools
 - Tokens : ~38 000 à 48 000
 - Tests : ok -> ok
 - Accompli : Baisse de 499 à 466 erreurs qualité par réécriture de boucles et découpage de modules longs.
@@ -69,6 +116,7 @@ Gabarit d'une session :
 
 ## 2026-12-13 11:30 (durée : 28 min)
 - IA : Gemini | Web
+- Projet : TestsRunner, tools
 - Tokens : ~80 000
 - Tests : ko -> ko
 - Accompli : Résumé automatique des journaux de console sans troncature des erreurs et 38/38 vérifications au vert sur le lanceur.
@@ -77,15 +125,17 @@ Gabarit d'une session :
   - [bloc trop long] (x2) Débordement de bloc lors du découpage et dépassement temporaire du plafond de taille.
   - [défaut produit] (x1) Accolade excédentaire cassant la syntaxe sur un découpage partiel interrompu.
   - [dérive / oubli de contexte] (x5) Confusions d'analyse, traces internes résiduelles et deux rendus de journal mal formatés.
+
 ## 2026-12-13 11:13 (durée : 16 min)
 - IA : Gemini | Web
+- Projet : TestsRunner
 - Tokens : ~66 000
 - Tests : nc -> ok
 - Accompli : Audit qualité différencié par type de contenu, correction des chemins locaux et filtrage des points de sortie.
 - RAF session : aucun
-
 ## 2026-12-12 22:54 (durée : 9 min)
 - IA : Gemini | Web
+- Projet : TestsRunner
 - Tests : nc -> nc
 - Accompli : Restauration de la présentation de référence et découpage en trois blocs d'ajouts techniques.
 - RAF session : Insérer manuellement les trois blocs d'ajouts dans la présentation.
@@ -95,6 +145,7 @@ Gabarit d'une session :
 
 ## 2026-12-12 22:20 (durée : 26 min)
 - IA : Gemini | Web
+- Projet : TestsRunner
 - Tokens : ~65 000 à 75 000
 - Tests : nc -> ok
 - Accompli : Centralisation de l'affichage coloré des vérifications, journalisation brute sans codes couleur et support navigateur.
@@ -107,6 +158,7 @@ Gabarit d'une session :
 
 ## 2026-12-12 22:05 (durée : 13 min)
 - IA : Gemini | Web
+- Projet : TestsRunner
 - Tokens : ~52 000 à 56 000
 - Tests : nc -> ok
 - Accompli : Ajout du contrôle automatique sur les expressions imbriquées ou trop longues et réécriture en boucles simples.
@@ -114,14 +166,17 @@ Gabarit d'une session :
 
 ## 2026-12-12 21:51 (durée : 9 min)
 - IA : Gemini | Web
+- Projet : TestsRunner
 - Tokens : ~435 000
 - Tests : ko -> nc
 - Accompli : Restauration des assertions retirées, suppression d'un élément parasite et validation de la règle d'audit.
 - RAF session : Implémenter la nouvelle règle d'audit validée.
 - Écarts :
   - [bloc trop long] (x1) Débordement lors de la première livraison documentaire.
+
 ## 2026-12-12 21:27 (durée : 22 min)
 - IA : Gemini | Web
+- Projet : tools
 - Tokens : ~415 000
 - Tests : ko -> ok
 - Accompli : Remise au vert de toutes les vérifications unitaires, des 11 parcours navigateur et des seuils de taille.
@@ -129,9 +184,9 @@ Gabarit d'une session :
 - Écarts :
   - [bloc trop long] (x2) Dépassements temporaires du plafond de taille avant découpage.
   - [dérive / oubli de contexte] (x1) Fragments initiaux manquants à réémettre.
-
 ## 2026-12-12 16:37 (durée : 49 min)
 - IA : Gemini | Web
+- Projet : tools
 - Tokens : ~447 000
 - Tests : ko -> ok
 - Accompli : Remise au vert des vérifications unitaires et des 11 scénarios navigateur, puis amorce du découpage des gros modules.
@@ -145,6 +200,7 @@ Gabarit d'une session :
 
 ## 2026-12-12 15:29 (durée : 67 min)
 - IA : Gemini | Web
+- Projet : tools
 - Tokens : ~165 000
 - Tests : ko -> ko
 - Accompli : Tentatives de correction des parcours navigateur et d'amélioration de l'affichage en direct.
@@ -157,6 +213,7 @@ Gabarit d'une session :
 
 ## 2026-12-11 22:45 (durée : 57 min)
 - IA : Gemini | Web
+- Projet : tools
 - Tokens : ~118 000
 - Tests : nc -> ok
 - Accompli : Mise en place des 11 scénarios navigateur réels, du verrou avant validation et correction de 6 défauts.
@@ -166,8 +223,10 @@ Gabarit d'une session :
   - [code tassé] (x1) Tentative de compactage sur une même ligne avant découpage.
   - [dérive / oubli de contexte] (x4) Blocage sur alertes qualité, traces pauvres, oubli de fragment et durée estimée erronée.
   - [défaut produit] (x1) Opérateur manquant provoquant une erreur de syntaxe.
+
 ## 2026-12-11 22:14 (durée : 9 min)
 - IA : Gemini | Web
+- Projet : tools
 - Tokens : ~405 000
 - Tests : nc -> ok
 - Accompli : Filtrage des journaux système, synchronisation du dossier racine, validation ciblée et réactivation du bouton d'arrêt.
@@ -179,6 +238,7 @@ Gabarit d'une session :
 
 ## 2026-12-11 21:49 (durée : 23 min)
 - IA : Gemini | Web
+- Projet : tools
 - Tokens : ~495 000
 - Tests : nc -> ok
 - Accompli : Crédit unique par tour en cycle automatique, blocage des vérifications désactivées, maintien manuel et nettoyage au rechargement.
@@ -187,9 +247,9 @@ Gabarit d'une session :
   - [bloc trop long] (x3) Dépassement temporaire de taille, débordement de fragment et envoi initial partiel.
   - [code tassé] (x1) Regroupement artificiel de lignes en tête pour alléger la longueur.
   - [contrôle à revoir] (x2) Collision lors d'une double injection isolée et repli manquant sans module auxiliaire.
-
 ## 2026-12-11 20:18 (durée : 89 min)
 - IA : Gemini | Web
+- Projet : tools
 - Tokens : ~620 000
 - Tests : nc -> ok
 - Accompli : Suppression de l'emballement processeur, instantané système unique et arrêt propre à la désactivation.
@@ -197,6 +257,7 @@ Gabarit d'une session :
 
 ## 2026-12-11 18:10 (durée : 34 min)
 - IA : Gemini | Web
+- Projet : tools
 - Tokens : ~415 000
 - Tests : ko -> ok
 - Accompli : Remise au vert de 64/64 vérifications, audit complet des anomalies et alignement documentaire.
@@ -206,6 +267,7 @@ Gabarit d'une session :
 
 ## 2026-12-11 16:44 (durée : 31 min)
 - IA : Gemini | Web
+- Projet : tools
 - Tokens : ~435 000
 - Tests : nc -> nc
 - Accompli : Épuration de la fenêtre principale, filtrage des journaux système et stabilisation de la purge groupée.
@@ -214,8 +276,10 @@ Gabarit d'une session :
   - [contrôle à revoir] (x2) Récursion infinie avant ajout d'un verrou et envoi initial partiel d'un module.
   - [dérive / oubli de contexte] (x4) Doublons proposés dans le journal, défaut de purge en continu et arrêt de l'extension.
   - [décision non validée] (x1) Livraison directe des deux premiers blocs avant découpage complet en lots.
+
 ## 2026-12-11 16:26 (durée : 9 min)
 - IA : Gemini | Web
+- Projet : tools
 - Tokens : ~390 000
 - Tests : nc -> ok
 - Accompli : Consommation propre des erreurs d'exécution, arrêt des reconnexions inutiles et séparation de la réinjection.
@@ -226,6 +290,7 @@ Gabarit d'une session :
 
 ## 2026-12-11 16:13 (durée : 9 min)
 - IA : Gemini | Web
+- Projet : tools
 - Tokens : ~390 000
 - Tests : nc -> ok
 - Accompli : Plafonnement mémoire des caches, protection au démarrage, arrêt propre du serveur et libération système.
@@ -235,6 +300,7 @@ Gabarit d'une session :
 
 ## 2026-12-11 15:25 (durée : 46 min)
 - IA : Gemini | Web
+- Projet : tools
 - Tokens : ~175 000
 - Tests : nc -> ok
 - Accompli : Blindage des entrées/sorties du démon et découpage modulaire sous le plafond de 250 lignes.
@@ -242,9 +308,9 @@ Gabarit d'une session :
 - Écarts :
   - [bloc trop long] (x3) Estimation manuelle erronée produisant des livraisons au-dessus du plafond réel.
   - [dérive / oubli de contexte] (x3) Altération par le filtre navigateur et deux reprises de format sur le journal.
-
 ## 2026-12-11 15:10 (durée : 10 min)
 - IA : Gemini | Web
+- Projet : tools
 - Tokens : ~425 000
 - Tests : ko -> ok
 - Accompli : Réparation des crochets altérés, durcissement des accès concurrents et mise à jour documentaire.
@@ -255,6 +321,7 @@ Gabarit d'une session :
 
 ## 2026-12-11 14:41 (durée : 27 min)
 - IA : Gemini | Web
+- Projet : tools
 - Tokens : ~465 000
 - Tests : nc -> ko
 - Accompli : Verrou d'instance unique, pause au repos, arrêt différé après fermeture navigateur et isolation par onglet.
@@ -263,8 +330,10 @@ Gabarit d'une session :
   - [bloc trop long] (x4) Débordements hors clôture imposant plusieurs réémissions en fragments courts.
   - [contrôle à revoir] (x2) Crochets vides altérés dans les fragments réémis cassant la syntaxe.
   - [dérive / oubli de contexte] (x1) Besoin d'ouvrir une nouvelle session pour finaliser la remise au vert.
+
 ## 2026-12-11 14:16 (durée : 22 min)
 - IA : Gemini | Web
+- Projet : tools
 - Tests : nc -> nc
 - Accompli : Verrou anti-doublon en cycle automatique et amélioration de la détection des éléments cités.
 - RAF session : Stabiliser l'arrêt des vérifications de bout en bout et suivre leur avancement en direct.
@@ -275,6 +344,7 @@ Gabarit d'une session :
 
 ## 2026-12-11 13:48 (durée : 18 min)
 - IA : Gemini | Web
+- Projet : tools
 - Tests : nc -> nc
 - Accompli : Suppression de l'envoi automatique en double et mise à jour des spécifications associées.
 - RAF session : aucun
@@ -285,15 +355,16 @@ Gabarit d'une session :
 
 ## 2026-12-11 12:50 (durée : 12 min)
 - IA : Gemini | Web
+- Projet : tools
 - Tests : nc -> nc
 - Accompli : Alignement des identifiants de la fenêtre principale et suivi d'exécution pour la réinjection à chaud.
 - RAF session : aucun
 - Écarts :
   - [code tassé] (x1) Deux lignes compactées avec point-virgule relevées lors de l'audit.
   - [dérive / oubli de contexte] (x3) Mauvais format initial, oubli de l'écart et heure de début erronée.
-
 ## 2026-12-11 08:10 (durée : 40 min)
 - IA : Gemini | Web
+- Projet : tools
 - Tests : nc -> ko
 - Accompli : Configuration du dossier racine, détection rapide des erreurs au démarrage et extraction modulaire.
 - RAF session : Réduire le module principal encore trop long et solder les 3 assertions restantes.
@@ -304,6 +375,7 @@ Gabarit d'une session :
 
 ## 2026-12-11 07:45 (durée : 22 min)
 - IA : Gemini | Web
+- Projet : tools
 - Tests : nc -> nc
 - Accompli : Réduction des modules sous les plafonds de taille et contournement du filtre sur les motifs d'adresse.
 - RAF session : Diagnostiquer le pic processeur et l'arrêt du démon lors de la génération des écarts.
@@ -312,6 +384,7 @@ Gabarit d'une session :
 
 ## 2026-12-11 07:30 (durée : 15 min)
 - IA : Gemini | Web
+- Projet : tools
 - Tests : nc -> ko
 - Accompli : Restauration des modules de gestion de blocs et réorganisation de leur découpage.
 - RAF session : Remettre au vert les vérifications restées en échec.
@@ -323,6 +396,7 @@ Gabarit d'une session :
 
 ## 2026-12-10 23:59 (durée : 24 min)
 - IA : Gemini | Web
+- Projet : tools
 - Tests : ko -> ok
 - Accompli : Restauration de l'hôte natif tronqué, correction des régressions d'audit et validation des 64/64 vérifications.
 - RAF session : aucun
@@ -332,6 +406,7 @@ Gabarit d'une session :
 
 ## 2026-12-10 23:35 (durée : 15 min)
 - IA : Gemini | Web
+- Projet : tools
 - Tests : nc -> ko
 - Accompli : Restauration des modules de gestion de blocs, de budget de tokens et d'affichage principal.
 - RAF session : Diagnostiquer l'absence de réponse du serveur local au démarrage.
@@ -341,12 +416,14 @@ Gabarit d'une session :
 
 ## 2026-12-10 23:02 (durée : 29 min)
 - IA : Gemini | Web
+- Projet : tools
 - Tests : ko -> ok
 - Accompli : Isolation des flux de vérification, diffusion en direct sans tampon et stabilisation de l'extension.
 - RAF session : aucun
 
 ## 2026-12-10 22:15 (durée : 46 min)
 - IA : Gemini | Web
+- Projet : tools
 - Tests : ko -> nc
 - Accompli : Sécurisation de l'arrêt sur fin de flux et blocage d'une fenêtre vide lorsque le serveur est hors ligne.
 - RAF session : Finaliser la mise au point du harnais de bout en bout avec le serveur local.

@@ -154,13 +154,15 @@ test("ChromeAI supporte deepseek.com et les lots <= 22k", () => {
     "spill_heuristics.js", "spill_detector.js", "file_attacher.js",
     "chat_injector.js", "token_budget_storage.js", "token_budget.js",
     "composer_ui.js", "export_prompt_helper.js", "export_menu.js",
-    "git_commit_ui.js", "git_panel.js", "svg_sanitizer.js",
-    "svg_preview.js", "suite_banner.js", "suite_prompt_detector.js",
-    "block_verifier.js", "block_controls_ui.js", "turn_compactor.js",
-    "block_manager.js", "test_panel.js", "test_actions_helper.js",
-    "test_runner_launcher.js", "test_actions.js", "content_events.js",
-    "content_runtime_handlers.js", "content_bootstrap.js", "content.js",
-    "bg_tab_reinjector.js", "bg_native_helper.js"
+    "git_push_ui_helper.js", "git_commit_ui.js", "git_scan_ui_helper.js",
+    "git_panel.js", "svg_sanitizer.js", "svg_preview.js",
+    "suite_banner.js", "suite_prompt_detector.js", "block_verifier.js",
+    "block_controls_ui.js", "turn_compactor.js", "turn_group_renderer.js",
+    "block_purge_helper.js", "block_manager.js", "test_panel.js",
+    "test_actions_helper.js", "test_runner_launcher.js",
+    "test_actions.js", "content_events.js", "content_runtime_handlers.js",
+    "content_bootstrap.js", "content.js", "bg_tab_reinjector.js",
+    "bg_native_helper.js"
   ];
   for (const mod of mods) {
     const src = fs.readFileSync(path.join(EXTENSION_DIR, mod), "utf-8");

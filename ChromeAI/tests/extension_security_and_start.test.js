@@ -82,6 +82,7 @@ test("WatcherBackgroundService purge le jeton si l'hôte natif échoue au démar
     }
   };
   vm.createContext(sandbox);
+  vm.runInContext(fs.readFileSync(path.join(EXTENSION_DIR, "bg_lifecycle_helper.js"), "utf-8"), sandbox);
   vm.runInContext(fs.readFileSync(path.join(EXTENSION_DIR, "background.js"), "utf-8"), sandbox);
 
   const bg = new sandbox.globalThis.GmcBackgroundService();
@@ -123,6 +124,7 @@ test("WatcherBackgroundService absorbe 5 timeouts /status transitoires avant de 
     }
   };
   vm.createContext(sandbox);
+  vm.runInContext(fs.readFileSync(path.join(EXTENSION_DIR, "bg_lifecycle_helper.js"), "utf-8"), sandbox);
   vm.runInContext(fs.readFileSync(path.join(EXTENSION_DIR, "background.js"), "utf-8"), sandbox);
 
   const bg = new sandbox.globalThis.GmcBackgroundService();

@@ -13,16 +13,17 @@ const JS_MODULES = [
   "token_budget_storage.js", "token_budget.js", "panel_drag_helper.js",
   "prompt_templates.js", "composer_ui.js", "composer_buttons.js",
   "export_prompt_helper.js", "export_menu.js", "export_chunk_sender.js",
-  "git_commit_ui.js", "git_panel.js", "event_history_diff_ui.js",
-  "event_history_panel.js", "todo_panel.js", "test_panel.js",
-  "test_args_menu.js", "test_actions_helper.js",
-  "test_runner_launcher.js", "test_actions.js",
+  "git_push_ui_helper.js", "git_commit_ui.js", "git_scan_ui_helper.js",
+  "git_panel.js", "event_history_diff_ui.js", "event_history_panel.js",
+  "todo_panel.js", "test_panel.js", "test_args_menu.js",
+  "test_actions_helper.js", "test_runner_launcher.js", "test_actions.js",
   "build_package_runner.js", "svg_sanitizer.js", "svg_preview.js",
   "suite_banner.js", "suite_prompt_detector.js", "block_verifier.js",
   "block_header_helper.js", "block_controls_ui.js", "turn_compactor.js",
-  "turn_grouper.js", "block_ack_helper.js", "block_manager.js",
-  "file_request_parser.js", "file_request_detector.js",
-  "floating_bar_ui.js", "cycle_quota_helper.js", "cycle_directives.js",
+  "turn_group_renderer.js", "turn_grouper.js", "block_ack_helper.js",
+  "block_purge_helper.js", "block_manager.js", "file_request_parser.js",
+  "file_request_detector.js", "floating_bar_ui.js",
+  "cycle_quota_helper.js", "cycle_directives.js",
   "cycle_action_runner.js", "cycle_automation.js",
   "content_automation.js", "watcher_start_dialog.js",
   "content_events.js", "content_runtime_handlers.js",
@@ -44,7 +45,7 @@ test("manifest.json déclare les permissions et tous les modules", () => {
 test("chaque module respecte les règles d'affichage web", () => {
   const extra = [
     "bg_tab_reinjector.js", "bg_native_helper.js",
-    "bg_status_helper.js", "bg_routes.js",
+    "bg_status_helper.js", "bg_routes.js", "bg_lifecycle_helper.js",
     "background.js", "popup_view.js", "popup.js"
   ];
   const bt = String.fromCharCode(96).repeat(3);
@@ -159,12 +160,14 @@ test("SpillDetector, CodeBlockManager, GitPanel et Popup", async () => {
     "spill_heuristics.js", "spill_detector.js", "file_attacher_shield.js",
     "file_attacher.js", "chat_injector.js", "token_budget_storage.js",
     "token_budget.js", "prompt_templates.js", "export_prompt_helper.js",
-    "export_menu.js", "git_commit_ui.js", "git_panel.js", "suite_banner.js",
+    "export_menu.js", "git_push_ui_helper.js", "git_commit_ui.js",
+    "git_scan_ui_helper.js", "git_panel.js", "suite_banner.js",
     "suite_prompt_detector.js", "block_verifier.js", "block_header_helper.js",
-    "block_controls_ui.js", "turn_compactor.js", "turn_grouper.js",
-    "block_ack_helper.js", "block_manager.js", "cycle_quota_helper.js",
-    "cycle_directives.js", "cycle_action_runner.js", "cycle_automation.js",
-    "content_events.js", "popup_view.js", "popup.js"
+    "block_controls_ui.js", "turn_compactor.js", "turn_group_renderer.js",
+    "turn_grouper.js", "block_ack_helper.js", "block_purge_helper.js",
+    "block_manager.js", "cycle_quota_helper.js", "cycle_directives.js",
+    "cycle_action_runner.js", "cycle_automation.js", "content_events.js",
+    "popup_view.js", "popup.js"
   ]) {
     vm.runInContext(
       fs.readFileSync(path.join(EXTENSION_DIR, mod), "utf-8"), sandbox

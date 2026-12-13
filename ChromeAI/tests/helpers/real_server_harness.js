@@ -256,7 +256,13 @@ async function createIntegratedExtensionEnv(opts = {}) {
     }
   };
   vm.createContext(sandbox);
-  for (const bgMod of ["bg_native_helper.js", "bg_status_helper.js", "bg_routes.js", "background.js"]) {
+  for (const bgMod of [
+    "bg_native_helper.js",
+    "bg_status_helper.js",
+    "bg_routes.js",
+    "bg_lifecycle_helper.js",
+    "background.js"
+  ]) {
     vm.runInContext(fs.readFileSync(path.join(EXTENSION_DIR, bgMod), "utf8"), sandbox, { filename: bgMod });
   }
   sandbox.chrome.runtime.id = "e2e-ext-id";

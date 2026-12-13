@@ -34,7 +34,7 @@ test("SpillDetector, CodeBlockManager et FloatingBarUiHelper gèrent === DELETE_
     setTimeout: () => 1, clearTimeout() {}
   };
   vm.createContext(sandbox);
-  for (const mod of ["spill_heuristics.js", "spill_detector.js", "block_controls_ui.js", "block_ack_helper.js", "block_manager.js", "floating_bar_ui.js"]) {
+  for (const mod of ["spill_heuristics.js", "spill_detector.js", "block_controls_ui.js", "block_ack_helper.js", "block_purge_helper.js", "block_manager.js", "floating_bar_ui.js"]) {
     vm.runInContext(fs.readFileSync(path.join(EXTENSION_DIR, mod), "utf-8"), sandbox);
   }
 

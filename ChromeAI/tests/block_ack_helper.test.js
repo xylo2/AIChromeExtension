@@ -137,7 +137,7 @@ test("BlockAckHelper et CodeBlockManager transmettent en HTTP direct ou basculen
     clearTimeout
   };
   vm.createContext(sandbox);
-  for (const mod of ["spill_heuristics.js", "spill_detector.js", "block_controls_ui.js", "turn_grouper.js", "block_ack_helper.js", "block_manager.js"]) {
+  for (const mod of ["spill_heuristics.js", "spill_detector.js", "block_controls_ui.js", "turn_group_renderer.js", "turn_grouper.js", "block_ack_helper.js", "block_purge_helper.js", "block_manager.js"]) {
     vm.runInContext(fs.readFileSync(path.join(EXTENSION_DIR, mod), "utf8"), sandbox);
   }
   const AckHelper = sandbox.window.GmcBlockAckHelper;

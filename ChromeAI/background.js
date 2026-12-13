@@ -4,8 +4,11 @@
 /** Service Worker Manifest V3 pilotant watch_clipboard. */
 if (typeof importScripts === "function") {
   importScripts(
-    "bg_tab_reinjector.js", "bg_native_helper.js",
-    "bg_status_helper.js", "bg_routes.js"
+    "bg_tab_reinjector.js",
+    "bg_native_helper.js",
+    "bg_status_helper.js",
+    "bg_routes.js",
+    "bg_lifecycle_helper.js"
   );
 }
 
@@ -22,7 +25,8 @@ class WatcherBackgroundService {
     this.DEFAULT_TEST_RUNNER = "tools/run_tests_clip.py";
     const Native = globalThis.GmcBgNativeHelper;
     this.nativeHelper = Native
-      ? new Native(this.NATIVE_HOST_NAME, this.DEFAULT_ROOT_DIR) : null;
+      ? new Native(this.NATIVE_HOST_NAME, this.DEFAULT_ROOT_DIR)
+      : null;
     const Router = globalThis.GmcBgMessageRouter;
     this.router = Router ? new Router(this) : null;
     this.lastKnownSignature = "";
@@ -35,7 +39,9 @@ class WatcherBackgroundService {
   /** Déduit la racine du workspace depuis le chemin actif. */
   extractWorkspaceRoot(fullPath, runnerPath = "") {
     const helper = globalThis.GmcBgStatusHelper;
-    if (helper) return helper.extractWorkspaceRoot(fullPath, runnerPath);
+    if (helper) {
+      return helper.extractWorkspaceRoot(fullPath, runnerPath);
+    }
     return fullPath ? String(fullPath).replace(/[\\/]+$/, "") : null;
   }
 
@@ -47,18 +53,22 @@ class WatcherBackgroundService {
 
   /** Lit le sous-dossier projet sélectionné dans l'onglet. */
   async getActiveProject(explicitProject = null) {
-    if (typeof explicitProject === "string") return explicitProject.trim();
+    if (typeof explicitProject === "string") {
+      return explicitProject.trim();
+    }
     const saved = await chrome.storage.local.get("activeWorkspaceProject");
     return (saved.activeWorkspaceProject || "").trim();
   }
-
   /** Ajoute le paramètre ?project=... à une URL locale. */
   appendProjectQuery(endpoint, project) {
     const clean = (project || "").trim();
-    if (!clean) return endpoint;
+    if (!clean) {
+      return endpoint;
+    }
     const sep = endpoint.includes("?") ? "&" : "?";
     return endpoint + sep + "project=" + encodeURIComponent(clean);
   }
+
   /** Diffuse le nouvel état aux onglets IA supportés. */
   async broadcastStateToTabs(state) {
     try {
@@ -68,7 +78,9 @@ class WatcherBackgroundService {
       const msg = { type: "WATCHER_STATE_CHANGED", state };
       const tabs = await chrome.tabs.query({ url: [...gUrls, dsApex, dsSub] });
       for (const tab of tabs) {
-        if (tab.id) chrome.tabs.sendMessage(tab.id, msg).catch(() => {});
+        if (tab.id) {
+          chrome.tabs.sendMessage(tab.id, msg).catch(() => {});
+        }
       }
     } catch (_err) {
       // Onglets inactifs ignorés volontairement.
@@ -94,7 +106,11 @@ class WatcherBackgroundService {
   /** Réinitialise l'état persistant à OFF au démarrage. */
   async resetColdStartState() {
     const cold = {
-      running: false, targetDir: null, activeProject: "", pid: null, checkedAt: ""
+      running: false,
+      targetDir: null,
+      activeProject: "",
+      pid: null,
+      checkedAt: ""
     };
     this.lastKnownSignature = "";
     this.consecutiveStatusFailures = this.MAX_CONSECUTIVE_STATUS_FAILURES;
@@ -104,7 +120,6 @@ class WatcherBackgroundService {
     await chrome.storage?.local?.set?.({ watchClipboardState: cold });
     await this.broadcastStateToTabs(cold);
   }
-
   /** Applique les données /status à l'état local. */
   async applyRemoteStatusData(state, data, activeProject) {
     const helper = globalThis.GmcBgStatusHelper;
@@ -128,7 +143,11 @@ class WatcherBackgroundService {
     const next = this.consecutiveStatusFailures + 1;
     if (this.lastOnlineState && next < this.MAX_CONSECUTIVE_STATUS_FAILURES) {
       this.consecutiveStatusFailures = next;
-      return { ...this.lastOnlineState, activeProject, checkedAt: state.checkedAt };
+      return {
+        ...this.lastOnlineState,
+        activeProject,
+        checkedAt: state.checkedAt
+      };
     }
     this.consecutiveStatusFailures = this.MAX_CONSECUTIVE_STATUS_FAILURES;
     this.lastOnlineState = null;
@@ -154,7 +173,6 @@ class WatcherBackgroundService {
       state.running = false;
     }
   }
-
   /** Vérifie /status, persiste l'état et notifie les onglets. */
   async checkStatus(forceBroadcast = false, explicitProject = null) {
     if (this.isChecking && explicitProject === null) {
@@ -162,26 +180,38 @@ class WatcherBackgroundService {
       return saved.watchClipboardState || { running: false };
     }
     this.isChecking = true;
-    const keys = ["savedTestRunner", "watcherApiToken", "activeWorkspaceProject"];
+    const keys = [
+      "savedTestRunner",
+      "watcherApiToken",
+      "activeWorkspaceProject"
+    ];
     const prefs = await chrome.storage.local.get(keys);
     const runner = (prefs.savedTestRunner || "").trim();
     const project = typeof explicitProject === "string"
-      ? explicitProject.trim() : (prefs.activeWorkspaceProject || "").trim();
+      ? explicitProject.trim()
+      : (prefs.activeWorkspaceProject || "").trim();
     const h = globalThis.GmcBgStatusHelper;
     const fallback = {
-      running: false, targetDir: null, activeProject: project,
+      running: false,
+      targetDir: null,
+      activeProject: project,
       checkedAt: new Date().toLocaleTimeString()
     };
     let state = h
-      ? h.createDefaultState(project, runner, this.DEFAULT_TEST_RUNNER) : fallback;
+      ? h.createDefaultState(project, runner, this.DEFAULT_TEST_RUNNER)
+      : fallback;
     try {
-      await this.fetchRemoteStatus(state, runner, project, prefs.watcherApiToken || "");
+      const tok = prefs.watcherApiToken || "";
+      await this.fetchRemoteStatus(state, runner, project, tok);
     } finally {
       this.isChecking = false;
     }
     state = this.resolveGracefulStatus(state, project);
-    if (state.running && !this.isStopping) this.nativeHelper?.ensureLifecyclePort?.();
-    else this.nativeHelper?.closeLifecyclePort?.();
+    if (state.running && !this.isStopping) {
+      this.nativeHelper?.ensureLifecyclePort?.();
+    } else {
+      this.nativeHelper?.closeLifecyclePort?.();
+    }
     const sig = h ? h.computeSignature(state) : String(state.running);
     if (explicitProject === null) {
       await chrome.storage.local.set({ watchClipboardState: state });
@@ -199,7 +229,7 @@ class WatcherBackgroundService {
     const deadline = Date.now() + maxWaitMs;
     let state = await this.checkStatus(true);
     while (state.running !== expectedRunning && Date.now() < deadline) {
-      await new Promise((r) => setTimeout(r, 250));
+      await new Promise((resolve) => setTimeout(resolve, 250));
       state = await this.checkStatus(true);
     }
     return state;
@@ -208,16 +238,24 @@ class WatcherBackgroundService {
   /** Démarre watch_clipboard via Native Messaging. */
   startWatcher(targetDir, extraArgs, browserCloseTimeoutSec = null) {
     if (!this.nativeHelper) {
-      return Promise.resolve({ ok: false, error: "Assistant natif indisponible." });
+      const error = "Assistant natif indisponible.";
+      return Promise.resolve({ ok: false, error });
     }
     if (typeof this.nativeHelper.startWatcherFlow === "function") {
       return this.nativeHelper.startWatcherFlow(
-        this, targetDir, extraArgs, browserCloseTimeoutSec
+        this,
+        targetDir,
+        extraArgs,
+        browserCloseTimeoutSec
       );
     }
     return new Promise((resolve) => {
       this.nativeHelper.sendStartNativeMessage(
-        String(targetDir || "."), extraArgs, "", resolve, browserCloseTimeoutSec
+        String(targetDir || "."),
+        extraArgs,
+        "",
+        resolve,
+        browserCloseTimeoutSec
       );
     });
   }
@@ -233,44 +271,18 @@ class WatcherBackgroundService {
 
   /** Délègue le routage des messages au routeur dédié. */
   handleMessage(message, sendResponse) {
-    return this.router ? this.router.handleMessage(message, sendResponse) : false;
+    if (!this.router) {
+      return false;
+    }
+    return this.router.handleMessage(message, sendResponse);
   }
 
   /** Démarre les boucles de scrutin et écouteurs du worker. */
   start() {
-    /** Force une vérification immédiate du statut watcher. */
-    const refresh = () => this.checkStatus(true);
-    /** Réinitialise l'état au démarrage et réinjecte si besoin. */
-    const boot = (reinject = false) => {
-      this.resetColdStartState().then(refresh);
-      chrome.alarms.create(this.ALARM_NAME, { periodInMinutes: 0.5 });
-      if (reinject) this.nativeHelper?.reinjectContentScripts();
-    };
-    setInterval(() => this.checkStatus(), this.FAST_POLL_INTERVAL_MS);
-    chrome.alarms.create(this.ALARM_NAME, { periodInMinutes: 0.5 });
-    refresh();
-    chrome.runtime.onConnect?.addListener((port) => {
-      if (port?.name === "gmc-keepalive") {
-        port.onDisconnect?.addListener?.(() => void chrome.runtime?.lastError);
-      }
-    });
-    chrome.runtime.onInstalled.addListener(() => boot(true));
-    chrome.runtime.onStartup.addListener(() => boot(false));
-    chrome.alarms.onAlarm.addListener((a) => {
-      if (a.name === this.ALARM_NAME) refresh();
-    });
-    chrome.tabs.onActivated.addListener(refresh);
-    chrome.tabs.onUpdated?.addListener((_id, info) => {
-      if (info.status === "complete") refresh();
-    });
-    chrome.windows.onFocusChanged.addListener((wid) => {
-      if (wid !== chrome.windows.WINDOW_ID_NONE) refresh();
-    });
-    chrome.runtime.onMessage.addListener(
-      (msg, _sender, sendResponse) => this.handleMessage(msg, sendResponse)
-    );
+    globalThis.GmcBgLifecycleHelper?.start(this);
   }
 }
+
 globalThis.GmcBackgroundService = WatcherBackgroundService;
 if (typeof chrome !== "undefined" && chrome.runtime?.id) {
   new WatcherBackgroundService().start();
