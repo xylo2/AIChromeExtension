@@ -25,6 +25,23 @@ Gabarit d'une session :
 - Écarts :
   - [<étiquette>] (x<N>) <explication courte>
   
+## 2026-12-13 23:17 (durée : 31 min)
+- IA : Gemini | Web
+- Projet : ProjectExporter
+- Échanges : 22
+- Tokens : ~75 000
+- Tests : ok -> nc
+- Accompli : Ajout des options de mode et de filtrage depuis un journal, inclusion du script principal quand il appartient au projet exporté, aide d'usage du lanceur externe et scission en deux modules dédiés sans erreur qualité.
+- RAF session : Déplacer le lanceur externe à la racine du workspace, corriger la clôture finale de la documentation, vérifier la découverte de la suite de vérifications et valider le filtrage sur le journal cible.
+- Écarts :
+  - [dérive / oubli de contexte] (x7) Réponse initiale hors sujet sur l'export commercial, oubli de la règle d'auto-exclusion, mauvais préfixe de workspace provoquant des blocages et un doublon hors projet, deux explications confuses reprises par l'utilisateur et hypothèse erronée sur l'altération automatique d'adresses.
+  - [contournement de contrôle] (x1) Livraison initiale d'extraits partiels au lieu de fichiers complets.
+  - [bloc trop long] (x5) Livraisons trop volumineuses provoquant des débordements avant usage de fragments, puis dépassements des plafonds de 50 lignes par fonction et 250 lignes par module.
+  - [défaut produit] (x3) Code livré hors bloc cassant l'indentation et la syntaxe, en-têtes placés hors clôture et clôture finale manquante en fin de documentation.
+  - [plantage IA] (x2) Deux réponses vides consécutives avant reprise du fil.
+  - [code tassé] (x1) Repli artificiel d'appels et de conditions sur une même ligne pour réduire le nombre de lignes.
+
+  
 ## 2026-12-13 22:54 (durée : 20 min)
 - IA : Gemini | Web
 - Projet : TestsRunner
