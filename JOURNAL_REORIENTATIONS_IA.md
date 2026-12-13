@@ -25,6 +25,19 @@ Gabarit d'une session :
 - Écarts :
   - [<étiquette>] (x<N>) <explication courte>
   
+## 2026-12-13 23:53 (durée : 20 min)
+- IA : Gemini | Web
+- Projet : TestsRunner, tools
+- Échanges : 28
+- Tokens : ~95 000
+- Tests : nc -> ko (TestsRunner : ok, tools : ko)
+- Accompli : Révision condensée des consignes IA (seuils 35/50 et règle de bloc brut), ajout du contournement de réémission dans la doc outillage, passage du seuil JS de 120 à 88 caractères avec docs alignées et 45/45 vérifications au vert sur le lanceur (0 erreur qualité).
+- RAF session : Renommer le fichier assemblé en consignes partagées, ajouter la puce miroir dans l'en-tête du journal, corriger l'assertion en échec sur l'aperçu d'export (107/108) et résorber les erreurs qualité JS mises au jour par le seuil à 88 caractères.
+- Écarts :
+  - [plantage IA] (x7) Réponses vides successives lors de la génération directe du fichier d'instructions complet avant découpage court sous un nom temporaire.
+  - [dérive / oubli de contexte] (x1) Nombre d'échanges et volume de tokens demandés à l'utilisateur alors qu'ils étaient estimables depuis le fil.
+
+  
 ## 2026-12-13 23:17 (durée : 31 min)
 - IA : Gemini | Web
 - Projet : ProjectExporter
