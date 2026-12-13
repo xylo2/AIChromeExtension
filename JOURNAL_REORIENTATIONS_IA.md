@@ -25,6 +25,21 @@ Gabarit d'une session :
 - Écarts :
   - [<étiquette>] (x<N>) <explication courte>
   
+## 2026-12-13 22:54 (durée : 20 min)
+- IA : Gemini | Web
+- Projet : TestsRunner
+- Échanges : 18
+- Tokens : ~95 000
+- Tests : ok -> ok
+- Accompli : Ajout du bilan synthétique par étape et par dossier sans bruit brut, distinction visuelle entre erreurs et warnings de taille et validation de 45/45 vérifications.
+- RAF session : Pousser le commit validé et relancer la suite complète sur le projet secondaire.
+- Écarts :
+  - [bloc trop long] (x4) Fragment dépassant 65 lignes, fonction de bilan au-dessus de 50 lignes et module principal au-dessus de 250 lignes avant extraction.
+  - [code tassé] (x1) Affectations et paramètres regroupés sur une même ligne lors d'un redécoupage.
+  - [défaut produit] (x3) Erreur d'indentation à l'assemblage, fin de module omise cassant l'import et suppression involontaire du garde-fou sur l'absence de test exécuté.
+  - [dérive / oubli de contexte] (x3) Formulation peu claire sur deux questions, oubli initial d'alignement de deux sous-titres dans la documentation et état initial des tests noté à tort comme `ko` avant correction par l'utilisateur.
+
+  
 ## 2026-12-13 22:35 (durée : 16 min)
 - IA : Gemini | Web
 - Projet : tools
