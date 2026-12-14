@@ -49,6 +49,7 @@ class GmcBgRouteFiles {
         ),
     };
   }
+
   /** Resynchronise le jeton API depuis l'hôte natif sur décalage. */
   static async resyncApiToken(router, currentToken) {
     const helper = router.svc.nativeHelper;
@@ -66,7 +67,6 @@ class GmcBgRouteFiles {
     }
     return nativeTok;
   }
-
   /** Exécute une requête HTTP locale avec resynchronisation sur HTTP 401. */
   static async fetchWithTokenFallback(router, url, options, apiToken) {
     /** Envoie la requête HTTP munie du jeton fourni. */
@@ -132,7 +132,7 @@ class GmcBgRouteFiles {
         router.postJson(
           "/process-clipboard",
           { text: String(message.text || "") },
-          6000,
+          20000,
           "Assemblage direct KO."
         ),
       RESET_FILE_EVENT: () =>

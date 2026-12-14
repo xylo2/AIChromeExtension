@@ -39,8 +39,6 @@ def resolve_browser_close_timeout(config: Any) -> float:
         except ValueError:
             pass
     return max(0.0, float(getattr(config, "browser_close_timeout_sec", 60.0)))
-
-
 def should_exit_with_browser(watcher: Any) -> bool:
     """Arrête le démon si lancé par l'extension et fermé."""
     if os.environ.get("WATCH_CLIPBOARD_AUTO_EXIT") == "0":
@@ -68,6 +66,8 @@ def should_exit_with_browser(watcher: Any) -> bool:
         watcher._browser_missing_since = now
         return False
     return (now - watcher._browser_missing_since) >= timeout_sec
+
+
 def process_clipboard_snapshot(
     watcher: Any, current: str, last_seen: str, saved_user_clip: str
 ) -> tuple[str, str]:
@@ -82,8 +82,8 @@ def process_clipboard_snapshot(
     prev_seq = int(getattr(watcher.assembler, "processed_seq", 0))
     try:
         updated = watcher.assembler.process_text(current)
-    except (OSError, UnicodeDecodeError) as exc:
-        err_msg = f"Erreur disque assemblage : {exc}"
+    except Exception as exc:
+        err_msg = f"Erreur assemblage presse-papiers : {exc}"
         GLOBAL_ACTIVITY_LOG.record("ERR", err_msg)
         SyntaxChecker._safe_print(f"[ERREUR DISQUE] {err_msg}")
         return current, saved_user_clip
@@ -99,4 +99,8 @@ def process_clipboard_snapshot(
         summary = ", ".join(hdrs[-delta:]) or "bloc(s)"
         SyntaxChecker._safe_print(f"--> Bloc(s) : {summary}\n")
         return safe_clip, safe_clip
+    if current != last_seen:
+        last_ev = str(getattr(watcher.assembler, "last_event", "") or "")
+        detail = last_ev or "aucun bloc valide extrait"
+        GLOBAL_ACTIVITY_LOG.record("ERR", f"Presse-papiers ignoré : {detail}")
     return current, saved_user_clip

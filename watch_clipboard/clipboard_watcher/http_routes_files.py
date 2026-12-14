@@ -3,6 +3,7 @@
 """Routes HTTP POST dédiées aux fichiers, verrous, TODO et presse-papiers."""
 
 from typing import Any, Dict, List
+from clipboard_watcher.activity_log import GLOBAL_ACTIVITY_LOG
 from clipboard_watcher.export_api import ProjectExportRunner
 from clipboard_watcher.file_request_resolver import (
     RequestedFilesResolver,
@@ -88,19 +89,28 @@ def _handle_resolve_requested(handler: Any) -> None:
     )
     handler._send_json(200, res)
 
-
 def _handle_process_clipboard(handler: Any) -> None:
     """Assemble directement un texte contenant des balises FILE."""
     raw_text: str = str(handler._read_json_body().get("text", ""))
     asm = handler.assembler_ref
-    updated: int = (
-        asm.process_text(raw_text) if asm is not None and raw_text else 0
-    )
+    updated: int = 0
+    err_detail: str = ""
+    if asm is not None and raw_text:
+        try:
+            updated = asm.process_text(raw_text)
+        except Exception as exc:
+            err_detail = str(exc)
+            GLOBAL_ACTIVITY_LOG.record("ERR", f"HTTP assemblage : {exc}")
+    if raw_text and updated == 0 and not err_detail:
+        last_ev = str(getattr(asm, "last_event", "") or "")
+        err_detail = last_ev or "Aucun bloc valide assemblé (updated=0)."
+        GLOBAL_ACTIVITY_LOG.record("ERR", f"Assemblage direct ignoré : {err_detail}")
     handler._send_json(
         200,
         {
             "ok": True,
             "updated": updated,
+            "error": err_detail,
             "last_event": getattr(asm, "last_event", None),
             "recent_events": list(getattr(asm, "recent_events", [])),
             "processed_headers": list(
@@ -112,6 +122,7 @@ def _handle_process_clipboard(handler: Any) -> None:
             "processed_seq": int(getattr(asm, "processed_seq", 0)),
         },
     )
+
 def handle_post_file_event(handler: Any, path: str) -> bool:
     """Traite TODO, résolution de fichiers, presse-papiers et reset."""
     if handle_restore_or_lock(handler, path):

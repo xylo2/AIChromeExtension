@@ -267,7 +267,6 @@ class FloatingBarUiHelper {
     }
     return { floatingBar, serviceRow, projectRow, testsRow, domRow, els };
   }
-
   /** Attache les boutons rapides près du compositeur. */
   static attachQuickButtons(composerUi, els) {
     /** Instancie un bouton rapide dans le groupe compositeur. */
@@ -306,6 +305,7 @@ class FloatingBarUiHelper {
       "Insérer une excuse"
     );
   }
+
   /** Met à jour les options du sélecteur déroulant de projets. */
   static renderProjectOptions(selectEl, projects, activeProj) {
     const cleanActive = String(activeProj || "").trim();
@@ -348,7 +348,6 @@ class FloatingBarUiHelper {
       document.body.appendChild(floatingBar);
     }
   }
-
   /** Synchronise la visibilité des boutons, badges et rangées. */
   static syncBarVisibility(ctx) {
     const {
@@ -407,38 +406,29 @@ class FloatingBarUiHelper {
         els.budgetPill.title = b.title;
       }
     }
+    const hasGit = watcherState.hasGit !== false;
+    const hasTodo = watcherState.hasTodo !== false;
+    const hasExp = watcherState.hasExporter !== false;
+    const hasTests = watcherState.hasRunTestsClip !== false;
     const unpurgedCount = running ? blockManager.getUnpurgedCount() : 0;
-    els.purgeBtn.style.display = running && unpurgedCount > 0
-      ? "inline-flex"
-      : "none";
+    els.purgeBtn.style.display = running && unpurgedCount > 0 ? "inline-flex" : "none";
     els.autoSyntaxBtn.style.display = running ? "inline-flex" : "none";
     els.autoTestBtn.style.display = running ? "inline-flex" : "none";
-    const showCommit = running && watcherState.hasGit && canRequestCommitMsg;
-    els.commitMsgBtn.style.display = showCommit ? "inline-flex" : "none";
-    els.gitBtn.style.display = running && watcherState.hasGit
-      ? "inline-flex"
-      : "none";
-    els.buildBtn.style.display = running && watcherState.hasBuildPackage
-      ? "inline-flex"
-      : "none";
+    els.commitMsgBtn.style.display = running && hasGit && canRequestCommitMsg ? "inline-flex" : "none";
+    els.gitBtn.style.display = running && hasGit ? "inline-flex" : "none";
+    els.buildBtn.style.display = running && watcherState.hasBuildPackage ? "inline-flex" : "none";
     els.newChatBtn.style.display = running ? "inline-flex" : "none";
-    els.todoBtn.style.display = running && watcherState.hasTodo
-      ? "inline-flex"
-      : "none";
-    if (!running || !watcherState.hasTodo) todoPanel?.close();
-    els.exportBtn.style.display = running && watcherState.hasExporter
-      ? "inline-flex"
-      : "none";
-    els.testsBtn.style.display = running && watcherState.hasRunTestsClip
-      ? "inline-flex"
-      : "none";
+    els.todoBtn.style.display = running && hasTodo ? "inline-flex" : "none";
+    if (!running || !hasTodo) todoPanel?.close();
+    els.exportBtn.style.display = running && hasExp ? "inline-flex" : "none";
+    els.testsBtn.style.display = running && hasTests ? "inline-flex" : "none";
     const wasOfflineBtn = running
       && !testActions.panel.isRunning
       && els.testsBtn.textContent === "❌ Watcher hors ligne";
     if (wasOfflineBtn) testActions.resetTestsButton?.();
     const hasTestLog = testActions.panel.fullReport
       || testActions.panel.isRunning;
-    els.testLogBtn.style.display = running && watcherState.hasRunTestsClip && hasTestLog
+    els.testLogBtn.style.display = running && hasTests && hasTestLog
       ? "inline-flex"
       : "none";
     const hasBuildLog = eventsCtrl?.buildPanel?.fullReport

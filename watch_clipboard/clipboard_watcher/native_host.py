@@ -79,6 +79,9 @@ class NativeMessagingHost:
             native_dir, "watch_clipboard_stderr.log"
         )
         self.lock_file_path: str = os.path.join(
+            self.work_dir, ".watch_clipboard", "watcher_18765.lock"
+        )
+        self.legacy_lock_path: str = os.path.join(
             native_dir, "watcher_18765.lock"
         )
 
@@ -104,9 +107,10 @@ class NativeMessagingHost:
         """Vérifie si un démon actif détient le verrou ou répond."""
         if is_instance_locked(self.lock_file_path):
             return True
+        if is_instance_locked(self.legacy_lock_path):
+            return True
         tok: str = self._load_session_token()
-        return probe_healthy_watcher(port, [tok] if tok else [])
-
+        return probe_healthy_watcher(port, [tok] if tok else [], timeout_sec=5.0)
     def _stop_existing_instance(self, port: int = 18765) -> None:
         """Arrête proprement toute instance précédente sur le port local."""
         tok: str = self._load_session_token()
@@ -122,6 +126,7 @@ class NativeMessagingHost:
             target_dir=target_dir,
             extra_args=extra_args,
         )
+
     def list_workspace_folders(self, root_dir: str) -> Dict[str, Any]:
         """Liste les sous-dossiers projets présents sous root_dir."""
         base: str = os.path.abspath(root_dir.strip() or self.work_dir)

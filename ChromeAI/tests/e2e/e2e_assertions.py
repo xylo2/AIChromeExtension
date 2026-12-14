@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Copyright (C) 2026 Utilisateur_A
-"""Assertions et diagnostics détaillés des 11 scénarios E2E Chromium pour ChromeAI."""
+"""Assertions et diagnostics détaillés des scénarios E2E Chromium pour ChromeAI."""
 
 from pathlib import Path
 from typing import Any, Callable, Dict, List
@@ -42,7 +42,6 @@ def _run_step(page: Any, step_name: str, console_errors: List[str], fn: Callable
     except Exception as exc:
         diag = _collect_dom_diagnostics(page, console_errors)
         raise AssertionError(f"[ÉCHEC {step_name}] {exc}{diag}") from exc
-
 def assert_blocks_spill_and_file_req(page: Any, state: Dict[str, Any]) -> None:
     """Scénarios 1-3 : barre flottante, regroupement, débordement rouge et fichiers cités."""
     page.bring_to_front()
@@ -65,6 +64,7 @@ def assert_blocks_spill_and_file_req(page: Any, state: Dict[str, Any]) -> None:
     page.wait_for_timeout(250)
     if not state["resolved_requests"]:
         raise AssertionError("Bouton '📎 Joindre' cliqué sans appel POST /resolve-requested-files.")
+
 def assert_cycle_and_dom_purge(page: Any, state: Dict[str, Any]) -> None:
     """Scénario 4 : Cycle ON, copie/purge DOM et insertion Continue."""
     page.locator(".gmc-auto-test-btn").click()
@@ -85,17 +85,131 @@ def assert_cycle_and_dom_purge(page: Any, state: Dict[str, Any]) -> None:
     test_panel = page.locator(".gmc-test-output-panel")
     if test_panel.count() > 0:
         test_panel.locator(".gmc-git-btn-close").click()
+def _inject_ai_turn(page: Any, files_spec: List[tuple[str, str]], tag_kind: str = "FILE") -> None:
+    """Injecte dynamiquement un nouveau tour IA contenant N blocs de code dans main."""
+    page.evaluate(
+        """([specs, kind]) => {
+            const main = document.querySelector('main');
+            const turn = document.createElement('div');
+            turn.className = 'ds-markdown';
+            for (const [hdr, body] of specs) {
+                const card = document.createElement('div');
+                card.className = 'code-card';
+                const blk = document.createElement('div');
+                blk.className = 'md-code-block';
+                const pre = document.createElement('pre');
+                pre.textContent = kind === 'DELETE_FILE'
+                    ? `=== DELETE_FILE: ${hdr} ===\\n=== END_FILE ===`
+                    : `=== ${kind}: ${hdr} ===\\n${body}\\n=== END_FILE ===`;
+                blk.appendChild(pre);
+                card.appendChild(blk);
+                turn.appendChild(card);
+            }
+            main.appendChild(turn);
+        }""",
+        [[[h, b] for h, b in files_spec], tag_kind],
+    )
 
+def _inject_sandwich_turn(page: Any) -> None:
+    """Injecte un tour contenant un bloc débordé rouge entre deux blocs sains."""
+    page.evaluate("""() => {
+        const main = document.querySelector('main');
+        const turn = document.createElement('div');
+        turn.className = 'ds-markdown';
+        const mkCard = (txt, spillTxt = '') => {
+            const card = document.createElement('div');
+            card.className = 'code-card';
+            const blk = document.createElement('div');
+            blk.className = 'md-code-block';
+            const pre = document.createElement('pre');
+            pre.textContent = txt;
+            blk.appendChild(pre);
+            card.appendChild(blk);
+            if (spillTxt) {
+                const p = document.createElement('p');
+                p.textContent = spillTxt;
+                card.appendChild(p);
+            }
+            return card;
+        };
+        turn.appendChild(mkCard('=== FILE: tools/e2e_sw_top.py ===\\nTOP = 1\\n=== END_FILE ==='));
+        turn.appendChild(mkCard('=== FILE: tools/e2e_sw_red.py ===\\nMID_A = 10', 'MID_B = 20\\n=== END_FILE ==='));
+        turn.appendChild(mkCard('=== FILE: tools/e2e_sw_bot.py ===\\nBOT = 2\\n=== END_FILE ==='));
+        main.appendChild(turn);
+    }""")
+
+def assert_sandwich_spill_and_delete(page: Any, ws: Path) -> None:
+    """Scénario 17 : bloc rouge débordé entre deux blocs sains + suppression groupée."""
+    _inject_sandwich_turn(page)
+    page.wait_for_function("() => document.querySelectorAll('.gmc-row-spilled').length >= 2", timeout=6000)
+    page.locator(".gmc-header-batch-btn:not([disabled])").last.click()
+    page.wait_for_function("() => document.querySelectorAll(\"pre[data-gmc-purged='true']\").length >= 13", timeout=6000)
+    red_f = ws / "tools" / "e2e_sw_red.py"
+    if not red_f.is_file() or "MID_B = 20" not in red_f.read_text(encoding="utf-8"):
+        raise AssertionError(f"Bloc rouge sandwich mal assemblé sur disque : {red_f}")
+    specs = [("tools/e2e_sw_top.py", ""), ("tools/e2e_sw_red.py", ""), ("tools/e2e_sw_bot.py", "")]
+    _inject_ai_turn(page, specs, tag_kind="DELETE_FILE")
+    page.locator(".gmc-header-batch-btn:not([disabled])").last.click()
+    page.wait_for_function("() => document.querySelectorAll(\"pre[data-gmc-purged='true']\").length >= 16", timeout=6000)
+    if red_f.exists():
+        raise AssertionError(f"Suppression groupée DELETE_FILE non appliquée : {red_f}")
+def assert_multi_batch_and_native_copy(page: Any, state: Dict[str, Any]) -> None:
+    """Scénarios 12-17 : lot de 5 fichiers, 1/3..3/3, bloc sandwich et rejet tracé."""
+    ws = Path(state["workspace_dir"])
+    batch5 = [(f"tools/e2e_multi_{i}.py", f"IDX = {i}") for i in range(1, 6)]
+    _inject_ai_turn(page, batch5)
+    page.wait_for_function(
+        "() => document.querySelectorAll('.gmc-header-batch-btn:not([disabled])').length >= 1",
+        timeout=6000,
+    )
+    page.locator(".gmc-header-batch-btn:not([disabled])").last.click()
+    page.wait_for_function(
+        "() => document.querySelectorAll(\"pre[data-gmc-purged='true']\").length >= 7",
+        timeout=6000,
+    )
+    for i in range(1, 6):
+        f_path = ws / "tools" / f"e2e_multi_{i}.py"
+        if not f_path.is_file() or f"IDX = {i}" not in f_path.read_text(encoding="utf-8"):
+            raise AssertionError(f"Fichier du lot de 5 non écrit sur disque : {f_path}")
+
+    parts3 = [
+        ("tools/e2e_three_parts.py | 1/3", "A = 1"),
+        ("tools/e2e_three_parts.py | 2/3", "B = 2"),
+        ("tools/e2e_three_parts.py | 3/3", "C = 3"),
+    ]
+    _inject_ai_turn(page, parts3, tag_kind="FILE_PART")
+    btn_parts = page.locator(".gmc-header-batch-btn:not([disabled])").last
+    btn_parts.wait_for(timeout=6000)
+    btn_parts.click()
+    page.wait_for_function(
+        "() => document.querySelectorAll(\"pre[data-gmc-purged='true']\").length >= 10",
+        timeout=6000,
+    )
+    merged_f = ws / "tools" / "e2e_three_parts.py"
+    if not merged_f.is_file() or "C = 3" not in merged_f.read_text(encoding="utf-8"):
+        raise AssertionError(f"Assemblage 1/3..3/3 non écrit sur disque : {merged_f}")
+
+    assert_sandwich_spill_and_delete(page, ws)
+
+    _inject_ai_turn(page, [("../outside_forbidden.py", "BAD = 1")])
+    btn_bad = page.locator(".gmc-header-batch-btn:not([disabled])").last
+    btn_bad.wait_for(timeout=6000)
+    btn_bad.click()
+    page.wait_for_function(
+        "() => !Array.from(document.querySelectorAll('.gmc-header-batch-btn')).at(-1)?.disabled",
+        timeout=6000,
+    )
 def assert_history_and_git_panels(page: Any, state: Dict[str, Any]) -> None:
     """Scénarios 5-7 : popin suivi + verrou 🔒, panneau Git Diff et Commit."""
     page.locator(".gmc-global-event-pill").click()
     hist_panel = page.locator(".gmc-event-history-panel")
     hist_panel.wait_for(timeout=5000)
-    hist_panel.locator(".gmc-event-action-btn").last.click()
+    hist_panel.locator("button:has-text('🔒')").first.click()
     page.wait_for_timeout(250)
     if not state["locked_files"]:
         raise AssertionError("Verrouillage manuel 🔒 depuis Suivi d'assemblage non déclenché.")
-    hist_panel.locator(".gmc-git-panel-actions button").last.click()
+    if hist_panel.count() > 0:
+        hist_panel.locator(".gmc-git-panel-actions button").last.click()
 
     page.locator(".gmc-git-btn").click()
     diff_btn = page.locator(".gmc-git-panel .gmc-git-panel-actions .gmc-git-btn-verify").last
@@ -124,7 +238,6 @@ def assert_todo_export_queue_and_popup(ctx: Any, page: Any, state: Dict[str, Any
     if not state["saved_todos"]:
         raise AssertionError("Sauvegarde TODO.md (POST /todo-file) non déclenchée.")
     todo_panel.locator(".gmc-git-panel-actions button").last.click()
-
     page.locator(".gmc-export-btn").click()
     exp_panel = page.locator(".gmc-export-menu-panel")
     exp_panel.wait_for(timeout=5000)
@@ -156,14 +269,21 @@ def assert_todo_export_queue_and_popup(ctx: Any, page: Any, state: Dict[str, Any
     badge.wait_for(timeout=5000)
     if "Actif" not in (badge.text_content() or ""):
         raise AssertionError(f"État popup inattendu : {badge.text_content()}")
+    log_res = popup_page.evaluate(
+        "() => new Promise((r) => chrome.runtime.sendMessage({ type: 'GET_ACTIVITY_LOG' }, r))"
+    )
+    entries_txt = " | ".join(str(e.get("message", "")) for e in (log_res or {}).get("entries", []))
+    if "outside_forbidden.py" not in entries_txt:
+        raise AssertionError(f"Rejet non journalisé dans la popup : {entries_txt}")
 
 def run_all_e2e_assertions(ctx: Any, page: Any, state: Dict[str, Any]) -> None:
-    """Enchaîne les 11 scénarios E2E avec capture console et diagnostic complet en cas d'échec."""
+    """Enchaîne les 17 scénarios E2E avec capture console et diagnostic complet en cas d'échec."""
     console_errors: List[str] = []
     page.on("pageerror", lambda err: console_errors.append(f"PAGEERROR: {err}"))
     page.on("console", lambda msg: console_errors.append(f"CONSOLE[{msg.type}]: {msg.text}") if msg.type == "error" else None)
     page.set_default_timeout(7000)
     _run_step(page, "Scénarios 1-3 (Blocs, débordement, fichiers cités)", console_errors, lambda: assert_blocks_spill_and_file_req(page, state))
     _run_step(page, "Scénario 4 (Cycle ON, purge DOM, Continue)", console_errors, lambda: assert_cycle_and_dom_purge(page, state))
+    _run_step(page, "Scénarios 12-17 (Lot 5 fichiers, 1/3..3/3, sandwich rouge et rejet tracé)", console_errors, lambda: assert_multi_batch_and_native_copy(page, state))
     _run_step(page, "Scénarios 5-7 (Suivi verrou 🔒, Git Diff, Commit)", console_errors, lambda: assert_history_and_git_panels(page, state))
     _run_step(page, "Scénarios 8-11 (TODO, Export, File d'attente, Popup)", console_errors, lambda: assert_todo_export_queue_and_popup(ctx, page, state))

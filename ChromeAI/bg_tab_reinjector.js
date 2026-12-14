@@ -8,6 +8,10 @@
 class GmcBgTabReinjector {
   /** Retourne la liste ordonnée des scripts de l'extension. */
   static getContentScriptsList() {
+    if (typeof chrome !== "undefined" && chrome.runtime?.getManifest) {
+      const jsList = chrome.runtime.getManifest()?.content_scripts?.[0]?.js;
+      if (Array.isArray(jsList) && jsList.length > 0) return jsList;
+    }
     return [
       "spill_heuristics.js", "spill_detector.js",
       "prompt_queue_ui.js", "file_attacher_shield.js",
@@ -16,7 +20,8 @@ class GmcBgTabReinjector {
       "panel_drag_helper.js", "prompt_templates.js",
       "composer_ui.js", "composer_buttons.js",
       "export_prompt_helper.js", "export_menu.js",
-      "export_chunk_sender.js", "git_commit_ui.js",
+      "export_chunk_sender.js", "git_push_ui_helper.js",
+      "git_commit_ui.js", "git_scan_ui_helper.js",
       "git_panel.js", "event_history_diff_ui.js",
       "event_history_panel.js", "todo_panel.js",
       "test_panel.js", "test_args_menu.js",
@@ -25,9 +30,10 @@ class GmcBgTabReinjector {
       "svg_sanitizer.js", "svg_preview.js",
       "suite_banner.js", "suite_prompt_detector.js",
       "block_verifier.js", "block_header_helper.js",
-      "block_controls_ui.js", "turn_compactor.js",
-      "turn_grouper.js", "block_scan_helper.js",
-      "block_ack_helper.js", "block_manager.js",
+      "block_controls_render.js", "block_controls_ui.js",
+      "turn_compactor.js", "turn_group_renderer.js",
+      "turn_grouper.js", "block_ack_helper.js",
+      "block_purge_helper.js", "block_manager.js",
       "file_request_parser.js", "file_request_detector.js",
       "floating_bar_ui.js", "cycle_quota_helper.js",
       "cycle_directives.js", "cycle_action_runner.js",
@@ -43,6 +49,7 @@ class GmcBgTabReinjector {
     const runtimeId = hasChrome ? String(chrome.runtime?.id || "") : "";
     const probe = await chrome.scripting.executeScript({
       target: { tabId },
+      world: "ISOLATED",
       args: [runtimeId],
       func: (expectedId) => {
         const sameLive = window.__gmcInitialized === true
@@ -69,6 +76,7 @@ class GmcBgTabReinjector {
     if (mode === "entry_only") {
       await chrome.scripting.executeScript({
         target: { tabId },
+        world: "ISOLATED",
         files: ["content.js"]
       });
       return;
@@ -79,6 +87,7 @@ class GmcBgTabReinjector {
     });
     await chrome.scripting.executeScript({
       target: { tabId },
+      world: "ISOLATED",
       files: scripts
     });
   }

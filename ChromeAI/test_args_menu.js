@@ -21,6 +21,27 @@ class TestArgsMenuManager {
     }
   }
 
+  /** Retourne la description métier précise d'une option CLI de TestsRunner. */
+  describeOption(spec) {
+    const rawHelp = String(spec?.help || "").trim();
+    const key = String(spec?.name || "").trim().toLowerCase().replace(/-/g, "_");
+    const known = {
+      no_clipboard: "Ne copie pas le rapport dans le presse-papiers (verrouillé, obligatoire navigateur).",
+      fix: "Tente de corriger automatiquement le formatage et la syntaxe avant les tests.",
+      audit_only: "Exécute uniquement l'audit qualité (tailles, SPDX, docstrings) sans les tests.",
+      skip_audit: "Ignore l'audit qualité et exécute uniquement la suite de tests.",
+      e2e: "Inclut les tests navigateur Chromium (Playwright) s'ils sont disponibles.",
+      e2e_strict: "Exige les tests E2E Chromium et échoue si Playwright ou l'écran manque.",
+      failed_tests: "Relance uniquement les tests en échec sélectionnés.",
+      report_file: "Chemin du fichier texte où enregistrer le rapport complet des tests.",
+      coverage_file: "Chemin du fichier de sortie pour le rapport détaillé de couverture.",
+      coverage_pct_file: "Chemin du fichier recevant uniquement le pourcentage global de couverture.",
+      console_log_file: "Chemin du fichier journalisant la sortie console brute du lanceur.",
+    };
+    if (known[key]) return known[key];
+    return rawHelp && rawHelp.toLowerCase() !== key ? rawHelp : (spec?.name || "");
+  }
+
   /** Analyse une valeur JSON ou liste de tests KO et retourne un tableau nettoyé. */
   parseFailedTestsList(rawVal) {
     if (Array.isArray(rawVal)) return rawVal.map((x) => String(x || "").trim()).filter(Boolean);
@@ -33,7 +54,6 @@ class TestArgsMenuManager {
       return [];
     }
   }
-
   /** Extrait un libellé court lisible depuis un identifiant unittest complet. */
   formatTestDisplayName(fullId) {
     const clean = String(fullId || "").trim();
@@ -48,6 +68,7 @@ class TestArgsMenuManager {
     const flags = Array.isArray(spec?.flags) ? spec.flags : [spec?.flag];
     return spec?.name === "no_clipboard" || flags.includes("--no-clipboard");
   }
+
   /** Construit le tableau plat d'arguments CLI à partir de l'état des contrôles. */
   collectSelectedArgs() {
     const argv = [];
@@ -107,7 +128,7 @@ class TestArgsMenuManager {
     const top = document.createElement("span");
     top.className = "gmc-git-item-path";
     const lbl = (spec.flags || [spec.flag || spec.name]).filter(Boolean).join(", ");
-    top.textContent = spec.help ? `${lbl} — ${spec.help}` : lbl;
+    top.textContent = `${lbl} — ${this.describeOption(spec)}`;
     box.appendChild(top);
     const checkboxes = [];
     for (const testId of failedList) {
@@ -145,50 +166,49 @@ class TestArgsMenuManager {
       if (failedList.length > 0) return this.buildFailedTestsControl(spec, failedList, hasOverride);
     }
     const isLockedNoClip = this.isLockedNoClipboardSpec(spec);
+    const fullDesc = this.describeOption(spec);
     const row = document.createElement("label");
     row.className = "gmc-git-item-row";
+    row.title = fullDesc;
     row.style.flexDirection = (spec.kind === "bool" || isLockedNoClip) ? "row" : "column";
     row.style.alignItems = (spec.kind === "bool" || isLockedNoClip) ? "center" : "stretch";
     const inputEl = document.createElement("input");
     if (spec.kind === "bool" || isLockedNoClip) {
       inputEl.type = "checkbox";
       inputEl.checked = isLockedNoClip ? true : (hasOverride ? Boolean(overridesMap[spec.name]) : (hasSaved ? Boolean(savedMap[spec.name]) : Boolean(spec.default)));
-      if (isLockedNoClip) {
-        inputEl.disabled = true;
-        row.title = "Option obligatoire depuis le navigateur (évite d'écraser le presse-papiers)";
-      }
+      if (isLockedNoClip) inputEl.disabled = true;
       const code = document.createElement("span");
       code.className = "gmc-git-status-code";
       code.textContent = (spec.flags || [spec.flag]).filter(Boolean).join(", ");
       const desc = document.createElement("span");
       desc.className = "gmc-git-item-path";
-      const baseHelp = spec.help || spec.name;
-      desc.textContent = isLockedNoClip ? `${baseHelp} (obligatoire navigateur)` : baseHelp;
+      desc.style.whiteSpace = "normal";
+      desc.textContent = fullDesc;
       row.append(inputEl, code, desc);
     } else {
       inputEl.type = "text";
       inputEl.value = rawVal === null || rawVal === undefined ? "" : String(rawVal);
-      inputEl.placeholder = spec.help || spec.name;
+      inputEl.placeholder = fullDesc;
       const top = document.createElement("span");
       top.className = "gmc-git-item-path";
+      top.style.whiteSpace = "normal";
       const lbl = (spec.flags || [spec.flag || spec.name]).filter(Boolean).join(", ");
-      top.textContent = spec.help ? `${lbl} — ${spec.help}` : lbl;
+      top.textContent = fullDesc ? `${lbl} — ${fullDesc}` : lbl;
       row.append(top, inputEl);
     }
     this.controls.push({ spec, inputEl, isTransient: hasOverride });
     return row;
   }
-
   /** Ajuste la hauteur maximale de la popin selon l'écran et le nombre d'options. */
   applyAdaptiveHeight(panel, listEl, specs, overridesMap = {}) {
     const viewH = (typeof window !== "undefined" && Number(window.innerHeight) > 0)
       ? Number(window.innerHeight) : 800;
     const maxAvail = Math.max(240, viewH - 96);
     const failedCount = this.parseFailedTestsList(overridesMap?.failed_tests).length;
-    const estimatedRowsPx = specs.reduce((acc, s) => acc + (s.kind === "bool" ? 34 : 58), 0) + (failedCount * 30);
-    const idealHeight = Math.min(maxAvail, Math.max(190, estimatedRowsPx + 105));
+    const estimatedRowsPx = specs.reduce((acc, s) => acc + (s.kind === "bool" ? 44 : 64), 0) + (failedCount * 30);
+    const idealHeight = Math.min(maxAvail, Math.max(210, estimatedRowsPx + 110));
     panel.style.maxHeight = `${idealHeight}px`;
-    listEl.style.maxHeight = `${Math.max(110, idealHeight - 92)}px`;
+    listEl.style.maxHeight = `${Math.max(120, idealHeight - 92)}px`;
   }
 
   /** Affiche la liste déplaçable des options du script et ferme au lancement. */

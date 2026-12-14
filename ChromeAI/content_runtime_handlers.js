@@ -49,7 +49,6 @@ class ContentRuntimeHandlersHelper {
       els
     };
   }
-
   /** Synchronise la visibilité principale de la barre flottante. */
   static syncBarState(cfg, st, running) {
     if (cfg.uiHelper) {
@@ -80,6 +79,7 @@ class ContentRuntimeHandlersHelper {
       ? "inline-flex"
       : "none";
   }
+
   /** Met à jour les modules dépendants de l'état actif ou hors ligne. */
   static syncDependentWidgets(cfg, st, running, curProj, budgetLvl) {
     if (running) {
@@ -108,7 +108,6 @@ class ContentRuntimeHandlersHelper {
     cfg.setGuidedActionId(guided ? guided.id : "");
     cfg.els.guidedBtn.style.display = guided ? "inline-flex" : "none";
   }
-
   /** Déclenche le scan initial et la synchronisation projets au démarrage. */
   static scanIfNeeded(cfg, wasOff) {
     const cur = cfg.getWatcherState();
@@ -119,6 +118,25 @@ class ContentRuntimeHandlersHelper {
       cfg.scanAll(true);
       setTimeout(() => cfg.scanAll(true), 800);
     }
+  }
+
+  /** Fusionne un état global en préservant les capacités du projet épinglé. */
+  static mergePinnedProjectState(prev, incoming, pinned) {
+    const keepFlags = Boolean(prev?.running && incoming?.running);
+    if (!keepFlags) {
+      return { ...prev, ...incoming, activeProject: pinned };
+    }
+    return {
+      ...prev,
+      ...incoming,
+      activeProject: pinned,
+      hasGit: prev.hasGit,
+      hasTodo: prev.hasTodo,
+      hasRunTestsClip: prev.hasRunTestsClip,
+      hasBuildPackage: prev.hasBuildPackage,
+      hasExporter: prev.hasExporter,
+      testRunnerPath: prev.testRunnerPath
+    };
   }
 
   /** Installe updateIndicators, scanAll et applyStateScopedToTab. */
@@ -167,7 +185,10 @@ class ContentRuntimeHandlersHelper {
       const pinned = cfg.readTabProject();
       const incProj = String(incoming.activeProject || "").trim();
       if (pinned !== null && incProj !== pinned) {
-        cfg.setWatcherState({ ...prev, ...incoming, activeProject: pinned });
+        const merged = ContentRuntimeHandlersHelper.mergePinnedProjectState(
+          prev, incoming, pinned
+        );
+        cfg.setWatcherState(merged);
         ContentRuntimeHandlersHelper.scanIfNeeded(cfg, wasOff);
         cfg.getRefreshState?.()?.();
         return;

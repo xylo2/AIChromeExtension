@@ -152,6 +152,7 @@ class GmcBgMessageRouter {
     }
     return { ok: true, entries: this.bgLog };
   }
+
   /** Enregistre la configuration active dans chrome.storage.local. */
   async saveDiagConfig(msg) {
     if (globalThis.GmcBgRouteActions) {
@@ -198,6 +199,10 @@ class GmcBgMessageRouter {
       STOP_WATCHER: () => {
         this.pushLocalEvent("STOP", "Arrêt demandé");
         return this.svc.stopWatcher();
+      },
+      LOG_LOCAL_EVENT: async () => {
+        this.pushLocalEvent(message.category || "ERR", message.message || "");
+        return { ok: true };
       },
       GET_ACTIVITY_LOG: () => this.fetchActivityLog(
         Boolean(message.clear), Boolean(message.systemOnly)

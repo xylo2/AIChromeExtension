@@ -48,7 +48,6 @@ class BlockAckHelper {
     }
     return out;
   }
-
   /** Résout la liste de blocs actifs après re-render DOM éventuel. */
   static resolveLiveTargets(targets, mgr) {
     const h = BlockAckHelper.scanHelper();
@@ -62,6 +61,7 @@ class BlockAckHelper {
       ) || it;
     });
   }
+
   /** Extrait le code complet d'un bloc avec débordement et en-tête. */
   static extractSingleItemCode(item, mgr) {
     const h = BlockAckHelper.scanHelper();
@@ -85,7 +85,7 @@ class BlockAckHelper {
     return out;
   }
 
-  /** Parcourt les balises <pre> et enregistre les nouveaux blocs. */
+  /** Parcourt les balises pre et enregistre les nouveaux blocs. */
   static scanDocumentBlocks(mgr, preExisting = false) {
     const h = BlockAckHelper.scanHelper();
     if (h) return h.scanDocumentBlocks(mgr, preExisting);
@@ -114,7 +114,6 @@ class BlockAckHelper {
     mgr.groupTurnBlocks();
     mgr.refreshAllBlockControls();
   }
-
   /** Extrait le code combiné d'un bloc seul ou d'un groupe de tour. */
   static extractCombinedCode(item, mgr) {
     const members = Array.isArray(item?.groupItems) && item.groupItems.length > 1
@@ -123,6 +122,7 @@ class BlockAckHelper {
       .map((m) => BlockAckHelper.extractSingleItemCode(m, mgr))
       .filter(Boolean).join("\n\n");
   }
+
   /** Envoie un message au service worker en gérant lastError. */
   static sendRuntimeMessage(payload) {
     return new Promise((resolve) => {
@@ -137,6 +137,18 @@ class BlockAckHelper {
       } catch (_err) {
         resolve(null);
       }
+    });
+  }
+
+  /** Journalise un échec d'assemblage dans le Service Worker et la console. */
+  static reportAckFailure(reason, expected = []) {
+    const scope = expected.slice(0, 3).join(", ");
+    const detail = scope ? `${reason} [${scope}]` : reason;
+    if (typeof console !== "undefined" && console.warn) {
+      console.warn("[ChromeAI] Échec copie/purge :", detail);
+    }
+    BlockAckHelper.sendRuntimeMessage({
+      type: "LOG_LOCAL_EVENT", category: "ERR", message: detail,
     });
   }
 
@@ -165,7 +177,6 @@ class BlockAckHelper {
       delete el.dataset[key];
     }
   }
-
   /** Met à jour l'état d'attente visuelle d'un bloc suivi. */
   static syncSingleTargetPending(item, statusMsg = "") {
     if (!item) return;
@@ -181,6 +192,7 @@ class BlockAckHelper {
       BlockAckHelper.setPendingLabel(lbl, "origTxt", statusMsg, true);
     }
   }
+
   /** Copie les blocs ciblés, attend confirmation puis purge le DOM. */
   static async copyAndPurgeTargets(targets, isAutoCycle, mgr) {
     const live = BlockAckHelper.resolveLiveTargets(targets, mgr);
@@ -218,7 +230,9 @@ class BlockAckHelper {
       const direct = await BlockAckHelper.sendRuntimeMessage({
         type: "PROCESS_CLIPBOARD_DIRECT", text: payload
       });
-      if (direct?.ok && !direct?.ignored) return true;
+      if (direct?.ok && !direct?.ignored && Number(direct.updated ?? 1) > 0) {
+        return true;
+      }
       const clip = typeof navigator !== "undefined"
         ? navigator?.clipboard : window?.navigator?.clipboard;
       if (clip?.writeText) await clip.writeText(payload);
@@ -234,8 +248,11 @@ class BlockAckHelper {
           return true;
         }
       }
+      const reason = direct?.error || "Timeout acquittement watcher (2600 ms)";
+      BlockAckHelper.reportAckFailure(reason, expected);
       return false;
-    } catch (_err) {
+    } catch (err) {
+      BlockAckHelper.reportAckFailure(err?.message || "Erreur inconnue", expected);
       return false;
     } finally {
       for (const item of targets) {
