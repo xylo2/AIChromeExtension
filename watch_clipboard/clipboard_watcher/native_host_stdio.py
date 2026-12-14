@@ -9,15 +9,35 @@ import sys
 from typing import Any, Dict, List, Optional
 from clipboard_watcher.native_host_process import spawn_detached_watcher
 
+def _ensure_binary_stdio() -> None:
+    """Force le mode binaire sur stdin/stdout sous Windows (Native Messaging)."""
+    if sys.platform != "win32":
+        return
+    try:
+        import msvcrt
+
+        for stream in (sys.stdin, sys.stdout):
+            if hasattr(stream, "fileno"):
+                msvcrt.setmode(stream.fileno(), os.O_BINARY)
+    except Exception:
+        pass
+
 def read_native_message() -> Optional[Dict[str, Any]]:
     """Lit un message JSON préfixé par uint32 sur sys.stdin.buffer."""
-    raw_len: bytes = sys.stdin.buffer.read(4)
+    _ensure_binary_stdio()
+    try:
+        raw_len: bytes = sys.stdin.buffer.read(4)
+    except OSError:
+        return None
     if len(raw_len) < 4:
         return None
     msg_len: int = struct.unpack("@I", raw_len)[0]
     if msg_len == 0 or msg_len > 10 * 1024 * 1024:
         return None
-    raw_body: bytes = sys.stdin.buffer.read(msg_len)
+    try:
+        raw_body: bytes = sys.stdin.buffer.read(msg_len)
+    except OSError:
+        return None
     if len(raw_body) < msg_len:
         return None
     parsed = json.loads(raw_body.decode("utf-8"))
@@ -25,6 +45,7 @@ def read_native_message() -> Optional[Dict[str, Any]]:
 
 def send_native_message(payload: Dict[str, Any]) -> None:
     """Écrit une réponse JSON préfixée par uint32 sur sys.stdout.buffer."""
+    _ensure_binary_stdio()
     encoded: bytes = json.dumps(payload, ensure_ascii=False).encode("utf-8")
     sys.stdout.buffer.write(struct.pack("@I", len(encoded)))
     sys.stdout.buffer.write(encoded)

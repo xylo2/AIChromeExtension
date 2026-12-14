@@ -1,10 +1,12 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Copyright (C) 2026 Utilisateur_A
-"""Suite unittest isolée des 26 scénarios E2E Chromium pour ChromeAI."""
+"""Suite unittest isolée des 28 scénarios E2E Chromium pour ChromeAI."""
 
+import json
 from pathlib import Path
 from typing import Any, Callable, Dict, List
 import unittest
+import urllib.request
 
 from e2e_batch_scenarios import assert_multi_batch_and_native_copy
 from e2e_features_scenarios import assert_extended_e2e_features
@@ -44,6 +46,25 @@ def _collect_dom_diagnostics(page: Any, console_errors: List[str]) -> str:
         f"\n  • Erreurs console/JS : {err_lines}"
         f"\n  • {shot_info}"
     )
+def _post_reset_payload(state: Dict[str, Any]) -> None:
+    """Envoie un bloc valide au StatusServer réel pour remettre l'état à [OK]."""
+    real_port = state.get("real_port")
+    if not real_port:
+        return
+    host_ip = ".".join(("127", "0", "0", "1"))
+    url = f"http://{host_ip}:{real_port}/process-clipboard"
+    payload = "=== FILE: tools/e2e_iso_reset.py ===\nISO_RESET = True\n=== END_FILE ==="
+    req = urllib.request.Request(
+        url,
+        data=json.dumps({"text": payload}).encode("utf-8"),
+        headers={"Content-Type": "application/json"},
+        method="POST",
+    )
+    opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+    with opener.open(req, timeout=5.0) as resp:
+        resp.read()
+
+
 def reset_e2e_environment(page: Any, state: Dict[str, Any]) -> None:
     """Réinitialise le DOM de la page et l'état du FileAssembler entre deux tests."""
     state["watcher_stopped"] = False
@@ -51,32 +72,31 @@ def reset_e2e_environment(page: Any, state: Dict[str, Any]) -> None:
     state["last_event"] = None
     state["recent_events"] = []
     state["test_run_mode"] = "ok"
-    asm = state.get("assembler")
-    if asm is not None:
-        for attr in ("pending_parts", "recent_events", "processed_headers", "processed_header_counts"):
-            obj = getattr(asm, attr, None)
-            if hasattr(obj, "clear"):
-                obj.clear()
-        asm.last_event = None
-        asm.last_syntax_error = None
+    _post_reset_payload(state)
     page.bring_to_front()
-    page.wait_for_timeout(200)
+    page.reload(wait_until="domcontentloaded")
     page.evaluate(
-        """() => {
-        document.querySelectorAll('.gmc-git-panel, .gmc-consignes-menu').forEach((p) => p.remove());
-        document.querySelector('.gmc-prompt-queue-pill .gmc-queue-cancel')?.click();
-        document.querySelectorAll('.gmc-prompt-queue-pill').forEach((el) => el.remove());
-        const inp = document.querySelector('#chat-input');
-        if (inp) {
-            inp.value = '';
-            inp.dispatchEvent(new Event('input', { bubbles: true }));
-        }
-        window.dispatchEvent(new Event('focus'));
-    }"""
+        "() => document.querySelector('form.composer-box')"
+        "?.addEventListener('submit', (e) => e.preventDefault())"
     )
-    page.wait_for_timeout(150)
+    page.locator(".gmc-global-status-pill.online").wait_for(timeout=8000)
 
 
+def _seed_assembler_event(page: Any, state: Dict[str, Any]) -> None:
+    """Envoie un fragment [ATTENTE] au serveur réel et force refreshState via pageshow."""
+    host_ip = ".".join(("127", "0", "0", "1"))
+    url = f"http://{host_ip}:{state['real_port']}/process-clipboard"
+    payload = "=== FILE_PART: tools/e2e_hist_seed.py | 1/2 ===\nSEED = 1\n=== END_FILE ==="
+    req = urllib.request.Request(
+        url,
+        data=json.dumps({"text": payload}).encode("utf-8"),
+        headers={"Content-Type": "application/json"},
+        method="POST",
+    )
+    opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+    with opener.open(req, timeout=5.0) as resp:
+        resp.read()
+    page.evaluate("() => window.dispatchEvent(new Event('pageshow'))")
 def assert_blocks_spill_and_file_req(page: Any, state: Dict[str, Any]) -> None:
     """Scénarios 1-3 : barre flottante, regroupement, débordement rouge et fichiers."""
     page.bring_to_front()
@@ -107,6 +127,8 @@ def assert_blocks_spill_and_file_req(page: Any, state: Dict[str, Any]) -> None:
         raise AssertionError(
             "Bouton '📎 Joindre' cliqué sans appel POST /resolve-requested-files."
         )
+
+
 def assert_cycle_and_dom_purge(page: Any, state: Dict[str, Any]) -> None:
     """Scénario 4 : Cycle ON, copie/purge DOM et insertion Continue."""
     page.locator(".gmc-auto-test-btn").click()
@@ -124,11 +146,12 @@ def assert_cycle_and_dom_purge(page: Any, state: Dict[str, Any]) -> None:
         timeout=7000,
     )
     page.locator(".gmc-auto-test-btn").click()
-
-
 def assert_history_and_git_panels(page: Any, state: Dict[str, Any]) -> None:
     """Scénarios 5-7 : popin suivi + verrou 🔒, panneau Git Diff et Commit."""
-    page.locator(".gmc-global-event-pill").click()
+    _seed_assembler_event(page, state)
+    event_pill = page.locator(".gmc-global-event-pill")
+    event_pill.wait_for(state="visible", timeout=6000)
+    event_pill.click()
     hist_panel = page.locator(".gmc-event-history-panel")
     hist_panel.wait_for(timeout=5000)
     hist_panel.locator("button:has-text('🔒')").first.click()
@@ -151,6 +174,8 @@ def assert_history_and_git_panels(page: Any, state: Dict[str, Any]) -> None:
     page.wait_for_timeout(300)
     if not any("validation navigateur Chromium" in m for m in state["git_commits"]):
         raise AssertionError("Message de commit non transmis via POST /git-commit.")
+
+
 def assert_todo_export_and_queue(page: Any, state: Dict[str, Any]) -> None:
     """Scénarios 8-11 : TODO.md, Export skeleton et protection de brouillon."""
     page.locator(".gmc-todo-btn").click()
@@ -184,8 +209,6 @@ def assert_todo_export_and_queue(page: Any, state: Dict[str, Any]) -> None:
         "() => (document.querySelector('#chat-input')?.value || '').includes('tools/bad.py')",
         timeout=5000,
     )
-
-
 class ChromeAiE2ETestCase(unittest.TestCase):
     """Cas de test unittest isolés partageant le contexte navigateur Chromium."""
 
@@ -202,6 +225,7 @@ class ChromeAiE2ETestCase(unittest.TestCase):
         except Exception as exc:
             diag = _collect_dom_diagnostics(self.page, self.console_errors)
             raise AssertionError(f"[ÉCHEC {label}] {exc}{diag}") from exc
+
     def test_01_blocks_cycle_history_and_git(self) -> None:
         """Scénarios 1-7 : regroupement, spill, Cycle ON, suivi verrou et Git."""
         self._run_isolated(
@@ -236,9 +260,9 @@ class ChromeAiE2ETestCase(unittest.TestCase):
         )
 
     def test_04_extended_features_and_multitab(self) -> None:
-        """Scénarios 22-26 : réinjection, multi-onglets, [ATTENTE], Fix OFF, Alt+S, Consignes."""
+        """Scénarios 22-28 : réinjection, multi-onglets, [ATTENTE], Fix OFF, Alt+S, Consignes."""
         self._run_isolated(
-            "Scénarios 24-26 (Blocage [ATTENTE], Fix OFF, Alt+S, Consignes)",
+            "Scénarios 24-28 (Blocage [ATTENTE], Fix OFF, Alt+S, Consignes)",
             lambda: assert_extended_e2e_features(self.page, self.state),
         )
         self._run_isolated(
@@ -255,7 +279,7 @@ class ChromeAiE2ETestCase(unittest.TestCase):
 
 
 def run_all_e2e_assertions(ctx: Any, page: Any, state: Dict[str, Any]) -> None:
-    """Exécute la suite unittest isolée des 26 scénarios E2E Chromium."""
+    """Exécute la suite unittest isolée des 28 scénarios E2E Chromium."""
     console_errors: List[str] = []
     page.on("pageerror", lambda err: console_errors.append(f"PAGEERROR: {err}"))
     page.on(

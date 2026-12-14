@@ -1,8 +1,9 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Copyright (C) 2026 Utilisateur_A
-"""Scénarios E2E 24-26 : blocage tests [ATTENTE], Fix OFF, Alt+S et Consignes."""
+"""Scénarios E2E 24-28 : blocage tests [ATTENTE], Fix OFF, Alt+S, Consignes et rejet."""
 
 import json
+import time
 from typing import Any, Dict
 import urllib.request
 
@@ -100,7 +101,13 @@ def assert_fix_off_and_alt_s_shortcut(
         fix_btn.click()
     if "Fix OFF" not in (fix_btn.text_content() or ""):
         raise AssertionError("Bascule ⚡ Fix OFF non appliquée.")
-    page.wait_for_timeout(400)
+    page.evaluate(
+        """() => {
+        document.querySelectorAll('.gmc-queue-cancel').forEach((b) => b.click());
+        document.querySelectorAll('.gmc-prompt-queue-pill').forEach((el) => el.remove());
+    }"""
+    )
+    page.wait_for_timeout(300)
     chat_inp = page.locator("#chat-input")
     chat_inp.fill("")
     state["has_syntax_error"] = True
@@ -120,8 +127,6 @@ def assert_fix_off_and_alt_s_shortcut(
         timeout=5000,
     )
     chat_inp.fill("")
-
-
 def assert_consignes_menu_inserts_without_submit(page: Any) -> None:
     """Scénario 26 : menu Consignes insère le texte dans le champ sans envoyer."""
     cons_btn = page.locator(".gmc-composer-consignes")
@@ -139,8 +144,59 @@ def assert_consignes_menu_inserts_without_submit(page: Any) -> None:
     page.locator("#chat-input").fill("")
 
 
+def assert_status_stability_and_immediate_block_reject(
+    page: Any, state: Dict[str, Any]
+) -> None:
+    """Scénarios 27-28 : statut ON stable sous latence et rejet [BLOQUÉ] rapide."""
+    page.locator(".gmc-global-status-pill.online").wait_for(timeout=6000)
+    state["status_delay_sec"] = 0.55
+    try:
+        for _ in range(3):
+            page.evaluate("() => window.dispatchEvent(new Event('focus'))")
+            page.wait_for_timeout(200)
+            if page.locator(".gmc-global-status-pill.offline").count() > 0:
+                raise AssertionError("Clignotement OFF détecté pendant latence /status.")
+    finally:
+        state["status_delay_sec"] = 0.0
+    page.evaluate(
+        """() => {
+            const main = document.querySelector('main');
+            const turn = document.createElement('div');
+            turn.className = 'ds-markdown';
+            const card = document.createElement('div');
+            card.className = 'code-card';
+            const blk = document.createElement('div');
+            blk.className = 'md-code-block';
+            const pre = document.createElement('pre');
+            pre.textContent = '=== FILE: projet_inconnu_xyz/demo.py ===\\nx = 1\\n=== END_FILE ===';
+            blk.appendChild(pre);
+            card.appendChild(blk);
+            turn.appendChild(card);
+            main.appendChild(turn);
+        }"""
+    )
+    page.wait_for_function(
+        "() => Array.from(document.querySelectorAll('pre')).at(-1)?.getAttribute('data-gmc-processed') === 'true'",
+        timeout=5000,
+    )
+    btn = page.locator(".gmc-header-batch-btn:not([disabled])").last
+    t0 = time.monotonic()
+    btn.evaluate("el => el.click()")
+    page.wait_for_function(
+        "() => (Array.from(document.querySelectorAll('.gmc-header-batch-btn')).at(-1)?.textContent || '').includes('⚠️')",
+        timeout=1500,
+    )
+    elapsed_ms = (time.monotonic() - t0) * 1000
+    if elapsed_ms >= 1500:
+        raise AssertionError(f"Rejet [BLOQUÉ] trop lent ({elapsed_ms:.0f} ms >= 1500 ms).")
+    purged_attr = page.evaluate(
+        "() => Array.from(document.querySelectorAll('pre')).at(-1)?.getAttribute('data-gmc-purged')"
+    )
+    if purged_attr == "true":
+        raise AssertionError("Un bloc rejeté [BLOQUÉ] ne doit pas être purgé du DOM.")
 def assert_extended_e2e_features(page: Any, state: Dict[str, Any]) -> None:
-    """Exécute les scénarios E2E 24, 25 et 26."""
+    """Exécute les scénarios E2E 24 à 28."""
     assert_tests_blocked_while_pending_file(page, state)
     assert_fix_off_and_alt_s_shortcut(page, state)
     assert_consignes_menu_inserts_without_submit(page)
+    assert_status_stability_and_immediate_block_reject(page, state)

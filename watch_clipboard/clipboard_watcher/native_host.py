@@ -35,7 +35,6 @@ from clipboard_watcher.win32_process_helper import (  # noqa: E402
     stop_local_watcher_http,
 )
 
-
 class NativeMessagingHost:
     """Hôte Native Messaging stdio : démarrage, dossiers et jeton API."""
 
@@ -184,7 +183,10 @@ class NativeMessagingHost:
             self.send_message(
                 {"ok": True, "watching": True, "browser": browser_exe}
             )
-            while sys.stdin.buffer.read(4):
+            try:
+                while sys.stdin.buffer.read(4):
+                    pass
+            except OSError:
                 pass
             return {}
         return {"ok": False, "error": f"Action Native Messaging inconnue : '{action}'"}
@@ -205,11 +207,9 @@ class NativeMessagingHost:
             except Exception:
                 pass
 
-
 def main() -> None:
     """Point d'entrée exécuté par Chrome Native Messaging."""
     NativeMessagingHost().run_once()
-
 
 if __name__ == "__main__":
     main()

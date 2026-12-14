@@ -25,8 +25,8 @@ class ClipboardWatcher:
 
     STARTUP_GRACE_SECONDS: float = 15.0
     MAX_READ_ERRORS_BEFORE_RESET: int = 3
-    IDLE_BACKOFF_AFTER_SEC: float = 4.0
-    IDLE_MAX_INTERVAL_SEC: float = 1.0
+    IDLE_BACKOFF_AFTER_SEC: float = 10.0
+    IDLE_MAX_INTERVAL_SEC: float = 0.15
 
     def __init__(
         self, base_dir: str, assembler: FileAssembler, config: WatcherConfig
@@ -126,7 +126,7 @@ class ClipboardWatcher:
     def _poll_once(
         self, last_seen: str, saved_user_clip: str, empty_seq_seen: Optional[int]
     ) -> tuple[str, str, Optional[int], float]:
-        """Exécute un cycle de scrutation du presse-papiers."""
+        """Exécute un cycle de scrutation rapide du presse-papiers."""
         self._pump_tk_events()
         seq_num = self._get_win32_sequence_number()
         if (
@@ -135,7 +135,7 @@ class ClipboardWatcher:
             and empty_seq_seen is None
         ):
             return last_seen, saved_user_clip, None, self._compute_poll_delay()
-        current = self._get_clipboard_text(retries=4)
+        current = self._get_clipboard_text(retries=6)
         if current is None:
             if seq_num is not None and empty_seq_seen == seq_num:
                 self._last_seq_num = seq_num

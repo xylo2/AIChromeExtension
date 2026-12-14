@@ -8,6 +8,7 @@ from pathlib import Path
 import sys
 import tempfile
 import threading
+import time
 from typing import Any, Dict, List, Tuple
 import urllib.request
 
@@ -56,7 +57,6 @@ feat(e2e): validation navigateur Chromium
     <button type="submit">Envoyer</button>
   </form>
 </body></html>"""
-
 def _load_real_templates() -> List[Dict[str, Any]]:
     """Charge tous les fichiers réels de ChromeAI/prompts/ pour le serveur E2E."""
     items: List[Dict[str, Any]] = []
@@ -74,6 +74,7 @@ def _load_real_templates() -> List[Dict[str, Any]]:
             "content": body,
         })
     return items
+
 
 def make_initial_state() -> Dict[str, Any]:
     """Démarre un vrai StatusServer + FileAssembler sur un workspace temporaire."""
@@ -93,13 +94,15 @@ def make_initial_state() -> Dict[str, Any]:
     return {
         "workspace_dir": ws_dir, "assembler": assembler,
         "real_server": real_srv, "real_port": real_port,
-        "watcher_stopped": False, "test_run_mode": "ok",
-        "workspace_projects": ["AnonVault", "tools"],
+        "watcher_stopped": False, "status_delay_sec": 0.0,
+        "test_run_mode": "ok", "workspace_projects": ["AnonVault", "tools"],
         "clipboard_payloads": [], "resolved_requests": [],
         "locked_files": [], "git_diffs": [], "git_commits": [],
         "saved_todos": [], "exported_modes": [],
         "has_syntax_error": False, "last_event": None, "recent_events": [],
     }
+
+
 def _send_cors_json(
     handler: BaseHTTPRequestHandler, payload: Dict[str, Any], code: int = 200
 ) -> None:
@@ -110,7 +113,6 @@ def _send_cors_json(
     handler.send_header("Access-Control-Allow-Origin", "*")
     handler.end_headers()
     handler.wfile.write(data)
-
 def _proxy_to_real_server(
     handler: BaseHTTPRequestHandler, state: Dict[str, Any], method: str, raw_body: bytes = b""
 ) -> Dict[str, Any]:
@@ -161,11 +163,13 @@ def _handle_stub_get(handler: BaseHTTPRequestHandler, path: str) -> bool:
         _send_cors_json(handler, {"ok": True, "syntax_error": {"file": "tools/bad.py", "line": 2, "message": "SyntaxError", "snippet": "> 2: def x(:"}})
         return True
     return False
-
 def _handle_get(handler: BaseHTTPRequestHandler, state: Dict[str, Any]) -> None:
     """Traite les routes GET via le vrai StatusServer et les stubs restants."""
     p = handler.path
     if p.startswith("/status"):
+        delay = float(state.get("status_delay_sec") or 0.0)
+        if delay > 0:
+            time.sleep(delay)
         if state.get("watcher_stopped"):
             _send_cors_json(handler, {"status": "stopped"}, code=503)
             return

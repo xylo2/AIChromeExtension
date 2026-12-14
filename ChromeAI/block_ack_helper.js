@@ -38,8 +38,8 @@ class BlockAckHelper {
   static collectTargetHeaders(targets) {
     const h = BlockAckHelper.scanHelper();
     if (h) return h.collectTargetHeaders(targets);
-    const out = [];
-    for (const item of targets || []) {
+    const out = new Array();
+    for (const item of targets || new Array()) {
       const clean = String(item?.headerName || "")
         .trim().replace(/\\/g, "/").replace(/\s+/g, " ");
       if (clean && clean !== "image.svg" && !out.includes(clean)) {
@@ -52,7 +52,7 @@ class BlockAckHelper {
   static resolveLiveTargets(targets, mgr) {
     const h = BlockAckHelper.scanHelper();
     if (h) return h.resolveLiveTargets(targets, mgr);
-    const raw = Array.isArray(targets) ? targets.filter(Boolean) : [];
+    const raw = Array.isArray(targets) ? targets.filter(Boolean) : new Array();
     if (raw.some((it) => it?.el && it.el.isConnected === false)) mgr.scan(false);
     return raw.map((it) => {
       if (!it?.el || it.el.isConnected !== false) return it;
@@ -99,7 +99,7 @@ class BlockAckHelper {
       const headerName = mgr.detectHeaderName(raw);
       if (!headerName || !mgr.controlsUi) continue;
       pre.setAttribute("data-gmc-processed", "true");
-      const merged = mgr.spill.splitMergedBlocks?.(raw) || [];
+      const merged = mgr.spill.splitMergedBlocks?.(raw) || new Array();
       if (merged.length > 1) {
         merged.forEach((seg, idx) => {
           const isLastVirtualSegment = idx === merged.length - 1;
@@ -141,7 +141,7 @@ class BlockAckHelper {
   }
 
   /** Journalise un échec d'assemblage dans le Service Worker et la console. */
-  static reportAckFailure(reason, expected = []) {
+  static reportAckFailure(reason, expected = new Array()) {
     const scope = expected.slice(0, 3).join(", ");
     const detail = scope ? `${reason} [${scope}]` : reason;
     if (typeof console !== "undefined" && console.warn) {
@@ -152,44 +152,56 @@ class BlockAckHelper {
     });
   }
 
+  /** Indique si la réponse HTTP directe signale un rejet immédiat. */
+  static isDirectRejection(direct) {
+    if (!direct) return false;
+    if (direct.blocked === true) return true;
+    const msg = String(direct.error || direct.last_event || "").trim();
+    return /^\[(?:BLOQU[EÉ]|ENT[ÊE]TE CASS[ÉE]|SYNTAXE|TRUNC|TAILLE)\]/i.test(msg);
+  }
+
   /** Vérifie par compteur monotone l'acquittement des en-têtes. */
   static hasConfirmedHeaders(st, expected, baseSeq = 0, baseCounts = null) {
     if (!st || !st.running) return true;
     if (Number(st.processedSeq || 0) <= Number(baseSeq || 0)) return false;
     const counts = st.processedHeaderCounts || {};
-    const acks = Array.isArray(st.processedHeaders) ? st.processedHeaders : [];
+    const acks = Array.isArray(st.processedHeaders) ? st.processedHeaders : new Array();
     return expected.every((hdr) => (
       baseCounts?.has?.(hdr)
         ? Number(counts[hdr] || 0) > Number(baseCounts.get(hdr) || 0)
         : acks.includes(hdr)
     ));
   }
-
-  /** Met à jour le libellé temporaire d'un élément pendant l'envoi. */
-  static setPendingLabel(el, key, statusMsg, suffix = false) {
-    if (!el) return;
-    if (statusMsg) {
-      el.dataset ||= {};
-      if (!el.dataset[key]) el.dataset[key] = el.textContent || "";
-      el.textContent = suffix ? `${el.dataset[key]} — ${statusMsg}` : statusMsg;
-    } else if (el.dataset?.[key]) {
-      el.textContent = el.dataset[key];
-      delete el.dataset[key];
-    }
-  }
   /** Met à jour l'état d'attente visuelle d'un bloc suivi. */
   static syncSingleTargetPending(item, statusMsg = "") {
+    if (globalThis.GmcBlockAckUiHelper) {
+      globalThis.GmcBlockAckUiHelper.syncSingleTargetPending(item, statusMsg);
+      return;
+    }
     if (!item) return;
     const awaiting = Boolean(statusMsg);
     item.awaitingWatcherAck = awaiting;
     if (item.batchBtn) {
       item.batchBtn.disabled = awaiting;
-      BlockAckHelper.setPendingLabel(item.batchBtn, "origLabel", statusMsg);
+      if (statusMsg) {
+        item._origBatchLabel ??= item.batchBtn.textContent || "";
+        item.batchBtn.textContent = statusMsg;
+      } else if (item._origBatchLabel !== undefined) {
+        item.batchBtn.textContent = item._origBatchLabel;
+        delete item._origBatchLabel;
+      }
     }
     for (const btn of item.purgeButtons || []) if (btn) btn.disabled = awaiting;
     for (const row of Array.from(item.groupListEl?.children || [])) {
       const lbl = row?.firstElementChild || Array.from(row?.children || [])[0];
-      BlockAckHelper.setPendingLabel(lbl, "origTxt", statusMsg, true);
+      if (!lbl) continue;
+      if (statusMsg) {
+        lbl._origTxt ??= lbl.textContent || "";
+        lbl.textContent = `${lbl._origTxt} — ${statusMsg}`;
+      } else if (lbl._origTxt !== undefined) {
+        lbl.textContent = lbl._origTxt;
+        delete lbl._origTxt;
+      }
     }
   }
 
@@ -198,16 +210,12 @@ class BlockAckHelper {
     const live = BlockAckHelper.resolveLiveTargets(targets, mgr);
     const ready = live.filter((it) => !mgr.isItemPurged(it) && !it.awaitingWatcherAck);
     if (ready.length === 0) return 0;
-    const chunks = [];
-    for (const it of ready) {
-      const text = it._capturedPayload
-        || BlockAckHelper.extractSingleItemCode(it, mgr);
+    const payload = ready.map((it) => {
+      const text = it._capturedPayload || BlockAckHelper.extractSingleItemCode(it, mgr);
       it._capturedPayload = "";
-      if (text) chunks.push(text);
-    }
-    const payload = chunks.join("\n\n");
-    const ok = payload
-      && await BlockAckHelper.copyAndConfirmBeforePurge(ready, payload, mgr);
+      return text;
+    }).filter(Boolean).join("\n\n");
+    const ok = payload && await BlockAckHelper.copyAndConfirmBeforePurge(ready, payload, mgr);
     if (!ok) return 0;
     const purgedCount = ready.filter((item) => mgr.purgeDomOnly(item)).length;
     if (purgedCount > 0) {
@@ -226,15 +234,18 @@ class BlockAckHelper {
   static async copyAndConfirmBeforePurge(targets, payload, mgr) {
     const expected = BlockAckHelper.collectTargetHeaders(targets);
     targets.forEach((it) => BlockAckHelper.syncSingleTargetPending(it, "⏳ Envoi..."));
+    let rejectedReason = "";
     try {
       const direct = await BlockAckHelper.sendRuntimeMessage({
-        type: "PROCESS_CLIPBOARD_DIRECT", text: payload
+        type: "PROCESS_CLIPBOARD_DIRECT", text: payload,
       });
-      if (direct?.ok && !direct?.ignored && Number(direct.updated ?? 1) > 0) {
-        return true;
+      if (direct?.ok && !direct?.ignored && Number(direct.updated ?? 1) > 0) return true;
+      if (BlockAckHelper.isDirectRejection(direct)) {
+        rejectedReason = String(direct?.error || direct?.last_event || "");
+        BlockAckHelper.reportAckFailure(rejectedReason || "Bloc rejeté", expected);
+        return false;
       }
-      const clip = typeof navigator !== "undefined"
-        ? navigator?.clipboard : window?.navigator?.clipboard;
+      const clip = typeof navigator !== "undefined" ? navigator.clipboard : null;
       if (clip?.writeText) await clip.writeText(payload);
       const base = await BlockAckHelper.sendRuntimeMessage({ type: "REFRESH_STATUS" });
       if (!base || !base.running || expected.length === 0) return true;
@@ -244,12 +255,14 @@ class BlockAckHelper {
       while (Date.now() < deadline) {
         await new Promise((resolve) => setTimeout(resolve, 220));
         const st = await BlockAckHelper.sendRuntimeMessage({ type: "REFRESH_STATUS" });
-        if (BlockAckHelper.hasConfirmedHeaders(st, expected, baseSeq, baseCounts)) {
-          return true;
+        if (BlockAckHelper.hasConfirmedHeaders(st, expected, baseSeq, baseCounts)) return true;
+        if (BlockAckHelper.isDirectRejection(st)) {
+          rejectedReason = String(st?.lastEvent || "");
+          BlockAckHelper.reportAckFailure(rejectedReason || "Bloc rejeté", expected);
+          return false;
         }
       }
-      const reason = direct?.error || "Timeout acquittement watcher (2600 ms)";
-      BlockAckHelper.reportAckFailure(reason, expected);
+      BlockAckHelper.reportAckFailure(direct?.error || "Timeout (2600 ms)", expected);
       return false;
     } catch (err) {
       BlockAckHelper.reportAckFailure(err?.message || "Erreur inconnue", expected);
@@ -258,6 +271,9 @@ class BlockAckHelper {
       for (const item of targets) {
         BlockAckHelper.syncSingleTargetPending(item, "");
         if (item?.el && item?.cardEl) mgr.syncItem(item);
+      }
+      if (rejectedReason) {
+        globalThis.GmcBlockAckUiHelper?.flashRejectionNotice?.(targets, rejectedReason);
       }
     }
   }

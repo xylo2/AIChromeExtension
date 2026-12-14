@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright (C) 2026 Utilisateur_A
 # Installeur de l'hôte Native Messaging pour les navigateurs Chromium.
 
 import glob
@@ -8,7 +10,7 @@ import shutil
 import stat
 import sys
 from pathlib import Path
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, Optional
 
 _WATCH_ROOT: str = str(Path(__file__).resolve().parent)
 if _WATCH_ROOT not in sys.path:
@@ -64,6 +66,7 @@ class NativeHostInstaller:
                 if os.path.isfile(match):
                     return match
         return shutil.which("python.exe") or shutil.which("python") or str(current_exe)
+
     def _resolve_console_python(self) -> str:
         """Retourne le chemin vers l'interpréteur Python console adapté au système."""
         return self.find_real_windows_python(sys.executable, project_dir=self.project_dir) if os.name == "nt" else str(Path(sys.executable))
@@ -77,11 +80,21 @@ class NativeHostInstaller:
         print(f"[INFO] Exécutable Python stdio résolu : {py_exe}")
         if os.name == "nt":
             wrapper_path: Path = self.native_dir / "watch_clipboard_host.bat"
-            cmd_line: str = f'python -B "{host_py}" %*' if self._is_windowsapps_path(py_exe) else f'"{py_exe}" -B "{host_py}" %*'
-            wrapper_path.write_text(f'@echo off\r\nset "PYTHONPATH={pkg_root}"\r\n{cmd_line}\r\n', encoding="utf-8")
+            cmd_line: str = (
+                f'python -B -u "{host_py}" %*'
+                if self._is_windowsapps_path(py_exe)
+                else f'"{py_exe}" -B -u "{host_py}" %*'
+            )
+            wrapper_path.write_text(
+                f'@echo off\r\nset "PYTHONPATH={pkg_root}"\r\nset "PYTHONUNBUFFERED=1"\r\n{cmd_line}\r\n',
+                encoding="utf-8",
+            )
             return wrapper_path
         wrapper_path = self.native_dir / "watch_clipboard_host.sh"
-        wrapper_path.write_text(f'#!/usr/bin/env bash\nexport PYTHONPATH="{pkg_root}"\nexec "{py_exe}" -B "{host_py}" "$@"\n', encoding="utf-8")
+        wrapper_path.write_text(
+            f'#!/usr/bin/env bash\nexport PYTHONPATH="{pkg_root}"\nexport PYTHONUNBUFFERED=1\nexec "{py_exe}" -B -u "{host_py}" "$@"\n',
+            encoding="utf-8",
+        )
         wrapper_path.chmod(wrapper_path.stat().st_mode | stat.S_IXUSR | stat.S_IXGRP | stat.S_IXOTH)
         return wrapper_path
 

@@ -1,4 +1,29 @@
 # Journal des réorientations et écarts de l'IA
+
+## 2026-12-14 21:14 (durée : 69 min)
+- IA : Google AI | Web
+- Projet : tools
+- Échanges : 18
+- Tests : ko -> ok
+- Accompli : Stabilisation de l'isolation inter-tests et de la réinjection à chaud dans la suite E2E Chromium (175/175 tests au vert), et suppression de l'écriture presse-papiers parasite sur rejet immédiat.
+- RAF session : Résorber les 32 erreurs qualité restantes (plafonds de 250 lignes/fichier et 50/90 lignes/fonction).
+- Écarts :
+  - [défaut produit] (x5) Réécritures partielles ayant temporairement cassé l'alignement syntaxique, l'interface de barre flottante ou le cycle E2E multi-onglets.
+  - [bloc trop long] (x3) Dépassements du plafond de longueur maximale sur une ligne JavaScript compactée et un fichier de 252 lignes.
+  - [dérive / oubli de contexte] (x1) Omission initiale d'un import standard lors d'un ajout de mesure de latence.
+
+## 2026-12-14 21:38
+- IA : Google AI | Web
+- Projet : tools
+- Échanges : 23
+- Tests : ok -> ko (Python : 0/108 KO, Node : 1/66 KO, E2E : nc)
+- Accompli : Réduction du délai de veille du watcher presse-papiers à 0,15 s, mode binaire stdio Windows sur le Native Host, stabilisation du statut Watcher actif et remontée des rejets [BLOQUÉ] avec tests E2E associés.
+- RAF session : Restaurer le texte d'origine des lignes de groupe lors de la remise à zéro de syncSingleTargetPending dans le repli autonome de BlockAckHelper, couper une ligne JS dépassant la longueur maximale, puis valider les 175 tests.
+- Écarts :
+  - [dérive / oubli de contexte] (x3) Confusion initiale entre le projet AnonVault et tools, puis omission du préfixe racine du workspace.
+  - [bloc trop long] (x4) Découpage mal aligné sur le nombre total de fragments FILE_PART et dépassement de longueur de ligne JS.
+  - [défaut produit] (x5) Modifications cassant temporairement des tests existants (délais de retry, repli presse-papiers, restauration du libellé d'attente, assertion CLI et pastille E2E).
+
   
 ## 2026-12-14 20:14 (durée : 34 min)
 - IA : Gemini | Web

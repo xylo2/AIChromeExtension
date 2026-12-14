@@ -10,6 +10,14 @@ from clipboard_watcher.file_request_resolver import (
 )
 from clipboard_watcher.todo_api import write_project_todo
 
+_REJECTION_PREFIXES = (
+    "[BLOQUÉ]",
+    "[ENTÊTE CASSÉ]",
+    "[SYNTAXE]",
+    "[TRUNC]",
+    "[TAILLE]",
+)
+
 
 def _build_protection_payload(
     asm: Any, ok_op: bool, locked_st: bool, msg_op: str
@@ -41,8 +49,6 @@ def _build_protection_payload(
         "locked_files": lock_f,
         "staged_files": stg_f,
     }
-
-
 def handle_restore_or_lock(handler: Any, path: str) -> bool:
     """Gère la restauration .prev et le verrouillage manuel."""
     if path not in ("/restore-file-prev", "/toggle-file-lock"):
@@ -67,6 +73,8 @@ def handle_restore_or_lock(handler: Any, path: str) -> bool:
     payload = _build_protection_payload(asm, ok_op, locked_st, msg_op)
     handler._send_json(200 if ok_op else 400, payload)
     return True
+
+
 def _handle_resolve_requested(handler: Any) -> None:
     """Résout les fichiers demandés par l'IA et retourne leur bundle."""
     body_rq = handler._read_json_body()
@@ -88,7 +96,6 @@ def _handle_resolve_requested(handler: Any) -> None:
         res.get("content", "")
     )
     handler._send_json(200, res)
-
 def _handle_process_clipboard(handler: Any) -> None:
     """Assemble directement un texte contenant des balises FILE."""
     raw_text: str = str(handler._read_json_body().get("text", ""))
@@ -101,8 +108,13 @@ def _handle_process_clipboard(handler: Any) -> None:
         except Exception as exc:
             err_detail = str(exc)
             GLOBAL_ACTIVITY_LOG.record("ERR", f"HTTP assemblage : {exc}")
+    last_ev: str = str(getattr(asm, "last_event", "") or "")
+    is_blocked: bool = bool(
+        raw_text
+        and updated == 0
+        and any(last_ev.startswith(p) for p in _REJECTION_PREFIXES)
+    )
     if raw_text and updated == 0 and not err_detail:
-        last_ev = str(getattr(asm, "last_event", "") or "")
         err_detail = last_ev or "Aucun bloc valide assemblé (updated=0)."
         GLOBAL_ACTIVITY_LOG.record("ERR", f"Assemblage direct ignoré : {err_detail}")
     handler._send_json(
@@ -110,18 +122,18 @@ def _handle_process_clipboard(handler: Any) -> None:
         {
             "ok": True,
             "updated": updated,
+            "blocked": is_blocked,
             "error": err_detail,
             "last_event": getattr(asm, "last_event", None),
             "recent_events": list(getattr(asm, "recent_events", [])),
-            "processed_headers": list(
-                getattr(asm, "processed_headers", [])
-            ),
+            "processed_headers": list(getattr(asm, "processed_headers", [])),
             "processed_header_counts": dict(
                 getattr(asm, "processed_header_counts", {})
             ),
             "processed_seq": int(getattr(asm, "processed_seq", 0)),
         },
     )
+
 
 def handle_post_file_event(handler: Any, path: str) -> bool:
     """Traite TODO, résolution de fichiers, presse-papiers et reset."""

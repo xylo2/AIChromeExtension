@@ -23,9 +23,9 @@ const JS_MODULES = [
   "suite_banner.js", "suite_prompt_detector.js", "block_verifier.js",
   "block_header_helper.js", "block_controls_render.js",
   "block_controls_ui.js", "turn_compactor.js",
-  "turn_group_renderer.js", "turn_grouper.js", "block_ack_helper.js",
-  "block_purge_helper.js", "block_manager.js", "file_request_parser.js",
-  "file_request_detector.js", "floating_bar_ui.js",
+  "turn_group_renderer.js", "turn_grouper.js", "block_ack_ui.js",
+  "block_ack_helper.js", "block_purge_helper.js", "block_manager.js",
+  "file_request_parser.js", "file_request_detector.js", "floating_bar_ui.js",
   "cycle_quota_helper.js", "cycle_directives.js",
   "cycle_action_runner.js", "cycle_automation.js",
   "content_automation.js", "watcher_start_dialog.js",
@@ -69,11 +69,11 @@ test("SpillDetector, CodeBlockManager, GitPanel et Popup", async () => {
   let blurred = false;
   let scrollRestores = 0;
   let statusCalls = 0;
-  const sentJournalPrompts = [];
+  const sentJournalPrompts = new Array();
   const scrollerParent = {
     tagName: "DIV", scrollTop: 420, scrollLeft: 0,
     scrollHeight: 1500, clientHeight: 600,
-    parentElement: null, children: [],
+    parentElement: null, children: new Array(),
     insertBefore(n) {
       n.parentElement = this;
       n.parentNode = this;
@@ -83,7 +83,7 @@ test("SpillDetector, CodeBlockManager, GitPanel et Popup", async () => {
   const makeNode = (tag) => ({
     tagName: tag, className: "", textContent: "",
     type: "", checked: false, dataset: {}, attrs: {},
-    children: [], listeners: {},
+    children: new Array(), listeners: {},
     parentNode: scrollerParent, parentElement: scrollerParent,
     nextSibling: null,
     classList: {
@@ -144,7 +144,7 @@ test("SpillDetector, CodeBlockManager, GitPanel et Popup", async () => {
             || msg?.type === "PROCESS_CLIPBOARD_DIRECT";
           if (isAck) {
             statusCalls += 1;
-            const h = statusCalls > 1 ? ["a.py"] : [];
+            const h = statusCalls > 1 ? ["a.py"] : new Array();
             cb({ ok: true, processedSeq: statusCalls, processedHeaders: h });
             return;
           }
@@ -167,9 +167,10 @@ test("SpillDetector, CodeBlockManager, GitPanel et Popup", async () => {
     "git_scan_ui_helper.js", "git_panel.js", "suite_banner.js",
     "suite_prompt_detector.js", "block_verifier.js", "block_header_helper.js",
     "block_controls_render.js", "block_controls_ui.js", "turn_compactor.js",
-    "turn_group_renderer.js", "turn_grouper.js", "block_ack_helper.js",
-    "block_purge_helper.js", "block_manager.js", "cycle_quota_helper.js",
-    "cycle_directives.js", "cycle_action_runner.js", "cycle_automation.js",
+    "turn_group_renderer.js", "turn_grouper.js", "block_ack_ui.js",
+    "block_ack_helper.js", "block_purge_helper.js", "block_manager.js",
+    "cycle_quota_helper.js", "cycle_directives.js",
+    "cycle_action_runner.js", "cycle_automation.js",
     "content_events.js", "popup_view.js", "popup.js"
   ]) {
     vm.runInContext(
@@ -197,10 +198,10 @@ test("SpillDetector, CodeBlockManager, GitPanel et Popup", async () => {
     querySelector: () => null, classList: { add() {} }
   };
   const item = {
-    el: fakePre, headerName: "a.py", spilledNodes: [], purgeButtons: []
+    el: fakePre, headerName: "a.py",
+    spilledNodes: new Array(), purgeButtons: new Array()
   };
-  const codeA = blockMgr.extractSingleItemCode(item);
-  assert.equal(codeA, "=== FILE: a.py ===\nprint(1)");
+  assert.equal(blockMgr.extractSingleItemCode(item), "=== FILE: a.py ===\nprint(1)");
   await blockMgr.copyAndPurge(item);
   assert.equal(purgeNotified, 1);
   statusCalls = 0;
@@ -219,13 +220,9 @@ test("SpillDetector, CodeBlockManager, GitPanel et Popup", async () => {
       && scrollRestores >= 1 && sentJournalPrompts.length === 0,
     true
   );
-  const pCommit = gitMgr.buildCommitPrompt(
-    ["app.py"], "git_changes.diff.txt", "commit"
-  );
+  const pCommit = gitMgr.buildCommitPrompt(["app.py"], "git_changes.diff.txt", "commit");
   assert.ok(pCommit.includes("toute la documentation impactée"));
-  const pDiff = gitMgr.buildCommitPrompt(
-    ["app.py"], "git_changes.diff.txt", "diff"
-  );
+  const pDiff = gitMgr.buildCommitPrompt(["app.py"], "git_changes.diff.txt", "diff");
   assert.equal(pDiff.includes("toute la documentation impactée"), false);
   const expPrompt = new sandbox.window.GmcExportMenuManager(budget)
     .buildExportPrompt("full", "proj_export.txt", 10, 60000);

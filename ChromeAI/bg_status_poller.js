@@ -15,11 +15,7 @@ class GmcBgStatusPoller {
     const state = h
       ? h.createDefaultState(project, runner, svc.DEFAULT_TEST_RUNNER)
       : fallback;
-    try {
-      await svc.fetchRemoteStatus(state, runner, project, token);
-    } finally {
-      svc.isChecking = false;
-    }
+    await svc.fetchRemoteStatus(state, runner, project, token);
     return state;
   }
 
@@ -41,39 +37,45 @@ class GmcBgStatusPoller {
       }
     }
   }
-  /** Exécute le cycle complet de vérification /status. */
+  /** Exécute le cycle complet de vérification /status sans clignotement. */
   static async checkStatus(svc, forceBroadcast = false, explicitProject = null) {
     if (svc.isChecking && explicitProject === null) {
+      if (svc.lastOnlineState) {
+        return { ...svc.lastOnlineState };
+      }
       const saved = await chrome.storage.local.get("watchClipboardState");
       return saved.watchClipboardState || { running: false };
     }
-    svc.isChecking = true;
-    const keys = [
-      "savedTestRunner",
-      "watcherApiToken",
-      "activeWorkspaceProject",
-    ];
-    const prefs = await chrome.storage.local.get(keys);
-    const runner = (prefs.savedTestRunner || "").trim();
-    const project = typeof explicitProject === "string"
-      ? explicitProject.trim()
-      : (prefs.activeWorkspaceProject || "").trim();
-    const rawState = await GmcBgStatusPoller.fetchCurrentState(
-      svc,
-      runner,
-      project,
-      prefs.watcherApiToken || ""
-    );
-    const state = svc.resolveGracefulStatus(rawState, project);
-    if (forceBroadcast) {
-      svc.lastKnownSignature = "";
+    if (explicitProject === null) {
+      svc.isChecking = true;
     }
-    await GmcBgStatusPoller.syncLifecycleAndStorage(
-      svc,
-      state,
-      explicitProject
-    );
-    return state;
+    try {
+      const keys = [
+        "savedTestRunner",
+        "watcherApiToken",
+        "activeWorkspaceProject",
+      ];
+      const prefs = await chrome.storage.local.get(keys);
+      const runner = (prefs.savedTestRunner || "").trim();
+      const project = typeof explicitProject === "string"
+        ? explicitProject.trim()
+        : (prefs.activeWorkspaceProject || "").trim();
+      const rawState = await GmcBgStatusPoller.fetchCurrentState(
+        svc, runner, project, prefs.watcherApiToken || ""
+      );
+      const state = svc.resolveGracefulStatus(rawState, project);
+      if (forceBroadcast) {
+        svc.lastKnownSignature = "";
+      }
+      await GmcBgStatusPoller.syncLifecycleAndStorage(
+        svc, state, explicitProject
+      );
+      return state;
+    } finally {
+      if (explicitProject === null) {
+        svc.isChecking = false;
+      }
+    }
   }
 
   /** Attend que le watcher atteigne l'état attendu. */

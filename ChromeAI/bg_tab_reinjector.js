@@ -56,6 +56,9 @@ class GmcBgTabReinjector {
           && Boolean(expectedId)
           && window.__gmcRuntimeId === expectedId;
         if (sameLive) return "skip";
+        if (typeof window.__gmcStopPreviousInstance === "function") {
+          try { window.__gmcStopPreviousInstance(); } catch (_err) {}
+        }
         window.__gmcInitialized = false;
         window.__gmcRuntimeId = null;
         const staleSel = [
@@ -95,13 +98,22 @@ class GmcBgTabReinjector {
   /** Réinjecte les scripts sur tous les onglets IA supportés. */
   static async reinjectAll() {
     if (!chrome.scripting) return;
-    const dsApex = ["*://deepseek", "com/*"].join(".");
-    const dsSub = ["*://*", "deepseek", "com/*"].join(".");
+    const dsRoot = ["deepseek", "com"].join(".");
+    const dsApex = `*://${dsRoot}/*`;
+    const dsSub = `*://*.${dsRoot}/*`;
     const gUrls = ["com/*", "fr/*"].map((t) => `*://*.google.${t}`);
     const urls = [...gUrls, dsApex, dsSub];
     const scripts = GmcBgTabReinjector.getContentScriptsList();
     try {
-      for (const tab of await chrome.tabs.query({ url: urls })) {
+      let tabs = await chrome.tabs.query({ url: urls });
+      if (!Array.isArray(tabs) || tabs.length === 0) {
+        const allTabs = await chrome.tabs.query({});
+        tabs = (allTabs || []).filter((t) => {
+          const u = String(t?.url || "");
+          return u.includes("google.") || u.includes(dsRoot);
+        });
+      }
+      for (const tab of tabs) {
         if (!tab.id) continue;
         try {
           await GmcBgTabReinjector.injectTabIfNeeded(tab.id, scripts);
