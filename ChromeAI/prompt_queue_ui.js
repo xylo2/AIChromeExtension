@@ -17,9 +17,7 @@ class PromptQueueHelper {
   /** Vérifie si un prompt attendu figure déjà dans l'historique. */
   static isPromptAlreadyInHistory(expectedPrompt, turnSelector) {
     const clean = String(expectedPrompt || "").trim();
-    if (!clean || typeof document?.querySelectorAll !== "function") {
-      return false;
-    }
+    if (!clean || typeof document?.querySelectorAll !== "function") return false;
     const probe = clean.slice(0, 90);
     const turns = Array.from(document.querySelectorAll(turnSelector)).slice(-4);
     return turns.some((t) => String(t.textContent || "").includes(probe));
@@ -28,8 +26,7 @@ class PromptQueueHelper {
   /** Construit un DataTransfer contenant un fichier texte UTF-8. */
   static buildFileDataTransfer(filename, textContent) {
     const dt = new DataTransfer();
-    const opts = { type: "text/plain;charset=utf-8" };
-    dt.items.add(new File([textContent], filename, opts));
+    dt.items.add(new File([textContent], filename, { type: "text/plain;charset=utf-8" }));
     return dt;
   }
 
@@ -116,30 +113,20 @@ class PromptQueueHelper {
 
   /** Dépile le prochain élément (envoi direct ou fusion). */
   flushNext(mergeWithDraft = false) {
-    if (this.queue.length === 0) {
-      this.clearQueue();
-      return false;
-    }
+    if (this.queue.length === 0) { this.clearQueue(); return false; }
     const item = this.queue.shift();
     if (item.attachment && this.injector?.attacher) {
       this.injector.attacher.attachFileDirect(
-        item.attachment.filename,
-        item.attachment.textContent
+        item.attachment.filename, item.attachment.textContent
       );
     }
     if (mergeWithDraft) {
       const inputEl = this.resolveDraftInput();
-      const raw = this.injector?.getRawInputText?.(inputEl)
-        ?? String(inputEl?.value || "");
-      const merged = raw.trim()
-        ? `${raw.trim()}\n\n${item.promptText}`
-        : item.promptText;
+      const raw = this.injector?.getRawInputText?.(inputEl) ?? String(inputEl?.value || "");
+      const merged = raw.trim() ? `${raw.trim()}\n\n${item.promptText}` : item.promptText;
       this.injector?.focusWithoutScroll?.(inputEl);
-      if (this.injector?.setRawInputText) {
-        this.injector.setRawInputText(inputEl, merged);
-      } else if (inputEl) {
-        inputEl.value = merged;
-      }
+      if (this.injector?.setRawInputText) this.injector.setRawInputText(inputEl, merged);
+      else if (inputEl) inputEl.value = merged;
     } else {
       this.injector?.insertPromptImmediate?.(item.promptText, item.autoSubmit);
     }
@@ -154,12 +141,9 @@ class PromptQueueHelper {
       ? this.injector.findComposerContainer(inputEl)
       : inputEl?.parentElement;
     const rect = box?.getBoundingClientRect?.();
-    const viewH = typeof window !== "undefined"
-      ? (window.innerHeight || 0)
-      : 0;
+    const viewH = typeof window !== "undefined" ? (window.innerHeight || 0) : 0;
     if (rect && rect.height > 0 && rect.top > 40 && viewH > 0) {
-      const bVal = Math.max(70, Math.round(viewH - rect.top + 8));
-      pill.style.bottom = `${bVal}px`;
+      pill.style.bottom = `${Math.max(70, Math.round(viewH - rect.top + 8))}px`;
       pill.style.left = `${Math.max(16, Math.round(rect.left || 24))}px`;
     } else {
       pill.style.bottom = "86px";
@@ -182,24 +166,12 @@ class PromptQueueHelper {
     return b;
   }
 
-  /** Affiche ou actualise la pastille sans recréer ses boutons. */
-  renderPill() {
-    if (this.queue.length === 0) {
-      this.clearQueue();
-      return;
-    }
+  /** Attache la pastille au body si absente et nettoie les doublons. */
+  _ensurePillHost() {
     if (typeof document !== "undefined" && document.querySelectorAll) {
       document.querySelectorAll(".gmc-prompt-queue-pill").forEach((n) => {
         if (n !== this.pillEl) n.remove();
       });
-    }
-    const cnt = this.queue.length;
-    const plural = cnt > 1 ? "s" : "";
-    const labelTxt = `📥 ${cnt} message${plural} en attente (brouillon actif)`;
-    if (this.pillEl && this.pillEl.isConnected && this.pillEl.firstChild) {
-      this.positionAboveComposer(this.pillEl);
-      this.pillEl.firstChild.textContent = labelTxt;
-      return;
     }
     if (!this.pillEl || !this.pillEl.isConnected) {
       const pill = document.createElement("div");
@@ -209,31 +181,28 @@ class PromptQueueHelper {
       }
       this.pillEl = pill;
     }
-    this.positionAboveComposer(this.pillEl);
-    while (this.pillEl.firstChild) {
-      this.pillEl.removeChild(this.pillEl.firstChild);
+  }
+
+  /** Affiche ou actualise la pastille sans recréer ses boutons. */
+  renderPill() {
+    if (this.queue.length === 0) { this.clearQueue(); return; }
+    this._ensurePillHost();
+    const cnt = this.queue.length;
+    const labelTxt = `📥 ${cnt} message${cnt > 1 ? "s" : ""} en attente (brouillon actif)`;
+    if (this.pillEl.firstChild) {
+      this.positionAboveComposer(this.pillEl);
+      this.pillEl.firstChild.textContent = labelTxt;
+      return;
     }
+    this.positionAboveComposer(this.pillEl);
     const lbl = document.createElement("span");
     lbl.textContent = labelTxt;
-    const sendBtn = this.makePillBtn(
-      "▶️ Envoyer",
-      "Envoyer maintenant",
-      "gmc-queue-send",
-      () => this.flushNext(false)
+    this.pillEl.append(
+      lbl,
+      this.makePillBtn("▶️ Envoyer", "Envoyer maintenant", "gmc-queue-send", () => this.flushNext(false)),
+      this.makePillBtn("➕ Fusionner", "Ajouter au brouillon", "gmc-queue-merge", () => this.flushNext(true)),
+      this.makePillBtn("✕", "Annuler la file", "gmc-queue-cancel", () => this.clearQueue())
     );
-    const mergeBtn = this.makePillBtn(
-      "➕ Fusionner",
-      "Ajouter au brouillon",
-      "gmc-queue-merge",
-      () => this.flushNext(true)
-    );
-    const cancelBtn = this.makePillBtn(
-      "✕",
-      "Annuler la file",
-      "gmc-queue-cancel",
-      () => this.clearQueue()
-    );
-    this.pillEl.append(lbl, sendBtn, mergeBtn, cancelBtn);
   }
 }
 window.GmcPromptQueueHelper = PromptQueueHelper;

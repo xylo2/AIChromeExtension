@@ -18,10 +18,7 @@ class ContentEventsController {
       );
     }
     this.buildRunner = window.GmcBuildPackageRunner
-      ? new window.GmcBuildPackageRunner(
-        ctx,
-        () => this.getSelectedProject()
-      )
+      ? new window.GmcBuildPackageRunner(ctx, () => this.getSelectedProject())
       : null;
     this.wasWatcherRunning = false;
   }
@@ -52,11 +49,7 @@ class ContentEventsController {
   /** Exécute la demande de message de commit avec diff + documentation. */
   triggerCommitMessageRequest() {
     const {
-      blockManager,
-      chatInjector,
-      gitManager,
-      tokenBudget,
-      sendBgMessage
+      blockManager, chatInjector, gitManager, tokenBudget, sendBgMessage
     } = this.ctx;
     /** Réinitialise le quota, comptabilise les tokens et efface le flag. */
     const onPrepared = (prompt, ctxBody) => {
@@ -67,9 +60,7 @@ class ContentEventsController {
     };
     if (typeof gitManager?.requestCommitMessageWithContext === "function") {
       gitManager.requestCommitMessageWithContext(
-        sendBgMessage,
-        onPrepared,
-        this.getSelectedProject()
+        sendBgMessage, onPrepared, this.getSelectedProject()
       );
       return;
     }
@@ -94,12 +85,7 @@ class ContentEventsController {
 
   /** Demande à l'IA si l'estimation courante de tokens est correcte. */
   verifyTokenEstimateWithAi() {
-    const {
-      tokenBudget,
-      chatInjector,
-      blockManager,
-      updateIndicators
-    } = this.ctx;
+    const { tokenBudget, chatInjector, blockManager, updateIndicators } = this.ctx;
     const defaultPrompt = "Peux-tu me confirmer si l'estimation actuelle "
       + "de tokens utilisés dans notre discussion est correcte ?";
     const prompt = typeof tokenBudget?.buildVerificationPrompt === "function"
@@ -117,9 +103,7 @@ class ContentEventsController {
     const shouldEnableFix = isNowRunning
       && !this.wasWatcherRunning
       && this.auto?.autoFixEnabled !== false;
-    if (shouldEnableFix) {
-      this.auto?.enableAutoFixOnStart();
-    }
+    if (shouldEnableFix) this.auto?.enableAutoFixOnStart();
     this.wasWatcherRunning = isNowRunning;
     this.ctx.setWatcherState(nextState);
     this.ctx.updateIndicators();
@@ -128,44 +112,28 @@ class ContentEventsController {
 
   /** Ouvre une nouvelle conversation vierge après confirmation. */
   openFreshChat() {
-    const confirmMsg = "Ouvrir un nouveau chat ?\n"
-      + "La discussion actuelle sera perdue.";
-    if (typeof window.confirm === "function" && !window.confirm(confirmMsg)) {
-      return;
-    }
+    const confirmMsg = "Ouvrir un nouveau chat ?\nLa discussion actuelle sera perdue.";
+    if (typeof window.confirm === "function" && !window.confirm(confirmMsg)) return;
     if (this.ctx.els.newChatBtn) {
       this.ctx.els.newChatBtn.disabled = true;
       this.ctx.els.newChatBtn.textContent = "⏳ Nouveau chat...";
     }
     chrome.storage?.local?.remove?.("pendingFreshExportAt");
     const buildUrl = this.ctx.gitManager?.uiHelper?.buildFreshChatUrl;
-    window.location.href = buildUrl
-      ? buildUrl(window.location.href)
-      : "/search?udm=50";
+    window.location.href = buildUrl ? buildUrl(window.location.href) : "/search?udm=50";
   }
-
   /** Bascule le projet actif isolément pour cet onglet. */
   switchActiveProject(nextProject) {
     const {
-      testActions,
-      gitManager,
-      exportMenu,
-      todoPanel,
-      promptTemplates,
-      sendBgMessage,
-      clearCommitMsgFlag,
-      updateIndicators
+      testActions, gitManager, exportMenu, todoPanel, promptTemplates,
+      sendBgMessage, clearCommitMsgFlag, updateIndicators
     } = this.ctx;
     const cleanProj = String(nextProject || "").trim();
     this.ctx.persistTabProject?.(cleanProj);
     if (testActions) {
       Object.assign(testActions, {
-        lastFailedTests: [],
-        lastTestsPassed: false,
-        lastPassedEventSnapshot: null,
-        lastUncoveredReport: "",
-        lastCoveragePercent: null,
-        lastFailureReport: ""
+        lastFailedTests: [], lastTestsPassed: false, lastPassedEventSnapshot: null,
+        lastUncoveredReport: "", lastCoveragePercent: null, lastFailureReport: ""
       });
       testActions.panel?.close?.();
       testActions.argsMenu?.close?.();
@@ -187,14 +155,12 @@ class ContentEventsController {
       }
     });
   }
+
   /** Ouvre ou ferme la popin TODO.md à onglets pour le projet sélectionné. */
   toggleTodoPanel() {
     const { els, todoPanel, sendBgMessage, setBtnState } = this.ctx;
     if (!todoPanel) return;
-    if (todoPanel.panelEl) {
-      todoPanel.close();
-      return;
-    }
+    if (todoPanel.panelEl) { todoPanel.close(); return; }
     const proj = this.getSelectedProject();
     if (els.todoBtn) els.todoBtn.disabled = true;
     sendBgMessage({ type: "GET_TODO_FILE", project: proj }, (res) => {
@@ -206,12 +172,7 @@ class ContentEventsController {
         }
         return;
       }
-      todoPanel.open(
-        res.filename || "TODO.md",
-        res.content || "",
-        proj,
-        res.files || null
-      );
+      todoPanel.open(res.filename || "TODO.md", res.content || "", proj, res.files || null);
     });
   }
 
@@ -223,10 +184,7 @@ class ContentEventsController {
     const { els, gitManager, sendBgMessage, setBtnState } = this.ctx;
     els.gitBtn?.blur?.();
     gitManager.armHostMicGuard?.(900);
-    if (gitManager.panelEl) {
-      gitManager.close();
-      return;
-    }
+    if (gitManager.panelEl) { gitManager.close(); return; }
     const proj = this.getSelectedProject();
     setBtnState(els.gitBtn, "running", "⏳ Git...");
     sendBgMessage({ type: "GIT_STATUS", project: proj }, (res) => {
@@ -239,34 +197,23 @@ class ContentEventsController {
       const entries = res.entries || [];
       if (entries.length === 0) {
         setBtnState(els.gitBtn, "pass", "✅ Aucun changement");
-        setTimeout(() => {
-          setBtnState(els.gitBtn, null, "🔀 Modifications Git");
-        }, 2200);
+        setTimeout(() => setBtnState(els.gitBtn, null, "🔀 Modifications Git"), 2200);
         return;
       }
       setBtnState(els.gitBtn, null, "🔀 Modifications Git");
       gitManager.open(entries, proj);
     });
   }
-
   /** Ouvre ou ferme le menu d'export du projet sélectionné. */
   openExportMenu() {
     const { exportMenu, sendBgMessage, triggerProjectExport } = this.ctx;
     const proj = this.getSelectedProject();
-    if (!exportMenu) {
-      triggerProjectExport("full", []);
-      return;
-    }
-    if (exportMenu.menuEl) {
-      exportMenu.close();
-      return;
-    }
+    if (!exportMenu) { triggerProjectExport("full", []); return; }
+    if (exportMenu.menuEl) { exportMenu.close(); return; }
     sendBgMessage({ type: "EXPORT_FOLDERS", project: proj }, (res) => {
       exportMenu.toggle(
         (m, sub, ext) => triggerProjectExport(m, sub, ext),
-        res?.folders || [],
-        proj,
-        res?.extras || []
+        res?.folders || [], proj, res?.extras || []
       );
     });
   }
@@ -302,9 +249,9 @@ class ContentEventsController {
       this.auto.autoFixEnabled = !this.auto.autoFixEnabled;
       this.auto.resetSyntaxAttempts("");
       chrome.storage?.local?.set?.({ gmcAutoFix: this.auto.autoFixEnabled });
-      const hasErr = this.auto.autoFixEnabled
-        && this.ctx.getWatcherState()?.hasSyntaxError;
-      if (hasErr) this.handleStateUpdate(this.ctx.getWatcherState());
+      if (this.auto.autoFixEnabled && this.ctx.getWatcherState()?.hasSyntaxError) {
+        this.handleStateUpdate(this.ctx.getWatcherState());
+      }
       updateIndicators?.();
     });
     els.autoTestBtn?.addEventListener("click", () => {
@@ -321,51 +268,18 @@ class ContentEventsController {
     document.addEventListener("keydown", (e) => {
       if (!e.altKey || e.ctrlKey || e.metaKey) return;
       const k = e.key.toLowerCase();
-      if (k === "p") {
-        e.preventDefault();
-        blockManager.copyAndPurgeAll();
-      } else if (k === "s") {
-        e.preventDefault();
-        blockManager.resetAutoSuiteQuota();
+      if (k === "p") { e.preventDefault(); blockManager.copyAndPurgeAll(); }
+      else if (k === "s") {
+        e.preventDefault(); blockManager.resetAutoSuiteQuota();
         chatInjector.insertPrompt("Continue", true);
       } else if (k === "t" && !els.testsBtn?.disabled) {
-        e.preventDefault();
-        els.testsBtn?.click();
+        e.preventDefault(); els.testsBtn?.click();
       }
     });
   }
-
-  /** Attache tous les écouteurs de clics de la barre flottante. */
-  bindAll() {
-    const {
-      els,
-      blockManager,
-      chatInjector,
-      testActions,
-      eventHistoryPanel,
-      promptTemplates
-    } = this.ctx;
-    this.auto?.loadPrefs();
-    this.bindAutoToggles();
-    els.projectSelect?.addEventListener("change", () => {
-      this.switchActiveProject(els.projectSelect.value);
-    });
-    els.budgetPill?.addEventListener("click", () => {
-      this.verifyTokenEstimateWithAi();
-    });
-    els.newChatBtn?.addEventListener("click", () => this.openFreshChat());
-    els.guidedBtn?.addEventListener("click", () => this.executeGuidedAction());
-    els.statusPill?.addEventListener("click", () => {
-      this.startWatcherFromPill();
-    });
-    els.commitMsgBtn?.addEventListener("click", () => {
-      this.triggerCommitMessageRequest();
-    });
-    els.eventPill?.addEventListener("click", (e) => {
-      e?.preventDefault?.();
-      e?.stopPropagation?.();
-      eventHistoryPanel?.toggle(() => this.ctx.getWatcherState());
-    });
+  /** Attache les écouteurs rapides du compositeur (Oui, Continue, Consignes). */
+  _bindComposerQuickButtons() {
+    const { els, blockManager, chatInjector, promptTemplates } = this.ctx;
     els.yesBtn?.addEventListener("click", () => {
       blockManager.resetAutoSuiteQuota();
       chatInjector.insertPrompt("Oui", true);
@@ -388,19 +302,41 @@ class ContentEventsController {
     els.excuseBtn?.addEventListener("click", () => {
       chatInjector.insertPrompt(this.ctx.composerUi.pickExcuse(), false);
     });
+  }
+
+  /** Attache les écouteurs projet, statut, panels et build. */
+  _bindProjectAndPanelButtons() {
+    const { els, blockManager, testActions, eventHistoryPanel } = this.ctx;
+    els.projectSelect?.addEventListener("change", () => {
+      this.switchActiveProject(els.projectSelect.value);
+    });
+    els.budgetPill?.addEventListener("click", () => this.verifyTokenEstimateWithAi());
+    els.newChatBtn?.addEventListener("click", () => this.openFreshChat());
+    els.guidedBtn?.addEventListener("click", () => this.executeGuidedAction());
+    els.statusPill?.addEventListener("click", () => this.startWatcherFromPill());
+    els.commitMsgBtn?.addEventListener("click", () => this.triggerCommitMessageRequest());
+    els.eventPill?.addEventListener("click", (e) => {
+      e?.preventDefault?.(); e?.stopPropagation?.();
+      eventHistoryPanel?.toggle(() => this.ctx.getWatcherState());
+    });
     els.gitBtn?.addEventListener("click", (e) => this.openGitStatusPanel(e));
     els.todoBtn?.addEventListener("click", (e) => {
-      e?.preventDefault?.();
-      e?.stopPropagation?.();
+      e?.preventDefault?.(); e?.stopPropagation?.();
       this.toggleTodoPanel();
     });
     els.buildBtn?.addEventListener("click", () => this.buildRunner?.trigger());
-    els.buildLogBtn?.addEventListener("click", () => {
-      this.buildRunner?.ensurePanel()?.toggle();
-    });
+    els.buildLogBtn?.addEventListener("click", () => this.buildRunner?.ensurePanel()?.toggle());
     els.exportBtn?.addEventListener("click", () => this.openExportMenu());
     els.testLogBtn?.addEventListener("click", () => testActions.panel.toggle());
     els.purgeBtn?.addEventListener("click", () => blockManager.purgeAll());
+  }
+
+  /** Attache tous les écouteurs de clics de la barre flottante. */
+  bindAll() {
+    this.auto?.loadPrefs();
+    this.bindAutoToggles();
+    this._bindComposerQuickButtons();
+    this._bindProjectAndPanelButtons();
   }
 }
 window.GmcContentEventsController = ContentEventsController;

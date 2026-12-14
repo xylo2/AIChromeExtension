@@ -39,7 +39,6 @@ class ExportChunkSenderManager {
   peekNextChunk() {
     return this.pendingChunks.length === 0 ? null : this.pendingChunks.at(0);
   }
-
   /** Envoie immédiatement le prochain lot d'export dans le chat. */
   sendNextChunk() {
     if (this.autoChunkTimer) {
@@ -50,17 +49,12 @@ class ExportChunkSenderManager {
     const item = this.pendingChunks.shift();
     const prompt = this.exportMenu
       ? this.exportMenu.buildExportPrompt(
-        item.mode,
-        item.filename,
-        item.fileCount,
-        item.tokens,
-        item.subpaths,
-        item
+        item.mode, item.filename, item.fileCount,
+        item.tokens, item.subpaths, item
       )
       : "Fichier joint (" + item.filename + ") :";
     this.tokenBudget?.recordPayload(
-      item.content + "\n" + prompt,
-      Number(item.tokens || 0)
+      item.content + "\n" + prompt, Number(item.tokens || 0)
     );
     this.chat.dropFile(item.filename, item.content, false);
     this.chat.insertPrompt(prompt, {
@@ -76,15 +70,13 @@ class ExportChunkSenderManager {
   /** Détecte la confirmation « Lot k/N reçu » de l'IA. */
   checkAutoNextChunk() {
     const idle = !this.isRuntimeAlive()
-      || this.pendingChunks.length === 0
-      || this.autoChunkTimer;
+      || this.pendingChunks.length === 0 || this.autoChunkTimer;
     if (idle) return;
     const nextItem = this.pendingChunks.at(0);
     const expectedAckPart = nextItem.part - 1;
     if (expectedAckPart < 1 || this.lastAckedPart >= expectedAckPart) return;
     const ackRe = new RegExp(
-      "Lot\\s+" + expectedAckPart + "\\s*/\\s*"
-        + nextItem.totalParts + "\\s+re[çc]u",
+      "Lot\\s+" + expectedAckPart + "\\s*/\\s*" + nextItem.totalParts + "\\s+re[çc]u",
       "i"
     );
     const turnSel = ".ds-markdown, .ds-message, model-response, message-content";
@@ -107,72 +99,63 @@ class ExportChunkSenderManager {
     this.badgeTimer = setTimeout(() => {
       this.badgeTimer = null;
       this.setBtnState(this.exportBtn, null, "📦 Exporter le projet");
-      if (this.exportBtn) {
-        this.exportBtn.title = "Exporter le projet vers le chat";
-      }
+      if (this.exportBtn) this.exportBtn.title = "Exporter le projet vers le chat";
     }, delayMs);
+  }
+
+  /** Construit les boutons d'action de la popin d'erreur d'export. */
+  _buildExportErrorActions(panel, detailText) {
+    const actions = document.createElement("div");
+    actions.className = "gmc-git-panel-actions";
+    const copyBtn = Object.assign(document.createElement("button"), {
+      type: "button", className: "gmc-git-btn-verify", textContent: "📋 Copier l'erreur"
+    });
+    copyBtn.addEventListener("click", async (e) => {
+      e?.stopPropagation?.();
+      try { await navigator.clipboard.writeText(detailText); } catch (_err) {}
+      copyBtn.textContent = "✅ Copié !";
+    });
+    const askBtn = Object.assign(document.createElement("button"), {
+      type: "button", className: "gmc-git-btn-validate", textContent: "→ Envoyer à l'IA"
+    });
+    askBtn.addEventListener("click", (e) => {
+      e?.stopPropagation?.();
+      const ticks = String.fromCharCode(96).repeat(3);
+      const prompt = [
+        "Erreur lors de l'export du projet :", `${ticks}text`,
+        detailText, ticks, "Peux-tu analyser et corriger ce problème ?"
+      ].join("\n");
+      this.tokenBudget?.recordPayload?.(prompt);
+      this.chat?.insertPrompt?.(prompt, true);
+      panel.remove();
+    });
+    const closeBtn = Object.assign(document.createElement("button"), {
+      type: "button", className: "gmc-git-btn-close", textContent: "Fermer"
+    });
+    closeBtn.addEventListener("click", (e) => { e?.stopPropagation?.(); panel.remove(); });
+    actions.append(copyBtn, askBtn, closeBtn);
+    return actions;
   }
 
   /** Affiche une fenêtre mobile détaillant l'échec d'export. */
   showExportErrorDialog(detailText) {
     if (typeof document === "undefined" || !document.body?.appendChild) return;
     document.querySelector?.(".gmc-export-error-panel")?.remove?.();
-    /** Crée un nœud DOM avec classe et texte optionnel. */
-    const mk = (tag, cls, txt = "") => {
-      const e = document.createElement(tag);
-      e.className = cls;
-      if (txt) e.textContent = txt;
-      return e;
-    };
-    const panel = mk(
-      "div",
-      "gmc-git-panel gmc-start-error-panel gmc-export-error-panel"
-    );
-    const header = mk(
-      "div",
-      "gmc-git-panel-header",
-      "❌ Échec de l'export du projet"
-    );
-    const body = mk("div", "gmc-git-panel-list");
-    body.appendChild(mk("pre", "gmc-test-output-pre", detailText));
-    const actions = mk("div", "gmc-git-panel-actions");
-    const copyBtn = mk("button", "gmc-git-btn-verify", "📋 Copier l'erreur");
-    copyBtn.type = "button";
-    copyBtn.addEventListener("click", async (e) => {
-      e?.stopPropagation?.();
-      try {
-        await navigator.clipboard.writeText(detailText);
-      } catch (_err) {}
-      copyBtn.textContent = "✅ Copié !";
-    });
-    const askBtn = mk("button", "gmc-git-btn-validate", "→ Envoyer à l'IA");
-    askBtn.type = "button";
-    askBtn.addEventListener("click", (e) => {
-      e?.stopPropagation?.();
-      const ticks = String.fromCharCode(96).repeat(3);
-      const prompt = [
-        "Erreur lors de l'export du projet :",
-        `${ticks}text`,
-        detailText,
-        ticks,
-        "Peux-tu analyser et corriger ce problème ?"
-      ].join("\n");
-      this.tokenBudget?.recordPayload?.(prompt);
-      this.chat?.insertPrompt?.(prompt, true);
-      panel.remove();
-    });
-    const closeBtn = mk("button", "gmc-git-btn-close", "Fermer");
-    closeBtn.type = "button";
-    closeBtn.addEventListener("click", (e) => {
-      e?.stopPropagation?.();
-      panel.remove();
-    });
-    actions.append(copyBtn, askBtn, closeBtn);
-    panel.append(header, body, actions);
+    const panel = document.createElement("div");
+    panel.className = "gmc-git-panel gmc-start-error-panel gmc-export-error-panel";
+    const header = document.createElement("div");
+    header.className = "gmc-git-panel-header";
+    header.textContent = "❌ Échec de l'export du projet";
+    const body = document.createElement("div");
+    body.className = "gmc-git-panel-list";
+    const pre = document.createElement("pre");
+    pre.className = "gmc-test-output-pre";
+    pre.textContent = detailText;
+    body.appendChild(pre);
+    panel.append(header, body, this._buildExportErrorActions(panel, detailText));
     document.body.appendChild(panel);
     window.GmcPanelDragHelper?.attach?.(panel, header, "export_error_panel");
   }
-
   /** Traite la réponse de EXPORT_PROJECT et planifie l'envoi des lots. */
   handleExportResponse(res, mode, subpaths) {
     if (!this.isRuntimeAlive()) return;
@@ -191,56 +174,36 @@ class ExportChunkSenderManager {
     const chunks = this.exportMenu
       ? this.exportMenu.splitExportIntoChunks(res.content, fname)
       : [{
-        filename: fname,
-        content: res.content,
+        filename: fname, content: res.content,
         tokens: Number(res.estimated_tokens || 0),
-        fileCount: res.file_count,
-        part: 1,
-        totalParts: 1
+        fileCount: res.file_count, part: 1, totalParts: 1
       }];
     this.lastAckedPart = 0;
     this.pendingChunks = chunks.map((c) => ({ ...c, mode, subpaths }));
     this.sendNextChunk();
-    const badgeTxt = chunks.length > 1
-      ? "✅ Lot 1/" + chunks.length
-      : "✅ Exporté";
+    const badgeTxt = chunks.length > 1 ? "✅ Lot 1/" + chunks.length : "✅ Exporté";
     this.flashExportBadge("pass", badgeTxt, 2400);
     this.onUpdate();
   }
 
   /** Déclenche l'export du projet actif et découpe le résultat en lots. */
   triggerProjectExport(mode = "full", subpaths = [], extras = undefined) {
-    if (!this.isRuntimeAlive() || !this.exportBtn || this.exportBtn.disabled) {
-      return;
-    }
+    if (!this.isRuntimeAlive() || !this.exportBtn || this.exportBtn.disabled) return;
     this.exportBtn.disabled = true;
     this.setBtnState(this.exportBtn, "running", "⏳ Export...");
-    if (this.badgeTimer) {
-      clearTimeout(this.badgeTimer);
-      this.badgeTimer = null;
-    }
+    if (this.badgeTimer) { clearTimeout(this.badgeTimer); this.badgeTimer = null; }
     const activeProj = String(this.getWatcherState?.()?.activeProject || "").trim();
     const extraObj = Array.isArray(extras) ? { extras } : {};
-    const msg = {
-      type: "EXPORT_PROJECT",
-      project: activeProj,
-      mode,
-      subpaths,
-      ...extraObj
-    };
-    this.sendBgMessage(msg, (res) => {
-      this.handleExportResponse(res, mode, subpaths);
-    });
+    this.sendBgMessage(
+      { type: "EXPORT_PROJECT", project: activeProj, mode, subpaths, ...extraObj },
+      (res) => this.handleExportResponse(res, mode, subpaths)
+    );
   }
-
   /** Déclenche un export complet après ouverture d'un nouveau chat. */
   checkPendingFreshExport() {
     const state = this.getWatcherState();
-    const blocked = !this.isRuntimeAlive()
-      || this.isTriggeringFresh
-      || !state?.running
-      || !state?.hasExporter
-      || !chrome.storage?.local?.get;
+    const blocked = !this.isRuntimeAlive() || this.isTriggeringFresh
+      || !state?.running || !state?.hasExporter || !chrome.storage?.local?.get;
     if (blocked) return;
     try {
       chrome.storage.local.get("pendingFreshExportAt", (res) => {

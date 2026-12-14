@@ -48,9 +48,7 @@ class BgNativeHelper {
           this.shouldKeepLifecyclePort = false;
           return;
         }
-        if (!this.shouldKeepLifecyclePort || this.lifecycleReconnectTimer) {
-          return;
-        }
+        if (!this.shouldKeepLifecyclePort || this.lifecycleReconnectTimer) return;
         this.lifecycleReconnectTimer = setTimeout(() => {
           this.lifecycleReconnectTimer = null;
           if (this.shouldKeepLifecyclePort && !this.lifecyclePort) {
@@ -90,10 +88,9 @@ class BgNativeHelper {
         return;
       }
       try {
-        const msg = { action: "get_token" };
         chrome.runtime.sendNativeMessage(
           this.NATIVE_HOST_NAME,
-          msg,
+          { action: "get_token" },
           (response) => {
             if (chrome.runtime.lastError || !response?.ok) {
               resolve(null);
@@ -115,26 +112,18 @@ class BgNativeHelper {
   listWorkspaceFolders(rootDir) {
     return new Promise((resolve) => {
       if (!chrome.runtime?.sendNativeMessage) {
-        resolve({
-          ok: false,
-          folders: [],
-          error: "API Native Messaging indisponible."
-        });
+        resolve({ ok: false, folders: [], error: "API Native Messaging indisponible." });
         return;
       }
       try {
-        const msg = { action: "list_folders", root_dir: rootDir || "" };
         chrome.runtime.sendNativeMessage(
           this.NATIVE_HOST_NAME,
-          msg,
+          { action: "list_folders", root_dir: rootDir || "" },
           (response) => {
             if (chrome.runtime.lastError) {
-              const errMsg = chrome.runtime.lastError.message
-                || "Erreur Native Messaging";
+              const errMsg = chrome.runtime.lastError.message || "Erreur Native Messaging";
               resolve({
-                ok: false,
-                folders: [],
-                error: errMsg,
+                ok: false, folders: [], error: errMsg,
                 missingHost: this.isMissingHostError(errMsg)
               });
               return;
@@ -148,11 +137,7 @@ class BgNativeHelper {
           }
         );
       } catch (err) {
-        resolve({
-          ok: false,
-          folders: [],
-          error: err?.message || "Erreur lecture dossiers."
-        });
+        resolve({ ok: false, folders: [], error: err?.message || "Erreur lecture dossiers." });
       }
     });
   }
@@ -169,11 +154,7 @@ class BgNativeHelper {
 
   /** Envoie la commande de démarrage de watch_clipboard à l'hôte natif. */
   sendStartNativeMessage(
-    targetDir,
-    extraArgs,
-    apiToken,
-    onDone,
-    browserCloseTimeoutSec = null
+    targetDir, extraArgs, apiToken, onDone, browserCloseTimeoutSec = null
   ) {
     const hasTimeout = Number.isFinite(Number(browserCloseTimeoutSec));
     const timeoutEntry = hasTimeout
@@ -192,12 +173,10 @@ class BgNativeHelper {
       payload,
       async (response) => {
         if (chrome.runtime.lastError) {
-          const errMsg = chrome.runtime.lastError.message
-            || "Erreur Native Messaging";
+          const errMsg = chrome.runtime.lastError.message || "Erreur Native Messaging";
           const stored = await chrome.storage.local.get("savedRootDir");
           onDone({
-            ok: false,
-            error: errMsg,
+            ok: false, error: errMsg,
             missingHost: this.isMissingHostError(errMsg),
             installCommand: this.buildInstallCommand(stored.savedRootDir)
           });
@@ -207,61 +186,60 @@ class BgNativeHelper {
       }
     );
   }
+  /** Attend que le serveur HTTP réponde après le lancement natif. */
+  _awaitNativeStartResult(svc, res, apiToken) {
+    return new Promise((resolve) => {
+      (async () => {
+        if (!res.ok) {
+          await chrome.storage.local.remove("watcherApiToken");
+          resolve(res);
+          return;
+        }
+        const finalState = await svc.waitForExpectedState(true, 8500);
+        if (finalState?.running) {
+          await chrome.storage.local.set({ watcherApiToken: apiToken });
+          resolve({ ok: true, response: res.response, state: finalState });
+          return;
+        }
+        const stderrHint = String(res.response?.stderr || "").trim();
+        const errMsg = stderrHint
+          ? `Échec démarrage watcher : ${stderrHint}`
+          : "Le démon a démarré mais le serveur HTTP 127.0.0.1:18765 ne répond pas.";
+        resolve({ ok: false, error: errMsg, response: res.response, state: finalState });
+      })();
+    });
+  }
+
+  /** Exécute la séquence complète de démarrage du watcher. */
+  async _executeStartSequence(svc, cleanTarget, extraArgs, explicitTimeoutSec) {
+    const current = await svc.checkStatus(false);
+    if (current?.running) {
+      return { ok: true, alreadyRunning: true, state: current };
+    }
+    const stored = await chrome.storage.local.get("browserCloseTimeoutSec");
+    const timeoutSec = explicitTimeoutSec ?? Number(stored?.browserCloseTimeoutSec ?? 60);
+    const apiToken = this.generateSessionToken();
+    await chrome.storage.local.set({ watcherApiToken: apiToken });
+    return new Promise((resolve) => {
+      this.sendStartNativeMessage(
+        cleanTarget, extraArgs, apiToken,
+        async (res) => resolve(await this._awaitNativeStartResult(svc, res, apiToken)),
+        timeoutSec
+      );
+    });
+  }
 
   /** Démarre watch_clipboard via Native Messaging et attend son ouverture. */
   startWatcherFlow(svc, targetDir, extraArgs, explicitTimeoutSec = null) {
     if (this.activeStartPromise) return this.activeStartPromise;
     const cleanTarget = String(targetDir || "").trim() || ".";
-    this.activeStartPromise = (async () => {
-      try {
-        const current = await svc.checkStatus(false);
-        if (current?.running) {
-          return { ok: true, alreadyRunning: true, state: current };
-        }
-        const stored = await chrome.storage.local.get("browserCloseTimeoutSec");
-        const timeoutSec = explicitTimeoutSec
-          ?? Number(stored?.browserCloseTimeoutSec ?? 60);
-        const apiToken = this.generateSessionToken();
-        await chrome.storage.local.set({ watcherApiToken: apiToken });
-        return await new Promise((resolve) => {
-          this.sendStartNativeMessage(
-            cleanTarget,
-            extraArgs,
-            apiToken,
-            async (res) => {
-              if (!res.ok) {
-                await chrome.storage.local.remove("watcherApiToken");
-                resolve(res);
-                return;
-              }
-              const finalState = await svc.waitForExpectedState(true, 8500);
-              if (finalState?.running) {
-                await chrome.storage.local.set({ watcherApiToken: apiToken });
-                resolve({ ok: true, response: res.response, state: finalState });
-                return;
-              }
-              const stderrHint = String(res.response?.stderr || "").trim();
-              const errMsg = stderrHint
-                ? `Échec démarrage watcher : ${stderrHint}`
-                : "Le démon a démarré mais le serveur HTTP "
-                  + "127.0.0.1:18765 ne répond pas.";
-              resolve({
-                ok: false,
-                error: errMsg,
-                response: res.response,
-                state: finalState
-              });
-            },
-            timeoutSec
-          );
-        });
-      } finally {
-        this.activeStartPromise = null;
-      }
-    })();
+    this.activeStartPromise = this._executeStartSequence(
+      svc, cleanTarget, extraArgs, explicitTimeoutSec
+    ).finally(() => {
+      this.activeStartPromise = null;
+    });
     return this.activeStartPromise;
   }
-
   /** Arrête le serveur local watch_clipboard via POST /shutdown. */
   async stopWatcherFlow(svc) {
     svc.isStopping = true;

@@ -144,64 +144,69 @@ class ChatInjector {
       || this.isAttachOrPlusButton(btn)
       || this.isEditPromptButton(btn);
   }
+  /** Vérifie si un bouton correspond au déclencheur d'envoi actif. */
+  _matchesSubmitTrigger(btn, keywords) {
+    const isOwn = btn?.className && String(btn.className).includes("gmc-");
+    if (!btn || isOwn || this.isBlockedNativeControl(btn)) return false;
+    const inactive = this.isInsideHistoryTurn(btn)
+      || btn.disabled
+      || btn.getAttribute("aria-disabled") === "true"
+      || !this.isElementVisible(btn);
+    if (inactive) return false;
+    if (btn.getAttribute("type") === "submit") return true;
+    const meta = new Array(
+      btn.getAttribute("aria-label") || "",
+      btn.getAttribute("title") || "",
+      btn.getAttribute("data-testid") || "",
+      btn.textContent || ""
+    ).join(" ").toLowerCase();
+    return keywords.some((kw) => meta.includes(kw));
+  }
+
+  /** Recherche un bouton d'envoi par icône SVG dans le compositeur. */
+  _findComposerIconSubmit(inputEl) {
+    const composerBox = this.findComposerContainer(inputEl);
+    if (!composerBox) return null;
+    const iconSel = "div[role='button'], button.ds-icon-button, button";
+    const iconBtns = this.queryDeepAll(iconSel, composerBox).filter(
+      (b) => !String(b.className || "").includes("gmc-")
+        && !this.isBlockedNativeControl(b)
+        && !this.isInsideHistoryTurn(b)
+        && !b.disabled
+        && b.getAttribute("aria-disabled") !== "true"
+        && this.isElementVisible(b)
+        && b.querySelector?.("svg")
+    );
+    return iconBtns.length > 0 ? iconBtns.at(-1) : null;
+  }
+
   /** Recherche le bouton d'envoi actif associé à la zone de saisie. */
   findSubmitButton(inputEl) {
     const keywords = new Array(
       "envoyer", "send", "submit", "valider", "ask",
       "poser", "rechercher", "mode ia", "ai mode"
     );
-    /** Vérifie si un bouton correspond au déclencheur d'envoi. */
-    const matchesBtn = (btn) => {
-      const isOwn = btn?.className && String(btn.className).includes("gmc-");
-      if (!btn || isOwn || this.isBlockedNativeControl(btn)) return false;
-      const inactive = this.isInsideHistoryTurn(btn)
-        || btn.disabled
-        || btn.getAttribute("aria-disabled") === "true"
-        || !this.isElementVisible(btn);
-      if (inactive) return false;
-      if (btn.getAttribute("type") === "submit") return true;
-      const meta = new Array(
-        btn.getAttribute("aria-label") || "",
-        btn.getAttribute("title") || "",
-        btn.getAttribute("data-testid") || "",
-        btn.textContent || ""
-      ).join(" ").toLowerCase();
-      return keywords.some((kw) => meta.includes(kw));
-    };
     let container = inputEl ? inputEl.parentElement : document.body;
     for (let depth = 0; depth < 8 && container; depth++) {
       const btns = this.queryDeepAll("button, [role='button']", container);
       for (const btn of btns) {
-        if (matchesBtn(btn)) return btn;
+        if (this._matchesSubmitTrigger(btn, keywords)) return btn;
       }
       container = container.parentElement;
     }
-    const composerBox = this.findComposerContainer(inputEl);
-    if (composerBox) {
-      const iconSel = "div[role='button'], button.ds-icon-button, button";
-      const iconBtns = this.queryDeepAll(iconSel, composerBox).filter(
-        (b) => !String(b.className || "").includes("gmc-")
-          && !this.isBlockedNativeControl(b)
-          && !this.isInsideHistoryTurn(b)
-          && !b.disabled
-          && b.getAttribute("aria-disabled") !== "true"
-          && this.isElementVisible(b)
-          && b.querySelector?.("svg")
-      );
-      if (iconBtns.length > 0) return iconBtns.at(-1);
-    }
+    const iconBtn = this._findComposerIconSubmit(inputEl);
+    if (iconBtn) return iconBtn;
     const allButtons = this.queryDeepAll("button, [role='button']");
     for (let idx = allButtons.length - 1; idx >= 0; idx--) {
-      if (matchesBtn(allButtons.at(idx))) return allButtons.at(idx);
+      if (this._matchesSubmitTrigger(allButtons.at(idx), keywords)) {
+        return allButtons.at(idx);
+      }
     }
     return null;
   }
-
   /** Délègue la détection du conteneur du compositeur. */
   findComposerContainer(inputEl) {
-    return this.attacher
-      ? this.attacher.findComposerContainer(inputEl)
-      : document.body;
+    return this.attacher ? this.attacher.findComposerContainer(inputEl) : document.body;
   }
 
   /** Délègue le comptage des puces de pièces jointes. */
@@ -211,24 +216,18 @@ class ChatInjector {
 
   /** Délègue la vérification de disponibilité d'une pièce jointe. */
   isAttachmentReady(inputEl, filename) {
-    return this.attacher
-      ? this.attacher.isAttachmentReady(inputEl, filename)
-      : true;
+    return this.attacher ? this.attacher.isAttachmentReady(inputEl, filename) : true;
   }
 
   /** Délègue la sélection d'un champ input[type="file"] compatible texte. */
   selectCompatibleFileInput(fileInputs) {
-    return this.attacher
-      ? this.attacher.selectCompatibleFileInput(fileInputs)
-      : null;
+    return this.attacher ? this.attacher.selectCompatibleFileInput(fileInputs) : null;
   }
 
   /** Délègue l'ajout d'un fichier texte virtuel dans le compositeur. */
   dropFile(filename, textContent, autoSubmit = true) {
     this.armMicShield(3500);
-    return this.attacher
-      ? this.attacher.dropFile(filename, textContent, autoSubmit)
-      : false;
+    return this.attacher ? this.attacher.dropFile(filename, textContent, autoSubmit) : false;
   }
 
   /** Attend la confirmation visuelle d'une pièce jointe. */
@@ -265,6 +264,7 @@ class ChatInjector {
       }
     }
   }
+
   /** Remplace le contenu du champ de saisie et notifie les écouteurs. */
   setRawInputText(inputEl, text) {
     if (!inputEl) return;
@@ -277,15 +277,10 @@ class ChatInjector {
     }
     inputEl.textContent = val;
     const ev = typeof InputEvent === "function"
-      ? new InputEvent("input", {
-        bubbles: true,
-        inputType: "insertText",
-        data: val
-      })
+      ? new InputEvent("input", { bubbles: true, inputType: "insertText", data: val })
       : new Event("input", { bubbles: true });
     inputEl.dispatchEvent(ev);
   }
-
   /** Soumet le message via le bouton d'envoi ou la touche Entrée. */
   submitChatBox(inputEl) {
     this.armMicShield(2500);
@@ -299,12 +294,8 @@ class ChatInjector {
     if (this.getInputText(targetInput) === "") return false;
     this.focusWithoutScroll(targetInput);
     const enterInit = {
-      key: "Enter",
-      code: "Enter",
-      keyCode: 13,
-      which: 13,
-      bubbles: true,
-      cancelable: true
+      key: "Enter", code: "Enter", keyCode: 13, which: 13,
+      bubbles: true, cancelable: true
     };
     targetInput.dispatchEvent(new KeyboardEvent("keydown", enterInit));
     targetInput.dispatchEvent(new KeyboardEvent("keypress", enterInit));
@@ -314,13 +305,10 @@ class ChatInjector {
 
   /** Ré-injecte le texte attendu si une transition SPA a vidé le champ. */
   restoreClearedPromptIfNeeded(targetInput, expectedPrompt) {
-    const empty = !targetInput
-      || !expectedPrompt
-      || this.getInputText(targetInput) !== "";
+    const empty = !targetInput || !expectedPrompt || this.getInputText(targetInput) !== "";
     if (empty) return false;
     const inHist = window.GmcPromptQueueHelper?.isPromptAlreadyInHistory?.(
-      expectedPrompt,
-      this.HISTORY_TURN_SELECTOR
+      expectedPrompt, this.HISTORY_TURN_SELECTOR
     );
     if (inHist) return true;
     this.focusWithoutScroll(targetInput);
@@ -330,52 +318,29 @@ class ChatInjector {
 
   /** Attend l'activation du bouton d'envoi et la pièce jointe. */
   waitAndSubmit(
-    inputEl,
-    minDelayMs = 600,
-    maxWaitMs = 4000,
-    waitForFile = "",
-    expectedPrompt = ""
+    inputEl, minDelayMs = 600, maxWaitMs = 4000, waitForFile = "", expectedPrompt = ""
   ) {
     this.armMicShield(maxWaitMs + 1500);
     const startedAt = Date.now();
     const expectedFile = waitForFile || this.pendingAttachmentName;
-    const promptBackup = String(
-      expectedPrompt || this.getInputText(inputEl) || ""
-    ).trim();
+    const promptBackup = String(expectedPrompt || this.getInputText(inputEl) || "").trim();
     let clickedOnce = false;
     /** Tente la soumission dès que le bouton et la pièce jointe sont prêts. */
     const trySubmit = () => {
-      const targetInput = (inputEl && inputEl.isConnected)
-        ? inputEl
-        : this.findChatInputElement();
+      const targetInput = (inputEl && inputEl.isConnected) ? inputEl : this.findChatInputElement();
       const elapsed = Date.now() - startedAt;
-      if (clickedOnce) {
-        this.pendingAttachmentName = "";
-        return;
-      }
+      if (clickedOnce) { this.pendingAttachmentName = ""; return; }
       if (this.restoreClearedPromptIfNeeded(targetInput, promptBackup)) {
-        clickedOnce = true;
-        this.pendingAttachmentName = "";
-        return;
+        clickedOnce = true; this.pendingAttachmentName = ""; return;
       }
       const readyBtn = this.findSubmitButton(targetInput);
-      const fileOk = !expectedFile
-        || this.isAttachmentReady(targetInput, expectedFile);
-      const canClick = readyBtn
-        && !this.isBlockedNativeControl(readyBtn)
-        && elapsed >= minDelayMs
-        && fileOk;
+      const fileOk = !expectedFile || this.isAttachmentReady(targetInput, expectedFile);
+      const canClick = readyBtn && !this.isBlockedNativeControl(readyBtn) && elapsed >= minDelayMs && fileOk;
       if (canClick) {
-        clickedOnce = true;
-        this.pendingAttachmentName = "";
-        this.armMicShield(2000);
-        readyBtn.click();
-        return;
+        clickedOnce = true; this.pendingAttachmentName = ""; this.armMicShield(2000);
+        readyBtn.click(); return;
       }
-      if (elapsed < maxWaitMs) {
-        setTimeout(trySubmit, 220);
-        return;
-      }
+      if (elapsed < maxWaitMs) { setTimeout(trySubmit, 220); return; }
       this.pendingAttachmentName = "";
       if (expectedFile && !fileOk) return;
       this.submitChatBox(targetInput);
@@ -390,40 +355,24 @@ class ChatInjector {
     this.armMicShield(2500);
     this.focusWithoutScroll(inputEl);
     const isArea = inputEl.tagName === "TEXTAREA";
-    const hasExisting = isArea
-      ? inputEl.value.trim()
-      : inputEl.textContent.trim();
-    const prefix = hasExisting ? "\n\n" : "";
-    const payload = prefix + promptText;
+    const hasExisting = isArea ? inputEl.value.trim() : inputEl.textContent.trim();
+    const payload = (hasExisting ? "\n\n" : "") + promptText;
     if (isArea) {
       const start = inputEl.selectionStart ?? inputEl.value.length;
       const end = inputEl.selectionEnd ?? inputEl.value.length;
-      inputEl.value = inputEl.value.slice(0, start)
-        + payload
-        + inputEl.value.slice(end);
+      inputEl.value = inputEl.value.slice(0, start) + payload + inputEl.value.slice(end);
       inputEl.selectionStart = inputEl.selectionEnd = inputEl.value.length;
       inputEl.dispatchEvent(new Event("input", { bubbles: true }));
     } else {
-      const okCmd = document.execCommand
-        && document.execCommand("insertText", false, payload);
-      if (!okCmd) {
-        inputEl.textContent = (inputEl.textContent || "") + payload;
-      }
-      const ev = new InputEvent("input", {
-        bubbles: true,
-        inputType: "insertText",
-        data: payload
-      });
-      inputEl.dispatchEvent(ev);
+      const okCmd = document.execCommand && document.execCommand("insertText", false, payload);
+      if (!okCmd) inputEl.textContent = (inputEl.textContent || "") + payload;
+      inputEl.dispatchEvent(new InputEvent("input", { bubbles: true, inputType: "insertText", data: payload }));
     }
     if (autoSubmit) {
       const cfg = typeof autoSubmit === "object" ? autoSubmit : {};
       this.waitAndSubmit(
-        inputEl,
-        cfg.minDelayMs ?? 400,
-        cfg.maxWaitMs ?? 3500,
-        cfg.waitForFile ?? "",
-        cfg.expectedPrompt ?? promptText
+        inputEl, cfg.minDelayMs ?? 400, cfg.maxWaitMs ?? 3500,
+        cfg.waitForFile ?? "", cfg.expectedPrompt ?? promptText
       );
     }
     return true;
