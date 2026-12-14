@@ -25,6 +25,8 @@ from clipboard_watcher.todo_api import (
     read_project_todo,
 )
 
+_STDERR_CLEAR_OFFSETS: Dict[str, int] = {}
+
 def _split_csv_param(raw_val: str) -> List[str]:
     """Découpe un paramètre CSV en ignorant les éléments vides."""
     items: List[str] = []
@@ -143,10 +145,41 @@ def _dispatch_file_or_error_get(
         handler._send_json(200, {"ok": bool(val), key: val})
         return True
     return False
+def _read_unseen_stderr(stderr_p: str, clear_requested: bool) -> List[Dict[str, str]]:
+    """Lit uniquement les entrées stderr postérieures au dernier clear=1."""
+    try:
+        file_size: int = os.path.getsize(stderr_p) if os.path.isfile(stderr_p) else 0
+    except OSError:
+        file_size = 0
+    prev_off: int = _STDERR_CLEAR_OFFSETS.get(stderr_p, 0)
+    if file_size < prev_off:
+        prev_off = 0
+        _STDERR_CLEAR_OFFSETS[stderr_p] = 0
+    if clear_requested:
+        _STDERR_CLEAR_OFFSETS[stderr_p] = file_size
+        return []
+    if file_size <= prev_off or not os.path.isfile(stderr_p):
+        return []
+    try:
+        with open(stderr_p, "rb") as f_bin:
+            f_bin.seek(prev_off)
+            tail_txt: str = f_bin.read().decode("utf-8", errors="replace")
+    except OSError:
+        return []
+    items: List[Dict[str, str]] = []
+    for raw_ln in tail_txt.splitlines():
+        line: str = raw_ln.strip()
+        if not line or (line.startswith("[") and "] START " in line):
+            continue
+        is_dated: bool = len(line) >= 21 and line.startswith("[20")
+        ts_val: str = line[12:20] if is_dated else "--:--:--"
+        items.append({"ts": ts_val, "category": "STDERR", "message": line})
+    return items[-20:]
 
 def _handle_activity_log_get(handler: Any, params: dict) -> None:
     """Retourne les entrées du journal d'activité."""
-    if next(iter(params.get("clear", [])), "").strip() == "1":
+    clear_req: bool = next(iter(params.get("clear", [])), "").strip() == "1"
+    if clear_req:
         GLOBAL_ACTIVITY_LOG.clear()
     sys_only: bool = (
         next(iter(params.get("system_only", [])), "").strip() == "1"
@@ -161,7 +194,8 @@ def _handle_activity_log_get(handler: Any, params: dict) -> None:
         stderr_p: str = os.path.join(
             watch_root, ".native_host", "watch_clipboard_stderr.log"
         )
-        merged = [*entries, *read_stderr_entries(stderr_p)]
+        tail_entries = _read_unseen_stderr(stderr_p, clear_req)
+        merged = [*entries, *tail_entries]
         entries = sorted(merged, key=lambda e: e.get("ts", ""))[-100:]
     handler._send_json(200, {"ok": True, "entries": entries})
 

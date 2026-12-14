@@ -25,6 +25,34 @@ Gabarit d'une session :
 - Écarts :
   - [<étiquette>] (x<N>) <explication courte>
   
+## 2026-12-14 16:24 (durée : 50 min)
+- IA : Gemini | Web
+- Projet : tools (watch_clipboard, ChromeAI)
+- Échanges : 22
+- Tokens : ~620 000
+- Tests : nc -> ko (174/175 ok, E2E scénarios 1-21 ok / 24-26 à isoler, 0 nouvelle erreur qualité)
+- Accompli : Ajout des scénarios E2E de survie au copier-purger multi-parties, filtrage et purge des erreurs dans la popup, cycle arrêt/redémarrage et options CLI de tests, avec mémorisation d'offset de lecture sur les logs d'erreur.
+- RAF session : Isoler les scénarios E2E 22 à 26 dans des tests indépendants avec remise à zéro d'état (`tools/TODO_E2E_ISOLATION.md`) et finaliser la mise au vert complète.
+- Écarts :
+  - [dérive / oubli de contexte] (x5) Démarrage hors projet cible, demande de sources déjà fournies dans le fil, oubli de la cible réelle du message d'extension dans le simulateur, chaîne E2E monolithique accumulant des états résiduels et pistes imprécises avant lecture des fichiers sources.
+  - [défaut produit] (x4) Suppression initiale d'une reconnexion attendue par un test unitaire, adresse locale tronquée par le filtre navigateur, appel réseau depuis la page déclenchant une popin de permission et mauvais sélecteur CSS sur une modale.
+  - [bloc trop long] (x2) Deux fonctions E2E dépassant brièvement le plafond de 50 lignes avant extraction de sous-fonctions.
+
+  
+## 2026-12-14 15:17 (durée : 59 min)
+- IA : Gemini | Web
+- Projet : tools (watch_clipboard, ChromeAI)
+- Échanges : 25
+- Tokens : ~580 000
+- Tests : nc -> ok (175/175 ok, 17 scénarios E2E Chromium ok, 0 nouvelle erreur qualité)
+- Accompli : Stabilisation du verrou démon contre les redémarrages intempestifs, observabilité complète des rejets dans la popup, suppression du clignotement des boutons de barre flottante et ajout des descriptions métier sur les options de tests, validés par 17 scénarios E2E sur serveur réel.
+- RAF session : Commiter les modifications validées sur `tools`.
+- Écarts :
+  - [dérive / oubli de contexte] (x4) Oubli initial de la clôture autour d'un lot de fichiers, redemande de sources déjà fournies dans le fil, correction répétée à l'aveugle avant demande du diff complet et proposition d'une description générique inutile sur les options de tests.
+  - [défaut produit] (x5) Mauvais nom de paramètre lors du branchement du serveur réel, fichier orphelin laissé avant suppression, refus de code de retour attendu par une porte E2E, sélecteur DOM imprécis sur deux assertions navigateur et suppression d'un mot-clé attendu par un test unitaire.
+  - [bloc trop long] (x1) Fonction de scénario navigateur dépassant brièvement le plafond de 50 lignes avant scission.
+
+  
 ## 2026-12-14 14:31 (durée : 38 min)
 - IA : Gemini | Web
 - Projet : TestsRunner, tools

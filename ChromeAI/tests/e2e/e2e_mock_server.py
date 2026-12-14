@@ -56,6 +56,7 @@ feat(e2e): validation navigateur Chromium
     <button type="submit">Envoyer</button>
   </form>
 </body></html>"""
+
 def _load_real_templates() -> List[Dict[str, Any]]:
     """Charge tous les fichiers réels de ChromeAI/prompts/ pour le serveur E2E."""
     items: List[Dict[str, Any]] = []
@@ -78,6 +79,7 @@ def make_initial_state() -> Dict[str, Any]:
     """Démarre un vrai StatusServer + FileAssembler sur un workspace temporaire."""
     ws_dir = tempfile.mkdtemp(prefix="gmc_e2e_real_")
     (Path(ws_dir) / "tools").mkdir(parents=True, exist_ok=True)
+    (Path(ws_dir) / "AnonVault").mkdir(parents=True, exist_ok=True)
     cfg = WatcherConfig(str(WATCHER_ROOT / "config_watch_clipboard.ini"))
     assembler = FileAssembler(ws_dir, cfg)
     GLOBAL_ACTIVITY_LOG.clear()
@@ -89,25 +91,21 @@ def make_initial_state() -> Dict[str, Any]:
     httpd = getattr(real_srv, "_httpd", None)
     real_port = int(httpd.server_address[1]) if httpd else int(real_srv.port)
     return {
-        "workspace_dir": ws_dir,
-        "assembler": assembler,
-        "real_server": real_srv,
-        "real_port": real_port,
-        "clipboard_payloads": [],
-        "resolved_requests": [],
-        "locked_files": [],
-        "git_diffs": [],
-        "git_commits": [],
-        "saved_todos": [],
-        "exported_modes": [],
-        "has_syntax_error": False,
-        "last_event": None,
-        "recent_events": [],
+        "workspace_dir": ws_dir, "assembler": assembler,
+        "real_server": real_srv, "real_port": real_port,
+        "watcher_stopped": False, "test_run_mode": "ok",
+        "workspace_projects": ["AnonVault", "tools"],
+        "clipboard_payloads": [], "resolved_requests": [],
+        "locked_files": [], "git_diffs": [], "git_commits": [],
+        "saved_todos": [], "exported_modes": [],
+        "has_syntax_error": False, "last_event": None, "recent_events": [],
     }
-def _send_cors_json(handler: BaseHTTPRequestHandler, payload: Dict[str, Any]) -> None:
+def _send_cors_json(
+    handler: BaseHTTPRequestHandler, payload: Dict[str, Any], code: int = 200
+) -> None:
     """Envoie une réponse JSON UTF-8 avec en-têtes CORS ouverts."""
     data = json.dumps(payload).encode("utf-8")
-    handler.send_response(200)
+    handler.send_response(code)
     handler.send_header("Content-Type", "application/json")
     handler.send_header("Access-Control-Allow-Origin", "*")
     handler.end_headers()
@@ -126,10 +124,51 @@ def _proxy_to_real_server(
     with opener.open(req, timeout=8.0) as resp:
         return json.loads(resp.read().decode("utf-8"))
 
+def _build_test_stream_payload(state: Dict[str, Any]) -> Dict[str, Any]:
+    """Construit la réponse /test-stream simulée selon test_run_mode."""
+    is_ko = state.get("test_run_mode") == "ko"
+    if is_ko:
+        out = "ÉCHEC (1/1 tests KO)\nFAIL: test_demo_ko (tests.test_demo.TestDemo.test_demo_ko)\n"
+        return {
+            "ok": True, "running": False, "passed": False,
+            "offset": len(out), "chunk": out, "output": out, "uncovered": "",
+        }
+    out = "SUCCÈS (1/1 tests OK)\nCouverture : 100.0%\n"
+    return {
+        "ok": True, "running": False, "passed": True,
+        "offset": len(out), "chunk": out, "output": out,
+        "uncovered": "Couverture totale : 100.0%",
+    }
+
+def _handle_stub_get(handler: BaseHTTPRequestHandler, path: str) -> bool:
+    """Traite les routes GET statiques de stub (TODO, Export, Git, Erreur)."""
+    if path.startswith("/prompt-templates"):
+        _send_cors_json(handler, {"ok": True, "templates": _load_real_templates()})
+        return True
+    if path.startswith("/todo-file"):
+        _send_cors_json(handler, {"ok": True, "filename": "TODO.md", "content": "- [ ] Tâche initiale\n", "files": [{"path": "TODO.md", "label": "TODO.md"}]})
+        return True
+    if path.startswith("/export-folders"):
+        _send_cors_json(handler, {"ok": True, "folders": ["ChromeAI", "watch_clipboard"], "extras": []})
+        return True
+    if path.startswith("/export-preview"):
+        _send_cors_json(handler, {"ok": True, "modes": {"skeleton": {"files": 10, "tokens": 2000}, "code": {"files": 10, "tokens": 8000}, "tests": {"files": 5, "tokens": 4000}, "full": {"files": 15, "tokens": 12000}}})
+        return True
+    if path.startswith("/git-status"):
+        _send_cors_json(handler, {"ok": True, "entries": [{"status": "M", "path": "ChromeAI/popup.js"}]})
+        return True
+    if path.startswith("/last-syntax-error"):
+        _send_cors_json(handler, {"ok": True, "syntax_error": {"file": "tools/bad.py", "line": 2, "message": "SyntaxError", "snippet": "> 2: def x(:"}})
+        return True
+    return False
+
 def _handle_get(handler: BaseHTTPRequestHandler, state: Dict[str, Any]) -> None:
     """Traite les routes GET via le vrai StatusServer et les stubs restants."""
     p = handler.path
     if p.startswith("/status"):
+        if state.get("watcher_stopped"):
+            _send_cors_json(handler, {"status": "stopped"}, code=503)
+            return
         data = _proxy_to_real_server(handler, state, "GET")
         data.update({"has_git": True, "has_run_tests_clip": True, "has_todo": True, "has_exporter": True})
         if state["has_syntax_error"]:
@@ -138,37 +177,46 @@ def _handle_get(handler: BaseHTTPRequestHandler, state: Dict[str, Any]) -> None:
             data["recent_events"] = state["recent_events"]
         _send_cors_json(handler, data)
         return
+    if p.startswith("/workspace-projects"):
+        _send_cors_json(handler, {"ok": True, "root_dir": state["workspace_dir"], "projects": state["workspace_projects"]})
+        return
     if p.startswith("/activity-log") or p.startswith("/read-file"):
         _send_cors_json(handler, _proxy_to_real_server(handler, state, "GET"))
         return
-    if p.startswith("/prompt-templates"):
-        _send_cors_json(handler, {"ok": True, "templates": _load_real_templates()})
+    if p.startswith("/test-runner-args"):
+        args = [
+            {"name": "no_clipboard", "flag": "--no-clipboard", "kind": "bool", "default": True, "help": "Sans presse-papiers"},
+            {"name": "failed_tests", "flag": "--failed-tests", "kind": "value", "default": "", "help": "Tests KO"},
+        ]
+        _send_cors_json(handler, {"ok": True, "script": "run_tests_clip.py", "args": args})
         return
-    if p.startswith("/todo-file"):
-        _send_cors_json(handler, {"ok": True, "filename": "TODO.md", "content": "- [ ] Tâche initiale\n", "files": [{"path": "TODO.md", "label": "TODO.md"}]})
+    if p.startswith("/test-stream"):
+        _send_cors_json(handler, _build_test_stream_payload(state))
         return
-    if p.startswith("/export-folders"):
-        _send_cors_json(handler, {"ok": True, "folders": ["ChromeAI", "watch_clipboard"], "extras": []})
-        return
-    if p.startswith("/export-preview"):
-        _send_cors_json(handler, {"ok": True, "modes": {"skeleton": {"files": 10, "tokens": 2000}, "code": {"files": 10, "tokens": 8000}, "tests": {"files": 5, "tokens": 4000}, "full": {"files": 15, "tokens": 12000}}})
-        return
-    if p.startswith("/git-status"):
-        _send_cors_json(handler, {"ok": True, "entries": [{"status": "M", "path": "ChromeAI/popup.js"}]})
-        return
-    if p.startswith("/last-syntax-error"):
-        _send_cors_json(handler, {"ok": True, "syntax_error": {"file": "tools/bad.py", "line": 2, "message": "SyntaxError", "snippet": "> 2: def x(:"}})
+    if _handle_stub_get(handler, p):
         return
     handler.send_response(200)
     handler.send_header("Content-Type", "text/html; charset=utf-8")
     handler.end_headers()
     handler.wfile.write(PAGE_HTML.encode("utf-8"))
+
 def _handle_post(handler: BaseHTTPRequestHandler, state: Dict[str, Any]) -> None:
     """Traite les routes POST en relayant /process-clipboard au vrai StatusServer."""
     length = int(handler.headers.get("Content-Length", "0") or "0")
     raw_bytes = handler.rfile.read(length)
     body = json.loads(raw_bytes.decode("utf-8") or "{}")
     p = handler.path
+    if p.startswith("/shutdown"):
+        state["watcher_stopped"] = True
+        _send_cors_json(handler, {"ok": True, "status": "stopping"})
+        return
+    if p.startswith("/e2e-restart"):
+        state["watcher_stopped"] = False
+        _send_cors_json(handler, {"ok": True, "status": "running"})
+        return
+    if p.startswith("/run-tests-start") or p.startswith("/run-tests-stop"):
+        _send_cors_json(handler, {"ok": True, "started": True})
+        return
     if p.startswith("/resolve-requested-files"):
         paths = list(body.get("paths") or [])
         state["resolved_requests"].append(paths)
@@ -198,6 +246,15 @@ def _handle_post(handler: BaseHTTPRequestHandler, state: Dict[str, Any]) -> None
     data = _proxy_to_real_server(handler, state, "POST", raw_bytes)
     _send_cors_json(handler, data)
 
+class _QuietThreadingHTTPServer(ThreadingHTTPServer):
+    """Serveur HTTP silencieux lors des coupures de socket navigateur."""
+
+    def handle_error(self, request: Any, client_address: Any) -> None:
+        exc = sys.exc_info()[1]
+        if isinstance(exc, (ConnectionAbortedError, ConnectionResetError, BrokenPipeError)):
+            return
+        super().handle_error(request, client_address)
+
 def start_e2e_mock_server() -> Tuple[ThreadingHTTPServer, int, Dict[str, Any]]:
     """Démarre le serveur HTTP E2E adossé au vrai StatusServer."""
     state = make_initial_state()
@@ -218,6 +275,6 @@ def start_e2e_mock_server() -> Tuple[ThreadingHTTPServer, int, Dict[str, Any]]:
         def log_message(self, _fmt: str, *_args: object) -> None:
             return
 
-    srv = ThreadingHTTPServer(("127.0.0.1", 0), _Handler)
+    srv = _QuietThreadingHTTPServer(("127.0.0.1", 0), _Handler)
     threading.Thread(target=srv.serve_forever, daemon=True).start()
     return srv, int(srv.server_address[1]), state

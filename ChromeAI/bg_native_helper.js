@@ -209,6 +209,7 @@ class BgNativeHelper {
       }
     );
   }
+
   /** Démarre watch_clipboard via Native Messaging et attend son ouverture. */
   startWatcherFlow(svc, targetDir, extraArgs, explicitTimeoutSec = null) {
     if (this.activeStartPromise) {

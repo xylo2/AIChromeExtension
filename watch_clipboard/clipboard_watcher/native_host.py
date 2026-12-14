@@ -35,6 +35,7 @@ from clipboard_watcher.win32_process_helper import (  # noqa: E402
     stop_local_watcher_http,
 )
 
+
 class NativeMessagingHost:
     """Hôte Native Messaging stdio : démarrage, dossiers et jeton API."""
 
@@ -111,6 +112,7 @@ class NativeMessagingHost:
             return True
         tok: str = self._load_session_token()
         return probe_healthy_watcher(port, [tok] if tok else [], timeout_sec=5.0)
+
     def _stop_existing_instance(self, port: int = 18765) -> None:
         """Arrête proprement toute instance précédente sur le port local."""
         tok: str = self._load_session_token()
@@ -126,7 +128,6 @@ class NativeMessagingHost:
             target_dir=target_dir,
             extra_args=extra_args,
         )
-
     def list_workspace_folders(self, root_dir: str) -> Dict[str, Any]:
         """Liste les sous-dossiers projets présents sous root_dir."""
         base: str = os.path.abspath(root_dir.strip() or self.work_dir)
@@ -180,7 +181,9 @@ class NativeMessagingHost:
             return self._start_watcher_process(msg)
         if action == "watch_lifecycle":
             browser_exe: str = self._detect_browser_executable()
-            self.send_message({"ok": True, "watching": True, "browser": browser_exe})
+            self.send_message(
+                {"ok": True, "watching": True, "browser": browser_exe}
+            )
             while sys.stdin.buffer.read(4):
                 pass
             return {}
