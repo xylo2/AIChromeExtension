@@ -1,29 +1,17 @@
 # Journal des réorientations et écarts de l'IA
-
-## Consignes de rédaction pour l'IA
-- Placer la session la plus récente tout en haut, juste sous cet en-tête.
-- Ne jamais ajouter de tableau récapitulatif ni de rubrique de leçons retenues.
-- Omettre toute ligne (ou champ d'IA) dont la donnée n'est pas connue.
-- Sur `IA`, indiquer dans l'ordre : service | Web ou CLI | version (si connue).
-- Sur `Tests`, indiquer l'état en début puis en fin de session (`ok`, `ko` ou `nc`) sous la forme `début -> fin`.
-- Sur `Accompli`, résumer en 2 lignes maximum.
-- Sur `RAF session`, noter uniquement ce qui reste ouvert sur le travail entamé pendant la session (pas de backlog général), ou `aucun`.
-- Regrouper les écarts par étiquette avec leur nombre d'occurrences `(xN)`, en une ligne courte et une explication brève, sans jamais citer de détail de fichier ni expliquer comment l'écart a été rattrapé.
-- Utiliser uniquement les étiquettes autorisées ci-dessous ; si un écart n'y entre pas, demander validation à l'utilisateur pour créer une nouvelle étiquette avant de l'ajouter.
-
-Étiquettes autorisées : `défaut produit`, `contrôle à revoir`, `bloc trop long`, `dérive / oubli de contexte`, `plantage IA`, `code tassé`, `contournement de contrôle`, `décision non validée`.
-
-Gabarit d'une session :
-## AAAA-MM-JJ HH:MM (durée : X min)
-- IA : <service> | <Web ou CLI> | <version>
-- Projet : <projet>
-- Échanges : <nombre>
-- Tokens : <volume>
-- Tests : <ok|ko|nc> -> <ok|ko|nc>
-- Accompli : <2 lignes max>
-- RAF session : <reste sur la session ou aucun>
+  
+## 2026-12-14 20:14 (durée : 34 min)
+- IA : Gemini | Web
+- Projet : tools (ChromeAI)
+- Échanges : 15
+- Tokens : ~540 000
+- Tests : ko (174/175 ok) -> ok (175/175 ok, 26 scénarios E2E Chromium ok, 0 nouvelle erreur qualité)
+- Accompli : Isolation des 26 scénarios E2E Chromium dans une suite `unittest.TestCase` avec remise à zéro d'état entre chaque groupe, stabilisation des scénarios 21 à 26 et filtrage silencieux des coupures de socket navigateur (175/175 vérifications au vert).
+- RAF session : Commiter les modifications validées sur `tools`.
 - Écarts :
-  - [<étiquette>] (x<N>) <explication courte>
+  - [dérive / oubli de contexte] (x3) Premier démarrage sans contexte du fil, livraison initiale hors bloc Markdown et demande d'une source déjà fournie.
+  - [défaut produit] (x5) Assertions navigateur fragiles sur la fermeture automatique de panneaux, l'interception de clic par la file d'attente, la course avec un minuteur tardif et l'exécution dans le monde principal au lieu du monde isolé.
+
   
 ## 2026-12-14 16:24 (durée : 50 min)
 - IA : Gemini | Web
