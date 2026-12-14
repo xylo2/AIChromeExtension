@@ -25,17 +25,18 @@ Gabarit d'une session :
 - Écarts :
   - [<étiquette>] (x<N>) <explication courte>
    
-## 2026-12-14 07:41 (durée : 18 min)
+## 2026-12-14 07:56 (durée : 33 min)
 - IA : Gemini | Web
-- Projet : tools (watch_clipboard, ChromeAI)
-- Échanges : 26
-- Tokens : ~245 000
-- Tests : ko (175/175 ok, 18 fonctions > 50 lignes, 32 fichiers > 250 lignes) -> ko (175/175 ok, 0 fonction > 50 lignes, 32 lignes compactées et 30 fichiers > 250 lignes)
-- Accompli : Correction de la liaison de paramètres et des conflits d'alias PowerShell dans le lanceur d'export et le profil utilisateur, et découpage modulaire de l'ensemble des 18 fonctions dépassant 50 lignes en sous-fonctions dédiées (< 35 lignes) avec 175/175 vérifications au vert.
-- RAF session : Décompacter les 32 dernières lignes JavaScript dépassant 88 caractères (lots 3/4 et 4/4) et découper dans un second temps les 30 fichiers sources dépassant 250 lignes.
+- Projet : tools (shared, watch_clipboard, ChromeAI)
+- Échanges : 34
+- Tokens : ~385 000
+- Tests : ko (175/175 ok, 18 fonctions > 50 lignes, 32 fichiers > 250 lignes) -> ko (175/175 ok, 0 fonction > 50 lignes, 0 ligne compactée, 31 fichiers > 250 lignes différés)
+- Accompli : Correction de la liaison des options et des alias PowerShell dans le lanceur d'export et le profil utilisateur, découpage modulaire de l'ensemble des 18 fonctions dépassant 50 lignes en sous-fonctions dédiées (< 35 lignes) et décompactage complet des lignes sous 88 caractères avec 175/175 vérifications au vert.
+- RAF session : Découper lors d'une prochaine session les 31 fichiers sources dépassant encore 250 lignes.
 - Écarts :
-  - [code tassé] (x2) Regroupement d'expressions et d'arguments sur une même ligne lors du découpage des fonctions longues, générant des dépassements du plafond de 88 caractères.
+  - [code tassé] (x3) Regroupement d'expressions et d'arguments sur une même ligne lors du découpage initial des fonctions longues, nécessitant deux passes de décompactage sous 88 caractères.
   - [défaut produit] (x2) Conflit d'alias PowerShell introduit lors de la déclaration des drapeaux d'export et omission d'un commentaire sur une fonction fléchée locale.
+  - [bloc trop long] (x2) Deux fonctions auxiliaires extraites ayant brièvement franchi le seuil de 50 lignes après aération avant d'être scindées à leur tour.
   - [dérive / oubli de contexte] (x2) Première tentative de livraison avant réception des consignes du dépôt et sortie du journal rédigée en format libre détaillé avant alignement sur le gabarit officiel.
 
    
