@@ -25,6 +25,21 @@ Gabarit d'une session :
 - Écarts :
   - [<étiquette>] (x<N>) <explication courte>
   
+## 2026-12-14 14:31 (durée : 38 min)
+- IA : Gemini | Web
+- Projet : TestsRunner, tools
+- Échanges : 24
+- Tokens : ~480 000
+- Tests : nc -> ok (TestsRunner : 53/53 ok, 0 erreur qualité ; tools : ok)
+- Accompli : Exclusion des commentaires, docstrings et lignes vides du décompte de taille avec seuils dédiés pour les fichiers E2E (300/400) et les tests unitaires (350/450 fichier, 60/90 fonction) dans `TestsRunner`, puis alignement du watcher `tools` via l'API publique `measure_file_effective_lines`.
+- RAF session : Commiter les modifications validées sur `tools`.
+- Écarts :
+  - [bloc trop long] (x3) Module principal dépassant temporairement le plafond de 250 lignes à trois reprises avant extraction de sous-modules dédiés.
+  - [code tassé] (x1) Deux lignes dépassant 88 caractères lors de la première réécriture avant découpage.
+  - [dérive / oubli de contexte] (x2) Réponse initiale groupant deux sujets avant rappel de l'utilisateur sur le découpage par micro-décision et chemin de test unitaire rejeté par le garde-fou workspace.
+  - [défaut produit] (x1) Seuil d'assertion unitaire initialement fixé à 2 au lieu de 3 lignes effectives.
+
+  
 ## 2026-12-14 14:27 (durée : 64 min)
 - IA : Gemini | Web
 - Projet : tools (ChromeAI)
