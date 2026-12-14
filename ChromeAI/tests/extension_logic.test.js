@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 Utilisateur_A
 // Lancer avec : node --test tools/ChromeAI/tests/extension_logic.test.js
 
 const test = require("node:test");
@@ -19,7 +21,8 @@ const JS_MODULES = [
   "test_actions_helper.js", "test_runner_launcher.js", "test_actions.js",
   "build_package_runner.js", "svg_sanitizer.js", "svg_preview.js",
   "suite_banner.js", "suite_prompt_detector.js", "block_verifier.js",
-  "block_header_helper.js", "block_controls_ui.js", "turn_compactor.js",
+  "block_header_helper.js", "block_controls_render.js",
+  "block_controls_ui.js", "turn_compactor.js",
   "turn_group_renderer.js", "turn_grouper.js", "block_ack_helper.js",
   "block_purge_helper.js", "block_manager.js", "file_request_parser.js",
   "file_request_detector.js", "floating_bar_ui.js",
@@ -41,7 +44,6 @@ test("manifest.json déclare les permissions et tous les modules", () => {
   const bgPath = path.join(EXTENSION_DIR, "break_guard.js");
   assert.equal(fs.existsSync(bgPath), false);
 });
-
 test("chaque module respecte les règles d'affichage web", () => {
   const extra = [
     "bg_tab_reinjector.js", "bg_native_helper.js",
@@ -62,6 +64,7 @@ test("chaque module respecte les règles d'affichage web", () => {
   assert.ok(css.includes(".gmc-floating-row:empty"));
   assert.ok(css.includes(".gmc-code-header-btn"));
 });
+
 test("SpillDetector, CodeBlockManager, GitPanel et Popup", async () => {
   let blurred = false;
   let scrollRestores = 0;
@@ -163,11 +166,11 @@ test("SpillDetector, CodeBlockManager, GitPanel et Popup", async () => {
     "export_menu.js", "git_push_ui_helper.js", "git_commit_ui.js",
     "git_scan_ui_helper.js", "git_panel.js", "suite_banner.js",
     "suite_prompt_detector.js", "block_verifier.js", "block_header_helper.js",
-    "block_controls_ui.js", "turn_compactor.js", "turn_group_renderer.js",
-    "turn_grouper.js", "block_ack_helper.js", "block_purge_helper.js",
-    "block_manager.js", "cycle_quota_helper.js", "cycle_directives.js",
-    "cycle_action_runner.js", "cycle_automation.js", "content_events.js",
-    "popup_view.js", "popup.js"
+    "block_controls_render.js", "block_controls_ui.js", "turn_compactor.js",
+    "turn_group_renderer.js", "turn_grouper.js", "block_ack_helper.js",
+    "block_purge_helper.js", "block_manager.js", "cycle_quota_helper.js",
+    "cycle_directives.js", "cycle_action_runner.js", "cycle_automation.js",
+    "content_events.js", "popup_view.js", "popup.js"
   ]) {
     vm.runInContext(
       fs.readFileSync(path.join(EXTENSION_DIR, mod), "utf-8"), sandbox

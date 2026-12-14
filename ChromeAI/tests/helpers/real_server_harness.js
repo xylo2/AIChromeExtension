@@ -257,8 +257,12 @@ async function createIntegratedExtensionEnv(opts = {}) {
   };
   vm.createContext(sandbox);
   for (const bgMod of [
+    "bg_native_flow.js",
     "bg_native_helper.js",
     "bg_status_helper.js",
+    "bg_status_poller.js",
+    "bg_route_files.js",
+    "bg_route_actions.js",
     "bg_routes.js",
     "bg_lifecycle_helper.js",
     "background.js"

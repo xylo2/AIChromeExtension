@@ -6,13 +6,17 @@
 import json
 import os
 import re
-import sys
 from typing import Any, Dict, List, Optional
 from clipboard_watcher.js_syntax_helper import (
     check_js_delimiters_fast,
     check_js_syntax,
     find_native_node,
     is_nodeenv_wrapper,
+)
+from clipboard_watcher.syntax_size_helper import (
+    count_source_lines,
+    record_size_status,
+    safe_print,
 )
 
 
@@ -45,7 +49,6 @@ class SyntaxChecker:
         r"|code\s+existant|tronqu[ée]|etc\.?\s*$)",
         re.IGNORECASE,
     )
-
     @classmethod
     def detect_truncation(
         cls, rel_path: str, source: str
@@ -71,6 +74,7 @@ class SyntaxChecker:
                     "snippet": cls._extract_context(source, idx),
                 }
         return None
+
     @staticmethod
     def _is_nodeenv_wrapper(node_path: str) -> bool:
         """Indique si node_path est un wrapper Python nodeenv."""
@@ -101,31 +105,14 @@ class SyntaxChecker:
             marker: str = ">" if ln_no == error_line else " "
             snippet_lines.append(f"{marker} {ln_no}: {lines[ln_no - 1]}")
         return "\n".join(snippet_lines)
-
     @classmethod
     def count_source_lines(
         cls, target_path: str, rel_display: str, encoding: str = "utf-8"
     ) -> Optional[int]:
         """Retourne le nombre de lignes d'un fichier applicatif."""
-        parts: List[str] = []
-        for seg in rel_display.split("/"):
-            parts.append(seg.lower())
-        fname: str = parts[-1] if parts else ""
-        if (
-            "tests" in parts
-            or fname.startswith("test_")
-            or fname.endswith(".test.js")
-        ):
-            return None
-        if os.path.splitext(fname)[1].lower() not in cls.SIZE_CHECK_EXTS:
-            return None
-        try:
-            with open(
-                target_path, "r", encoding=encoding, errors="replace"
-            ) as f_in:
-                return len(f_in.read().splitlines())
-        except OSError:
-            return None
+        return count_source_lines(
+            target_path, rel_display, cls.SIZE_CHECK_EXTS, encoding=encoding
+        )
 
     @classmethod
     def check_line_limit(
@@ -140,6 +127,7 @@ class SyntaxChecker:
             target_path, rel_display, encoding=encoding
         )
         return count if count is not None and count > max_lines else None
+
     @classmethod
     def _check_js_delimiters_fast(
         cls, rel_path: str, source: str
@@ -198,14 +186,7 @@ class SyntaxChecker:
     @staticmethod
     def _safe_print(msg: str, flush: bool = True) -> None:
         """Affiche msg sur stdout avec flush immédiat."""
-        if sys.stdout is None:
-            return
-        enc: str = getattr(sys.stdout, "encoding", None) or "utf-8"
-        safe_msg = msg.encode(enc, errors="replace").decode(enc, errors="replace")
-        try:
-            print(safe_msg, flush=flush)
-        except (BrokenPipeError, OSError, ValueError):
-            pass
+        safe_print(msg, flush=flush)
 
     @classmethod
     def _record_size_status(
@@ -217,31 +198,15 @@ class SyntaxChecker:
         ok_detail: str,
     ) -> None:
         """Contrôle les seuils 210 et 250 lignes et journalise."""
-        line_count = cls.count_source_lines(
-            target_path, rel_display, encoding=assembler.config.encoding
+        record_size_status(
+            assembler,
+            target_path,
+            rel_display,
+            ok_tag,
+            ok_detail,
+            cls.SIZE_CHECK_EXTS,
+            cls.WARN_SOURCE_LINES,
         )
-        warn_lines = getattr(assembler, "WARN_SOURCE_LINES", cls.WARN_SOURCE_LINES)
-        if line_count is not None and line_count > assembler.MAX_SOURCE_LINES:
-            detail_msg = (
-                f"{line_count} lignes > {assembler.MAX_SOURCE_LINES} — "
-                "vérifie ta méthode de comptage (sauts de ligne / outil Python)"
-            )
-            assembler._record_event("TAILLE", target_path, detail_msg)
-            cls._safe_print(f"[TAILLE] {target_path} ({detail_msg})")
-            return
-        if line_count is not None and line_count >= warn_lines:
-            warn_msg = (
-                f"⚠️ {line_count} lignes >= "
-                f"{warn_lines}/{assembler.MAX_SOURCE_LINES}"
-                " — vérifie ta méthode de comptage (sauts de ligne / outil Python)"
-            )
-            merged = f"{ok_detail} | {warn_msg}" if ok_detail else warn_msg
-            assembler._record_event(ok_tag, target_path, merged)
-            cls._safe_print(f"[ALERTE TAILLE] {target_path} ({warn_msg})")
-            return
-        assembler._record_event(ok_tag, target_path, ok_detail)
-        suffix = f" ({ok_detail})" if ok_detail else ""
-        cls._safe_print(f"[{ok_tag}] {target_path}{suffix}")
 
     @classmethod
     def verify_written_file(

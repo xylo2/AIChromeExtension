@@ -5,8 +5,12 @@
 if (typeof importScripts === "function") {
   importScripts(
     "bg_tab_reinjector.js",
+    "bg_native_flow.js",
     "bg_native_helper.js",
     "bg_status_helper.js",
+    "bg_status_poller.js",
+    "bg_route_files.js",
+    "bg_route_actions.js",
     "bg_routes.js",
     "bg_lifecycle_helper.js"
   );
@@ -50,7 +54,6 @@ class WatcherBackgroundService {
     const saved = await chrome.storage.local.get("watcherApiToken");
     return saved.watcherApiToken || "";
   }
-
   /** Lit le sous-dossier projet sélectionné dans l'onglet. */
   async getActiveProject(explicitProject = null) {
     if (typeof explicitProject === "string") {
@@ -59,6 +62,7 @@ class WatcherBackgroundService {
     const saved = await chrome.storage.local.get("activeWorkspaceProject");
     return (saved.activeWorkspaceProject || "").trim();
   }
+
   /** Ajoute le paramètre ?project=... à une URL locale. */
   appendProjectQuery(endpoint, project) {
     const clean = (project || "").trim();
@@ -102,7 +106,6 @@ class WatcherBackgroundService {
     chrome.action?.setBadgeText?.({ text: isRunning ? "ON" : "OFF" });
     chrome.action?.setBadgeBackgroundColor?.({ color });
   }
-
   /** Réinitialise l'état persistant à OFF au démarrage. */
   async resetColdStartState() {
     const cold = {
@@ -120,6 +123,7 @@ class WatcherBackgroundService {
     await chrome.storage?.local?.set?.({ watchClipboardState: cold });
     await this.broadcastStateToTabs(cold);
   }
+
   /** Applique les données /status à l'état local. */
   async applyRemoteStatusData(state, data, activeProject) {
     const helper = globalThis.GmcBgStatusHelper;
@@ -153,7 +157,6 @@ class WatcherBackgroundService {
     this.lastOnlineState = null;
     return state;
   }
-
   /** Interroge /status sur le serveur local authentifié. */
   async fetchRemoteStatus(state, runner, project, token) {
     const params = [
@@ -173,89 +176,49 @@ class WatcherBackgroundService {
       state.running = false;
     }
   }
+
   /** Vérifie /status, persiste l'état et notifie les onglets. */
   async checkStatus(forceBroadcast = false, explicitProject = null) {
-    if (this.isChecking && explicitProject === null) {
-      const saved = await chrome.storage.local.get("watchClipboardState");
-      return saved.watchClipboardState || { running: false };
+    if (globalThis.GmcBgStatusPoller) {
+      return globalThis.GmcBgStatusPoller.checkStatus(
+        this, forceBroadcast, explicitProject
+      );
     }
-    this.isChecking = true;
-    const keys = [
-      "savedTestRunner",
-      "watcherApiToken",
-      "activeWorkspaceProject"
-    ];
-    const prefs = await chrome.storage.local.get(keys);
-    const runner = (prefs.savedTestRunner || "").trim();
-    const project = typeof explicitProject === "string"
-      ? explicitProject.trim()
-      : (prefs.activeWorkspaceProject || "").trim();
-    const h = globalThis.GmcBgStatusHelper;
-    const fallback = {
-      running: false,
-      targetDir: null,
-      activeProject: project,
-      checkedAt: new Date().toLocaleTimeString()
-    };
-    let state = h
-      ? h.createDefaultState(project, runner, this.DEFAULT_TEST_RUNNER)
-      : fallback;
-    try {
-      const tok = prefs.watcherApiToken || "";
-      await this.fetchRemoteStatus(state, runner, project, tok);
-    } finally {
-      this.isChecking = false;
-    }
-    state = this.resolveGracefulStatus(state, project);
+    const proj = explicitProject || "";
+    const raw = { running: false, activeProject: proj };
+    await this.fetchRemoteStatus(raw, "", proj, "");
+    const state = this.resolveGracefulStatus(raw, proj);
     if (state.running && !this.isStopping) {
       this.nativeHelper?.ensureLifecyclePort?.();
     } else {
       this.nativeHelper?.closeLifecyclePort?.();
-    }
-    const sig = h ? h.computeSignature(state) : String(state.running);
-    if (explicitProject === null) {
-      await chrome.storage.local.set({ watchClipboardState: state });
-      this.updateBadge(state.running);
-      if (forceBroadcast || this.lastKnownSignature !== sig) {
-        this.lastKnownSignature = sig;
-        await this.broadcastStateToTabs(state);
-      }
     }
     return state;
   }
 
   /** Attend que le watcher atteigne l'état attendu. */
   async waitForExpectedState(expectedRunning, maxWaitMs = 8500) {
-    const deadline = Date.now() + maxWaitMs;
-    let state = await this.checkStatus(true);
-    while (state.running !== expectedRunning && Date.now() < deadline) {
-      await new Promise((resolve) => setTimeout(resolve, 250));
-      state = await this.checkStatus(true);
+    if (globalThis.GmcBgStatusPoller) {
+      return globalThis.GmcBgStatusPoller.waitForExpectedState(
+        this, expectedRunning, maxWaitMs
+      );
     }
-    return state;
+    return this.checkStatus(true);
   }
 
   /** Démarre watch_clipboard via Native Messaging. */
   startWatcher(targetDir, extraArgs, browserCloseTimeoutSec = null) {
     if (!this.nativeHelper) {
-      const error = "Assistant natif indisponible.";
-      return Promise.resolve({ ok: false, error });
+      return Promise.resolve({ ok: false, error: "Assistant natif indisponible." });
     }
     if (typeof this.nativeHelper.startWatcherFlow === "function") {
       return this.nativeHelper.startWatcherFlow(
-        this,
-        targetDir,
-        extraArgs,
-        browserCloseTimeoutSec
+        this, targetDir, extraArgs, browserCloseTimeoutSec
       );
     }
     return new Promise((resolve) => {
       this.nativeHelper.sendStartNativeMessage(
-        String(targetDir || "."),
-        extraArgs,
-        "",
-        resolve,
-        browserCloseTimeoutSec
+        String(targetDir || "."), extraArgs, "", resolve, browserCloseTimeoutSec
       );
     });
   }
@@ -271,10 +234,7 @@ class WatcherBackgroundService {
 
   /** Délègue le routage des messages au routeur dédié. */
   handleMessage(message, sendResponse) {
-    if (!this.router) {
-      return false;
-    }
-    return this.router.handleMessage(message, sendResponse);
+    return this.router ? this.router.handleMessage(message, sendResponse) : false;
   }
 
   /** Démarre les boucles de scrutin et écouteurs du worker. */

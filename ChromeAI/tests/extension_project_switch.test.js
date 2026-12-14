@@ -76,7 +76,14 @@ test("WatcherBackgroundService propage activeWorkspaceProject", async () => {
     }
   };
   vm.createContext(sandbox);
-  for (const bgMod of ["bg_routes.js", "bg_lifecycle_helper.js", "background.js"]) {
+  const bgMods = [
+    "bg_route_files.js",
+    "bg_route_actions.js",
+    "bg_routes.js",
+    "bg_lifecycle_helper.js",
+    "background.js"
+  ];
+  for (const bgMod of bgMods) {
     const src = fs.readFileSync(path.join(EXTENSION_DIR, bgMod), "utf-8");
     vm.runInContext(src, sandbox);
   }

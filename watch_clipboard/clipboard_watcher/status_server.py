@@ -6,18 +6,19 @@
 import hmac
 import json
 import os
-import subprocess
 import sys
 import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import Any, Dict, List, Optional, Tuple
-from clipboard_watcher.export_api import ProjectExportRunner
 from clipboard_watcher.file_reader_api import SavedFileReader
-from clipboard_watcher.git_api import GitOperations
 from clipboard_watcher.project_resolver import resolve_project_dir
+from clipboard_watcher.status_server_git import StatusGitExportMixin
 from clipboard_watcher.status_server_http import StatusHttpMixin
+from clipboard_watcher.status_server_paths import (
+    is_within_allowed_roots,
+    resolve_test_runner_path,
+)
 from clipboard_watcher.test_runner_api import LiveTestManager
-
 
 class _QuietThreadingHTTPServer(ThreadingHTTPServer):
     """Serveur HTTP multi-thread ignorant les coupures réseau client."""
@@ -33,9 +34,9 @@ class _QuietThreadingHTTPServer(ThreadingHTTPServer):
         ):
             return
         super().handle_error(request, client_address)
-
-
-class _StatusRequestHandler(StatusHttpMixin, BaseHTTPRequestHandler):
+class _StatusRequestHandler(
+    StatusGitExportMixin, StatusHttpMixin, BaseHTTPRequestHandler
+):
     """Gestionnaire HTTP local pour statut, relecture, tests, export et Git."""
 
     target_dir: str = "."
@@ -62,6 +63,7 @@ class _StatusRequestHandler(StatusHttpMixin, BaseHTTPRequestHandler):
                 self.rfile.read(content_len)
         except Exception:
             pass
+
     def _read_json_body(self) -> Dict[str, Any]:
         """Lit et désérialise le corps JSON d'une requête POST."""
         try:
@@ -76,18 +78,7 @@ class _StatusRequestHandler(StatusHttpMixin, BaseHTTPRequestHandler):
 
     def _is_within_allowed_roots(self, candidate: str, roots: List[str]) -> bool:
         """Vérifie qu'un chemin résolu reste à l'intérieur des racines."""
-        cand_norm: str = os.path.normcase(os.path.realpath(candidate))
-        for root in roots:
-            root_norm: str = os.path.normcase(os.path.realpath(root))
-            try:
-                is_sub: bool = (
-                    os.path.commonpath([root_norm, cand_norm]) == root_norm
-                )
-                if is_sub and cand_norm != root_norm:
-                    return True
-            except ValueError:
-                continue
-        return False
+        return is_within_allowed_roots(candidate, roots)
 
     def _resolve_project_dir(self, project: str = "") -> str:
         """Résout le répertoire du projet actif sous target_dir."""
@@ -108,65 +99,6 @@ class _StatusRequestHandler(StatusHttpMixin, BaseHTTPRequestHandler):
     def _read_saved_file_from_header(self, header: str) -> Tuple[bool, str, str]:
         """Relit le fichier ou fragment désigné par une balise FILE."""
         return self._file_reader().read_from_header(header)
-
-    def _git_ops(self, project: str = "") -> GitOperations:
-        """Instancie le contrôleur des opérations Git locales."""
-        proj_dir: str = self._resolve_project_dir(project)
-        override_fn = None if project else self._find_git_root
-        return GitOperations(
-            proj_dir, self._is_within_allowed_roots, override_fn, subprocess.run
-        )
-
-    def _find_git_root(self, project: str = "") -> Optional[str]:
-        """Retourne la racine du dépôt Git associé au projet actif."""
-        proj_dir: str = self._resolve_project_dir(project)
-        ops = GitOperations(
-            proj_dir, self._is_within_allowed_roots, None, subprocess.run
-        )
-        return ops.find_git_root()
-    def _git_status_entries(
-        self, project: str = ""
-    ) -> Tuple[bool, List[Dict[str, str]], str]:
-        """Récupère les entrées git status du projet actif."""
-        return self._git_ops(project).status_entries()
-
-    def _git_diff_selected(
-        self, files: List[str], project: str = ""
-    ) -> Tuple[bool, str, str]:
-        """Construit le diff compact des fichiers sélectionnés."""
-        return self._git_ops(project).diff_selected(files)
-
-    def _git_repair_and_read(
-        self, files: List[str], project: str = ""
-    ) -> Tuple[bool, str, List[str], str]:
-        """Répare les URLs sur les fichiers et retourne le bundle relu."""
-        return self._git_ops(project).repair_files_and_read_bundle(files)
-
-    @staticmethod
-    def _format_git_push_error(raw_output: str) -> str:
-        """Formate le message d'erreur retourné lors d'un échec push."""
-        return GitOperations.format_push_error(raw_output)
-
-    def _git_commit_and_push(
-        self,
-        action: str,
-        message: str = "",
-        files: Optional[List[str]] = None,
-        remote: str = "origin",
-        branch: str = "",
-        project: str = "",
-    ) -> Tuple[bool, str]:
-        """Exécute un commit ou un push Git sur le dépôt du projet actif."""
-        return self._git_ops(project).commit_and_push(
-            action, message, files, remote, branch
-        )
-
-    def _exporter(self, project: str = "") -> ProjectExportRunner:
-        """Instancie l'exécuteur d'export pour le projet actif."""
-        return ProjectExportRunner(
-            self._resolve_project_dir(project), subprocess.run
-        )
-
     def _resolve_exporter_package_dir(self, project: str = "") -> Optional[str]:
         """Localise le dossier contenant le package project_exporter."""
         return self._exporter(project).resolve_exporter_dir()
@@ -190,51 +122,17 @@ class _StatusRequestHandler(StatusHttpMixin, BaseHTTPRequestHandler):
         return self._exporter(project).run_export(
             mode=mode, subpaths=subpaths, extras=extras
         )
+
     def _resolve_test_runner_path(
         self, custom_path: str = "", project: str = ""
     ) -> Optional[str]:
         """Résout et valide le chemin sécurisé vers le lanceur de tests."""
-        raw_custom: str = custom_path.strip()
-        is_custom: bool = bool(raw_custom) and raw_custom != self.default_test_runner
-        rel_path: str = (raw_custom or self.default_test_runner).replace("\\", "/")
-        invalid: bool = (
-            not rel_path
-            or rel_path.startswith("/")
-            or os.path.isabs(rel_path)
-            or not rel_path.endswith(".py")
+        return resolve_test_runner_path(
+            self._resolve_project_dir(project),
+            self.default_test_runner,
+            custom_path,
+            self._is_within_allowed_roots,
         )
-        if invalid:
-            return None
-        base_real: str = self._resolve_project_dir(project)
-        parent_real: str = os.path.dirname(base_real)
-        extra_roots: List[str] = (
-            [parent_real] if parent_real and parent_real != base_real else []
-        )
-        allowed_roots: List[str] = [base_real] + extra_roots
-        direct_cand: str = os.path.realpath(os.path.join(base_real, rel_path))
-        if not self._is_within_allowed_roots(direct_cand, allowed_roots):
-            return None
-        if os.path.isfile(direct_cand):
-            return direct_cand
-        if is_custom:
-            if extra_roots:
-                parent_cand: str = os.path.realpath(
-                    os.path.join(parent_real, rel_path)
-                )
-                if self._is_within_allowed_roots(
-                    parent_cand, allowed_roots
-                ) and os.path.isfile(parent_cand):
-                    return parent_cand
-            return None
-        dirs = [base_real, os.path.join(base_real, "watch_clipboard")] + extra_roots
-        for search_dir in dirs:
-            candidate: str = os.path.realpath(os.path.join(search_dir, rel_path))
-            if self._is_within_allowed_roots(
-                candidate, allowed_roots
-            ) and os.path.isfile(candidate):
-                return candidate
-        return None
-
 
 class StatusServer:
     """Serveur HTTP léger exécuté dans un thread démon."""

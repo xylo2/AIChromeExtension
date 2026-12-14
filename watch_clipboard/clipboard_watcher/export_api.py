@@ -5,7 +5,6 @@
 import json
 import os
 import subprocess
-import sys
 import tempfile
 import time
 from typing import Any, Callable, Dict, List, Optional, Tuple
@@ -15,17 +14,16 @@ from clipboard_watcher.export_discovery import (
     resolve_config_file,
     resolve_exporter_dir,
 )
+from clipboard_watcher.export_proc_helper import (
+    build_subprocess_env,
+    clean_str_list,
+    parse_export_proc,
+    resolve_python_bin,
+    run_preview_cmd,
+)
 from clipboard_watcher.export_scripts import PREVIEW_SCRIPT, RUN_SCRIPT
 
-
-def _clean_str_list(raw_items: Optional[List[str]]) -> List[str]:
-    """Nettoie une liste de chaînes en ignorant les entrées vides."""
-    cleaned: List[str] = []
-    for item in raw_items or []:
-        val: str = str(item).strip()
-        if val:
-            cleaned.append(val)
-    return cleaned
+_clean_str_list = clean_str_list
 
 
 class ProjectExportRunner:
@@ -74,13 +72,13 @@ class ProjectExportRunner:
             if seg and seg != ".":
                 parts.append(seg)
         return "/".join(parts) if len(parts) >= 2 and ".." not in parts else ""
+
     def compute_project_label(
         self, target_real: str, _exporter_root: str = ""
     ) -> str:
         """Calcule le nom court du projet pour nommer l'export."""
         sub: str = self._extract_explicit_subpath()
         return sub or os.path.basename(target_real) or "project"
-
     def compute_path_prefix(
         self, target_real: str, exporter_root: str = ""
     ) -> str:
@@ -99,42 +97,12 @@ class ProjectExportRunner:
     @staticmethod
     def _build_subprocess_env(exporter_root: str) -> Dict[str, str]:
         """Construit l'environnement avec exporter_root dans PYTHONPATH."""
-        existing_py: str = os.environ.get("PYTHONPATH", "").strip()
-        py_path: str = (
-            f"{exporter_root}{os.pathsep}{existing_py}"
-            if existing_py
-            else exporter_root
-        )
-        return {
-            **os.environ,
-            "PYTHONUTF8": "1",
-            "PYTHONIOENCODING": "utf-8",
-            "PYTHONPATH": py_path,
-        }
+        return build_subprocess_env(exporter_root)
+
     @staticmethod
     def _resolve_python_bin(target_real: str, exporter_root: str) -> str:
         """Résout l'exécutable Python d'un éventuel .venv local ou parent."""
-        repo_dir: str = (
-            os.path.dirname(exporter_root)
-            if os.path.basename(exporter_root).lower() == "src"
-            else exporter_root
-        )
-        sub_bin: str = "Scripts" if os.name == "nt" else "bin"
-        exe_name: str = "python.exe" if os.name == "nt" else "python"
-        roots = (
-            target_real,
-            os.path.dirname(target_real),
-            repo_dir,
-            os.path.dirname(repo_dir),
-        )
-        for base in roots:
-            if not base:
-                continue
-            for vname in (".venv", "venv"):
-                cand: str = os.path.join(base, vname, sub_bin, exe_name)
-                if os.path.isfile(cand):
-                    return cand
-        return sys.executable
+        return resolve_python_bin(target_real, exporter_root)
 
     @staticmethod
     def estimate_tokens(text: str) -> int:
@@ -154,25 +122,7 @@ class ProjectExportRunner:
         env: Dict[str, str],
     ) -> Tuple[bool, Dict[str, Dict[str, int]], str]:
         """Exécute la commande de prévisualisation et décode le JSON."""
-        try:
-            proc = self._run(
-                cmd, cwd=target_real, env=env, capture_output=True, text=True,
-                encoding="utf-8", errors="replace", timeout=20, check=False,
-            )
-            if proc.returncode != 0:
-                err_out = proc.stderr or proc.stdout or "Erreur aperçu export"
-                return False, {}, err_out.strip()
-            raw_line = "{}"
-            for ln in reversed((proc.stdout or "").splitlines()):
-                if ln.strip():
-                    raw_line = ln
-                    break
-            parsed = json.loads(raw_line)
-            if not isinstance(parsed, dict):
-                return False, {}, "Réponse preview invalide."
-            return True, parsed, ""
-        except Exception as exc:
-            return False, {}, str(exc)
+        return run_preview_cmd(self._run, cmd, target_real, env)
     def preview_all_modes(
         self,
         subpaths: Optional[List[str]] = None,
@@ -207,23 +157,7 @@ class ProjectExportRunner:
         self, proc: Any, tmp_dir: str
     ) -> Tuple[bool, str, str, int]:
         """Valide la sortie du sous-processus et lit le fichier exporté."""
-        if proc.returncode != 0:
-            parts: List[str] = [
-                item.strip() for item in (proc.stderr, proc.stdout)
-                if item and item.strip()
-            ]
-            return False, "", "\n".join(parts) or "Erreur export.", 0
-        lines: List[str] = [
-            ln.strip() for ln in (proc.stdout or "").splitlines() if "|" in ln
-        ]
-        if not lines:
-            return False, "", "Sortie export invalide.", 0
-        fname_out, cnt_str = lines[-1].split("|", 1)
-        out_path: str = os.path.join(tmp_dir, fname_out)
-        if not os.path.isfile(out_path):
-            return False, "", f"Export absent ({fname_out}).", 0
-        with open(out_path, "r", encoding="utf-8", errors="replace") as f_out:
-            return True, fname_out, f_out.read(), int(cnt_str)
+        return parse_export_proc(proc, tmp_dir)
 
     def _build_export_cmd(
         self, exporter_root: str, target_real: str, tmp_dir: str,

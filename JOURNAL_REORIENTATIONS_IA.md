@@ -24,6 +24,37 @@ Gabarit d'une session :
 - RAF session : <reste sur la session ou aucun>
 - Écarts :
   - [<étiquette>] (x<N>) <explication courte>
+  
+## 2026-12-14 14:27 (durée : 64 min)
+- IA : Gemini | Web
+- Projet : tools (ChromeAI)
+- Échanges : 24
+- Tokens : ~510 000
+- Tests : ko -> ko (175/175 ok, 20 fichiers > 250 lignes différés)
+- Accompli : Restauration des composants de l'extension et de la documentation supprimée par erreur (175/175 vérifications au vert), découpage modulaire de 4 des 24 fichiers dépassant 250 lignes et rédaction du guide autonome de découpage des 20 modules restants.
+- RAF session : Ouvrir une nouvelle session avec le guide `tools/DECOUPAGE_CHROMEAI_GUIDE.md` pour découper les 20 derniers modules sous le plafond de 250 lignes.
+- Écarts :
+  - [dérive / oubli de contexte] (x4) Omission initiale de replis isolés cassant des vérifications unitaires, altération d'adresses par le filtre navigateur, oubli de mise à jour des listes manuelles de modules dans les suites de vérification et premier rendu de journal hors gabarit.
+  - [bloc trop long] (x4) Trois itérations de réduction insuffisantes sur un même module dépassant encore 250 lignes et un débordement de bloc hors clôture.
+  - [code tassé] (x1) Condensation ponctuelle d'un ternaire et d'un objet littéral sur une même ligne relevée lors de la relecture.
+  - [défaut produit] (x2) Erreurs de syntaxe introduites lors d'un assemblage de fragments désynchronisés et d'une référence `this` erronée dans un assistant extrait.
+
+  
+## 2026-12-14 09:12 (durée : 124 min, temps perdu : ~95 min)
+- IA : Gemini | Web
+- Projet : tools (watch_clipboard, ChromeAI)
+- Échanges : 28
+- Tokens : ~890 000
+- Tests : ko -> ko
+- Accompli : Découpage des modules du démon sous le plafond de 250 lignes (108/108 vérifications au vert après correction d'import) et restauration modulaire des composants de l'extension avec mise à jour du manifeste.
+- RAF session : Ouvrir un nouveau fil pour exécuter les vérifications navigateur isolées sans saturation mémoire et finaliser l'alignement documentaire.
+- Écarts :
+  - [dérive / oubli de contexte] (x5) Réécriture initiale des composants navigateur sans respecter les interfaces existantes, omission du préfixe racine sur un lot, doublons créés hors projet cible, oubli de déclaration des nouveaux helpers dans le manifeste et premier rendu de journal hors gabarit.
+  - [code tassé] (x4) Regroupement répété de propriétés d'objet et d'instructions sur une même ligne lors du découpage, imposant plusieurs passes successives d'aération.
+  - [défaut produit] (x3) Import circulaire introduit lors de la scission du démon, fragments numérotés désynchronisés générant des erreurs de syntaxe et saturation mémoire dans le navigateur.
+  - [bloc trop long] (x2) Plusieurs modules maintenus au-dessus du plafond de 250 lignes avant extraction de sous-helpers dédiés.
+
+
    
 ## 2026-12-14 07:56 (durée : 33 min)
 - IA : Gemini | Web

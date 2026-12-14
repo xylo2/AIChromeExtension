@@ -4,16 +4,19 @@
 
 import ctypes
 from ctypes import wintypes
-import glob
 import json
 import os
-import shutil
 import socket
 import subprocess
-import sys
 import time
 from typing import Callable, Dict, List, Optional, Tuple
 import urllib.request
+from clipboard_watcher.win32_python_resolver import (
+    find_venv_python as _find_venv_python,
+    is_bare_windowsapps_alias,
+    resolve_python_executable,
+    search_windows_python_in_env_and_dirs as _search_windows_python_in_env_and_dirs,
+)
 
 KNOWN_BROWSERS: Tuple[str, ...] = (
     "chrome.exe",
@@ -44,89 +47,6 @@ class _PROCESSENTRY32W(ctypes.Structure):
         ("dwFlags", wintypes.DWORD),
         ("szExeFile", wintypes.WCHAR * 260),
     ]
-
-
-def is_bare_windowsapps_alias(exe_path: str) -> bool:
-    """Indique si le chemin est un alias brut WindowsApps."""
-    norm: str = os.path.normcase(os.path.normpath(exe_path))
-    return os.path.basename(os.path.dirname(norm)) == "windowsapps"
-
-
-def _find_venv_python(project_dir: Optional[str]) -> Optional[str]:
-    """Recherche un environnement virtuel .venv local ou parent."""
-    if not project_dir:
-        return None
-    curr: str = os.path.realpath(project_dir)
-    for _ in range(4):
-        for venv_name in (".venv", "venv"):
-            cand: str = os.path.join(curr, venv_name, "Scripts", "python.exe")
-            if os.path.isfile(cand):
-                return cand
-        parent: str = os.path.dirname(curr)
-        if parent == curr:
-            break
-        curr = parent
-    return None
-def _search_windows_python_in_env_and_dirs() -> Optional[str]:
-    """Recherche python.exe dans PATH et dossiers standards."""
-    for entry in os.environ.get("PATH", "").split(os.pathsep):
-        clean_dir: str = entry.strip().strip('"')
-        dir_low: str = os.path.basename(os.path.normcase(clean_dir))
-        if clean_dir and dir_low != "windowsapps":
-            cand: str = os.path.join(clean_dir, "python.exe")
-            if os.path.isfile(cand):
-                return cand
-    local_app: str = os.environ.get("LOCALAPPDATA", "")
-    win_apps_glob: str = os.path.join(
-        local_app,
-        "Microsoft",
-        "WindowsApps",
-        "PythonSoftwareFoundation.Python*",
-        "python.exe",
-    )
-    patterns: Tuple[str, ...] = (
-        win_apps_glob,
-        os.path.join(local_app, "Programs", "Python", "Python*", "python.exe"),
-        r"C:\Program Files\Python*\python.exe",
-        r"C:\Python*\python.exe",
-    )
-    for pattern in patterns:
-        for match in sorted(glob.glob(pattern), reverse=True):
-            if os.path.isfile(match):
-                return match
-    return None
-
-
-def resolve_python_executable(project_dir: Optional[str] = None) -> str:
-    """Résout un exécutable Python console fonctionnel."""
-    if os.name != "nt":
-        return sys.executable
-    venv_py: Optional[str] = _find_venv_python(project_dir)
-    if venv_py:
-        return venv_py
-    base_exe: str = getattr(sys, "_base_executable", "") or ""
-    candidates = [base_exe, sys.executable] if base_exe else [sys.executable]
-    for raw in candidates:
-        if not raw:
-            continue
-        resolved: str = os.path.normpath(raw)
-        if not is_bare_windowsapps_alias(resolved):
-            if os.path.basename(resolved).lower() == "pythonw.exe":
-                console_py: str = os.path.join(
-                    os.path.dirname(resolved), "python.exe"
-                )
-                if os.path.isfile(console_py):
-                    return console_py
-            if os.path.isfile(resolved):
-                return resolved
-    return (
-        _search_windows_python_in_env_and_dirs()
-        or shutil.which("python.exe")
-        or shutil.which("python")
-        or sys.executable
-    )
-
-
 def _read_win32_process_tree() -> Dict[int, Tuple[int, str]]:
     """Capture l'arbre (PID -> (PPID, exe)) sous Windows."""
     k32 = ctypes.windll.kernel32
@@ -164,6 +84,8 @@ def _read_win32_process_tree() -> Dict[int, Tuple[int, str]]:
     finally:
         k32.CloseHandle(snap)
     return procs
+
+
 def detect_parent_browser_executable(browser_names: Tuple[str, ...]) -> str:
     """Remonte l'arbre des processus parents Win32."""
     if os.name != "nt":
@@ -183,8 +105,6 @@ def detect_parent_browser_executable(browser_names: Tuple[str, ...]) -> str:
     except Exception:
         pass
     return ""
-
-
 def is_local_port_open(port: int = 18765) -> bool:
     """Vérifie si un serveur écoute sur 127.0.0.1:port."""
     try:
@@ -248,8 +168,6 @@ def kill_stale_watcher_processes(
         )
     except Exception:
         pass
-
-
 def stop_local_watcher_http(port: int, tokens: List[str]) -> None:
     """Envoie POST /shutdown et purge les processus résiduels."""
     if os.environ.get("WATCH_CLIPBOARD_SKIP_STOP") == "1":

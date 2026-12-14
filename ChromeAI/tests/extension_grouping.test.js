@@ -134,6 +134,7 @@ function createDomSandbox(initialPres = []) {
   for (const mod of [
     "spill_heuristics.js", "spill_detector.js", "suite_banner.js",
     "suite_prompt_detector.js", "block_verifier.js", "block_header_helper.js",
+	"block_controls_render.js",
     "block_controls_ui.js", "turn_compactor.js", "turn_group_renderer.js",
     "turn_grouper.js", "block_ack_helper.js", "block_purge_helper.js",
     "block_manager.js"

@@ -111,7 +111,6 @@ class BlockControlsUiHelper {
     }
     return true;
   }
-
   /** Crée un bouton de téléchargement .svg. */
   createDownloadBtn(item, getCodeFn) {
     /** Construit une icône vectorielle SVG. */
@@ -140,6 +139,7 @@ class BlockControlsUiHelper {
     btn.appendChild?.(iconSvg("download"));
     return btn;
   }
+
   /** Crée un bouton d'action "Copier & purger". */
   createPurgeBtn(item, onPurgeFn, onPrepareFn = null) {
     const btn = this.createCardActionBtn(
@@ -157,122 +157,18 @@ class BlockControlsUiHelper {
     return btn;
   }
 
-  /** Attache les boutons d'action sur un item de suivi nouvellement créé. */
-  _populateTrackedItemButtons(item, actionsEl, headerName, mgr) {
-    item.toggleBtn = this.createCardActionBtn(
-      "gmc-toggle-btn", "Afficher", "Afficher ou masquer le code",
-      () => mgr.toggleBlockDisplay(item)
-    );
-    item.verifyBtn = this.createCardActionBtn(
-      "gmc-verify-btn", "", "Vérifier ce bloc avec l'IA",
-      () => mgr.verifyWithAi(item)
-    );
-    const verifySvg = window.GmcSvgSanitizerHelper?.buildIconSvg?.("verify")
-      || document.createElement("svg");
-    item.verifyBtn.appendChild?.(verifySvg);
-    item.downloadBtn = this.createDownloadBtn(item, (it) => mgr.extractCombinedCode(it));
-    item.placeholderPurgeBtn = this.createPurgeBtn(
-      item, (it) => mgr.copyAndPurgeSingle(it), (it) => mgr.captureTargetSnapshot?.(it)
-    );
-    item.batchBtn = this.createCardActionBtn(
-      "gmc-batch-purge-btn gmc-header-batch-btn",
-      "📋 Copier & purger",
-      "Copier et purger ce bloc et les suivants",
-      () => mgr.copyAndPurgeFrom(item)
-    );
-    actionsEl.append(
-      item.toggleBtn, item.downloadBtn, item.verifyBtn, item.placeholderPurgeBtn
-    );
-    const isTestRe = /(?:\.test\.(?:js|mjs|cjs|ts)|(?:^|\/)test_[^/]+\.py)$/i;
-    if (typeof mgr?.onRunFileTest === "function" && isTestRe.test(headerName)) {
-      item.testFileBtn = this.createCardActionBtn(
-        "gmc-test-file-btn", "🧪 Tester ce fichier", "Exécuter ce fichier de test",
-        () => mgr.onRunFileTest(headerName)
-      );
-      actionsEl.appendChild(item.testFileBtn);
-    }
-  }
-
   /** Instancie l'objet de suivi d'un <pre> et sa carte placeholder. */
   buildTrackedBlockItem(pre, headerName, preExisting, mgr) {
-    const placeholderEl = document.createElement("div");
-    placeholderEl.className = "gmc-placeholder";
-    const mainRow = document.createElement("div");
-    mainRow.className = "gmc-placeholder-main";
-    const labelEl = document.createElement("span");
-    const actionsEl = document.createElement("div");
-    actionsEl.className = "gmc-placeholder-actions";
-    const groupListEl = document.createElement("div");
-    groupListEl.className = "gmc-group-list";
-    groupListEl.style.display = "none";
-    const item = {
-      el: pre, headerName, placeholderEl, mainRow, groupListEl, labelEl,
-      toggleBtn: null, verifyBtn: null, batchBtn: null, downloadBtn: null,
-      purgeButtons: [], spilledNodes: [], purged: false, preExisting,
-      cardEl: placeholderEl, _groupPurgeBtn: null, _capturedPayload: ""
-    };
-    this._populateTrackedItemButtons(item, actionsEl, headerName, mgr);
-    mainRow.append(labelEl, actionsEl);
-    placeholderEl.append(mainRow, groupListEl);
-    return item;
+    return window.GmcBlockControlsRender.buildTrackedBlockItem(
+      this, pre, headerName, preExisting, mgr
+    );
   }
+
   /** Délègue l'attachement des boutons d'en-tête à BlockHeaderUiHelper. */
   attachHeaderControls(pre, item) {
     this.headerUi?.attachHeaderControls(this.spill, pre, item);
   }
 
-  /** Synchronise le libellé de langages et le bouton de lot de l'en-tête. */
-  _syncHeaderAndBatchButton(item, members, mgr) {
-    const rem = typeof mgr.getUnpurgedBlocksFrom === "function"
-      ? mgr.getUnpurgedBlocksFrom(item)
-      : members.filter((m) => !mgr.isItemPurged(m));
-    const wrapper = this.spill.findCodeBlockWrapper(item.el);
-    if (wrapper && this.headerUi) {
-      const langs = this.formatCombinedLanguages(
-        members.map((m) => this.detectFileTypeBadge(m.headerName))
-      );
-      this.headerUi.updateHeaderLanguageLabel(wrapper, langs);
-    }
-    if (item.batchBtn?.style && !item.awaitingWatcherAck) {
-      item.batchBtn.style.display = rem.length === 0 ? "none" : "inline-flex";
-      if (rem.length > 0) {
-        const plural = rem.length > 1 ? "s" : "";
-        item.batchBtn.textContent = mgr.isItemPurged(item)
-          ? `📋 Copier le reste & purger (${rem.length} bloc${plural})`
-          : (rem.length > 1
-            ? `📋 Copier à partir d'ici & purger (${rem.length} blocs)`
-            : "📋 Copier & purger");
-      }
-    }
-  }
-
-  /** Synchronise le contenu et les alertes d'un bloc individuel actif. */
-  _syncSingleBlockContent(item, mgr) {
-    const code = mgr.extractSingleItemCode(item);
-    const lineCount = code ? code.split("\n").length : 0;
-    const hasSpill = Boolean(item.spilledNodes?.length > 0);
-    this.reintegrateSpilledIntoPre(item, code);
-    const badge = this.detectFileTypeBadge(item.headerName);
-    const hasSvg = this.isSvgCapableBadge(badge) && Boolean(this.svgPreview?.hasSvg(code));
-    item.hasSpill = hasSpill;
-    if (item.downloadBtn?.style) {
-      item.downloadBtn.style.display = hasSvg ? "inline-flex" : "none";
-    }
-    if (hasSvg && this.svgPreview?.bindHoverTarget) {
-      /** Extrait le texte complet du bloc pour l'aperçu SVG. */
-      const getText = () => mgr.extractCombinedCode(item);
-      this.svgPreview.bindHoverTarget(item.placeholderEl, getText);
-      this.svgPreview.bindHoverTarget(item.el, getText);
-    }
-    item.placeholderEl.classList?.toggle("gmc-spilled", hasSpill);
-    const oversized = !hasSpill && lineCount > this.MAX_SAFE_LINES;
-    item.placeholderEl.classList?.toggle("gmc-oversized", oversized);
-    if (item.labelEl) {
-      item.labelEl.textContent = mgr.formatLabel(
-        item.headerName, lineCount, hasSpill, hasSvg
-      );
-    }
-  }
   /** Synchronise le libellé, le style d'alerte et la visibilité. */
   syncItemVisuals(item, mgr) {
     mgr?.grouper?.hideNativeFooterCaution?.(this.spill, null, item.el);
@@ -283,7 +179,9 @@ class BlockControlsUiHelper {
     if (item.placeholderEl?.style) item.placeholderEl.style.display = "flex";
     const hasGroup = Array.isArray(item.groupItems) && item.groupItems.length > 1;
     const members = hasGroup ? item.groupItems : [item];
-    this._syncHeaderAndBatchButton(item, members, mgr);
+    window.GmcBlockControlsRender.syncHeaderAndBatchButton(
+      this, item, members, mgr
+    );
     const isMulti = members.length > 1;
     item.placeholderEl.classList?.toggle("gmc-group-card", isMulti);
     if (item.mainRow?.style) item.mainRow.style.display = isMulti ? "none" : "flex";
@@ -293,8 +191,9 @@ class BlockControlsUiHelper {
       return;
     }
     if (!mgr.isItemPurged(item) && !item.awaitingWatcherAck) {
-      this._syncSingleBlockContent(item, mgr);
+      window.GmcBlockControlsRender.syncSingleBlockContent(this, item, mgr);
     }
   }
 }
+
 window.GmcBlockControlsUiHelper = BlockControlsUiHelper;

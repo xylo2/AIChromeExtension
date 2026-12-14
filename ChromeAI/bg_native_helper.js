@@ -22,7 +22,7 @@ class BgNativeHelper {
       "native messaging host not found",
       "forbidden",
       "host has exited",
-      "communicating with the native messaging host"
+      "communicating with the native messaging host",
     ];
     return markers.some((k) => lower.includes(k));
   }
@@ -37,18 +37,24 @@ class BgNativeHelper {
   /** Ouvre un port Native Messaging persistant tant que le watcher est actif. */
   ensureLifecyclePort() {
     this.shouldKeepLifecyclePort = true;
-    if (this.lifecyclePort || !chrome.runtime?.connectNative) return;
+    if (this.lifecyclePort || !chrome.runtime?.connectNative) {
+      return;
+    }
     try {
       const port = chrome.runtime.connectNative(this.NATIVE_HOST_NAME);
       this.lifecyclePort = port;
       port.onDisconnect?.addListener(() => {
         const lastErr = chrome.runtime?.lastError?.message || "";
-        if (this.lifecyclePort === port) this.lifecyclePort = null;
+        if (this.lifecyclePort === port) {
+          this.lifecyclePort = null;
+        }
         if (this.isMissingHostError(lastErr)) {
           this.shouldKeepLifecyclePort = false;
           return;
         }
-        if (!this.shouldKeepLifecyclePort || this.lifecycleReconnectTimer) return;
+        if (!this.shouldKeepLifecyclePort || this.lifecycleReconnectTimer) {
+          return;
+        }
         this.lifecycleReconnectTimer = setTimeout(() => {
           this.lifecycleReconnectTimer = null;
           if (this.shouldKeepLifecyclePort && !this.lifecyclePort) {
@@ -59,7 +65,7 @@ class BgNativeHelper {
       port.postMessage?.({
         action: "watch_lifecycle",
         port: 18765,
-        grace_sec: 5.0
+        grace_sec: 5.0,
       });
     } catch (_err) {
       this.lifecyclePort = null;
@@ -96,9 +102,10 @@ class BgNativeHelper {
               resolve(null);
               return;
             }
-            const tok = typeof response.api_token === "string"
-              ? response.api_token.trim()
-              : "";
+            const tok =
+              typeof response.api_token === "string"
+                ? response.api_token.trim()
+                : "";
             resolve(tok);
           }
         );
@@ -112,7 +119,11 @@ class BgNativeHelper {
   listWorkspaceFolders(rootDir) {
     return new Promise((resolve) => {
       if (!chrome.runtime?.sendNativeMessage) {
-        resolve({ ok: false, folders: [], error: "API Native Messaging indisponible." });
+        resolve({
+          ok: false,
+          folders: [],
+          error: "API Native Messaging indisponible.",
+        });
         return;
       }
       try {
@@ -121,10 +132,13 @@ class BgNativeHelper {
           { action: "list_folders", root_dir: rootDir || "" },
           (response) => {
             if (chrome.runtime.lastError) {
-              const errMsg = chrome.runtime.lastError.message || "Erreur Native Messaging";
+              const errMsg =
+                chrome.runtime.lastError.message || "Erreur Native Messaging";
               resolve({
-                ok: false, folders: [], error: errMsg,
-                missingHost: this.isMissingHostError(errMsg)
+                ok: false,
+                folders: [],
+                error: errMsg,
+                missingHost: this.isMissingHostError(errMsg),
               });
               return;
             }
@@ -132,12 +146,16 @@ class BgNativeHelper {
               ok: Boolean(response?.ok),
               folders: Array.isArray(response?.folders) ? response.folders : [],
               rootDir: response?.root_dir || rootDir || "",
-              error: response?.error || ""
+              error: response?.error || "",
             });
           }
         );
       } catch (err) {
-        resolve({ ok: false, folders: [], error: err?.message || "Erreur lecture dossiers." });
+        resolve({
+          ok: false,
+          folders: [],
+          error: err?.message || "Erreur lecture dossiers.",
+        });
       }
     });
   }
@@ -154,31 +172,36 @@ class BgNativeHelper {
 
   /** Envoie la commande de démarrage de watch_clipboard à l'hôte natif. */
   sendStartNativeMessage(
-    targetDir, extraArgs, apiToken, onDone, browserCloseTimeoutSec = null
+    targetDir,
+    extraArgs,
+    apiToken,
+    onDone,
+    browserCloseTimeoutSec = null
   ) {
     const hasTimeout = Number.isFinite(Number(browserCloseTimeoutSec));
-    const timeoutEntry = hasTimeout
-      ? { browser_close_timeout_sec: Number(browserCloseTimeoutSec) }
-      : {};
     const payload = {
       action: "start",
       target_dir: targetDir || ".",
       extra_args: extraArgs || "",
       api_token: apiToken,
       allowed_origin: `chrome-extension://${chrome.runtime.id}`,
-      ...timeoutEntry
     };
+    if (hasTimeout) {
+      payload.browser_close_timeout_sec = Number(browserCloseTimeoutSec);
+    }
     chrome.runtime.sendNativeMessage(
       this.NATIVE_HOST_NAME,
       payload,
       async (response) => {
         if (chrome.runtime.lastError) {
-          const errMsg = chrome.runtime.lastError.message || "Erreur Native Messaging";
+          const errMsg =
+            chrome.runtime.lastError.message || "Erreur Native Messaging";
           const stored = await chrome.storage.local.get("savedRootDir");
           onDone({
-            ok: false, error: errMsg,
+            ok: false,
+            error: errMsg,
             missingHost: this.isMissingHostError(errMsg),
-            installCommand: this.buildInstallCommand(stored.savedRootDir)
+            installCommand: this.buildInstallCommand(stored.savedRootDir),
           });
           return;
         }
@@ -186,90 +209,34 @@ class BgNativeHelper {
       }
     );
   }
-  /** Attend que le serveur HTTP réponde après le lancement natif. */
-  _awaitNativeStartResult(svc, res, apiToken) {
-    return new Promise((resolve) => {
-      (async () => {
-        if (!res.ok) {
-          await chrome.storage.local.remove("watcherApiToken");
-          resolve(res);
-          return;
-        }
-        const finalState = await svc.waitForExpectedState(true, 8500);
-        if (finalState?.running) {
-          await chrome.storage.local.set({ watcherApiToken: apiToken });
-          resolve({ ok: true, response: res.response, state: finalState });
-          return;
-        }
-        const stderrHint = String(res.response?.stderr || "").trim();
-        const errMsg = stderrHint
-          ? `Échec démarrage watcher : ${stderrHint}`
-          : "Le démon a démarré mais le serveur HTTP 127.0.0.1:18765 ne répond pas.";
-        resolve({ ok: false, error: errMsg, response: res.response, state: finalState });
-      })();
-    });
-  }
-
-  /** Exécute la séquence complète de démarrage du watcher. */
-  async _executeStartSequence(svc, cleanTarget, extraArgs, explicitTimeoutSec) {
-    const current = await svc.checkStatus(false);
-    if (current?.running) {
-      return { ok: true, alreadyRunning: true, state: current };
-    }
-    const stored = await chrome.storage.local.get("browserCloseTimeoutSec");
-    const timeoutSec = explicitTimeoutSec ?? Number(stored?.browserCloseTimeoutSec ?? 60);
-    const apiToken = this.generateSessionToken();
-    await chrome.storage.local.set({ watcherApiToken: apiToken });
-    return new Promise((resolve) => {
-      this.sendStartNativeMessage(
-        cleanTarget, extraArgs, apiToken,
-        async (res) => resolve(await this._awaitNativeStartResult(svc, res, apiToken)),
-        timeoutSec
-      );
-    });
-  }
-
   /** Démarre watch_clipboard via Native Messaging et attend son ouverture. */
   startWatcherFlow(svc, targetDir, extraArgs, explicitTimeoutSec = null) {
-    if (this.activeStartPromise) return this.activeStartPromise;
+    if (this.activeStartPromise) {
+      return this.activeStartPromise;
+    }
     const cleanTarget = String(targetDir || "").trim() || ".";
-    this.activeStartPromise = this._executeStartSequence(
-      svc, cleanTarget, extraArgs, explicitTimeoutSec
-    ).finally(() => {
-      this.activeStartPromise = null;
+    if (globalThis.GmcBgNativeFlow) {
+      this.activeStartPromise = globalThis.GmcBgNativeFlow.executeStartSequence(
+        this, svc, cleanTarget, extraArgs, explicitTimeoutSec
+      ).finally(() => {
+        this.activeStartPromise = null;
+      });
+      return this.activeStartPromise;
+    }
+    const tok = this.generateSessionToken();
+    return new Promise((resolve) => {
+      this.sendStartNativeMessage(cleanTarget, extraArgs, tok, resolve, explicitTimeoutSec);
     });
-    return this.activeStartPromise;
   }
+
   /** Arrête le serveur local watch_clipboard via POST /shutdown. */
   async stopWatcherFlow(svc) {
-    svc.isStopping = true;
-    this.closeLifecyclePort();
-    let stopError = "";
-    try {
-      const tok = await svc.getApiToken();
-      const res = await svc.fetchWithTokenFallback(
-        svc.BASE_URL + "/shutdown",
-        { method: "POST", signal: AbortSignal.timeout(2500) },
-        tok
-      );
-      if (res && !res.ok && res.status !== 404) {
-        stopError = "HTTP " + res.status + " lors de l'arrêt.";
-      }
-    } catch (err) {
-      stopError = err?.message || "Serveur local injoignable.";
+    if (globalThis.GmcBgNativeFlow) {
+      return globalThis.GmcBgNativeFlow.stopWatcherFlow(this, svc);
     }
-    svc.consecutiveStatusFailures = svc.MAX_CONSECUTIVE_STATUS_FAILURES;
-    svc.lastOnlineState = null;
+    this.closeLifecyclePort();
     await chrome.storage.local.remove("watcherApiToken");
-    const finalState = await svc.waitForExpectedState(false, 2500);
-    svc.isStopping = false;
-    return finalState?.running
-      ? {
-        ...finalState,
-        ok: false,
-        error: stopError || "Le processus watch_clipboard est toujours actif."
-      }
-      : { ...finalState, ok: true };
+    return svc.waitForExpectedState(false, 2500);
   }
 
   /** Délègue la réinjection des content scripts à GmcBgTabReinjector. */
@@ -279,4 +246,5 @@ class BgNativeHelper {
     }
   }
 }
+
 globalThis.GmcBgNativeHelper = BgNativeHelper;

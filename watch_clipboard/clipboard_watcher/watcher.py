@@ -14,6 +14,7 @@ from clipboard_watcher.config import WatcherConfig
 from clipboard_watcher.syntax_checker import SyntaxChecker
 from clipboard_watcher.watcher_browser_guard import (
     is_any_browser_running,
+    process_clipboard_snapshot,
     resolve_browser_close_timeout,
     should_exit_with_browser,
 )
@@ -118,34 +119,9 @@ class ClipboardWatcher:
         self, current: str, last_seen: str, saved_user_clip: str
     ) -> tuple[str, str]:
         """Traite un texte lu et met à jour l'état courant."""
-        if not current:
-            return last_seen, saved_user_clip
-        if not self.assembler.has_file_tags(current):
-            if current != last_seen:
-                return current, current
-            return last_seen, saved_user_clip
-        self._last_activity_at = time.monotonic()
-        prev_seq = int(getattr(self.assembler, "processed_seq", 0))
-        try:
-            updated = self.assembler.process_text(current)
-        except (OSError, UnicodeDecodeError) as exc:
-            err_msg = f"Erreur disque assemblage : {exc}"
-            GLOBAL_ACTIVITY_LOG.record("ERR", err_msg)
-            SyntaxChecker._safe_print(f"[ERREUR DISQUE] {err_msg}")
-            return current, saved_user_clip
-        if updated > 0:
-            has_tags = self.assembler.has_file_tags(saved_user_clip)
-            safe_clip = "" if has_tags else saved_user_clip
-            self._restore_clipboard_text(safe_clip)
-            time.sleep(0.01)
-            self._last_seq_num = self._get_win32_sequence_number()
-            cur_seq = int(getattr(self.assembler, "processed_seq", 0))
-            delta = max(1, cur_seq - prev_seq)
-            hdrs = list(getattr(self.assembler, "processed_headers", []))
-            summary = ", ".join(hdrs[-delta:]) or "bloc(s)"
-            SyntaxChecker._safe_print(f"--> Bloc(s) : {summary}\n")
-            return safe_clip, safe_clip
-        return current, saved_user_clip
+        return process_clipboard_snapshot(
+            self, current, last_seen, saved_user_clip
+        )
 
     def _poll_once(
         self, last_seen: str, saved_user_clip: str, empty_seq_seen: Optional[int]
@@ -182,7 +158,6 @@ class ClipboardWatcher:
         if seq_num is not None:
             self._last_seq_num = self._get_win32_sequence_number() or seq_num
         return last_seen, saved_user_clip, None, self._compute_poll_delay()
-
     def _run_poll_step(
         self, last_seen: str, saved_user_clip: str, empty_seq_seen: Optional[int]
     ) -> tuple[str, str, Optional[int], float]:

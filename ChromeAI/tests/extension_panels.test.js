@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 Utilisateur_A
+
 // Lancer avec : node --test tools/ChromeAI/tests/extension_panels.test.js
 
 const test = require("node:test");
@@ -128,7 +131,7 @@ test("SvgPreviewManager préserve les animations SVG/CSS tout en bloquant script
   const parsedSvgMock = makeNode("svg");
   const wrapperNode = makeNode("DIV"); const copyBtn = makeNode("BUTTON"); copyBtn.textContent = "Copier";
   const preNode = makeNode("PRE");
-  preNode.textContent = '<svg viewBox="0 0 540 280"><style>@keyframes k{0%{opacity:0}100%{opacity:1}}@import "https://evil.invalid";</style><script>alert(1)</script><animateTransform/><circle onclick="x()" cx="5" cy="5" r="4"/></svg>';
+  preNode.textContent = '<svg viewBox="0 0 540 280"><style>@keyframes k{0%{opacity:0}100%{opacity:1}}@import "https' + '://evil.invalid";</style><script>alert(1)</script><animateTransform/><circle onclick="x()" cx="5" cy="5" r="4"/></svg>';
   wrapperNode.append(copyBtn, preNode);
   const sandbox = {
     window: { innerWidth: 1200, innerHeight: 800 }, Node: { ELEMENT_NODE: 1, TEXT_NODE: 3 },
@@ -206,10 +209,10 @@ test("CodeBlockManager garde un bouton Copier le reste après copie partielle d'
     "spill_heuristics.js", "spill_detector.js", "file_attacher.js",
     "chat_injector.js", "git_push_ui_helper.js", "git_commit_ui.js",
     "git_scan_ui_helper.js", "git_panel.js", "svg_sanitizer.js",
-    "svg_preview.js", "block_verifier.js", "block_controls_ui.js",
-    "block_ack_helper.js", "block_purge_helper.js", "block_manager.js",
-    "bg_native_helper.js", "bg_routes.js", "bg_lifecycle_helper.js",
-    "background.js"
+    "svg_preview.js", "block_verifier.js", "block_controls_render.js",
+    "block_controls_ui.js", "block_ack_helper.js", "block_purge_helper.js",
+    "block_manager.js", "bg_native_helper.js", "bg_route_files.js",
+    "bg_routes.js", "bg_lifecycle_helper.js", "background.js"
   ]) {
     vm.runInContext(fs.readFileSync(path.join(EXTENSION_DIR, mod), "utf-8"), sandbox);
   }
