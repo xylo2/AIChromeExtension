@@ -45,12 +45,14 @@ def resolve_extension_prompts_dir(target_dir: str) -> Optional[str]:
 
 
 def _extract_title_and_body(filename: str, raw_content: str) -> Tuple[str, str]:
-    """Extrait un libellé depuis une éventuelle ligne '# Titre' et retourne le corps."""
+    """Extrait un libellé depuis '# Titre' et retourne le corps."""
     normalized: str = raw_content.replace("\r\n", "\n").replace("\r", "\n").strip()
     lines: List[str] = normalized.splitlines()
     stem: str = os.path.splitext(filename)[0]
     clean_stem: str = stem[5:] if stem.lower().startswith("auto_") else stem
-    default_label: str = clean_stem.replace("_", " ").replace("-", " ").strip() or filename
+    default_label: str = (
+        clean_stem.replace("_", " ").replace("-", " ").strip() or filename
+    )
     if lines and lines[0].startswith("# "):
         header_title: str = lines[0][2:].strip()
         body: str = "\n".join(lines[1:]).strip()
@@ -77,8 +79,12 @@ def _load_single_prompt_file(
     if not content:
         return None
     stem: str = os.path.splitext(fname)[0]
-    kind: str = forced_kind or ("auto" if stem.lower().startswith("auto_") else "manual")
-    key: str = stem[5:] if kind == "auto" and stem.lower().startswith("auto_") else stem
+    kind: str = forced_kind or (
+        "auto" if stem.lower().startswith("auto_") else "manual"
+    )
+    key: str = (
+        stem[5:] if kind == "auto" and stem.lower().startswith("auto_") else stem
+    )
     return {
         "id": key,
         "label": label,
@@ -94,7 +100,7 @@ def _scan_prompts_folder(
     source_scope: str,
     templates: Dict[str, Dict[str, Any]],
 ) -> None:
-    """Parcourt un dossier prompts/ (et sous-dossier auto/) pour charger les fichiers."""
+    """Parcourt un dossier prompts/ (et auto/) pour charger les fichiers."""
     if not os.path.isdir(folder_path):
         return
     subdirs: List[Tuple[str, Optional[str]]] = [
@@ -105,7 +111,9 @@ def _scan_prompts_folder(
         if not os.path.isdir(cur_dir):
             continue
         for fname in sorted(os.listdir(cur_dir), key=str.lower):
-            entry = _load_single_prompt_file(cur_dir, fname, forced_kind, source_scope)
+            entry = _load_single_prompt_file(
+                cur_dir, fname, forced_kind, source_scope
+            )
             if entry is not None:
                 templates[str(entry["id"])] = entry
 
@@ -122,7 +130,11 @@ def load_prompt_templates(
         _scan_prompts_folder(ext_dir, "extension", templates)
     proj_real: str = os.path.realpath(project_dir)
     proj_prompts: str = os.path.realpath(os.path.join(proj_real, "prompts"))
-    if is_within_roots_fn(proj_prompts, [proj_real]) and os.path.isdir(proj_prompts):
-        if not ext_dir or os.path.normcase(proj_prompts) != os.path.normcase(ext_dir):
+    if is_within_roots_fn(proj_prompts, [proj_real]) and os.path.isdir(
+        proj_prompts
+    ):
+        if not ext_dir or os.path.normcase(proj_prompts) != os.path.normcase(
+            ext_dir
+        ):
             _scan_prompts_folder(proj_prompts, "project", templates)
     return list(templates.values())

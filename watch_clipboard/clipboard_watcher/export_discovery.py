@@ -30,7 +30,8 @@ def resolve_exporter_dir(target_dir: str) -> Optional[str]:
     watcher_parent: str = os.path.dirname(watcher_dir)
     ws_parent: str = os.path.dirname(watcher_parent)
     seen: set[str] = set()
-    for root_cand in (base_real, parent_real, grandparent_real, watcher_parent, ws_parent):
+    roots = (base_real, parent_real, grandparent_real, watcher_parent, ws_parent)
+    for root_cand in roots:
         if not root_cand or root_cand in seen:
             continue
         seen.add(root_cand)
@@ -48,6 +49,8 @@ def resolve_exporter_dir(target_dir: str) -> Optional[str]:
     except Exception:
         pass
     return None
+
+
 def resolve_config_file(exporter_root: str) -> str:
     """Résout config.ini à la racine de ProjectExporter ou dans le paquet."""
     candidates: List[str] = [os.path.join(exporter_root, "config.ini")]
@@ -64,19 +67,28 @@ def resolve_config_file(exporter_root: str) -> str:
     except Exception:
         pass
     return candidates[0]
-
-
 def list_top_folders(target_dir: str, exporter_root: Optional[str]) -> List[str]:
     """Liste les sous-dossiers exportables selon config.ini et .gitignore."""
     base_path: Path = Path(os.path.realpath(target_dir))
     ignored = {
-        ".git", ".venv", "venv", "env", "__pycache__", "node_modules",
-        ".watch_clipboard", ".native_host", ".idea", ".vscode",
+        ".git",
+        ".venv",
+        "venv",
+        "env",
+        "__pycache__",
+        "node_modules",
+        ".watch_clipboard",
+        ".native_host",
+        ".idea",
+        ".vscode",
     }
     try:
         entries = sorted(
-            d for d in base_path.iterdir()
-            if d.is_dir() and d.name not in ignored and not d.name.endswith(".egg-info")
+            d
+            for d in base_path.iterdir()
+            if d.is_dir()
+            and d.name not in ignored
+            and not d.name.endswith(".egg-info")
         )
     except OSError:
         return []
@@ -88,10 +100,13 @@ def list_top_folders(target_dir: str, exporter_root: Optional[str]) -> List[str]
     try:
         from project_exporter.config import ExporterConfig
         from project_exporter.exporter import ProjectExporter
+
         logger = logging.getLogger("export")
         logger.addHandler(logging.NullHandler())
         cfg = ExporterConfig(Path(resolve_config_file(exporter_root)), logger)
-        exp = ProjectExporter(base_path, cfg, base_path / "_prev.tmp", Path(sys.executable), logger)
+        exp = ProjectExporter(
+            base_path, cfg, base_path / "_prev.tmp", Path(sys.executable), logger
+        )
         exp.gitignore_mgr.register_directory(base_path)
         return [d.name for d in entries if not exp.should_exclude_dir(d)]
     except Exception:
@@ -101,32 +116,54 @@ def list_top_folders(target_dir: str, exporter_root: Optional[str]) -> List[str]
             sys.path.remove(exporter_root)
 
 
-def list_export_extras(target_dir: str, exporter_root: Optional[str]) -> List[Dict[str, Any]]:
+def list_export_extras(
+    target_dir: str, exporter_root: Optional[str]
+) -> List[Dict[str, Any]]:
     """Liste les fichiers TODO du projet actif et contrats d'interface frères."""
     base_real: str = os.path.realpath(target_dir)
     extras: List[Dict[str, Any]] = []
     todo_items = discover_project_todo_files(
         base_real,
-        lambda cand, roots: os.path.commonpath([roots[0], cand]) == roots[0] and cand != roots[0],
+        lambda cand, roots: (
+            os.path.commonpath([roots[0], cand]) == roots[0] and cand != roots[0]
+        ),
     )
     if todo_items:
-        lbl = "TODO.md" if len(todo_items) == 1 else f"TODO ({len(todo_items)} fichiers)"
-        extras.append({"id": "TODO.md", "label": lbl, "kind": "todo", "default_checked": False})
+        lbl = (
+            "TODO.md"
+            if len(todo_items) == 1
+            else f"TODO ({len(todo_items)} fichiers)"
+        )
+        extras.append(
+            {"id": "TODO.md", "label": lbl, "kind": "todo", "default_checked": False}
+        )
     added: bool = bool(exporter_root) and exporter_root not in sys.path
     if added and exporter_root:
         sys.path.insert(0, exporter_root)
     try:
         from project_exporter.config import ExporterConfig
         from project_exporter.skeleton import find_sibling_interface_paths
+
         logger = logging.getLogger("export")
         logger.addHandler(logging.NullHandler())
         excluded = (
-            ExporterConfig(Path(resolve_config_file(exporter_root)), logger).excluded_dirs
-            if exporter_root else set()
+            ExporterConfig(
+                Path(resolve_config_file(exporter_root)), logger
+            ).excluded_dirs
+            if exporter_root
+            else set()
         )
         for raw_id, md_path in find_sibling_interface_paths(Path(base_real), excluded):
             proj_name = md_path.parent.parent.name
-            extras.append({"id": raw_id, "project": proj_name, "label": proj_name, "kind": "interface", "default_checked": True})
+            extras.append(
+                {
+                    "id": raw_id,
+                    "project": proj_name,
+                    "label": proj_name,
+                    "kind": "interface",
+                    "default_checked": True,
+                }
+            )
     except Exception:
         pass
     finally:

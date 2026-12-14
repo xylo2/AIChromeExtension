@@ -11,6 +11,7 @@
   const supported = boot
     ? boot.isSupportedHost(host)
     : host.includes("google.");
+  /** Indique si le contexte runtime Chrome est encore actif. */
   const isAlive = () => (boot ? boot.isRuntimeAlive() : false);
   const curId = isAlive() ? String(chrome.runtime.id) : "";
   const alreadyLive = Boolean(
@@ -26,11 +27,13 @@
   }
 
   const startDlg = window.GmcWatcherStartDialogHelper;
+  /** Lit le sous-projet épinglé pour cet onglet. */
   const readTabProject = () => (startDlg
     ? startDlg.readTabProject()
     : (typeof sessionStorage !== "undefined"
       ? sessionStorage.getItem("gmcTabActiveProject")
       : null));
+  /** Enregistre le sous-projet actif de cet onglet. */
   const writeTabProject = (proj) => (startDlg
     ? startDlg.writeTabProject(proj)
     : (typeof sessionStorage !== "undefined"
@@ -63,12 +66,16 @@
     hasSyntaxError: false, hasPathError: false,
     lastEvent: null, recentEvents: []
   };
+  /** Met à jour les indicateurs visuels de la barre flottante. */
   let updateIndicators = () => {};
+  /** Rafraîchit l'état du watcher depuis le service worker. */
   let refreshState = () => {};
+  /** Envoie un message runtime au service worker. */
   const sendBgMessage = (payload, onDone = () => {}) => {
     if (boot) boot.sendRuntimeMessage(payload, onDone);
     else onDone({ ok: false });
   };
+  /** Applique la classe d'état et le libellé d'un bouton. */
   const setBtnState = (btn, stateClass, labelText = null) => {
     boot?.setBtnState(btn, stateClass, labelText);
   };
@@ -106,10 +113,12 @@
     tokenBudget
   );
   if (uiHelper) uiHelper.attachQuickButtons(composerUi, els);
+  /** Met à jour la sélection de projet dans le menu déroulant. */
   const setSelectValue = (list, activeProj) => {
     boot?.setSelectValue(uiHelper, els.projectSelect, list, activeProj);
   };
   setSelectValue([], watcherState.activeProject);
+  /** Synchronise la liste des projets du workspace depuis le watcher. */
   const syncWorkspaceProjects = (force = false) => {
     setSelectValue(workspaceProjectsCache, watcherState.activeProject);
     if (!isAlive() || !watcherState?.running || isFetchingProjects) return;

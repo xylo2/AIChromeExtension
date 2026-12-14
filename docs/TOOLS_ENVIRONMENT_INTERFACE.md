@@ -15,12 +15,13 @@ Document de référence embarqué automatiquement dans les exports des projets f
 - **Conservation des `.partK` et rehaussement dynamique (`part_assembler.py`)** : les fragments `.part1..partN` déjà reçus sont conservés en cache quel que soit leur ordre d'arrivée (y compris lors de la réception de `1/N` à `N` constant ou lors d'un rehaussement `1/3 -> 3/4, 4/4`) afin d'éviter toute perte de parties déjà copiées. Les fragments ne sont purgés que si `new_N < old_N`, sur réinitialisation explicite (`RESET_FILE_EVENT`) ou en cas d'erreur de syntaxe/troncature.
 - **Sauvegarde avant écrasement (`.prev`), diff unifié & restauration** : avant chaque écriture, le fichier existant est sauvegardé dans `.watch_clipboard/<chemin>.prev` ; la popin `Suivi d'assemblage` affiche un diff unifié coloré (`±2` lignes via `GET /diff-file-prev`) et un bouton `↩️ Restaurer` (`POST /restore-file-prev`).
 - **Validation syntaxique et taille automatique** : après chaque écriture d'un fichier `.py`, `.json` ou `.js`, `watch_clipboard` exécute un contrôle syntaxique (`compile`, `json.loads` ou `node --check`) et vérifie le plafond de 250 lignes par fichier applicatif. En cas d'erreur, l'événement `[SYNTAXE] fichier (ligne N)` est émis, le cache partiel `.watch_clipboard` du fichier est purgé et la bascule `⚡ Fix ON` transmet automatiquement l'extrait fautif à l'IA (jusqu'à 2 tentatives par fichier).
-
+- **Contournement de réémission en interface Web** : si la livraison complète du fichier d'instructions échoue ou est coupée côté interface Web, le demander par petits `FILE_PART` de 5 à 10 lignes sous un nom temporaire (ex. `tools/toto.md`), puis renommer le fichier assemblé en local.
 ## 3. Boutons de tests, console d'avancement, artefacts & couverture
 
 ### Résolution du script de tests (emplacement par défaut et surcharge)
 - **Emplacement standard** : `tools/run_tests_clip.py` à la racine de chaque projet Python (ou résolu dans `workspace/tools/run_tests_clip.py` uniquement pour un sous-dossier non autonome).
 - **Surcharge sur un projet spécifique** : dans la popup de l'extension (champ *Script de tests*), l'utilisateur peut configurer un chemin relatif personnalisé (ex. `scripts/run_custom_tests.py`). L'IA ne doit jamais créer de lanceur alternatif ailleurs que `tools/run_tests_clip.py` sauf demande explicite.
+
 ### Découverte des arguments CLI, suivi en direct et artefacts générés
 1. **`🧪 Lancer les tests` (fenêtre d'options CLI puis exécution)** :
    - Au clic sur `🧪 Lancer les tests`, l'extension interroge `GET /test-runner-args` : le serveur inspecte statiquement via `ast` les déclarations `argparse` et drapeaux `sys.argv` du script (y compris lorsqu'il délègue à `tests_runner`).

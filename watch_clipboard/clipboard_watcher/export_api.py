@@ -55,10 +55,10 @@ class ProjectExportRunner:
     def list_top_folders(self) -> List[str]:
         """Liste les sous-dossiers exportables selon config.ini."""
         return list_top_folders(self.target_dir, self.resolve_exporter_dir())
+
     def list_export_extras(self) -> List[Dict[str, Any]]:
         """Liste les fichiers TODO et contrats d'interface frères."""
         return list_export_extras(self.target_dir, self.resolve_exporter_dir())
-
     def _extract_explicit_subpath(self) -> str:
         """Retourne le sous-chemin relatif explicite du projet."""
         raw_val: str = self.target_dir.strip().replace("\\", "/")
@@ -122,7 +122,12 @@ class ProjectExportRunner:
         )
         sub_bin: str = "Scripts" if os.name == "nt" else "bin"
         exe_name: str = "python.exe" if os.name == "nt" else "python"
-        roots = (target_real, os.path.dirname(target_real), repo_dir, os.path.dirname(repo_dir))
+        roots = (
+            target_real,
+            os.path.dirname(target_real),
+            repo_dir,
+            os.path.dirname(repo_dir),
+        )
         for base in roots:
             if not base:
                 continue
@@ -144,14 +149,18 @@ class ProjectExportRunner:
         return clean if clean in cls.VALID_MODES else "full"
 
     def preview_all_modes(
-        self, subpaths: Optional[List[str]] = None, extras: Optional[List[str]] = None
+        self,
+        subpaths: Optional[List[str]] = None,
+        extras: Optional[List[str]] = None,
     ) -> Tuple[bool, Dict[str, Dict[str, int]], str]:
         """Calcule le nombre de fichiers et tokens estimés par mode."""
         exporter_root: Optional[str] = self.resolve_exporter_dir()
         if not exporter_root:
             return False, {}, "Package project_exporter introuvable dans le workspace."
         clean_sub: List[str] = _clean_str_list(subpaths)
-        clean_ext: Optional[List[str]] = _clean_str_list(extras) if extras is not None else None
+        clean_ext: Optional[List[str]] = (
+            _clean_str_list(extras) if extras is not None else None
+        )
         target_real = os.path.realpath(self.target_dir)
         cfg_file = self._resolve_config_file(exporter_root)
         cache_key = f"{target_real}|{json.dumps(clean_sub)}|{json.dumps(clean_ext)}"
@@ -160,11 +169,30 @@ class ProjectExportRunner:
             return True, dict(cached[1]), ""
         env = self._build_subprocess_env(exporter_root)
         py_bin = self._resolve_python_bin(target_real, exporter_root)
-        cmd = [py_bin, "-c", self.PREVIEW_SCRIPT, cfg_file, target_real, json.dumps(clean_sub), json.dumps(clean_ext)]
+        cmd = [
+            py_bin,
+            "-c",
+            self.PREVIEW_SCRIPT,
+            cfg_file,
+            target_real,
+            json.dumps(clean_sub),
+            json.dumps(clean_ext),
+        ]
         try:
-            proc = self._run(cmd, cwd=target_real, env=env, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=20, check=False)
+            proc = self._run(
+                cmd,
+                cwd=target_real,
+                env=env,
+                capture_output=True,
+                text=True,
+                encoding="utf-8",
+                errors="replace",
+                timeout=20,
+                check=False,
+            )
             if proc.returncode != 0:
-                return False, {}, (proc.stderr or proc.stdout or "Erreur aperçu export").strip()
+                err_out = proc.stderr or proc.stdout or "Erreur aperçu export"
+                return False, {}, err_out.strip()
             raw_line = "{}"
             for ln in reversed((proc.stdout or "").splitlines()):
                 if ln.strip():
@@ -177,6 +205,7 @@ class ProjectExportRunner:
             return True, parsed, ""
         except Exception as exc:
             return False, {}, str(exc)
+
     def _parse_export_proc(
         self, proc: Any, tmp_dir: str
     ) -> Tuple[bool, str, str, int]:
@@ -225,14 +254,28 @@ class ProjectExportRunner:
         try:
             with tempfile.TemporaryDirectory(prefix="watch_clip_export_") as tmp_dir:
                 cmd = [
-                    py_bin, "-c", self.RUN_SCRIPT, cfg_file, target_real,
-                    tmp_dir, lbl, pfx, clean_mode,
-                    json.dumps(clean_sub), json.dumps(clean_ext),
+                    py_bin,
+                    "-c",
+                    self.RUN_SCRIPT,
+                    cfg_file,
+                    target_real,
+                    tmp_dir,
+                    lbl,
+                    pfx,
+                    clean_mode,
+                    json.dumps(clean_sub),
+                    json.dumps(clean_ext),
                 ]
                 proc = self._run(
-                    cmd, cwd=target_real, env=env, capture_output=True,
-                    text=True, encoding="utf-8", errors="replace",
-                    timeout=60, check=False,
+                    cmd,
+                    cwd=target_real,
+                    env=env,
+                    capture_output=True,
+                    text=True,
+                    encoding="utf-8",
+                    errors="replace",
+                    timeout=60,
+                    check=False,
                 )
                 return self._parse_export_proc(proc, tmp_dir)
         except subprocess.TimeoutExpired:

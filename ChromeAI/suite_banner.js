@@ -2,13 +2,15 @@
 // Copyright (C) 2026 Utilisateur_A
 
 /**
- * Bannière flottante avec compte à rebours annulable et pilotage de l'auto-Continue.
+ * Bannière flottante avec compte à rebours annulable et auto-Continue.
  */
 class SuiteBannerHelper {
   /** Initialise la référence à l'injecteur de chat et l'état du minuteur. */
   constructor(chatInjector, canAutoSuiteFn = null) {
     this.chat = chatInjector;
-    this.canAutoSuite = typeof canAutoSuiteFn === "function" ? canAutoSuiteFn : () => true;
+    this.canAutoSuite = typeof canAutoSuiteFn === "function"
+      ? canAutoSuiteFn
+      : () => true;
     this.AUTO_SUITE_DELAY_MS = 2800;
     this.MAX_CONSECUTIVE_AUTO_SUITE = 2;
     this.countdownTimer = null;
@@ -20,11 +22,15 @@ class SuiteBannerHelper {
     this.bindUserTypingCancelsAutoSuite();
   }
 
-  /** Réinitialise le quota auto-Continue dès que l'utilisateur saisit du texte. */
+  /** Réinitialise le quota auto-Continue dès que l'utilisateur saisit. */
   bindUserTypingCancelsAutoSuite() {
-    if (typeof document === "undefined" || typeof document.addEventListener !== "function") return;
+    const canListen = typeof document !== "undefined"
+      && typeof document.addEventListener === "function";
+    if (!canListen) return;
+    /** Annule l'envoi différé sur frappe clavier ou collage. */
     const cancel = (ev) => {
-      const modKey = ev?.type === "keydown" && (ev.ctrlKey || ev.metaKey || ev.altKey);
+      const modKey = ev?.type === "keydown"
+        && (ev.ctrlKey || ev.metaKey || ev.altKey);
       if (ev?.isTrusted !== false && !modKey) this.resetQuota();
     };
     ["keydown", "beforeinput", "input", "paste"].forEach((evtName) => {
@@ -32,13 +38,13 @@ class SuiteBannerHelper {
     });
   }
 
-  /** Indique si la zone de saisie du compositeur contient déjà un brouillon. */
+  /** Indique si la zone de saisie du compositeur contient un brouillon. */
   isComposerNonEmpty() {
     const inputEl = this.chat?.findChatInputElement?.();
     return Boolean(inputEl && this.chat?.getInputText?.(inputEl) !== "");
   }
 
-  /** Réinitialise le compteur d'envois automatiques et annule tout minuteur en cours. */
+  /** Réinitialise le compteur d'envois automatiques et annule le minuteur. */
   resetQuota() {
     this.consecutiveAutoSuiteCount = 0;
     if (this.pendingSuiteTimer) {
@@ -59,19 +65,24 @@ class SuiteBannerHelper {
       this.bannerEl = null;
     }
   }
-  /** Aligne la bannière juste au-dessus du compositeur et des boutons rapides. */
+  /** Aligne la bannière juste au-dessus du compositeur et des boutons. */
   positionAboveComposer(banner) {
-    const inputEl = typeof this.chat?.findChatInputElement === "function" ? this.chat.findChatInputElement() : null;
-    const composerBox = inputEl && typeof this.chat?.findComposerContainer === "function"
+    const inputEl = typeof this.chat?.findChatInputElement === "function"
+      ? this.chat.findChatInputElement()
+      : null;
+    const composerBox = inputEl
+      && typeof this.chat?.findComposerContainer === "function"
       ? this.chat.findComposerContainer(inputEl)
       : inputEl?.parentElement;
-    const rect = composerBox && typeof composerBox.getBoundingClientRect === "function"
+    const rect = composerBox
+      && typeof composerBox.getBoundingClientRect === "function"
       ? composerBox.getBoundingClientRect()
       : null;
     const quickEl = typeof document?.querySelector === "function"
       ? document.querySelector(".gmc-composer-quick-group")
       : null;
-    const quickRect = quickEl && typeof quickEl.getBoundingClientRect === "function"
+    const quickRect = quickEl
+      && typeof quickEl.getBoundingClientRect === "function"
       ? quickEl.getBoundingClientRect()
       : null;
     const viewW = typeof window !== "undefined" ? (window.innerWidth || 0) : 0;
@@ -97,18 +108,25 @@ class SuiteBannerHelper {
     const hrs = Math.floor(totalSec / 3600);
     const mins = Math.floor((totalSec % 3600) / 60);
     const secs = totalSec % 60;
+    /** Formate un entier sur deux chiffres. */
     const pad = (n) => String(n).padStart(2, "0");
-    return hrs > 0 ? `${hrs}h${pad(mins)}m${pad(secs)}s` : `${pad(mins)}m${pad(secs)}s`;
+    return hrs > 0
+      ? `${hrs}h${pad(mins)}m${pad(secs)}s`
+      : `${pad(mins)}m${pad(secs)}s`;
   }
 
-  /** Émet une notification navigateur discrète si l'utilisateur l'a autorisée. */
+  /** Émet une notification navigateur discrète si autorisée. */
   notifyPause(body) {
-    if (typeof Notification !== "undefined" && Notification.permission === "granted") {
-      try { new Notification("Cycle automatique en pause", { body }); } catch (_e) {}
+    const canNotify = typeof Notification !== "undefined"
+      && Notification.permission === "granted";
+    if (canNotify) {
+      try {
+        new Notification("Cycle automatique en pause", { body });
+      } catch (_e) {}
     }
   }
 
-  /** Annule toute reprise programmée suite à une pause de quota horaire. */
+  /** Annule toute reprise programmée suite à une pause de quota. */
   cancelQuotaResume() {
     if (this.quotaResumeTimer) {
       clearTimeout(this.quotaResumeTimer);
@@ -117,15 +135,21 @@ class SuiteBannerHelper {
     this.hide();
   }
 
-  /** Programme une reprise automatique avec compte à rebours visible et bouton Annuler. */
+  /** Programme une reprise automatique avec compte à rebours visible. */
   scheduleQuotaResume(delayMs, labelHHMM, onResume, onCancel) {
     this.cancelQuotaResume();
-    const prefix = labelHHMM ? `⏸️ Quota horaire — reprise auto à ${labelHHMM}` : "⏸️ Quota horaire atteint";
+    const prefix = labelHHMM
+      ? `⏸️ Quota horaire — reprise auto à ${labelHHMM}`
+      : "⏸️ Quota horaire atteint";
     this.notifyPause(prefix);
-    this.show(delayMs, () => {
-      this.cancelQuotaResume();
-      if (typeof onCancel === "function") onCancel();
-    }, (remMs) => `${prefix} (${this.formatCountdown(remMs)})…`);
+    this.show(
+      delayMs,
+      () => {
+        this.cancelQuotaResume();
+        if (typeof onCancel === "function") onCancel();
+      },
+      (remMs) => `${prefix} (${this.formatCountdown(remMs)})…`
+    );
     this.quotaResumeTimer = setTimeout(() => {
       this.quotaResumeTimer = null;
       this.hide();
@@ -133,10 +157,13 @@ class SuiteBannerHelper {
     }, delayMs);
   }
 
-  /** Affiche un compte à rebours annulable avant l'envoi automatique ou la reprise. */
+  /** Affiche un compte à rebours annulable avant l'envoi automatique. */
   show(delayMs, onCancel, formatLabel = null) {
     this.hide();
-    if (typeof document === "undefined" || !document.createElement || !document.body?.appendChild) return;
+    const canMount = typeof document !== "undefined"
+      && document.createElement
+      && document.body?.appendChild;
+    if (!canMount) return;
     const banner = document.createElement("div");
     banner.className = "gmc-autosuite-banner";
     const label = document.createElement("span");
@@ -152,31 +179,43 @@ class SuiteBannerHelper {
     document.body.appendChild(banner);
     this.bannerEl = banner;
     const deadline = Date.now() + delayMs;
+    /** Actualise la position et le texte du compte à rebours. */
     const updateLabel = () => {
       this.positionAboveComposer(banner);
       const remMs = deadline - Date.now();
+      const secsTxt = Math.max(0.1, remMs / 1000).toFixed(1);
       label.textContent = typeof formatLabel === "function"
         ? formatLabel(remMs)
-        : `⏳ Envoi auto de « Continue » dans ${Math.max(0.1, remMs / 1000).toFixed(1)}s…`;
+        : `⏳ Envoi auto de « Continue » dans ${secsTxt}s…`;
     };
     updateLabel();
     this.countdownTimer = setInterval(updateLabel, 200);
   }
 
-  /** Planifie l'envoi automatique différé de « Continue » en mode Cycle ON (hors CycleAutomationHelper). */
+  /** Planifie l'envoi automatique différé de « Continue ». */
   scheduleAutoSuite(item, mgr) {
-    if (!this.canAutoSuite() || !this.chat || typeof this.chat.insertPrompt !== "function") return false;
-    if (this.consecutiveAutoSuiteCount >= this.MAX_CONSECUTIVE_AUTO_SUITE) return false;
+    const canSend = this.canAutoSuite()
+      && this.chat
+      && typeof this.chat.insertPrompt === "function";
+    if (!canSend) return false;
+    if (this.consecutiveAutoSuiteCount >= this.MAX_CONSECUTIVE_AUTO_SUITE) {
+      return false;
+    }
     if (mgr.getUnpurgedCount() > 0 || this.isComposerNonEmpty()) return false;
     const turnKey = mgr.findTurnContainer(item.el) || item.el;
-    if (this.autoSentSuiteForTurn === turnKey || !mgr.hasSuitePromptAfterBlock(item)) return false;
+    if (this.autoSentSuiteForTurn === turnKey || !mgr.hasSuitePromptAfterBlock(item)) {
+      return false;
+    }
     this.autoSentSuiteForTurn = turnKey;
     if (this.pendingSuiteTimer) clearTimeout(this.pendingSuiteTimer);
     this.show(this.AUTO_SUITE_DELAY_MS, () => this.resetQuota());
     this.pendingSuiteTimer = setTimeout(() => {
       this.pendingSuiteTimer = null;
       this.hide();
-      if (!this.canAutoSuite() || this.consecutiveAutoSuiteCount >= this.MAX_CONSECUTIVE_AUTO_SUITE || this.isComposerNonEmpty()) return;
+      const overQuota = this.consecutiveAutoSuiteCount >= this.MAX_CONSECUTIVE_AUTO_SUITE;
+      if (!this.canAutoSuite() || overQuota || this.isComposerNonEmpty()) {
+        return;
+      }
       this.consecutiveAutoSuiteCount += 1;
       this.chat.insertPrompt("Continue", true);
     }, this.AUTO_SUITE_DELAY_MS);

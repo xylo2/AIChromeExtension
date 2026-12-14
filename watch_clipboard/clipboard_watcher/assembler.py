@@ -30,10 +30,8 @@ from clipboard_watcher.part_assembler import (
 )
 from clipboard_watcher.syntax_checker import SyntaxChecker
 
-
 class UnsafePathError(ValueError):
     "Exception levée si un chemin sort du dossier cible."
-
 
 class FileAssembler:
     "Analyse les blocs, nettoie, supprime et assemble les fichiers."
@@ -57,7 +55,10 @@ class FileAssembler:
         self.temp_dir: str = os.path.realpath(joined_tmp)
         self.paths = PathValidator(self.base_dir, self.temp_dir, UnsafePathError)
         self.protection = FileProtectionManager(
-            self.base_dir, self.temp_dir, self._is_within_dir, encoding=self.config.encoding
+            self.base_dir,
+            self.temp_dir,
+            self._is_within_dir,
+            encoding=self.config.encoding,
         )
         self._lock: threading.Lock = threading.Lock()
         self.active_project: str = ""
@@ -89,7 +90,6 @@ class FileAssembler:
             self.active_project = rel.replace(chr(92), "/")
             return
         self.active_project = ""
-
     def has_file_tags(self, raw: str) -> bool:
         "Indique si raw contient une balise FILE/FILE_PART/DELETE_FILE."
         norm: str = raw.replace("\u00a0", " ")
@@ -98,6 +98,7 @@ class FileAssembler:
             re.search(self.FILE_HEADER_PATTERN, clean_raw)
             or MALFORMED_HEADER_RE.search(clean_raw)
         )
+
     def _strip_redundant_base_prefix(self, rel_path: str) -> str:
         "Retire un éventuel préfixe redondant du dossier racine base_dir."
         clean: str = str(rel_path or "").strip().replace("\\", "/").lstrip("/")
@@ -136,7 +137,6 @@ class FileAssembler:
         with self._lock:
             subjects: List[str] = collect_recent_subjects(self.recent_events)
             return self.protection.filter_subjects(subjects, "staged")
-
     def _record_processed_header(self, header: str) -> None:
         "Enregistre l'en-tête et incrémente son compteur borné."
         record_processed_header(self, header)
@@ -158,6 +158,7 @@ class FileAssembler:
         "Marque une entrée comme ignorée et nettoie son cache."
         with self._lock:
             reset_assembler_event(self, subject, ignore=True)
+
     def _verify_written_syntax(
         self, target_path: str, ok_tag: str = "OK", ok_detail: str = ""
     ) -> None:
@@ -167,17 +168,24 @@ class FileAssembler:
         )
 
     def _write_validated_content(
-        self, target_path: str, full_source: str,
-        ok_tag: str = "OK", ok_detail: str = "",
+        self,
+        target_path: str,
+        full_source: str,
+        ok_tag: str = "OK",
+        ok_detail: str = "",
     ) -> None:
         "Vérifie troncature, respecte .staged ou écrit sur disque."
-        rel_display: str = os.path.relpath(target_path, self.base_dir).replace(chr(92), "/")
+        rel_display: str = os.path.relpath(target_path, self.base_dir).replace(
+            chr(92), "/"
+        )
         trunc_err = SyntaxChecker.detect_truncation(rel_display, full_source)
         if trunc_err is not None:
             purge_file_cache(self, rel_display)
             self.last_syntax_error = trunc_err
             self._record_event(
-                "TRUNC", target_path, f"ligne {trunc_err['line']} : {trunc_err['message']}"
+                "TRUNC",
+                target_path,
+                f"ligne {trunc_err['line']} : {trunc_err['message']}",
             )
             return
         if self.protection.is_locked(rel_display):
@@ -186,10 +194,11 @@ class FileAssembler:
             return
         self.protection.backup_before_overwrite(target_path)
         os.makedirs(os.path.dirname(target_path) or ".", exist_ok=True)
-        with open(target_path, "w", encoding=self.config.encoding, newline="\n") as f_out:
+        with open(
+            target_path, "w", encoding=self.config.encoding, newline="\n"
+        ) as f_out:
             f_out.write(full_source + "\n")
         self._verify_written_syntax(target_path, ok_tag=ok_tag, ok_detail=ok_detail)
-
     def _dispatch_parsed_block(self, kind: str, header: str, clean_code: str) -> None:
         "Exécute suppression, assemblage partiel ou écriture."
         if kind == "DELETE_FILE":
@@ -198,7 +207,9 @@ class FileAssembler:
         elif kind == "FILE_PART" or "|" in header:
             assemble_partial_file(self, header, clean_code)
         else:
-            cleanup_excess_parts(self.resolve_temp_path(header), 1, self.config.max_parts)
+            cleanup_excess_parts(
+                self.resolve_temp_path(header), 1, self.config.max_parts
+            )
             target = self.resolve_target_path(header)
             self._write_validated_content(target, clean_code, ok_tag="OK")
 
@@ -213,7 +224,9 @@ class FileAssembler:
             if file_key in self.ignored_headers:
                 continue
             try:
-                clean_code = clean_block_lines(parts[idx + 2], self.config.strip_lang_tags)
+                clean_code = clean_block_lines(
+                    parts[idx + 2], self.config.strip_lang_tags
+                )
                 self._dispatch_parsed_block(kind, header, clean_code)
                 self._record_processed_header(header)
                 updated += 1
@@ -227,7 +240,9 @@ class FileAssembler:
 
     def process_text(self, raw: str) -> int:
         "Découpe le texte en blocs FILE/FILE_PART/DELETE_FILE."
-        clean_raw: str = raw.replace("\u00a0", " ").replace("\r\n", "\n").replace("\r", "\n")
+        clean_raw: str = (
+            raw.replace("\u00a0", " ").replace("\r\n", "\n").replace("\r", "\n")
+        )
         with self._lock:
             broken_headers: List[str] = find_broken_headers(clean_raw)
             if broken_headers:
@@ -242,6 +257,10 @@ class FileAssembler:
             parts: List[str] = re.split(self.FILE_HEADER_PATTERN, clean_raw)
             if len(parts) < 4:
                 return 0
-            updated, blocked_event, invalid_headers, touched_files = self._apply_parsed_parts(parts)
-            finalize_batch_events(self, updated, blocked_event, invalid_headers, touched_files)
+            updated, blocked_event, invalid_headers, touched_files = (
+                self._apply_parsed_parts(parts)
+            )
+            finalize_batch_events(
+                self, updated, blocked_event, invalid_headers, touched_files
+            )
             return updated

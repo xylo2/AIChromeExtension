@@ -8,7 +8,7 @@ from typing import List, Optional, Tuple
 
 
 class ClipboardBlockParser:
-    """Extrait les blocs de fichiers, fragments et messages de commit du presse-papiers."""
+    """Extrait les blocs de fichiers, fragments et messages de commit."""
 
     FILE_TAG_RE = re.compile(
         r"^(?:(?:#|//)\s*)?=== FILE:\s*(.+?)\s*===\s*$"
@@ -22,7 +22,7 @@ class ClipboardBlockParser:
 
     @classmethod
     def strip_fences(cls, lines: List[str]) -> List[str]:
-        """Supprime les clôtures Markdown (triple backtick) en début et fin de bloc."""
+        """Supprime les clôtures Markdown en début et fin de bloc."""
         cleaned = list(lines)
         while cleaned and cls.FENCE_LINE_RE.match(cleaned[0].strip()):
             cleaned.pop(0)
@@ -32,12 +32,17 @@ class ClipboardBlockParser:
 
     @classmethod
     def parse_commit_message(cls, text: str) -> Optional[str]:
-        """Extrait un message de commit si le texte commence par === COMMIT_MESSAGE ===."""
+        """Extrait le texte si le bloc débute par === COMMIT_MESSAGE ===."""
         lines = text.splitlines()
         idx = 0
-        while idx < len(lines) and (not lines[idx].strip() or cls.FENCE_LINE_RE.match(lines[idx].strip())):
+        while idx < len(lines) and (
+            not lines[idx].strip()
+            or cls.FENCE_LINE_RE.match(lines[idx].strip())
+        ):
             idx += 1
-        if idx >= len(lines) or not cls.COMMIT_MSG_RE.match(lines[idx].strip()):
+        if idx >= len(lines) or not cls.COMMIT_MSG_RE.match(
+            lines[idx].strip()
+        ):
             return None
         body: List[str] = []
         for line in lines[idx + 1:]:
@@ -61,8 +66,10 @@ class ClipboardBlockParser:
             results.append((current_path, content, current_part))
 
     @classmethod
-    def parse_blocks(cls, text: str) -> List[Tuple[str, str, Optional[Tuple[int, int]]]]:
-        """Extrait la liste des tuples (chemin_relatif, contenu, (num_part, total_parts))."""
+    def parse_blocks(
+        cls, text: str
+    ) -> List[Tuple[str, str, Optional[Tuple[int, int]]]]:
+        """Extrait les tuples (chemin_relatif, contenu, (part, total))."""
         results: List[Tuple[str, str, Optional[Tuple[int, int]]]] = []
         current_path: Optional[str] = None
         current_part: Optional[Tuple[int, int]] = None
@@ -72,15 +79,26 @@ class ClipboardBlockParser:
             m_part = cls.FILE_PART_TAG_RE.match(stripped)
             m_file = cls.FILE_TAG_RE.match(stripped)
             if m_part or m_file:
-                cls._flush_parsed_block(results, current_path, current_part, current_lines)
-                current_path = (m_part or m_file).group(1).strip()  # type: ignore[union-attr]
-                current_part = (int(m_part.group(2)), int(m_part.group(3))) if m_part else None
+                cls._flush_parsed_block(
+                    results, current_path, current_part, current_lines
+                )
+                matched = m_part or m_file
+                current_path = matched.group(1).strip()  # type: ignore[union-attr]
+                current_part = (
+                    (int(m_part.group(2)), int(m_part.group(3)))
+                    if m_part
+                    else None
+                )
                 current_lines = []
             elif current_path is not None and cls.END_FILE_RE.match(stripped):
-                cls._flush_parsed_block(results, current_path, current_part, current_lines)
+                cls._flush_parsed_block(
+                    results, current_path, current_part, current_lines
+                )
                 current_path, current_part, current_lines = None, None, []
             elif current_path is not None:
                 current_lines.append(line)
         if current_lines:
-            cls._flush_parsed_block(results, current_path, current_part, current_lines)
+            cls._flush_parsed_block(
+                results, current_path, current_part, current_lines
+            )
         return results

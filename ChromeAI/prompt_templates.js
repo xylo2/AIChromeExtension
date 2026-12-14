@@ -14,20 +14,30 @@ class PromptTemplatesManager {
     this.activeProject = "";
   }
 
-  /** Charge un fichier prompts/<id>.md localement en contexte Node/test si disponible. */
+  /** Charge un fichier prompts/<id>.md localement en contexte Node/test. */
   loadLocalNodeTemplate(id) {
-    if (typeof require !== "function" || typeof __dirname === "undefined") return null;
+    if (typeof require !== "function" || typeof __dirname === "undefined") {
+      return null;
+    }
     try {
       const fs = require("node:fs");
       const path = require("node:path");
-      const baseDir = path.basename(__dirname) === "tests" ? path.resolve(__dirname, "..") : __dirname;
+      const baseDir = path.basename(__dirname) === "tests"
+        ? path.resolve(__dirname, "..")
+        : __dirname;
       const mdPath = path.join(baseDir, "prompts", `${id}.md`);
       if (!fs.existsSync(mdPath)) return null;
       const lines = fs.readFileSync(mdPath, "utf8").split("\n");
       const label = lines.at(0)?.replace(/^#+\s*/, "").trim() || id;
       const content = lines.slice(1).join("\n").trim();
       if (!content) return null;
-      const tpl = { id, kind: /^\d/.test(id) ? "manual" : "auto", label, filename: `${id}.md`, content };
+      const tpl = {
+        id,
+        kind: /^\d/.test(id) ? "manual" : "auto",
+        label,
+        filename: `${id}.md`,
+        content
+      };
       this.templates.push(tpl);
       return tpl;
     } catch (_err) {
@@ -39,7 +49,8 @@ class PromptTemplatesManager {
   syncFromServer(project = "", onDone = null) {
     this.activeProject = String(project || "").trim();
     if (typeof this.sendBgMessage !== "function") return;
-    this.sendBgMessage({ type: "GET_PROMPT_TEMPLATES", project: this.activeProject }, (res) => {
+    const msg = { type: "GET_PROMPT_TEMPLATES", project: this.activeProject };
+    this.sendBgMessage(msg, (res) => {
       if (res?.ok && Array.isArray(res.templates)) {
         const valid = [];
         for (const item of res.templates) {
@@ -50,30 +61,48 @@ class PromptTemplatesManager {
       if (typeof onDone === "function") onDone(this.templates);
     });
   }
-  /** Affiche une alerte explicite demandant à l'utilisateur de créer le fichier .md manquant. */
+  /** Affiche une alerte explicite demandant de créer le fichier .md. */
   showMissingTemplateAlert(id) {
     const cleanId = String(id || "template").trim();
     const relHint = this.activeProject
       ? `${this.activeProject}/prompts/${cleanId}.md (ou ChromeAI/prompts/${cleanId}.md)`
       : `ChromeAI/prompts/${cleanId}.md`;
-    const msg = `Fichier de prompt manquant : ${relHint}\nCrée ce fichier .md manuellement (avec un titre '# ...' en 1re ligne) puis recharge l'extension.`;
-    if (typeof document === "undefined" || !document.body?.appendChild) return msg;
+    const msg = `Fichier de prompt manquant : ${relHint}\n`
+      + "Crée ce fichier .md manuellement (avec un titre '# ...' en 1re ligne) "
+      + "puis recharge l'extension.";
+    if (typeof document === "undefined" || !document.body?.appendChild) {
+      return msg;
+    }
     document.querySelector?.(".gmc-missing-prompt-panel")?.remove?.();
-    const panel = document.createElement("div"); panel.className = "gmc-git-panel gmc-missing-prompt-panel";
-    const header = document.createElement("div"); header.className = "gmc-git-panel-header";
+    const panel = document.createElement("div");
+    panel.className = "gmc-git-panel gmc-missing-prompt-panel";
+    const header = document.createElement("div");
+    header.className = "gmc-git-panel-header";
     header.textContent = "⚠️ Fichier de prompt .md manquant";
-    const body = document.createElement("div"); body.className = "gmc-git-panel-list";
-    const row = document.createElement("div"); row.className = "gmc-git-item-row"; row.textContent = msg;
+    const body = document.createElement("div");
+    body.className = "gmc-git-panel-list";
+    const row = document.createElement("div");
+    row.className = "gmc-git-item-row";
+    row.textContent = msg;
     body.appendChild(row);
-    const actions = document.createElement("div"); actions.className = "gmc-git-panel-actions";
-    const closeBtn = document.createElement("button"); closeBtn.type = "button"; closeBtn.className = "gmc-git-btn-close"; closeBtn.textContent = "Fermer";
-    closeBtn.addEventListener("click", (e) => { e?.stopPropagation?.(); panel.remove(); });
-    actions.appendChild(closeBtn); panel.append(header, body, actions); document.body.appendChild(panel);
+    const actions = document.createElement("div");
+    actions.className = "gmc-git-panel-actions";
+    const closeBtn = document.createElement("button");
+    closeBtn.type = "button";
+    closeBtn.className = "gmc-git-btn-close";
+    closeBtn.textContent = "Fermer";
+    closeBtn.addEventListener("click", (e) => {
+      e?.stopPropagation?.();
+      panel.remove();
+    });
+    actions.appendChild(closeBtn);
+    panel.append(header, body, actions);
+    document.body.appendChild(panel);
     window.GmcPanelDragHelper?.attach?.(panel, header, "missing_prompt_panel");
     return msg;
   }
 
-  /** Retourne le texte interpolé du modèle id ou alerte l'utilisateur s'il est absent. */
+  /** Retourne le texte interpolé du modèle id ou alerte s'il est absent. */
   renderOrAlert(id, vars = {}) {
     const text = this.render(id, vars);
     if (!text) this.showMissingTemplateAlert(id);
@@ -82,20 +111,33 @@ class PromptTemplatesManager {
 
   /** Retourne le texte interpolé du modèle id avec les variables fournies. */
   render(id, vars = {}) {
-    const found = this.templates.find((t) => t.id === id) || this.loadLocalNodeTemplate(id);
+    const found = this.templates.find((t) => t.id === id)
+      || this.loadLocalNodeTemplate(id);
     if (!found) return "";
-    return String(found.content || "").replace(/\{([a-zA-Z0-9_]+)\}/g, (match, key) => (
-      Object.prototype.hasOwnProperty.call(vars, key) ? String(vars[key] ?? "") : match
-    ));
+    return String(found.content || "").replace(
+      /\{([a-zA-Z0-9_]+)\}/g,
+      (match, key) => (
+        Object.prototype.hasOwnProperty.call(vars, key)
+          ? String(vars[key] ?? "")
+          : match
+      )
+    );
   }
 
-  /** Retourne uniquement les consignes manuelles destinées au menu ⚡ Consignes ▾. */
-  getManualTemplates() { return this.templates.filter((t) => t.kind !== "auto"); }
+  /** Retourne uniquement les consignes manuelles du menu Consignes. */
+  getManualTemplates() {
+    return this.templates.filter((t) => t.kind !== "auto");
+  }
 
   /** Ferme le menu déroulant des consignes s'il est ouvert. */
-  closeMenu() { if (this.menuEl) { this.menuEl.remove(); this.menuEl = null; } }
+  closeMenu() {
+    if (this.menuEl) {
+      this.menuEl.remove();
+      this.menuEl = null;
+    }
+  }
 
-  /** Positionne le menu contextuel sombre juste au-dessus du bouton déclencheur. */
+  /** Positionne le menu contextuel sombre juste au-dessus du bouton. */
   positionMenu(menu, anchorBtn) {
     const rect = anchorBtn?.getBoundingClientRect?.();
     const viewH = typeof window !== "undefined" ? (window.innerHeight || 0) : 0;
@@ -106,26 +148,39 @@ class PromptTemplatesManager {
     }
   }
 
-  /** Ouvre ou ferme le menu sombre ⚡ Consignes ▾ et insère le texte sans l'envoyer. */
+  /** Ouvre ou ferme le menu sombre Consignes et insère sans envoyer. */
   toggleMenu(anchorBtn, chatInjector) {
-    if (this.menuEl) { this.closeMenu(); return; }
+    if (this.menuEl) {
+      this.closeMenu();
+      return;
+    }
     if (typeof document === "undefined" || !document.body?.appendChild) return;
-    const menu = document.createElement("div"); menu.className = "gmc-consignes-menu";
+    const menu = document.createElement("div");
+    menu.className = "gmc-consignes-menu";
     const items = this.getManualTemplates();
     if (items.length === 0) {
-      const empty = document.createElement("div"); empty.className = "gmc-consignes-empty";
+      const empty = document.createElement("div");
+      empty.className = "gmc-consignes-empty";
       empty.textContent = "Aucune consigne .md chargée (vérifier prompts/).";
       menu.appendChild(empty);
     } else {
       for (const item of items) {
-        const btn = document.createElement("button"); btn.type = "button"; btn.className = "gmc-consignes-item";
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = "gmc-consignes-item";
         btn.textContent = item.label || item.id;
         btn.title = item.filename ? `Source : prompts/${item.filename}` : "";
-        btn.addEventListener("click", (e) => { e?.stopPropagation?.(); this.closeMenu(); chatInjector?.insertPrompt?.(item.content, false); });
+        btn.addEventListener("click", (e) => {
+          e?.stopPropagation?.();
+          this.closeMenu();
+          chatInjector?.insertPrompt?.(item.content, false);
+        });
         menu.appendChild(btn);
       }
     }
-    document.body.appendChild(menu); this.positionMenu(menu, anchorBtn); this.menuEl = menu;
+    document.body.appendChild(menu);
+    this.positionMenu(menu, anchorBtn);
+    this.menuEl = menu;
   }
 }
 window.GmcPromptTemplatesManager = PromptTemplatesManager;

@@ -10,7 +10,7 @@ from clipboard_watcher.file_lock_manager import FileLockManager
 
 
 class FileProtectionManager:
-    """Gère les sauvegardes .prev, suppressions sécurisées, verrous 🔒 et restaurations."""
+    """Gère les sauvegardes .prev, suppressions, verrous 🔒 et restaurations."""
 
     def __init__(
         self,
@@ -34,7 +34,9 @@ class FileProtectionManager:
         if not clean_rel or clean_rel.startswith("/") or os.path.isabs(clean_rel):
             return None
         target_p: str = os.path.realpath(os.path.join(self.base_dir, clean_rel))
-        prev_p: str = os.path.realpath(os.path.join(self.temp_dir, f"{clean_rel}.prev"))
+        prev_p: str = os.path.realpath(
+            os.path.join(self.temp_dir, f"{clean_rel}.prev")
+        )
         if not self._is_within_allowed_roots(target_p, [self.base_dir]):
             return None
         if not self._is_within_allowed_roots(prev_p, [self.temp_dir]):
@@ -62,8 +64,10 @@ class FileProtectionManager:
         unique = dict.fromkeys(subjects)
         return [s for s in unique if s and pred(s)]
 
-    def toggle_lock(self, rel_path: str, assembler: Any = None) -> Tuple[bool, bool, str]:
-        """Bascule le cadenas 🔒/🔓 et applique un éventuel .staged au déverrouillage."""
+    def toggle_lock(
+        self, rel_path: str, assembler: Any = None
+    ) -> Tuple[bool, bool, str]:
+        """Bascule le cadenas 🔒/🔓 et applique un éventuel .staged."""
         clean_rel: str = FileLockManager.normalize_rel(rel_path)
         pair = self.locks.resolve_pair(clean_rel)
         if pair is None:
@@ -78,16 +82,24 @@ class FileProtectionManager:
             return True, True, f"Fichier '{clean_rel}' verrouillé 🔒."
         locked.discard(clean_rel)
         self.locks.save_locked_files(locked)
-        if self.locks.apply_staged_if_present(target_p, staged_p, self.backup_before_overwrite, assembler):
-            return True, False, f"Fichier '{clean_rel}' déverrouillé 🔓 et mis à jour (.staged appliqué)."
+        if self.locks.apply_staged_if_present(
+            target_p, staged_p, self.backup_before_overwrite, assembler
+        ):
+            msg = (
+                f"Fichier '{clean_rel}' déverrouillé 🔓 "
+                "et mis à jour (.staged appliqué)."
+            )
+            return True, False, msg
         if assembler is not None and hasattr(assembler, "_record_event"):
             assembler._record_event("DÉVERROUILLÉ", target_p, "verrou levé 🔓")
         return True, False, f"Fichier '{clean_rel}' déverrouillé 🔓."
 
     def backup_before_overwrite(self, target_path: str) -> bool:
-        """Copie le fichier existant vers .watch_clipboard/<chemin>.prev avant écrasement."""
+        """Copie le fichier existant vers .watch_clipboard/<chemin>.prev."""
         target_real: str = os.path.realpath(target_path)
-        if not os.path.isfile(target_real) or not self._is_within_allowed_roots(target_real, [self.base_dir]):
+        if not os.path.isfile(target_real) or not self._is_within_allowed_roots(
+            target_real, [self.base_dir]
+        ):
             return False
         rel_path: str = os.path.relpath(target_real, self.base_dir).replace("\\", "/")
         pair = self._resolve_pair(rel_path)
@@ -97,7 +109,6 @@ class FileProtectionManager:
         os.makedirs(os.path.dirname(prev_p) or ".", exist_ok=True)
         shutil.copy2(target_real, prev_p)
         return True
-
     def delete_with_backup(self, target_path: str, assembler: Any = None) -> bool:
         """Sauvegarde dans .prev et supprime target_path (respecte le verrou 🔒)."""
         target_real: str = os.path.realpath(target_path)
@@ -106,7 +117,9 @@ class FileProtectionManager:
         rel_path: str = os.path.relpath(target_real, self.base_dir).replace("\\", "/")
         if self.is_locked(rel_path):
             if assembler is not None and hasattr(assembler, "_record_event"):
-                assembler._record_event("VERROUILLÉ", target_real, "suppression bloquée 🔒")
+                assembler._record_event(
+                    "VERROUILLÉ", target_real, "suppression bloquée 🔒"
+                )
             return False
         if not os.path.isfile(target_real):
             if assembler is not None and hasattr(assembler, "_record_event"):
@@ -118,17 +131,23 @@ class FileProtectionManager:
         if assembler is not None:
             if hasattr(assembler, "_purge_file_cache"):
                 assembler._purge_file_cache(rel_path)
-            if getattr(assembler, "last_syntax_error", None) and assembler.last_syntax_error.get("file") == rel_path:
+            if (
+                getattr(assembler, "last_syntax_error", None)
+                and assembler.last_syntax_error.get("file") == rel_path
+            ):
                 assembler.last_syntax_error = None
             if hasattr(assembler, "_record_event"):
                 assembler._record_event("SUPPRIMÉ", target_real)
         return True
+
     def has_prev_backup(self, rel_path: str) -> bool:
         """Indique si une sauvegarde .prev valide existe pour rel_path."""
         pair = self._resolve_pair(rel_path)
         return bool(pair and os.path.isfile(pair[1]))
 
-    def build_unified_diff(self, rel_path: str, context_lines: int = 2) -> Tuple[bool, str, str]:
+    def build_unified_diff(
+        self, rel_path: str, context_lines: int = 2
+    ) -> Tuple[bool, str, str]:
         """Génère le diff unifié entre la sauvegarde .prev et le fichier actuel."""
         pair = self._resolve_pair(rel_path)
         if pair is None:
@@ -143,11 +162,20 @@ class FileProtectionManager:
             with open(target_p, "r", encoding=self.encoding, errors="replace") as f_cur:
                 cur_lines = f_cur.read().splitlines()
         diff_lines: List[str] = list(
-            difflib.unified_diff(old_lines, cur_lines, fromfile=f"a/{rel_path} (.prev)", tofile=f"b/{rel_path} (actuel)", n=context_lines, lineterm="")
+            difflib.unified_diff(
+                old_lines,
+                cur_lines,
+                fromfile=f"a/{rel_path} (.prev)",
+                tofile=f"b/{rel_path} (actuel)",
+                n=context_lines,
+                lineterm="",
+            )
         )
-        return True, ("\n".join(diff_lines) or "Aucune différence avec la sauvegarde .prev."), ""
+        return True, ("\n".join(diff_lines) or "Aucune différence avec .prev."), ""
 
-    def restore_from_prev(self, rel_path: str, assembler: Any = None) -> Tuple[bool, str]:
+    def restore_from_prev(
+        self, rel_path: str, assembler: Any = None
+    ) -> Tuple[bool, str]:
         """Restaure la sauvegarde .prev sur disque et met à jour l'historique."""
         pair = self._resolve_pair(rel_path)
         if pair is None:
@@ -161,7 +189,10 @@ class FileProtectionManager:
         if assembler is not None:
             if hasattr(assembler, "_purge_file_cache"):
                 assembler._purge_file_cache(rel_path)
-            if getattr(assembler, "last_syntax_error", None) and assembler.last_syntax_error.get("file") == rel_path:
+            if (
+                getattr(assembler, "last_syntax_error", None)
+                and assembler.last_syntax_error.get("file") == rel_path
+            ):
                 assembler.last_syntax_error = None
             if hasattr(assembler, "_record_event"):
                 assembler._record_event("RESTAURÉ", target_p)

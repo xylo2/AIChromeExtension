@@ -130,7 +130,8 @@ class SpillTextHeuristics {
         + "|\\}|\\)|\\]|\\{|\\(|\\[|//|/\\*|\\*/|#\\s)"
     );
     if (symRe.test(t)) return true;
-    const hasCodePunct = /[;{}()[\]=<>]/.test(t);
+    const codePunctRe = new RegExp("[;{}()[\\]=<>]");
+    const hasCodePunct = codePunctRe.test(t);
     const isSentence = /^[A-ZÀ-Ÿ][^.!?]*[.!?]$/.test(t);
     return hasCodePunct && !isSentence;
   }

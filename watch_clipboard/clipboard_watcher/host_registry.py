@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright (C) 2026 Utilisateur_A
 # Enregistrement du manifeste Native Messaging dans le registre Windows ou sur Unix.
 
 """Module host_registry.py."""
@@ -18,12 +20,17 @@ def register_windows_host(host_name: str, manifest_path: Path) -> None:
         rf"Software\Chromium\NativeMessagingHosts\{host_name}",
     ]
     manifest_str: str = str(manifest_path.resolve())
-    views: List[int] = [winreg.KEY_WRITE | winreg.KEY_WOW64_64KEY, winreg.KEY_WRITE | winreg.KEY_WOW64_32KEY]
+    views: List[int] = [
+        winreg.KEY_WRITE | winreg.KEY_WOW64_64KEY,
+        winreg.KEY_WRITE | winreg.KEY_WOW64_32KEY,
+    ]
 
     for reg_path in browser_keys:
         for access_mask in views:
             try:
-                with winreg.CreateKeyEx(winreg.HKEY_CURRENT_USER, reg_path, 0, access_mask) as key:
+                with winreg.CreateKeyEx(
+                    winreg.HKEY_CURRENT_USER, reg_path, 0, access_mask
+                ) as key:
                     winreg.SetValueEx(key, "", 0, winreg.REG_SZ, manifest_str)
             except OSError:
                 pass
@@ -31,7 +38,10 @@ def register_windows_host(host_name: str, manifest_path: Path) -> None:
 
         try:
             with winreg.CreateKeyEx(
-                winreg.HKEY_LOCAL_MACHINE, reg_path, 0, winreg.KEY_WRITE | winreg.KEY_WOW64_64KEY
+                winreg.HKEY_LOCAL_MACHINE,
+                reg_path,
+                0,
+                winreg.KEY_WRITE | winreg.KEY_WOW64_64KEY,
             ) as key:
                 winreg.SetValueEx(key, "", 0, winreg.REG_SZ, manifest_str)
             print(f"[OK] HKLM\\{reg_path} -> {manifest_str}")
@@ -40,19 +50,22 @@ def register_windows_host(host_name: str, manifest_path: Path) -> None:
 
 
 def register_unix_host(host_name: str, manifest_path: Path, system: str) -> None:
-    """Copie le manifeste JSON dans les répertoires NativeMessagingHosts sur macOS/Linux."""
+    """Copie le manifeste JSON dans les répertoires NativeMessagingHosts."""
+    home: Path = Path.home()
+    mac_base: Path = home / "Library/Application Support"
+    lin_base: Path = home / ".config"
     targets: List[Path] = (
         [
-            Path.home() / "Library/Application Support/Google/Chrome/NativeMessagingHosts",
-            Path.home() / "Library/Application Support/Microsoft Edge/NativeMessagingHosts",
-            Path.home() / "Library/Application Support/BraveSoftware/Brave-Browser/NativeMessagingHosts",
+            mac_base / "Google/Chrome/NativeMessagingHosts",
+            mac_base / "Microsoft Edge/NativeMessagingHosts",
+            mac_base / "BraveSoftware/Brave-Browser/NativeMessagingHosts",
         ]
         if system == "Darwin"
         else [
-            Path.home() / ".config/google-chrome/NativeMessagingHosts",
-            Path.home() / ".config/microsoft-edge/NativeMessagingHosts",
-            Path.home() / ".config/BraveSoftware/Brave-Browser/NativeMessagingHosts",
-            Path.home() / ".config/chromium/NativeMessagingHosts",
+            lin_base / "google-chrome/NativeMessagingHosts",
+            lin_base / "microsoft-edge/NativeMessagingHosts",
+            lin_base / "BraveSoftware/Brave-Browser/NativeMessagingHosts",
+            lin_base / "chromium/NativeMessagingHosts",
         ]
     )
     raw_json: str = manifest_path.read_text(encoding="utf-8")

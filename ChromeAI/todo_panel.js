@@ -6,8 +6,13 @@
  * TODO.md et docs/TODO_*.md du projet actif, avec sauvegarde ou envoi à l'IA.
  */
 class TodoPanelManager {
-  /** Initialise les références d'injection de chat, de budget et d'envoi au worker. */
-  constructor(chatInjector, tokenBudget = null, onBeforeSend = null, sendBgMessage = null) {
+  /** Initialise les références d'injection de chat, de budget et d'envoi. */
+  constructor(
+    chatInjector,
+    tokenBudget = null,
+    onBeforeSend = null,
+    sendBgMessage = null
+  ) {
     this.chat = chatInjector;
     this.budget = tokenBudget;
     this.onBeforeSend = onBeforeSend;
@@ -23,7 +28,7 @@ class TodoPanelManager {
     this.contentCache = new Map();
   }
 
-  /** Ferme et détruit la popin TODO sur action explicite de l'utilisateur. */
+  /** Ferme et détruit la popin TODO sur action explicite. */
   close() {
     if (this.panelEl) {
       this.panelEl.remove();
@@ -51,7 +56,8 @@ class TodoPanelManager {
       : ` [${this.projectName || "."}]`;
     this.headerEl.textContent = `📝 ${this.filename}${projBadge}`;
   }
-  /** Bascule vers l'onglet désigné par filePath en chargeant son contenu si besoin. */
+
+  /** Bascule vers l'onglet désigné par filePath. */
   selectTab(filePath) {
     const target = String(filePath || "").trim();
     if (!target || target === this.filename) return;
@@ -67,7 +73,12 @@ class TodoPanelManager {
     }
     if (typeof this.sendBgMessage !== "function") return;
     if (this.editorEl) this.editorEl.disabled = true;
-    this.sendBgMessage({ type: "GET_TODO_FILE", project: this.projectName, file: target }, (res) => {
+    const msg = {
+      type: "GET_TODO_FILE",
+      project: this.projectName,
+      file: target
+    };
+    this.sendBgMessage(msg, (res) => {
       if (this.editorEl) this.editorEl.disabled = false;
       if (!res?.ok) return;
       this.filename = res.filename || target;
@@ -79,8 +90,7 @@ class TodoPanelManager {
       this.renderTabs();
     });
   }
-
-  /** Construit ou actualise la barre d'onglets des fichiers TODO découverts. */
+  /** Construit ou actualise la barre d'onglets des fichiers TODO. */
   renderTabs() {
     if (!this.tabsEl) return;
     while (this.tabsEl.firstChild) this.tabsEl.removeChild(this.tabsEl.firstChild);
@@ -99,12 +109,15 @@ class TodoPanelManager {
       btn.className = "gmc-todo-tab" + (isActive ? " active" : "");
       btn.textContent = String(entry?.label || tabPath);
       btn.title = tabPath;
-      btn.addEventListener("click", (e) => { e.stopPropagation(); this.selectTab(tabPath); });
+      btn.addEventListener("click", (e) => {
+        e.stopPropagation();
+        this.selectTab(tabPath);
+      });
       this.tabsEl.appendChild(btn);
     }
   }
 
-  /** Enregistre directement les modifications de l'onglet TODO actif sur disque. */
+  /** Enregistre directement les modifications de l'onglet TODO actif. */
   saveToDisk(saveBtn = null) {
     const updatedContent = this.getCurrentContent();
     if (typeof this.sendBgMessage !== "function") return;
@@ -112,30 +125,42 @@ class TodoPanelManager {
       saveBtn.disabled = true;
       saveBtn.textContent = "⏳ Enregistrement...";
     }
-    this.sendBgMessage(
-      { type: "SAVE_TODO_FILE", project: this.projectName, file: this.filename, content: updatedContent },
-      (res) => {
-        if (!saveBtn) return;
-        saveBtn.disabled = false;
-        if (res?.ok) {
-          saveBtn.textContent = "✅ Enregistré";
-          setTimeout(() => { if (saveBtn) saveBtn.textContent = "💾 Enregistrer"; }, 1800);
-        } else {
-          saveBtn.textContent = "❌ Erreur";
-          setTimeout(() => { if (saveBtn) saveBtn.textContent = "💾 Enregistrer"; }, 2200);
-        }
+    const msg = {
+      type: "SAVE_TODO_FILE",
+      project: this.projectName,
+      file: this.filename,
+      content: updatedContent
+    };
+    this.sendBgMessage(msg, (res) => {
+      if (!saveBtn) return;
+      saveBtn.disabled = false;
+      if (res?.ok) {
+        saveBtn.textContent = "✅ Enregistré";
+        setTimeout(() => {
+          if (saveBtn) saveBtn.textContent = "💾 Enregistrer";
+        }, 1800);
+      } else {
+        saveBtn.textContent = "❌ Erreur";
+        setTimeout(() => {
+          if (saveBtn) saveBtn.textContent = "💾 Enregistrer";
+        }, 2200);
       }
-    );
+    });
   }
-  /** Joint le fichier TODO actif à la discussion et déclenche l'envoi sans fermer la popin. */
+
+  /** Joint le fichier TODO actif à la discussion sans fermer la popin. */
   sendToAi(sendBtn = null) {
     const currentText = this.getCurrentContent();
     if (!currentText) return;
     if (typeof this.onBeforeSend === "function") this.onBeforeSend();
     const fname = this.filename || "TODO.md";
     const attachName = fname.replace(/[\\/]+/g, "_");
-    const displayPath = this.projectName && !fname.startsWith(this.projectName + "/") ? `${this.projectName}/${fname}` : fname;
-    const prompt = `Fichier joint (\x60${displayPath}\x60) — Liste des tâches à réaliser pour ce projet :`;
+    const hasPrefix = this.projectName
+      && !fname.startsWith(this.projectName + "/");
+    const displayPath = hasPrefix ? `${this.projectName}/${fname}` : fname;
+    const bt = "\x60";
+    const prompt = `Fichier joint (${bt}${displayPath}${bt}) `
+      + "— Liste des tâches à réaliser pour ce projet :";
     this.budget?.recordPayload?.(currentText + "\n" + prompt);
     this.chat?.dropFile?.(attachName, currentText, false);
     this.chat?.insertPrompt?.(prompt, {
@@ -145,11 +170,13 @@ class TodoPanelManager {
     });
     if (sendBtn) {
       sendBtn.textContent = "✅ Envoyé à l'IA";
-      setTimeout(() => { if (sendBtn) sendBtn.textContent = "→ Envoyer à l'IA"; }, 1800);
+      setTimeout(() => {
+        if (sendBtn) sendBtn.textContent = "→ Envoyer à l'IA";
+      }, 1800);
     }
   }
 
-  /** Construit la barre d'actions Enregistrer / Envoyer / Fermer de la popin TODO. */
+  /** Construit la barre d'actions Enregistrer / Envoyer / Fermer. */
   buildActionsRow() {
     const actions = document.createElement("div");
     actions.className = "gmc-git-panel-actions";
@@ -158,25 +185,34 @@ class TodoPanelManager {
     saveBtn.className = "gmc-git-btn-verify";
     saveBtn.textContent = "💾 Enregistrer";
     saveBtn.title = "Enregistrer directement les modifications dans le fichier TODO actif";
-    saveBtn.addEventListener("click", (e) => { e.stopPropagation(); this.saveToDisk(saveBtn); });
+    saveBtn.addEventListener("click", (e) => {
+      e.stopPropagation();
+      this.saveToDisk(saveBtn);
+    });
     const sendBtn = document.createElement("button");
     sendBtn.type = "button";
     sendBtn.className = "gmc-git-btn-validate";
     sendBtn.textContent = "→ Envoyer à l'IA";
     sendBtn.disabled = !this.content.trim();
-    sendBtn.addEventListener("click", (e) => { e.stopPropagation(); this.sendToAi(sendBtn); });
+    sendBtn.addEventListener("click", (e) => {
+      e.stopPropagation();
+      this.sendToAi(sendBtn);
+    });
     const closeBtn = document.createElement("button");
     closeBtn.type = "button";
     closeBtn.className = "gmc-git-btn-close";
     closeBtn.textContent = "Fermer";
-    closeBtn.addEventListener("click", (e) => { e.stopPropagation(); this.close(); });
+    closeBtn.addEventListener("click", (e) => {
+      e.stopPropagation();
+      this.close();
+    });
     actions.append(saveBtn, sendBtn, closeBtn);
     this.saveBtnEl = saveBtn;
     this.sendBtnEl = sendBtn;
     return actions;
   }
 
-  /** Ouvre la popin déplaçable avec onglets permettant d'éditer les fichiers TODO. */
+  /** Ouvre la popin déplaçable avec onglets permettant d'éditer TODO. */
   open(filename, content, projectName = "", files = null) {
     this.close();
     this.filename = String(filename || "TODO.md");
@@ -184,7 +220,9 @@ class TodoPanelManager {
     this.projectName = String(projectName || "").trim();
     this.contentCache.clear();
     this.contentCache.set(this.filename, this.content);
-    this.todoFiles = Array.isArray(files) && files.length > 0 ? files : [{ path: this.filename, label: this.filename }];
+    this.todoFiles = Array.isArray(files) && files.length > 0
+      ? files
+      : [{ path: this.filename, label: this.filename }];
     const panel = document.createElement("div");
     panel.className = "gmc-git-panel gmc-test-output-panel gmc-todo-panel";
     const header = document.createElement("div");

@@ -35,7 +35,7 @@ class ActivityLogBuffer:
             self._entries.append(entry)
 
     def get_entries(self, system_only: bool = False) -> List[Dict[str, str]]:
-        """Retourne une copie chronologique des entrées (filtrée système si demandé)."""
+        """Retourne une copie chronologique des entrées (filtrée si demandé)."""
         with self._lock:
             items = list(self._entries)
         if not system_only:
@@ -61,7 +61,8 @@ def read_stderr_entries(stderr_log_path: str, limit: int = 20) -> List[Dict[str,
     for line in raw_lines[-limit:]:
         if line.startswith("[") and "] START " in line:
             continue
-        ts_val: str = line[12:20] if len(line) >= 21 and line.startswith("[20") else "--:--:--"
+        is_dated: bool = len(line) >= 21 and line.startswith("[20")
+        ts_val: str = line[12:20] if is_dated else "--:--:--"
         entries.append({"ts": ts_val, "category": "STDERR", "message": line})
     return entries
 

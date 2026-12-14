@@ -12,7 +12,9 @@ from typing import Any, Optional
 MAX_STDERR_LOG_BYTES: int = 512 * 1024
 
 
-def rotate_log_if_oversized(log_path: str, max_bytes: int = MAX_STDERR_LOG_BYTES) -> None:
+def rotate_log_if_oversized(
+    log_path: str, max_bytes: int = MAX_STDERR_LOG_BYTES
+) -> None:
     """Pivote le fichier de log vers .1.log s'il dépasse max_bytes."""
     try:
         if os.path.isfile(log_path) and os.path.getsize(log_path) > max_bytes:
@@ -46,7 +48,9 @@ def install_exception_hooks(log_path: str) -> None:
     def _on_sys_exc(exc_type: Any, exc_val: Any, exc_tb: Any) -> None:
         """Journalise les exceptions non capturées du thread principal."""
         if exc_type is not KeyboardInterrupt:
-            tb_txt: str = "".join(traceback.format_exception(exc_type, exc_val, exc_tb))
+            tb_txt: str = "".join(
+                traceback.format_exception(exc_type, exc_val, exc_tb)
+            )
             append_daemon_error(log_path, "UNCAUGHT_EXCEPTION", tb_txt)
         orig_sys_hook(exc_type, exc_val, exc_tb)
 
@@ -57,7 +61,9 @@ def install_exception_hooks(log_path: str) -> None:
         def _on_thread_exc(args: Any) -> None:
             """Journalise les exceptions non capturées des threads secondaires."""
             tb_txt: str = "".join(
-                traceback.format_exception(args.exc_type, args.exc_value, args.exc_traceback)
+                traceback.format_exception(
+                    args.exc_type, args.exc_value, args.exc_traceback
+                )
             )
             append_daemon_error(log_path, "THREAD_EXCEPTION", tb_txt)
             orig_th_hook(args)
@@ -72,7 +78,7 @@ class InstanceLock:
         self._handle: Optional[Any] = None
 
     def acquire(self) -> bool:
-        """Tente d'acquérir le verrou exclusif non bloquant ; retourne False si occupé."""
+        """Tente d'acquérir le verrou exclusif non bloquant ; False si occupé."""
         if self._handle is not None:
             return True
         try:

@@ -1,17 +1,16 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Copyright (C) 2026 Utilisateur_A
-# Sauvegarde des fragments .partN, validation et assemblage.
+"""Sauvegarde des fragments .partN, validation et assemblage."""
 
-"""Module part_assembler.py."""
 from datetime import datetime
 import os
 from typing import Any, List, Optional
+
 from clipboard_watcher.part_header_utils import (  # noqa: F401
     MALFORMED_HEADER_RE,
     clean_block_lines,
     find_broken_headers,
     parse_part_info,
-    sanitize_chrome_manifest_wildcards,
 )
 from clipboard_watcher.project_resolver import list_workspace_projects
 from clipboard_watcher.syntax_checker import SyntaxChecker
@@ -62,6 +61,8 @@ def push_history_event(assembler: Any, event_text: str) -> None:
                 stale_keys.append(key)
         for stale in stale_keys:
             del timestamps[stale]
+
+
 def finalize_batch_events(
     assembler: Any,
     updated: int,
@@ -125,6 +126,8 @@ def reset_assembler_event(
     assembler.last_event = (
         assembler.recent_events[-1] if assembler.recent_events else None
     )
+
+
 def _should_purge_previous_parts(
     old_sig: Optional[str], new_sig: str
 ) -> bool:

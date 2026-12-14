@@ -2,7 +2,7 @@
 // Copyright (C) 2026 Utilisateur_A
 
 /**
- * Exécution des actions du cycle automatique (copie blocs, quota, crash IA, tests, Continue).
+ * Exécution des actions du cycle automatique (copie, quota, crash, tests).
  */
 class CycleActionRunner {
   /** Initialise la référence au contrôleur de cycle parent. */
@@ -10,40 +10,55 @@ class CycleActionRunner {
     this.cycle = cycle;
   }
 
-  /** Copie et purge les blocs complets fournis en enregistrant leurs fichiers. */
+  /** Copie et purge les blocs complets en enregistrant leurs fichiers. */
   copyBlocksAndTrack(blocks) {
     const c = this.cycle;
     if (c.isCopyInProgress) return;
     c.lastPromptSig = "";
     c.consecutiveAiCrashes = 0;
-    const tracked = blocks.map((b) => c.extractHeaderFilePath(b.headerName)).filter(Boolean);
+    const tracked = blocks
+      .map((b) => c.extractHeaderFilePath(b.headerName))
+      .filter(Boolean);
     tracked.forEach((fp) => c.pendingVerifyFiles.add(fp));
     const mgr = c.parent.ctx.blockManager;
     const res = mgr?.copyAndPurgeAll?.(true);
     if (!res || typeof res.then !== "function") {
-      if (res === 0) tracked.forEach((fp) => c.pendingVerifyFiles.delete(fp));
+      if (res === 0) {
+        tracked.forEach((fp) => c.pendingVerifyFiles.delete(fp));
+      }
       return;
     }
     c.isCopyInProgress = true;
     c._setCopyWatchdog(mgr);
+    /** Libère le verrou de copie et relance l'évaluation du cycle. */
     const finish = (purged) => {
       c.isCopyInProgress = false;
       c._setCopyWatchdog(null);
-      if (!purged) tracked.forEach((fp) => c.pendingVerifyFiles.delete(fp));
-      else if ((mgr?.getUnpurgedCount?.() || 0) > 0) c.scheduleCleanBlocksCopy(mgr, c.CLEAN_COPY_DEBOUNCE_MS);
-      else if (c.pendingVerifyFiles.size === 0) c.evaluateDirectives(mgr);
+      if (!purged) {
+        tracked.forEach((fp) => c.pendingVerifyFiles.delete(fp));
+      } else if ((mgr?.getUnpurgedCount?.() || 0) > 0) {
+        c.scheduleCleanBlocksCopy(mgr, c.CLEAN_COPY_DEBOUNCE_MS);
+      } else if (c.pendingVerifyFiles.size === 0) {
+        c.evaluateDirectives(mgr);
+      }
     };
     res.then(finish, () => finish(0));
   }
 
-  /** Vérifie les blocs complets en mode Cycle ON armé et surveille les blocs rouges. */
+  /** Vérifie les blocs complets en mode Cycle ON armé. */
   processScannedBlocks(blockManager) {
     const c = this.cycle;
-    if (!c.enabled || !c.armedByManualCopy || !blockManager || c.isCopyInProgress || c.quotaPausedUntil > Date.now()) return;
+    const blocked = !c.enabled
+      || !c.armedByManualCopy
+      || !blockManager
+      || c.isCopyInProgress
+      || c.quotaPausedUntil > Date.now();
+    if (blocked) return;
     const unpurged = blockManager.getUnpurgedBlocks?.() || [];
-    const waiting = c.isAssistantStreaming()
-      || (unpurged.length > 0 && c.directives?.areBlocksStabilized && !c.directives.areBlocksStabilized(unpurged));
-    if (waiting) {
+    const notStable = unpurged.length > 0
+      && c.directives?.areBlocksStabilized
+      && !c.directives.areBlocksStabilized(unpurged);
+    if (c.isAssistantStreaming() || notStable) {
       c.scheduleCleanBlocksCopy(blockManager, c.STREAMING_POLL_MS);
       return;
     }
@@ -68,9 +83,10 @@ class CycleActionRunner {
     c.lastRedBlockSig = "";
     c.scheduleCleanBlocksCopy(blockManager, c.CLEAN_COPY_DEBOUNCE_MS);
   }
-  /** Gère la pause sur quota horaire et programme la reprise automatique à HH:MM (+15s). */
+  /** Gère la pause sur quota horaire et programme la reprise auto. */
   handleQuotaLimit(prose) {
     const c = this.cycle;
+    /** Réactive le cycle et envoie Continue à l'expiration du quota. */
     const onResume = () => {
       c.quotaPausedUntil = 0;
       if (c.enabled) {
@@ -79,7 +95,13 @@ class CycleActionRunner {
       }
     };
     const helper = c.parent.ctx.blockManager?.suiteHelper;
-    c.quotaPausedUntil = c.directives?.scheduleQuotaPause(prose, helper, onResume, () => c.stop()) || 0;
+    const resetAt = c.directives?.scheduleQuotaPause(
+      prose,
+      helper,
+      onResume,
+      () => c.stop()
+    );
+    c.quotaPausedUntil = resetAt || 0;
     if (!c.quotaPausedUntil) {
       c.stop();
       c.parent.ctx.updateIndicators?.();
@@ -88,12 +110,14 @@ class CycleActionRunner {
     }
   }
 
-  /** Gère un plantage de génération IA (max 4 essais consécutifs, puis Cycle OFF). */
+  /** Gère un plantage de génération IA (max 4 essais, puis Cycle OFF). */
   handleAiCrash() {
     const c = this.cycle;
     c.consecutiveAiCrashes += 1;
     const msg = c.directives?.buildSafetyNotice(
-      "crash", c.consecutiveAiCrashes, c.MAX_CONSECUTIVE_AI_CRASHES
+      "crash",
+      c.consecutiveAiCrashes,
+      c.MAX_CONSECUTIVE_AI_CRASHES
     ) || "Erreur IA.";
     if (c.consecutiveAiCrashes > c.MAX_CONSECUTIVE_AI_CRASHES) {
       c.haltWithNotice(msg);
@@ -102,7 +126,7 @@ class CycleActionRunner {
     }
   }
 
-  /** Déclenche les tests unitaires ou stoppe Cycle ON avec diagnostic si bloqués. */
+  /** Déclenche les tests unitaires ou stoppe Cycle ON si bloqués. */
   triggerTestSuite(st) {
     const c = this.cycle;
     const ctx = c.parent.ctx;
@@ -112,7 +136,10 @@ class CycleActionRunner {
         ? ctx.testActions.getBlockingStatusReason()
         : "";
       const detail = reason ? ` (${reason})` : "";
-      c.haltWithNotice(`⚠️ Lancement automatique des tests bloqué${detail} : repassage sur Cycle OFF.`);
+      c.haltWithNotice(
+        `⚠️ Lancement automatique des tests bloqué${detail} : `
+          + "repassage sur Cycle OFF."
+      );
       return;
     }
     c.verifiedCodeFiles.clear();
@@ -123,11 +150,17 @@ class CycleActionRunner {
     }
   }
 
-  /** Exécute l'action résolue (quota, crash, fragments manquants, tests ou Continue). */
+  /** Exécute l'action résolue (quota, crash, fragments, tests ou Continue). */
   execute(info, st) {
     const c = this.cycle;
-    if (info.action === "quota_limit") { this.handleQuotaLimit(info.prose); return; }
-    if (info.action === "ai_crash") { this.handleAiCrash(); return; }
+    if (info.action === "quota_limit") {
+      this.handleQuotaLimit(info.prose);
+      return;
+    }
+    if (info.action === "ai_crash") {
+      this.handleAiCrash();
+      return;
+    }
     c.consecutiveAiCrashes = 0;
     const pendingList = c.directives?.collectPendingIncompleteFiles(st) || [];
     if (info.action === "resend_inquiry") {
@@ -135,22 +168,30 @@ class CycleActionRunner {
       if (reply) c.dispatchCyclePrompt(reply);
     } else if (info.action === "tests" && pendingList.length === 0) {
       this.triggerTestSuite(st);
-    } else if (info.action === "continue" || (info.action === "tests" && pendingList.length > 0)) {
+    } else if (
+      info.action === "continue"
+      || (info.action === "tests" && pendingList.length > 0)
+    ) {
       c.sendCycleContinue(info.turnKey);
     }
   }
 
-  /** Gère le résultat d'un test automatique : question pertinence au vert ou arrêt au 4e KO. */
+  /** Gère le résultat d'un test automatique (arrêt au vert ou 4e KO). */
   handleTestResult(passed) {
     const c = this.cycle;
     if (passed) {
       c.consecutiveTestFailures = 0;
-      if (c.enabled) c.haltWithNotice("Les tests sont OK. Les tests sont-ils pertinents ?");
+      if (c.enabled) {
+        c.haltWithNotice("Les tests sont OK. Les tests sont-ils pertinents ?");
+      }
       return false;
     }
     c.consecutiveTestFailures += 1;
-    if (!c.enabled || c.consecutiveTestFailures < c.MAX_CONSECUTIVE_TEST_FAILURES) return false;
-    c.haltWithNotice(c.directives?.buildSafetyNotice("max_fails") || "⚠️ 4e échec consécutif des tests.");
+    const maxFails = c.MAX_CONSECUTIVE_TEST_FAILURES;
+    if (!c.enabled || c.consecutiveTestFailures < maxFails) return false;
+    const notice = c.directives?.buildSafetyNotice("max_fails")
+      || "⚠️ 4e échec consécutif des tests.";
+    c.haltWithNotice(notice);
     return true;
   }
 }

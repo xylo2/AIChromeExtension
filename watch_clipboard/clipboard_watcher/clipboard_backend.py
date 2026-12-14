@@ -100,7 +100,9 @@ class ClipboardBackend:
             res: Optional[str] = read_win32_clipboard_text(retries=retries)
             if res is None and not self.lock_warned:
                 self.lock_warned = True
-                SyntaxChecker._safe_print("[CLIPBOARD] Presse-papiers verrouillé (nouvelle tentative)...")
+                SyntaxChecker._safe_print(
+                    "[CLIPBOARD] Presse-papiers verrouillé (nouvelle tentative)..."
+                )
             elif res is not None and self.lock_warned:
                 self.lock_warned = False
             return res
@@ -111,7 +113,9 @@ class ClipboardBackend:
         if self.use_win32:
             ok: bool = write_win32_clipboard_text("")
             if not ok:
-                SyntaxChecker._safe_print("[CLIPBOARD] Impossible de vider le presse-papiers (verrouillé).")
+                SyntaxChecker._safe_print(
+                    "[CLIPBOARD] Impossible de vider le presse-papiers (verrouillé)."
+                )
             return ok
         if self.root is not None:
             try:

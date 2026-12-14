@@ -51,6 +51,7 @@ class ContentBootstrapHelper {
     ].join(", ");
     document.querySelectorAll(staleSel).forEach((el) => el.remove());
   }
+
   /** Envoie un message au service worker avec garde runtime. */
   static sendRuntimeMessage(payload, onDone = () => {}) {
     if (!ContentBootstrapHelper.isRuntimeAlive()) {
@@ -156,6 +157,7 @@ class ContentBootstrapHelper {
     eventsCtrl.bindAll();
     ContentBootstrapHelper.wireInstanceLifecycle(cfg);
   }
+
   /** Installe la fonction d'arrêt d'instance et le polling runtime. */
   static wireInstanceLifecycle(cfg) {
     const unbindSend = cfg.startDlg?.bindClearFileReqOnSend
@@ -167,6 +169,7 @@ class ContentBootstrapHelper {
     let settleTimer = null;
     let statusTimer = null;
     let observer = null;
+    /** Nettoie l'instance active lorsque le runtime est invalidé. */
     const stopPrev = () => {
       if (window.__gmcStopPreviousInstance === stopPrev) {
         window.__gmcStopPreviousInstance = null;
@@ -184,21 +187,29 @@ class ContentBootstrapHelper {
     };
     window.__gmcStopPreviousInstance = stopPrev;
     cfg.floatingBar.setAttribute("data-gmc-live", "true");
+    /** Interroge le service worker pour synchroniser l'état du watcher. */
     const refreshState = () => {
-      if (!cfg.isAlive()) { stopPrev(); return; }
+      if (!cfg.isAlive()) {
+        stopPrev();
+        return;
+      }
       const pinned = cfg.readTabProject();
       const msg = pinned !== null
         ? { type: "REFRESH_STATUS", project: pinned }
         : { type: "REFRESH_STATUS" };
       chrome.runtime.sendMessage(msg, (st) => {
-        if (cfg.isAlive() && !chrome.runtime?.lastError && st) {
+        const ok = cfg.isAlive() && !chrome.runtime?.lastError && st;
+        if (ok) {
           cfg.eventsCtrl?.handleStateUpdate(st);
         }
       });
     };
     cfg.setRefreshState(refreshState);
     observer = new MutationObserver((records) => {
-      if (!cfg.isAlive()) { stopPrev(); return; }
+      if (!cfg.isAlive()) {
+        stopPrev();
+        return;
+      }
       const ext = cfg.uiHelper
         ? cfg.uiHelper.isExternalMutation(records)
         : true;
@@ -213,7 +224,10 @@ class ContentBootstrapHelper {
     cfg.updateIndicators();
     refreshState();
     chrome.runtime?.onMessage?.addListener((msg) => {
-      if (cfg.isAlive() && msg?.type === "WATCHER_STATE_CHANGED" && msg.state) {
+      const hasState = cfg.isAlive()
+        && msg?.type === "WATCHER_STATE_CHANGED"
+        && msg.state;
+      if (hasState) {
         cfg.eventsCtrl?.handleStateUpdate(msg.state);
       }
     });

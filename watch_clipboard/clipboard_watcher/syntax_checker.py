@@ -22,8 +22,17 @@ class SyntaxChecker:
     SIZE_CHECK_EXTS: tuple[str, ...] = (".py", ".js", ".css", ".html")
     WARN_SOURCE_LINES: int = 210
     TRUNC_CHECK_EXTS: tuple[str, ...] = (
-        ".py", ".js", ".ts", ".jsx", ".tsx", ".css",
-        ".html", ".sql", ".sh", ".bat", ".ps1",
+        ".py",
+        ".js",
+        ".ts",
+        ".jsx",
+        ".tsx",
+        ".css",
+        ".html",
+        ".sql",
+        ".sh",
+        ".bat",
+        ".ps1",
     )
     TRUNC_COMMENT_RE = re.compile(
         r"^\s*(?:(?:#|//|--|;|::|REM)\s*(?:\.\.\.|…)"
@@ -120,8 +129,11 @@ class SyntaxChecker:
 
     @classmethod
     def check_line_limit(
-        cls, target_path: str, rel_display: str,
-        max_lines: int = 250, encoding: str = "utf-8",
+        cls,
+        target_path: str,
+        rel_display: str,
+        max_lines: int = 250,
+        encoding: str = "utf-8",
     ) -> Optional[int]:
         """Retourne le nombre de lignes si au-delà de max_lines."""
         count = cls.count_source_lines(
@@ -164,7 +176,8 @@ class SyntaxChecker:
             except SyntaxError as exc:
                 ln: int = int(exc.lineno or 1)
                 return {
-                    "file": rel_path, "line": ln,
+                    "file": rel_path,
+                    "line": ln,
                     "message": f"{exc.msg} (ligne {ln})",
                     "snippet": cls._extract_context(source, ln),
                 }
@@ -175,7 +188,8 @@ class SyntaxChecker:
             except json.JSONDecodeError as exc:
                 ln = int(exc.lineno or 1)
                 return {
-                    "file": rel_path, "line": ln,
+                    "file": rel_path,
+                    "line": ln,
                     "message": f"{exc.msg} (ligne {ln}, col {exc.colno})",
                     "snippet": cls._extract_context(source, ln),
                 }
@@ -195,8 +209,12 @@ class SyntaxChecker:
 
     @classmethod
     def _record_size_status(
-        cls, assembler: Any, target_path: str, rel_display: str,
-        ok_tag: str, ok_detail: str,
+        cls,
+        assembler: Any,
+        target_path: str,
+        rel_display: str,
+        ok_tag: str,
+        ok_detail: str,
     ) -> None:
         """Contrôle les seuils 210 et 250 lignes et journalise."""
         line_count = cls.count_source_lines(
@@ -213,7 +231,8 @@ class SyntaxChecker:
             return
         if line_count is not None and line_count >= warn_lines:
             warn_msg = (
-                f"⚠️ {line_count} lignes >= {warn_lines}/{assembler.MAX_SOURCE_LINES}"
+                f"⚠️ {line_count} lignes >= "
+                f"{warn_lines}/{assembler.MAX_SOURCE_LINES}"
                 " — vérifie ta méthode de comptage (sauts de ligne / outil Python)"
             )
             merged = f"{ok_detail} | {warn_msg}" if ok_detail else warn_msg
@@ -221,22 +240,37 @@ class SyntaxChecker:
             cls._safe_print(f"[ALERTE TAILLE] {target_path} ({warn_msg})")
             return
         assembler._record_event(ok_tag, target_path, ok_detail)
-        cls._safe_print(f"[{ok_tag}] {target_path}" + (f" ({ok_detail})" if ok_detail else ""))
+        suffix = f" ({ok_detail})" if ok_detail else ""
+        cls._safe_print(f"[{ok_tag}] {target_path}{suffix}")
 
     @classmethod
     def verify_written_file(
-        cls, assembler: Any, target_path: str,
-        ok_tag: str = "OK", ok_detail: str = "",
+        cls,
+        assembler: Any,
+        target_path: str,
+        ok_tag: str = "OK",
+        ok_detail: str = "",
     ) -> None:
         """Exécute la validation syntaxique et taille d'un fichier écrit."""
-        rel_display = os.path.relpath(target_path, assembler.base_dir).replace(chr(92), "/")
-        err = cls.check_file(target_path, rel_display, encoding=assembler.config.encoding)
+        rel_display = os.path.relpath(target_path, assembler.base_dir).replace(
+            chr(92), "/"
+        )
+        err = cls.check_file(
+            target_path, rel_display, encoding=assembler.config.encoding
+        )
         if err is not None:
             assembler._purge_file_cache(rel_display)
             assembler.last_syntax_error = err
             assembler._record_event("SYNTAXE", target_path, f"ligne {err['line']}")
-            cls._safe_print(f"[SYNTAXE] {rel_display}:{err['line']} -> {err['message']}")
+            cls._safe_print(
+                f"[SYNTAXE] {rel_display}:{err['line']} -> {err['message']}"
+            )
             return
-        if assembler.last_syntax_error and assembler.last_syntax_error.get("file") == rel_display:
+        if (
+            assembler.last_syntax_error
+            and assembler.last_syntax_error.get("file") == rel_display
+        ):
             assembler.last_syntax_error = None
-        cls._record_size_status(assembler, target_path, rel_display, ok_tag, ok_detail)
+        cls._record_size_status(
+            assembler, target_path, rel_display, ok_tag, ok_detail
+        )

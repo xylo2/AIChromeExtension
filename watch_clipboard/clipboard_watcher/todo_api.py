@@ -20,7 +20,7 @@ def _resolve_explicit_todo(
     clean_rel: str,
     is_within_roots_fn: Callable[[str, List[str]], bool],
 ) -> Optional[str]:
-    """Valide et résout un chemin relatif explicite de fichier TODO autorisé."""
+    """Valide et résout un chemin relatif explicite de fichier TODO."""
     parts: List[str] = [p for p in clean_rel.split("/") if p]
     is_root_todo: bool = len(parts) == 1 and parts[0].lower() == "todo.md"
     is_doc_todo: bool = (
@@ -32,14 +32,16 @@ def _resolve_explicit_todo(
     if not (is_root_todo or is_doc_todo):
         return None
     resolved: str = os.path.realpath(os.path.join(base_real, *parts))
-    return resolved if is_within_roots_fn(resolved, [base_real]) and os.path.isfile(resolved) else None
+    if is_within_roots_fn(resolved, [base_real]) and os.path.isfile(resolved):
+        return resolved
+    return None
 
 
 def _find_root_todo_case_insensitive(
     base_real: str,
     is_within_roots_fn: Callable[[str, List[str]], bool],
 ) -> Optional[str]:
-    """Localise TODO.md à la racine quelle que soit sa casse (Linux/Windows)."""
+    """Localise TODO.md à la racine quelle que soit sa casse."""
     try:
         entries_by_low = {
             name.lower(): name
@@ -52,20 +54,24 @@ def _find_root_todo_case_insensitive(
         actual: Optional[str] = entries_by_low.get(cand.lower())
         if actual:
             resolved: str = os.path.realpath(os.path.join(base_real, actual))
-            if is_within_roots_fn(resolved, [base_real]) and os.path.isfile(resolved):
+            if is_within_roots_fn(resolved, [base_real]) and os.path.isfile(
+                resolved
+            ):
                 return resolved
     return None
 def discover_project_todo_files(
     project_dir: str,
     is_within_roots_fn: Callable[[str, List[str]], bool],
 ) -> List[Dict[str, str]]:
-    """Retourne la liste ordonnée des fichiers TODO (racine + doc(s)/TODO_*.md)."""
+    """Retourne la liste des fichiers TODO (racine + doc(s)/TODO_*.md)."""
     base_real: str = os.path.realpath(project_dir)
     if not os.path.isdir(base_real):
         return []
     found: List[Dict[str, str]] = []
     seen_rel: set[str] = set()
-    root_path: Optional[str] = _find_root_todo_case_insensitive(base_real, is_within_roots_fn)
+    root_path: Optional[str] = _find_root_todo_case_insensitive(
+        base_real, is_within_roots_fn
+    )
     if root_path:
         root_name: str = os.path.basename(root_path)
         found.append({"path": root_name, "label": root_name})
@@ -82,7 +88,9 @@ def discover_project_todo_files(
             if rel_posix.lower() in seen_rel:
                 continue
             resolved: str = os.path.realpath(os.path.join(sub_dir, fname))
-            if is_within_roots_fn(resolved, [base_real]) and os.path.isfile(resolved):
+            if is_within_roots_fn(resolved, [base_real]) and os.path.isfile(
+                resolved
+            ):
                 seen_rel.add(rel_posix.lower())
                 short_lbl: str = fname[5:-3].replace("_", " ").strip() or fname
                 found.append({"path": rel_posix, "label": short_lbl})
@@ -94,19 +102,25 @@ def find_project_todo_path(
     is_within_roots_fn: Callable[[str, List[str]], bool],
     rel_file: str = "",
 ) -> Optional[str]:
-    """Retourne le chemin réel d'un fichier TODO autorisé dans project_dir ou None."""
+    """Retourne le chemin réel d'un fichier TODO autorisé ou None."""
     base_real: str = os.path.realpath(project_dir)
     if not os.path.isdir(base_real):
         return None
     clean_rel: str = _normalize_rel_todo(rel_file)
     if clean_rel:
         return _resolve_explicit_todo(base_real, clean_rel, is_within_roots_fn)
-    root_found: Optional[str] = _find_root_todo_case_insensitive(base_real, is_within_roots_fn)
+    root_found: Optional[str] = _find_root_todo_case_insensitive(
+        base_real, is_within_roots_fn
+    )
     if root_found:
         return root_found
     for item in discover_project_todo_files(base_real, is_within_roots_fn):
-        resolved: str = os.path.realpath(os.path.join(base_real, item["path"]))
-        if is_within_roots_fn(resolved, [base_real]) and os.path.isfile(resolved):
+        resolved: str = os.path.realpath(
+            os.path.join(base_real, item["path"])
+        )
+        if is_within_roots_fn(resolved, [base_real]) and os.path.isfile(
+            resolved
+        ):
             return resolved
     return None
 
@@ -117,7 +131,9 @@ def read_project_todo(
     rel_file: str = "",
 ) -> Tuple[bool, str, str]:
     """Lit le contenu UTF-8 d'un fichier TODO autorisé du projet actif."""
-    todo_path: Optional[str] = find_project_todo_path(project_dir, is_within_roots_fn, rel_file=rel_file)
+    todo_path: Optional[str] = find_project_todo_path(
+        project_dir, is_within_roots_fn, rel_file=rel_file
+    )
     if not todo_path:
         return False, "", "Fichier TODO introuvable dans le projet."
     base_real: str = os.path.realpath(project_dir)
@@ -135,13 +151,17 @@ def write_project_todo(
     is_within_roots_fn: Callable[[str, List[str]], bool],
     rel_file: str = "",
 ) -> Tuple[bool, str, str]:
-    """Écrit le contenu UTF-8 modifié dans un fichier TODO autorisé du projet actif."""
-    todo_path: Optional[str] = find_project_todo_path(project_dir, is_within_roots_fn, rel_file=rel_file)
+    """Écrit le contenu UTF-8 modifié dans un fichier TODO autorisé."""
+    todo_path: Optional[str] = find_project_todo_path(
+        project_dir, is_within_roots_fn, rel_file=rel_file
+    )
     if not todo_path:
         return False, "", "Fichier TODO introuvable dans le projet."
     base_real: str = os.path.realpath(project_dir)
     rel_disp: str = os.path.relpath(todo_path, base_real).replace("\\", "/")
-    normalized: str = str(content or "").replace("\r\n", "\n").replace("\r", "\n")
+    normalized: str = (
+        str(content or "").replace("\r\n", "\n").replace("\r", "\n")
+    )
     try:
         with open(todo_path, "w", encoding="utf-8", newline="\n") as f_todo:
             f_todo.write(normalized)

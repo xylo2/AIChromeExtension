@@ -25,6 +25,19 @@ Gabarit d'une session :
 - Écarts :
   - [<étiquette>] (x<N>) <explication courte>
   
+## 2026-12-14 00:23 (durée : 24 min)
+- IA : Gemini | Web
+- Projet : TestsRunner, tools
+- Échanges : 22
+- Tokens : ~410 000
+- Tests : nc -> ok (TestsRunner : 49/49 ok, 0 erreur qualité ; tools : nc)
+- Accompli : Restauration contextuelle des URLs GitHub tronquées dans `TestsRunner`, passage de l'audit Python au plafond de 88 caractères par ligne avec mise en conformité des modules et retrait de l'assainisseur redondant côté watcher.
+- RAF session : Exécuter les suites de vérifications de `tools` après retrait de l'assainisseur du watcher et commiter les modifications sur `TestsRunner` et `tools`.
+- Écarts :
+  - [dérive / oubli de contexte] (x3) Deux pistes initiales imprécises sur le comptage de corrections dans les règles d'adresses et oubli d'un import résiduel lors du retrait de la fonction côté watcher.
+  - [défaut produit] (x2) Doublon de signalement sur les compréhensions longues avant exclusion des lignes déjà traitées et borne de 88 au lieu de 89 caractères dans un test unitaire.
+
+  
 ## 2026-12-13 23:53 (durée : 20 min)
 - IA : Gemini | Web
 - Projet : TestsRunner, tools

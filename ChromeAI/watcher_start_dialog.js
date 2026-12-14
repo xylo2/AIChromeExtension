@@ -76,10 +76,13 @@ class WatcherStartDialogHelper {
       els
     };
   }
-
   /** Nettoie la barre de fichiers cités lors de l'envoi. */
   static bindClearFileReqOnSend(chatInjector, detector) {
-    const clearBar = () => { detector?.clearBar?.(true); };
+    /** Supprime et mémorise la barre courante de fichiers cités. */
+    const clearBar = () => {
+      detector?.clearBar?.(true);
+    };
+    /** Efface la barre lorsque la touche Entrée soumet le champ actif. */
     const onKey = (ev) => {
       const plain = !ev.shiftKey && !ev.ctrlKey && !ev.altKey;
       if (ev.key === "Enter" && plain) {
@@ -89,6 +92,7 @@ class WatcherStartDialogHelper {
         if (hit) clearBar();
       }
     };
+    /** Efface la barre au clic sur un bouton natif d'envoi du chat. */
     const onClick = (ev) => {
       const btn = ev.target?.closest?.("button, [role='button']");
       const own = ".gmc-floating-bar, .gmc-file-req-bar";
@@ -107,6 +111,7 @@ class WatcherStartDialogHelper {
       document.removeEventListener?.("click", onClick, true);
     };
   }
+
   /** Affiche la popin d'erreur Native Messaging. */
   static showStartErrorDialog(reply) {
     if (typeof document === "undefined" || !document.body) return;
@@ -127,6 +132,7 @@ class WatcherStartDialogHelper {
     const detail = String(
       reply?.error || reply?.response?.error || defaultMsg
     ).trim();
+    /** Instancie un élément DOM avec classe et texte optionnel. */
     const mk = (tag, cls, txt = "") => {
       const el = document.createElement(tag);
       el.className = cls;
@@ -152,7 +158,9 @@ class WatcherStartDialogHelper {
       copyBtn.type = "button";
       copyBtn.addEventListener("click", async (e) => {
         e?.stopPropagation?.();
-        try { await navigator.clipboard.writeText(installCmd); } catch (_e) {}
+        try {
+          await navigator.clipboard.writeText(installCmd);
+        } catch (_e) {}
         copyBtn.textContent = "✅ Copié !";
       });
       actions.appendChild(copyBtn);
@@ -168,7 +176,6 @@ class WatcherStartDialogHelper {
     document.body.appendChild(panel);
     window.GmcPanelDragHelper?.attach?.(panel, header, "start_error_panel");
   }
-
   /** Démarre le watcher local sur clic de la pastille OFF. */
   static startFromPill(ctrl) {
     const { els, sendBgMessage } = ctrl.ctx;

@@ -18,29 +18,6 @@ END_FILE_LINE_RE = re.compile(
 )
 
 
-def sanitize_chrome_manifest_wildcards(raw_text: str) -> str:
-    """Restaure les motifs wildcard ChromeAI altérés."""
-    if '"content_scripts"' not in raw_text:
-        return raw_text
-    scheme: str = "*://"
-    g_com: str = ".".join(("google", "com"))
-    g_fr: str = ".".join(("google", "fr"))
-    ds_root: str = ".".join(("deepseek", "com"))
-    patterns: List[str] = [
-        f'"{scheme}*.{g_com}/*"',
-        f'"{scheme}*.{g_fr}/*"',
-        f'"{scheme}{ds_root}/*"',
-        f'"{scheme}*.{ds_root}/*"',
-    ]
-    joined: str = ", ".join(patterns)
-    cleaned: str = re.sub(
-        r'"matches"\s*:\s*\[[^\]]*\]',
-        f'"matches": ["*://*.google.com/*", "*://*.google.fr/*", "*://deepseek.com/*", "*://*.deepseek.com/*"]',
-        raw_text,
-    )
-    return cleaned.replace(f"{scheme}https://", scheme)
-
-
 def clean_block_lines(raw_block: str, strip_lang_tags: List[str]) -> str:
     """Retire les marqueurs de fin et clôtures Markdown."""
     parts: List[str] = END_FILE_LINE_RE.split(raw_block, maxsplit=1)
@@ -56,8 +33,7 @@ def clean_block_lines(raw_block: str, strip_lang_tags: List[str]) -> str:
     stripped_lines: List[str] = []
     for ln in lines:
         stripped_lines.append(ln.rstrip())
-    body: str = "\n".join(stripped_lines).rstrip()
-    return sanitize_chrome_manifest_wildcards(body)
+    return "\n".join(stripped_lines).rstrip()
 
 
 def find_broken_headers(clean_raw: str) -> List[str]:

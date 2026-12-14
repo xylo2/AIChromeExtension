@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright (C) 2026 Utilisateur_A
 # Relecture sécurisée des fichiers cibles ou des fragments mis en cache.
 
 """Module file_reader_api.py."""
@@ -22,7 +24,9 @@ class SavedFileReader:
     def normalize_rel_path(self, raw_rel: str, base_real: str) -> str:
         """Retire l'éventuel préfixe redondant du dossier racine en tête de chemin."""
         rel_norm: str = raw_rel.replace("\\", "/")
-        if self.assembler_ref is not None and hasattr(self.assembler_ref, "_strip_redundant_base_prefix"):
+        if self.assembler_ref is not None and hasattr(
+            self.assembler_ref, "_strip_redundant_base_prefix"
+        ):
             return str(self.assembler_ref._strip_redundant_base_prefix(rel_norm))
         base_name: str = os.path.basename(base_real)
         prefix: str = f"{base_name}/"
@@ -31,8 +35,10 @@ class SavedFileReader:
             if stripped:
                 return stripped
         return rel_norm
-    def _resolve_target_and_name(self, clean_header: str, base_real: str, temp_real: str) -> Tuple[bool, str, str]:
-        """Résout le chemin sur disque et le nom de pièce jointe depuis clean_header."""
+    def _resolve_target_and_name(
+        self, clean_header: str, base_real: str, temp_real: str
+    ) -> Tuple[bool, str, str]:
+        """Résout le chemin sur disque et le nom de pièce jointe."""
         if "|" in clean_header:
             rel_part, part_spec = [x.strip() for x in clean_header.split("|", 1)]
             rel_norm: str = self.normalize_rel_path(rel_part, base_real)
@@ -42,7 +48,9 @@ class SavedFileReader:
             if not num_str.isdigit() or int(num_str) < 1:
                 return False, "", "Numéro de partie invalide."
             part_num: int = int(num_str)
-            candidate: str = os.path.realpath(os.path.join(temp_real, f"{rel_norm}.part{part_num}"))
+            candidate: str = os.path.realpath(
+                os.path.join(temp_real, f"{rel_norm}.part{part_num}")
+            )
             if not self._is_within_allowed_roots(candidate, [temp_real]):
                 return False, "", "Chemin cache hors périmètre autorisé."
             return True, f"{os.path.basename(rel_norm)}.part{part_num}.txt", candidate
@@ -62,13 +70,17 @@ class SavedFileReader:
         base_real: str = os.path.realpath(self.target_dir)
         temp_dir_name, encoding = ".watch_clipboard", "utf-8"
         if self.assembler_ref is not None:
-            base_real = os.path.realpath(getattr(self.assembler_ref, "base_dir", base_real))
+            base_real = os.path.realpath(
+                getattr(self.assembler_ref, "base_dir", base_real)
+            )
             cfg = getattr(self.assembler_ref, "config", None)
             if cfg is not None:
                 temp_dir_name = getattr(cfg, "temp_dir_name", temp_dir_name)
                 encoding = getattr(cfg, "encoding", encoding)
         temp_real: str = os.path.realpath(os.path.join(base_real, temp_dir_name))
-        ok_res, attach_name, cand_or_err = self._resolve_target_and_name(clean_header, base_real, temp_real)
+        ok_res, attach_name, cand_or_err = self._resolve_target_and_name(
+            clean_header, base_real, temp_real
+        )
         if not ok_res:
             return False, "", cand_or_err
         if not os.path.isfile(cand_or_err):

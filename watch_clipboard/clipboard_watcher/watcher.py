@@ -121,7 +121,9 @@ class ClipboardWatcher:
         if not current:
             return last_seen, saved_user_clip
         if not self.assembler.has_file_tags(current):
-            return (current, current) if current != last_seen else (last_seen, saved_user_clip)
+            if current != last_seen:
+                return current, current
+            return last_seen, saved_user_clip
         self._last_activity_at = time.monotonic()
         prev_seq = int(getattr(self.assembler, "processed_seq", 0))
         try:
@@ -151,13 +153,22 @@ class ClipboardWatcher:
         """Exécute un cycle de scrutation du presse-papiers."""
         self._pump_tk_events()
         seq_num = self._get_win32_sequence_number()
-        if seq_num is not None and seq_num == self._last_seq_num and empty_seq_seen is None:
+        if (
+            seq_num is not None
+            and seq_num == self._last_seq_num
+            and empty_seq_seen is None
+        ):
             return last_seen, saved_user_clip, None, self._compute_poll_delay()
         current = self._get_clipboard_text(retries=4)
         if current is None:
             if seq_num is not None and empty_seq_seen == seq_num:
                 self._last_seq_num = seq_num
-                return last_seen, saved_user_clip, None, self._compute_poll_delay()
+                return (
+                    last_seen,
+                    saved_user_clip,
+                    None,
+                    self._compute_poll_delay(),
+                )
             return last_seen, saved_user_clip, seq_num, 0.08
         if current == "":
             if seq_num is not None and empty_seq_seen != seq_num:
@@ -171,6 +182,7 @@ class ClipboardWatcher:
         if seq_num is not None:
             self._last_seq_num = self._get_win32_sequence_number() or seq_num
         return last_seen, saved_user_clip, None, self._compute_poll_delay()
+
     def _run_poll_step(
         self, last_seen: str, saved_user_clip: str, empty_seq_seen: Optional[int]
     ) -> tuple[str, str, Optional[int], float]:
@@ -180,7 +192,12 @@ class ClipboardWatcher:
         except Exception as exc:
             SyntaxChecker._safe_print(f"[AVERTISSEMENT] Presse-papiers : {exc}")
             self._recreate_tk_root()
-            return last_seen, saved_user_clip, empty_seq_seen, self._compute_poll_delay()
+            return (
+                last_seen,
+                saved_user_clip,
+                empty_seq_seen,
+                self._compute_poll_delay(),
+            )
 
     def _poll_loop(self, initial_last_seen: str) -> None:
         """Exécute la boucle infinie de scrutation jusqu'à arrêt."""

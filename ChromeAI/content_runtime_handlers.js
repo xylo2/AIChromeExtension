@@ -5,8 +5,9 @@
  * Gestionnaires d'état, barre minimale de repli et scan DOM pour content.js.
  */
 class ContentRuntimeHandlersHelper {
-  /** Crée une barre minimale de repli lorsque uiHelper et startDlg sont absents. */
+  /** Crée une barre minimale de repli si uiHelper et startDlg sont absents. */
   static createMinimalBar() {
+    /** Instancie un élément DOM masqué muni de sa classe CSS. */
     const mk = (tag, cls) => Object.assign(
       document.createElement(tag),
       { className: cls, style: { display: "none" } }
@@ -48,6 +49,7 @@ class ContentRuntimeHandlersHelper {
       els
     };
   }
+
   /** Synchronise la visibilité principale de la barre flottante. */
   static syncBarState(cfg, st, running) {
     if (cfg.uiHelper) {
@@ -78,7 +80,6 @@ class ContentRuntimeHandlersHelper {
       ? "inline-flex"
       : "none";
   }
-
   /** Met à jour les modules dépendants de l'état actif ou hors ligne. */
   static syncDependentWidgets(cfg, st, running, curProj, budgetLvl) {
     if (running) {
@@ -107,11 +108,26 @@ class ContentRuntimeHandlersHelper {
     cfg.setGuidedActionId(guided ? guided.id : "");
     cfg.els.guidedBtn.style.display = guided ? "inline-flex" : "none";
   }
+
+  /** Déclenche le scan initial et la synchronisation projets au démarrage. */
+  static scanIfNeeded(cfg, wasOff) {
+    const cur = cfg.getWatcherState();
+    if (cur?.running && (wasOff || !cfg.getHasInitialScanDone())) {
+      cfg.setHasInitialScanDone(true);
+      cfg.syncWorkspaceProjects(true);
+      cfg.promptTemplates?.syncFromServer?.(cur.activeProject);
+      cfg.scanAll(true);
+      setTimeout(() => cfg.scanAll(true), 800);
+    }
+  }
+
   /** Installe updateIndicators, scanAll et applyStateScopedToTab. */
   static attachRuntimeHandlers(cfg) {
+    /** Retourne le niveau de couleur courant de la pastille budget. */
     const budgetLvl = () => (
       cfg.tokenBudget ? cfg.tokenBudget.formatBadgeState().level : "pass"
     );
+    /** Actualise les indicateurs visuels selon l'état courant du watcher. */
     const updateIndicators = () => {
       const st = cfg.getWatcherState();
       const running = Boolean(st?.running);
@@ -144,16 +160,6 @@ class ContentRuntimeHandlersHelper {
       if (!preExisting) cfg.eventsCtrl?.processScannedBlocks?.();
       updateIndicators();
     };
-    const scanIfNeeded = (wasOff) => {
-      const cur = cfg.getWatcherState();
-      if (cur?.running && (wasOff || !cfg.getHasInitialScanDone())) {
-        cfg.setHasInitialScanDone(true);
-        cfg.syncWorkspaceProjects(true);
-        cfg.promptTemplates?.syncFromServer?.(cur.activeProject);
-        cfg.scanAll(true);
-        setTimeout(() => cfg.scanAll(true), 800);
-      }
-    };
     cfg.applyStateScopedToTab = (incoming) => {
       if (!incoming) return;
       const prev = cfg.getWatcherState();
@@ -162,7 +168,7 @@ class ContentRuntimeHandlersHelper {
       const incProj = String(incoming.activeProject || "").trim();
       if (pinned !== null && incProj !== pinned) {
         cfg.setWatcherState({ ...prev, ...incoming, activeProject: pinned });
-        scanIfNeeded(wasOff);
+        ContentRuntimeHandlersHelper.scanIfNeeded(cfg, wasOff);
         cfg.getRefreshState?.()?.();
         return;
       }
@@ -170,7 +176,7 @@ class ContentRuntimeHandlersHelper {
         cfg.writeTabProject(incoming.activeProject);
       }
       cfg.setWatcherState(incoming);
-      scanIfNeeded(wasOff);
+      ContentRuntimeHandlersHelper.scanIfNeeded(cfg, wasOff);
     };
   }
 }

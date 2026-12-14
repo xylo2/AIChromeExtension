@@ -52,6 +52,7 @@ class ChatFileAttacher {
   installGlobalShield() {
     this.shield?.installGlobalShield();
   }
+
   /** Remonte le DOM pour localiser le conteneur du compositeur. */
   findComposerContainer(inputEl) {
     let container = inputEl ? inputEl.parentElement : document.body;
@@ -122,14 +123,30 @@ class ChatFileAttacher {
 
   /** Referme le menu déroulant natif + s'il a été ouvert. */
   dismissPlusMenu(plusBtn) {
-    const esc = { key: "Escape", code: "Escape", keyCode: 27, which: 27, bubbles: true, cancelable: true };
+    const esc = {
+      key: "Escape",
+      code: "Escape",
+      keyCode: 27,
+      which: 27,
+      bubbles: true,
+      cancelable: true
+    };
     if (typeof KeyboardEvent === "function") {
-      try { plusBtn?.dispatchEvent?.(new KeyboardEvent("keydown", esc)); } catch (_e) {}
-      try { document?.dispatchEvent?.(new KeyboardEvent("keydown", esc)); } catch (_e) {}
+      try {
+        plusBtn?.dispatchEvent?.(new KeyboardEvent("keydown", esc));
+      } catch (_e) {}
+      try {
+        document?.dispatchEvent?.(new KeyboardEvent("keydown", esc));
+      } catch (_e) {}
     }
-    if (plusBtn?.getAttribute?.("aria-expanded") === "true" && typeof plusBtn.click === "function") {
+    const isExpanded = plusBtn?.getAttribute?.("aria-expanded") === "true";
+    if (isExpanded && typeof plusBtn.click === "function") {
       this.setProgrammaticPlusClick(true);
-      try { plusBtn.click(); } catch (_e) {} finally { this.setProgrammaticPlusClick(false); }
+      try {
+        plusBtn.click();
+      } catch (_e) {} finally {
+        this.setProgrammaticPlusClick(false);
+      }
     }
   }
 
@@ -144,33 +161,62 @@ class ChatFileAttacher {
 
   /** Déclenche brièvement le bouton + natif pour monter l'input caché. */
   revealLazyFileInput(composerEl) {
-    const plusBtn = this.injector.queryDeepAll("button, [role='button']", composerEl || document.body)
-      .find((b) => !this.injector.isInsideHistoryTurn(b) && this.isAttachOrPlusButton(b));
-    if (!plusBtn || typeof plusBtn.click !== "function") return { input: null, plusClicked: false };
+    const btns = this.injector.queryDeepAll(
+      "button, [role='button']",
+      composerEl || document.body
+    );
+    const plusBtn = btns.find(
+      (b) => !this.injector.isInsideHistoryTurn(b)
+        && this.isAttachOrPlusButton(b)
+    );
+    if (!plusBtn || typeof plusBtn.click !== "function") {
+      return { input: null, plusClicked: false };
+    }
     this.setProgrammaticPlusClick(true);
-    try { plusBtn.click(); } catch (_e) {} finally { this.setProgrammaticPlusClick(false); }
-    const input = this.selectCompatibleFileInput(this.injector.queryDeepAll('input[type="file"]'));
+    try {
+      plusBtn.click();
+    } catch (_e) {} finally {
+      this.setProgrammaticPlusClick(false);
+    }
+    const allFileInputs = this.injector.queryDeepAll('input[type="file"]');
+    const input = this.selectCompatibleFileInput(allFileInputs);
     this.dismissPlusMenu(plusBtn);
     return { input, plusClicked: true };
   }
 
   /** Tente un dépôt glisser-déposer ou collage sur le compositeur. */
   dispatchFallbackDropOrPaste(inputEl, composerEl, dt, filename = "") {
-    for (const target of [inputEl, composerEl, document.body].filter(Boolean)) {
+    const targets = [inputEl, composerEl, document.body].filter(Boolean);
+    for (const target of targets) {
       for (const evtName of ["dragenter", "dragover", "drop"]) {
-        const evt = new DragEvent(evtName, { bubbles: true, cancelable: true, dataTransfer: dt });
-        if (evtName === "drop" && (!target.dispatchEvent(evt) || this.hasAttachmentProgress(inputEl, composerEl, filename))) return;
+        const evt = new DragEvent(evtName, {
+          bubbles: true,
+          cancelable: true,
+          dataTransfer: dt
+        });
+        const handled = !target.dispatchEvent(evt)
+          || this.hasAttachmentProgress(inputEl, composerEl, filename);
+        if (evtName === "drop" && handled) return;
       }
     }
-    if (typeof ClipboardEvent === "function" && !this.hasAttachmentProgress(inputEl, composerEl, filename)) {
+    const canPaste = typeof ClipboardEvent === "function"
+      && !this.hasAttachmentProgress(inputEl, composerEl, filename);
+    if (canPaste) {
       for (const target of [inputEl, composerEl].filter(Boolean)) {
         try {
-          const ev = new ClipboardEvent("paste", { bubbles: true, cancelable: true, clipboardData: dt });
-          if (!target.dispatchEvent(ev) || this.hasAttachmentProgress(inputEl, composerEl, filename)) return;
+          const ev = new ClipboardEvent("paste", {
+            bubbles: true,
+            cancelable: true,
+            clipboardData: dt
+          });
+          const handled = !target.dispatchEvent(ev)
+            || this.hasAttachmentProgress(inputEl, composerEl, filename);
+          if (handled) return;
         } catch (_e) {}
       }
     }
   }
+
   /** Injecte le DataTransfer dans un input[type="file"] compatible. */
   applyDataTransferToInput(compatibleInput, dt) {
     if (!compatibleInput) return false;
@@ -179,25 +225,34 @@ class ChatFileAttacher {
       compatibleInput.dispatchEvent(new Event("input", { bubbles: true }));
       compatibleInput.dispatchEvent(new Event("change", { bubbles: true }));
       return true;
-    } catch (_e) { return false; }
+    } catch (_e) {
+      return false;
+    }
   }
 
   /** Effectue le dépôt physique d'un fichier texte dans le compositeur. */
   attachFileDirect(filename, textContent) {
     const dt = new DataTransfer();
-    dt.items.add(new File([textContent], filename, { type: "text/plain;charset=utf-8" }));
+    const fileOpts = { type: "text/plain;charset=utf-8" };
+    dt.items.add(new File([textContent], filename, fileOpts));
     const inputEl = this.injector.findChatInputElement();
     const composerEl = this.findComposerContainer(inputEl);
     this.pendingAttachmentName = filename || "";
     this.baselineAttachmentCount = this.countAttachmentChips(composerEl);
-    const existing = this.selectCompatibleFileInput(this.injector.queryDeepAll('input[type="file"]'));
-    const lazyRes = existing ? { input: existing, plusClicked: false } : this.revealLazyFileInput(composerEl);
+    const allInputs = this.injector.queryDeepAll('input[type="file"]');
+    const existing = this.selectCompatibleFileInput(allInputs);
+    const lazyRes = existing
+      ? { input: existing, plusClicked: false }
+      : this.revealLazyFileInput(composerEl);
     if (!this.applyDataTransferToInput(lazyRes.input, dt)) {
-      if (!lazyRes.plusClicked) this.dispatchFallbackDropOrPaste(inputEl, composerEl, dt, filename);
+      if (!lazyRes.plusClicked) {
+        this.dispatchFallbackDropOrPaste(inputEl, composerEl, dt, filename);
+      }
       if (typeof setTimeout === "function") {
         setTimeout(() => {
           if (this.hasAttachmentProgress(inputEl, composerEl, filename)) return;
-          const lazy = this.selectCompatibleFileInput(this.injector.queryDeepAll('input[type="file"]'));
+          const retryInputs = this.injector.queryDeepAll('input[type="file"]');
+          const lazy = this.selectCompatibleFileInput(retryInputs);
           if (!this.applyDataTransferToInput(lazy, dt) && lazyRes.plusClicked) {
             this.dispatchFallbackDropOrPaste(inputEl, composerEl, dt, filename);
           }
@@ -207,16 +262,27 @@ class ChatFileAttacher {
     return this.isAttachmentReady(inputEl, filename);
   }
 
-  /** Attache un fichier texte ou le met en attente si un brouillon existe. */
+  /** Attache un fichier texte ou le met en attente si brouillon actif. */
   dropFile(filename, textContent, autoSubmit = true) {
     const inputEl = this.injector.findChatInputElement();
     if (this.injector.promptQueue?.isUserBusyTyping(inputEl)) {
-      return this.injector.promptQueue.stageOrEnqueueAttachment(this, filename, textContent, autoSubmit);
+      return this.injector.promptQueue.stageOrEnqueueAttachment(
+        this,
+        filename,
+        textContent,
+        autoSubmit
+      );
     }
     this.stagedAttachment = null;
     this.attachFileDirect(filename, textContent);
     if (autoSubmit) {
-      if (!this.injector.getInputText(inputEl)) this.injector.insertPromptImmediate(`Fichier joint (\x60${filename}\x60) :`, false);
+      const bt = "\x60";
+      if (!this.injector.getInputText(inputEl)) {
+        this.injector.insertPromptImmediate(
+          `Fichier joint (${bt}${filename}${bt}) :`,
+          false
+        );
+      }
       this.injector.waitAndSubmit(inputEl, 1000, 5000, filename);
     }
     return true;

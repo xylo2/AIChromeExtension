@@ -12,9 +12,8 @@ from typing import Optional
 _CF_UNICODETEXT: int = 13
 _GMEM_MOVEABLE: int = 0x0002
 
-
 def _configure_win32_types() -> tuple[object, object]:
-    """Déclare les signatures ctypes de user32 et kernel32 pour le presse-papiers."""
+    """Déclare les signatures ctypes de user32 et kernel32."""
     user32 = ctypes.windll.user32
     kernel32 = ctypes.windll.kernel32
     user32.OpenClipboard.argtypes = [wintypes.HWND]
@@ -39,9 +38,8 @@ def _configure_win32_types() -> tuple[object, object]:
     kernel32.GlobalFree.restype = wintypes.HGLOBAL
     return user32, kernel32
 
-
 def _open_clipboard_with_retry(user32: object, retries: int = 12) -> bool:
-    """Tente d'ouvrir le presse-papiers Win32 avec de courts délais si verrouillé."""
+    """Tente d'ouvrir le presse-papiers Win32 avec de courts délais."""
     for attempt in range(retries):
         if user32.OpenClipboard(None):  # type: ignore[attr-defined]
             return True
@@ -49,7 +47,7 @@ def _open_clipboard_with_retry(user32: object, retries: int = 12) -> bool:
             time.sleep(0.02)
     return False
 def read_win32_clipboard_text(retries: int = 12) -> Optional[str]:
-    """Lit le texte Unicode du presse-papiers Windows via l'API Win32 native."""
+    """Lit le texte Unicode du presse-papiers Windows via Win32."""
     if os.name != "nt":
         return None
     try:
@@ -57,9 +55,14 @@ def read_win32_clipboard_text(retries: int = 12) -> Optional[str]:
         if not _open_clipboard_with_retry(user32, retries=retries):
             return None
         try:
-            if not user32.IsClipboardFormatAvailable(_CF_UNICODETEXT):  # type: ignore[attr-defined]
+            has_fmt = user32.IsClipboardFormatAvailable(  # type: ignore[attr-defined]
+                _CF_UNICODETEXT
+            )
+            if not has_fmt:
                 return ""
-            handle = user32.GetClipboardData(_CF_UNICODETEXT)  # type: ignore[attr-defined]
+            handle = user32.GetClipboardData(  # type: ignore[attr-defined]
+                _CF_UNICODETEXT
+            )
             if not handle:
                 return ""
             ptr = kernel32.GlobalLock(handle)  # type: ignore[attr-defined]
@@ -74,9 +77,8 @@ def read_win32_clipboard_text(retries: int = 12) -> Optional[str]:
     except Exception:
         return None
 
-
 def write_win32_clipboard_text(text: str, retries: int = 12) -> bool:
-    """Écrit une chaîne Unicode dans le presse-papiers Windows via l'API Win32."""
+    """Écrit une chaîne Unicode dans le presse-papiers Windows via Win32."""
     if os.name != "nt":
         return False
     try:
@@ -89,7 +91,9 @@ def write_win32_clipboard_text(text: str, retries: int = 12) -> bool:
                 return True
             buf = ctypes.create_unicode_buffer(text)
             byte_len: int = ctypes.sizeof(buf)
-            h_mem = kernel32.GlobalAlloc(_GMEM_MOVEABLE, byte_len)  # type: ignore[attr-defined]
+            h_mem = kernel32.GlobalAlloc(  # type: ignore[attr-defined]
+                _GMEM_MOVEABLE, byte_len
+            )
             if not h_mem:
                 return False
             ptr = kernel32.GlobalLock(h_mem)  # type: ignore[attr-defined]
@@ -103,7 +107,10 @@ def write_win32_clipboard_text(text: str, retries: int = 12) -> bool:
                 kernel32.GlobalFree(h_mem)  # type: ignore[attr-defined]
                 return False
             kernel32.GlobalUnlock(h_mem)  # type: ignore[attr-defined]
-            if not user32.SetClipboardData(_CF_UNICODETEXT, h_mem):  # type: ignore[attr-defined]
+            set_res = user32.SetClipboardData(  # type: ignore[attr-defined]
+                _CF_UNICODETEXT, h_mem
+            )
+            if not set_res:
                 kernel32.GlobalFree(h_mem)  # type: ignore[attr-defined]
                 return False
             return True
