@@ -5,8 +5,10 @@
 class GitPanelManager {
   /** Initialise le détecteur, l'injecteur de chat et les modèles. */
   constructor(
-    spillDetector, chatInjector,
-    onVerifySubmitted = null, promptTemplates = null
+    spillDetector,
+    chatInjector,
+    onVerifySubmitted = null,
+    promptTemplates = null
   ) {
     this.spill = spillDetector;
     this.chat = chatInjector;
@@ -41,7 +43,9 @@ class GitPanelManager {
     /** Indique si la cible appartient à un bouton micro de l'hôte. */
     const isMic = (target) => {
       const btn = target?.closest?.("button, [role='button']");
-      if (!btn || btn.closest?.(skipSel)) return false;
+      if (!btn || btn.closest?.(skipSel)) {
+        return false;
+      }
       const meta = [
         btn.getAttribute?.("aria-label") || "",
         btn.getAttribute?.("title") || "",
@@ -52,7 +56,9 @@ class GitPanelManager {
     };
     /** Bloque l'événement lorsqu'il vise un bouton micro protégé. */
     const handler = (ev) => {
-      if (Date.now() > this.micGuardUntil || !isMic(ev.target)) return;
+      if (Date.now() > this.micGuardUntil || !isMic(ev.target)) {
+        return;
+      }
       ev.preventDefault?.();
       ev.stopPropagation?.();
       ev.stopImmediatePropagation?.();
@@ -73,23 +79,33 @@ class GitPanelManager {
   /** Construit le prompt depuis prompts/git_verify.md. */
   buildVerifyPrompt(selectedFiles, diffFilename) {
     const count = Array.isArray(selectedFiles) ? selectedFiles.length : 0;
-    return this.renderTemplateStrict("git_verify", { filename: diffFilename, count });
+    return this.renderTemplateStrict("git_verify", {
+      filename: diffFilename,
+      count
+    });
   }
 
   /** Construit le prompt depuis prompts/git_diff_only.md. */
   buildDiffOnlyPrompt(selectedFiles, diffFilename) {
     const count = Array.isArray(selectedFiles) ? selectedFiles.length : 0;
-    return this.renderTemplateStrict("git_diff_only", { filename: diffFilename, count });
+    return this.renderTemplateStrict("git_diff_only", {
+      filename: diffFilename,
+      count
+    });
   }
 
   /** Construit le prompt depuis prompts/git_commit_only.md. */
   buildCommitMessageOnlyPrompt(ctxFilename = "git_commit_context.txt") {
-    return this.renderTemplateStrict("git_commit_only", { filename: ctxFilename });
+    return this.renderTemplateStrict("git_commit_only", {
+      filename: ctxFilename
+    });
   }
 
   /** Retourne le prompt de diff seul ou d'analyse avec docs. */
   buildCommitPrompt(selectedFiles, diffFilename, mode = "commit") {
-    if (mode === "diff") return this.buildDiffOnlyPrompt(selectedFiles, diffFilename);
+    if (mode === "diff") {
+      return this.buildDiffOnlyPrompt(selectedFiles, diffFilename);
+    }
     return this.buildVerifyPrompt(selectedFiles, diffFilename);
   }
 
@@ -106,7 +122,10 @@ class GitPanelManager {
   }
   /** Extrait la ligne d'erreur principale d'une sortie git push. */
   extractPushErrorSummary(rawError) {
-    const lines = String(rawError || "").split("\n").map((l) => l.trim()).filter(Boolean);
+    const lines = String(rawError || "")
+      .split("\n")
+      .map((l) => l.trim())
+      .filter(Boolean);
     const errRe = /^(?:! \[|fatal:|error:|remote: error)/i;
     return lines.find((l) => errRe.test(l)) || lines.at(0) || "Erreur git push";
   }
@@ -125,7 +144,10 @@ class GitPanelManager {
 
   /** Ouvre ou ferme le panneau de sélection Git selon son état. */
   toggle(entries, projectName = "") {
-    if (this.panelEl) { this.close(); return; }
+    if (this.panelEl) {
+      this.close();
+      return;
+    }
     this.open(entries, projectName);
   }
 
@@ -149,7 +171,10 @@ class GitPanelManager {
       return;
     }
     const diffContent = String(res.content || res.diff || "");
-    if (diffContent) this.chat.dropFile(diffFile, diffContent, false);
+    if (diffContent) {
+      this.chat.dropFile(diffFile, diffContent, false);
+    }
+    const isDocsFlow = mode === "commit" || mode === "verify";
     this.chat.insertPrompt(prompt, {
       minDelayMs: 1800,
       maxWaitMs: 7500,
@@ -157,22 +182,31 @@ class GitPanelManager {
     });
     this.close();
     if (typeof this.onVerifySubmitted === "function") {
-      this.onVerifySubmitted(mode === "commit" || mode === "verify");
+      this.onVerifySubmitted(isDocsFlow);
     }
   }
 
   /** Génère le diff des fichiers cochés, le joint et ferme la popin. */
   submitSelection(checkboxes, triggerBtn, actionBtns, mode) {
-    const selected = checkboxes.filter((c) => c.checked).map((c) => c.dataset.path);
-    if (selected.length === 0) return;
+    const selected = checkboxes
+      .filter((c) => c.checked)
+      .map((c) => c.dataset.path);
+    if (selected.length === 0) {
+      return;
+    }
     this.lastValidatedFiles = [...selected];
+    const proj = this.activeProject;
     if (chrome.storage?.local?.set) {
-      chrome.storage.local.set({ savedGitSelectedFiles: this.lastValidatedFiles });
+      chrome.storage.local.set({
+        savedGitSelectedFiles: this.lastValidatedFiles
+      });
     }
     const origLabels = actionBtns.map((b) => b.textContent);
-    actionBtns.forEach((b) => { b.disabled = true; });
+    actionBtns.forEach((b) => {
+      b.disabled = true;
+    });
     triggerBtn.textContent = "⏳ Diff en cours...";
-    const msg = { type: "GIT_DIFF_SELECTED", project: this.activeProject, files: selected };
+    const msg = { type: "GIT_DIFF_SELECTED", project: proj, files: selected };
     chrome.runtime.sendMessage(msg, (res) => {
       actionBtns.forEach((b, i) => {
         b.disabled = false;
@@ -183,9 +217,13 @@ class GitPanelManager {
   }
   /** Récupère le contexte Git/docs et demande le message de commit. */
   requestCommitMessageWithContext(
-    sendBgMessage, onPrepared = null, explicitProject = null
+    sendBgMessage,
+    onPrepared = null,
+    explicitProject = null
   ) {
-    const files = Array.isArray(this.lastValidatedFiles) ? this.lastValidatedFiles : [];
+    const files = Array.isArray(this.lastValidatedFiles)
+      ? this.lastValidatedFiles
+      : [];
     const proj = typeof explicitProject === "string"
       ? explicitProject.trim()
       : this.activeProject;
@@ -194,8 +232,12 @@ class GitPanelManager {
       const ctxName = res?.filename || "git_commit_context.txt";
       const ctxBody = res?.ok ? String(res.content || "") : "";
       const prompt = this.buildCommitMessageOnlyPrompt(ctxName);
-      if (!prompt) return;
-      if (typeof onPrepared === "function") onPrepared(prompt, ctxBody);
+      if (!prompt) {
+        return;
+      }
+      if (typeof onPrepared === "function") {
+        onPrepared(prompt, ctxBody);
+      }
       if (ctxBody && typeof this.chat?.dropFile === "function") {
         this.chat.dropFile(ctxName, ctxBody, false);
       }
@@ -205,9 +247,15 @@ class GitPanelManager {
       this.chat?.insertPrompt?.(prompt, opts);
     };
     const msg = { type: "GIT_COMMIT_CONTEXT", project: proj, files };
-    if (typeof sendBgMessage === "function") { sendBgMessage(msg, dispatch); return; }
+    if (typeof sendBgMessage === "function") {
+      sendBgMessage(msg, dispatch);
+      return;
+    }
     if (chrome?.runtime?.sendMessage) {
-      chrome.runtime.sendMessage(msg, (r) => { void chrome.runtime?.lastError; dispatch(r); });
+      chrome.runtime.sendMessage(msg, (r) => {
+        void chrome.runtime?.lastError;
+        dispatch(r);
+      });
       return;
     }
     dispatch(null);

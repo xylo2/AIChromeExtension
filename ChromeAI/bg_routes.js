@@ -199,6 +199,7 @@ class GmcBgMessageRouter {
 
   /** Construit les routes de statut, projet et cycle de vie watcher. */
   _buildSessionRoutes(message, msgProj) {
+    /** Mémorise le projet actif et rafraîchit l'état global. */
     const setProj = async () => {
       const activeWorkspaceProject = String(message.project || "").trim();
       await chrome.storage.local.set({ activeWorkspaceProject });
@@ -233,36 +234,69 @@ class GmcBgMessageRouter {
       )
     };
   }
-  /** Construit les routes liées aux fichiers, erreurs et TODO. */
-  _buildFileRoutes(message, msgProj) {
+  /** Construit les routes liées aux templates, TODO et diagnostics d'erreurs. */
+  _buildFileErrorRoutes(message, msgProj) {
     const enc = encodeURIComponent;
     const hasFile = typeof message.file === "string" && message.file.trim();
     const todoFile = hasFile ? "?file=" + enc(message.file.trim()) : "";
-    const subjVal = String(message.file || message.subject || "");
-    const onlySubj = String(message.subject || "");
     return {
       GET_PROMPT_TEMPLATES: () => this.getWithProject("/prompt-templates", msgProj),
       GET_TODO_FILE: () => this.getWithProject("/todo-file" + todoFile, msgProj),
       SAVE_TODO_FILE: () => {
         const extraFile = message.file ? { file: String(message.file).trim() } : {};
         return this.postWithProject(
-          "/todo-file", { content: String(message.content || ""), ...extraFile },
+          "/todo-file",
+          { content: String(message.content || ""), ...extraFile },
           10000, "Erreur sauvegarde TODO.", msgProj
         );
       },
-      GET_SYNTAX_ERROR: () => this.getJson("/last-syntax-error", 5000, "Erreur syntaxe indisponible."),
-      GET_PATH_ERROR: () => this.getJson("/last-path-error", 5000, "Erreur emplacement indisponible."),
-      GET_HEADER_ERROR: () => this.getJson("/last-header-error", 5000, "Erreur en-tête indisponible."),
-      GET_FILE_PREV_DIFF: () => this.getJson("/diff-file-prev?file=" + enc(subjVal), 5000, "Diff .prev indisponible."),
-      RESTORE_FILE_PREV: () => this.postJson("/restore-file-prev", { file: subjVal }, 5000, "Restauration .prev KO."),
-      TOGGLE_FILE_LOCK: () => this.postJson("/toggle-file-lock", { file: subjVal }, 5000, "Verrouillage KO."),
-      PROCESS_CLIPBOARD_DIRECT: () => this.postJson("/process-clipboard", { text: String(message.text || "") }, 6000, "Assemblage direct KO."),
-      RESET_FILE_EVENT: () => this.postJson("/reset-file-event", { subject: onlySubj }, 5000, "Réinitialisation KO."),
-      IGNORE_FILE_EVENT: () => this.postJson("/ignore-file-event", { subject: onlySubj }, 5000, "Ignorer KO."),
-      READ_SAVED_FILE: () => this.getJson("/read-file?header=" + enc(message.header || ""), 5000, "Lecture KO."),
+      GET_SYNTAX_ERROR: () => this.getJson(
+        "/last-syntax-error", 5000, "Erreur syntaxe indisponible."
+      ),
+      GET_PATH_ERROR: () => this.getJson(
+        "/last-path-error", 5000, "Erreur emplacement indisponible."
+      ),
+      GET_HEADER_ERROR: () => this.getJson(
+        "/last-header-error", 5000, "Erreur en-tête indisponible."
+      )
+    };
+  }
+
+  /** Construit les routes de protection (.prev, verrouillage) et lecture. */
+  _buildFileProtectionRoutes(message, msgProj) {
+    const enc = encodeURIComponent;
+    const subjVal = String(message.file || message.subject || "");
+    const onlySubj = String(message.subject || "");
+    return {
+      GET_FILE_PREV_DIFF: () => this.getJson(
+        "/diff-file-prev?file=" + enc(subjVal), 5000, "Diff .prev indisponible."
+      ),
+      RESTORE_FILE_PREV: () => this.postJson(
+        "/restore-file-prev", { file: subjVal }, 5000, "Restauration .prev KO."
+      ),
+      TOGGLE_FILE_LOCK: () => this.postJson(
+        "/toggle-file-lock", { file: subjVal }, 5000, "Verrouillage KO."
+      ),
+      PROCESS_CLIPBOARD_DIRECT: () => this.postJson(
+        "/process-clipboard",
+        { text: String(message.text || "") },
+        6000, "Assemblage direct KO."
+      ),
+      RESET_FILE_EVENT: () => this.postJson(
+        "/reset-file-event", { subject: onlySubj }, 5000, "Réinitialisation KO."
+      ),
+      IGNORE_FILE_EVENT: () => this.postJson(
+        "/ignore-file-event", { subject: onlySubj }, 5000, "Ignorer KO."
+      ),
+      READ_SAVED_FILE: () => this.getJson(
+        "/read-file?header=" + enc(message.header || ""), 5000, "Lecture KO."
+      ),
       RESOLVE_REQUESTED_FILES: () => this.postWithProject(
         "/resolve-requested-files",
-        { paths: Array.isArray(message.paths) ? message.paths : [], include_tests: Boolean(message.includeTests) },
+        {
+          paths: Array.isArray(message.paths) ? message.paths : [],
+          include_tests: Boolean(message.includeTests)
+        },
         10000, "Résolution fichiers KO.", msgProj
       )
     };
@@ -272,7 +306,8 @@ class GmcBgMessageRouter {
   buildCoreRoutes(message, msgProj) {
     return {
       ...this._buildSessionRoutes(message, msgProj),
-      ...this._buildFileRoutes(message, msgProj)
+      ...this._buildFileErrorRoutes(message, msgProj),
+      ...this._buildFileProtectionRoutes(message, msgProj)
     };
   }
   /** Construit les routes d'export et de génération de package. */
@@ -288,17 +323,24 @@ class GmcBgMessageRouter {
     const extraObj = hasExtras ? { extras: message.extras } : {};
     const streamOff = Number(message.offset || 0);
     return {
-      BUILD_PACKAGE: () => this.postWithProject("/build-package", {}, 185000, "Erreur build_package.py", msgProj),
-      START_BUILD_PACKAGE: () => this.postWithProject("/build-package-start", {}, 10000, "Démarrage build KO.", msgProj),
+      BUILD_PACKAGE: () => this.postWithProject(
+        "/build-package", {}, 185000, "Erreur build_package.py", msgProj
+      ),
+      START_BUILD_PACKAGE: () => this.postWithProject(
+        "/build-package-start", {}, 10000, "Démarrage build KO.", msgProj
+      ),
       POLL_BUILD_STREAM: () => this.getJson(
         this.svc.appendProjectQuery("/build-stream?offset=" + streamOff, msgProj || ""),
         5000, "Flux KO."
       ),
-      STOP_BUILD_PACKAGE: () => this.postWithProject("/build-package-stop", {}, 8000, "Arrêt build KO.", msgProj),
+      STOP_BUILD_PACKAGE: () => this.postWithProject(
+        "/build-package-stop", {}, 8000, "Arrêt build KO.", msgProj
+      ),
       EXPORT_FOLDERS: () => this.getWithProject("/export-folders", msgProj),
       EXPORT_PREVIEW: () => this.getWithProject("/export-preview" + prevQuery, msgProj),
       EXPORT_PROJECT: () => this.postWithProject(
-        "/export-project", { mode: message.mode || "full", subpaths: subList, ...extraObj },
+        "/export-project",
+        { mode: message.mode || "full", subpaths: subList, ...extraObj },
         65000, "Erreur export.", msgProj
       )
     };
@@ -311,15 +353,27 @@ class GmcBgMessageRouter {
     return {
       GET_TEST_RUNNER_ARGS: () => this.getTestRunnerArgs(msgProj),
       GIT_STATUS: () => this.getWithProject("/git-status", msgProj),
-      GIT_DIFF_SELECTED: () => this.postWithProject("/git-diff", { files: fileList }, 25000, "Erreur diff.", msgProj),
-      GIT_COMMIT_CONTEXT: () => this.postWithProject("/git-commit-context", { files: fileList }, 25000, "Erreur contexte commit.", msgProj),
-      GIT_REPAIR_AND_READ: () => this.postWithProject("/git-repair-and-read", { files: fileList }, 20000, "Erreur réparation URLs.", msgProj),
-      GIT_COMMIT: () => this.postWithProject("/git-commit", { action: "commit", message: message.message || "", files: fileList }, 30000, "Erreur commit.", msgProj),
+      GIT_DIFF_SELECTED: () => this.postWithProject(
+        "/git-diff", { files: fileList }, 25000, "Erreur diff.", msgProj
+      ),
+      GIT_COMMIT_CONTEXT: () => this.postWithProject(
+        "/git-commit-context", { files: fileList }, 25000, "Erreur contexte commit.", msgProj
+      ),
+      GIT_REPAIR_AND_READ: () => this.postWithProject(
+        "/git-repair-and-read", { files: fileList }, 20000, "Erreur réparation URLs.", msgProj
+      ),
+      GIT_COMMIT: () => this.postWithProject(
+        "/git-commit",
+        { action: "commit", message: message.message || "", files: fileList },
+        30000, "Erreur commit.", msgProj
+      ),
       POLL_TEST_STREAM: () => this.getJson(
         this.svc.appendProjectQuery("/test-stream?offset=" + streamOff, msgProj || ""),
         5000, "Flux KO."
       ),
-      STOP_PROJECT_TESTS: () => this.postWithProject("/run-tests-stop", {}, 8000, "Arrêt tests KO.", msgProj),
+      STOP_PROJECT_TESTS: () => this.postWithProject(
+        "/run-tests-stop", {}, 8000, "Arrêt tests KO.", msgProj
+      ),
       RUN_PROJECT_TESTS: () => this.runTests(
         message.injectIntoActiveTab !== false, message.failedTests || [],
         message.extraArgs || [], msgProj
@@ -329,8 +383,16 @@ class GmcBgMessageRouter {
         await this.buildTestRequestBody(message.failedTests, message.extraArgs, msgProj),
         10000
       ),
-      GIT_PUSH: () => this.postWithProject("/git-push", { remote: message.remote || "origin", branch: message.branch || "HEAD" }, 65000, "Erreur git push.", msgProj),
-      JOURNAL_ENTRY: () => this.postWithProject("/journal-entry", { entry: message.entry || "" }, 15000, "Erreur insertion journal.", msgProj)
+      GIT_PUSH: () => this.postWithProject(
+        "/git-push",
+        { remote: message.remote || "origin", branch: message.branch || "HEAD" },
+        65000, "Erreur git push.", msgProj
+      ),
+      JOURNAL_ENTRY: () => this.postWithProject(
+        "/journal-entry",
+        { entry: message.entry || "" },
+        15000, "Erreur insertion journal.", msgProj
+      )
     };
   }
   /** Construit les routes liées à l'export, Git, aux tests et au build. */

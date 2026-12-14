@@ -227,7 +227,9 @@ class ChatInjector {
   /** Délègue l'ajout d'un fichier texte virtuel dans le compositeur. */
   dropFile(filename, textContent, autoSubmit = true) {
     this.armMicShield(3500);
-    return this.attacher ? this.attacher.dropFile(filename, textContent, autoSubmit) : false;
+    return this.attacher
+      ? this.attacher.dropFile(filename, textContent, autoSubmit)
+      : false;
   }
 
   /** Attend la confirmation visuelle d'une pièce jointe. */
@@ -327,20 +329,37 @@ class ChatInjector {
     let clickedOnce = false;
     /** Tente la soumission dès que le bouton et la pièce jointe sont prêts. */
     const trySubmit = () => {
-      const targetInput = (inputEl && inputEl.isConnected) ? inputEl : this.findChatInputElement();
+      const targetInput = (inputEl && inputEl.isConnected)
+        ? inputEl
+        : this.findChatInputElement();
       const elapsed = Date.now() - startedAt;
-      if (clickedOnce) { this.pendingAttachmentName = ""; return; }
+      if (clickedOnce) {
+        this.pendingAttachmentName = "";
+        return;
+      }
       if (this.restoreClearedPromptIfNeeded(targetInput, promptBackup)) {
-        clickedOnce = true; this.pendingAttachmentName = ""; return;
+        clickedOnce = true;
+        this.pendingAttachmentName = "";
+        return;
       }
       const readyBtn = this.findSubmitButton(targetInput);
-      const fileOk = !expectedFile || this.isAttachmentReady(targetInput, expectedFile);
-      const canClick = readyBtn && !this.isBlockedNativeControl(readyBtn) && elapsed >= minDelayMs && fileOk;
+      const fileOk = !expectedFile
+        || this.isAttachmentReady(targetInput, expectedFile);
+      const canClick = readyBtn
+        && !this.isBlockedNativeControl(readyBtn)
+        && elapsed >= minDelayMs
+        && fileOk;
       if (canClick) {
-        clickedOnce = true; this.pendingAttachmentName = ""; this.armMicShield(2000);
-        readyBtn.click(); return;
+        clickedOnce = true;
+        this.pendingAttachmentName = "";
+        this.armMicShield(2000);
+        readyBtn.click();
+        return;
       }
-      if (elapsed < maxWaitMs) { setTimeout(trySubmit, 220); return; }
+      if (elapsed < maxWaitMs) {
+        setTimeout(trySubmit, 220);
+        return;
+      }
       this.pendingAttachmentName = "";
       if (expectedFile && !fileOk) return;
       this.submitChatBox(targetInput);
@@ -366,7 +385,9 @@ class ChatInjector {
     } else {
       const okCmd = document.execCommand && document.execCommand("insertText", false, payload);
       if (!okCmd) inputEl.textContent = (inputEl.textContent || "") + payload;
-      inputEl.dispatchEvent(new InputEvent("input", { bubbles: true, inputType: "insertText", data: payload }));
+      inputEl.dispatchEvent(
+        new InputEvent("input", { bubbles: true, inputType: "insertText", data: payload })
+      );
     }
     if (autoSubmit) {
       const cfg = typeof autoSubmit === "object" ? autoSubmit : {};

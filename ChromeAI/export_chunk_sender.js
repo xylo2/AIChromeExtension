@@ -70,7 +70,8 @@ class ExportChunkSenderManager {
   /** Détecte la confirmation « Lot k/N reçu » de l'IA. */
   checkAutoNextChunk() {
     const idle = !this.isRuntimeAlive()
-      || this.pendingChunks.length === 0 || this.autoChunkTimer;
+      || this.pendingChunks.length === 0
+      || this.autoChunkTimer;
     if (idle) return;
     const nextItem = this.pendingChunks.at(0);
     const expectedAckPart = nextItem.part - 1;
@@ -99,7 +100,9 @@ class ExportChunkSenderManager {
     this.badgeTimer = setTimeout(() => {
       this.badgeTimer = null;
       this.setBtnState(this.exportBtn, null, "📦 Exporter le projet");
-      if (this.exportBtn) this.exportBtn.title = "Exporter le projet vers le chat";
+      if (this.exportBtn) {
+        this.exportBtn.title = "Exporter le projet vers le chat";
+      }
     }, delayMs);
   }
 
@@ -108,22 +111,31 @@ class ExportChunkSenderManager {
     const actions = document.createElement("div");
     actions.className = "gmc-git-panel-actions";
     const copyBtn = Object.assign(document.createElement("button"), {
-      type: "button", className: "gmc-git-btn-verify", textContent: "📋 Copier l'erreur"
+      type: "button",
+      className: "gmc-git-btn-verify",
+      textContent: "📋 Copier l'erreur"
     });
     copyBtn.addEventListener("click", async (e) => {
       e?.stopPropagation?.();
-      try { await navigator.clipboard.writeText(detailText); } catch (_err) {}
+      try {
+        await navigator.clipboard.writeText(detailText);
+      } catch (_err) {}
       copyBtn.textContent = "✅ Copié !";
     });
     const askBtn = Object.assign(document.createElement("button"), {
-      type: "button", className: "gmc-git-btn-validate", textContent: "→ Envoyer à l'IA"
+      type: "button",
+      className: "gmc-git-btn-validate",
+      textContent: "→ Envoyer à l'IA"
     });
     askBtn.addEventListener("click", (e) => {
       e?.stopPropagation?.();
       const ticks = String.fromCharCode(96).repeat(3);
       const prompt = [
-        "Erreur lors de l'export du projet :", `${ticks}text`,
-        detailText, ticks, "Peux-tu analyser et corriger ce problème ?"
+        "Erreur lors de l'export du projet :",
+        `${ticks}text`,
+        detailText,
+        ticks,
+        "Peux-tu analyser et corriger ce problème ?"
       ].join("\n");
       this.tokenBudget?.recordPayload?.(prompt);
       this.chat?.insertPrompt?.(prompt, true);
@@ -132,7 +144,10 @@ class ExportChunkSenderManager {
     const closeBtn = Object.assign(document.createElement("button"), {
       type: "button", className: "gmc-git-btn-close", textContent: "Fermer"
     });
-    closeBtn.addEventListener("click", (e) => { e?.stopPropagation?.(); panel.remove(); });
+    closeBtn.addEventListener("click", (e) => {
+      e?.stopPropagation?.();
+      panel.remove();
+    });
     actions.append(copyBtn, askBtn, closeBtn);
     return actions;
   }
@@ -181,17 +196,24 @@ class ExportChunkSenderManager {
     this.lastAckedPart = 0;
     this.pendingChunks = chunks.map((c) => ({ ...c, mode, subpaths }));
     this.sendNextChunk();
-    const badgeTxt = chunks.length > 1 ? "✅ Lot 1/" + chunks.length : "✅ Exporté";
+    const badgeTxt = chunks.length > 1
+      ? "✅ Lot 1/" + chunks.length
+      : "✅ Exporté";
     this.flashExportBadge("pass", badgeTxt, 2400);
     this.onUpdate();
   }
 
   /** Déclenche l'export du projet actif et découpe le résultat en lots. */
   triggerProjectExport(mode = "full", subpaths = [], extras = undefined) {
-    if (!this.isRuntimeAlive() || !this.exportBtn || this.exportBtn.disabled) return;
+    if (!this.isRuntimeAlive() || !this.exportBtn || this.exportBtn.disabled) {
+      return;
+    }
     this.exportBtn.disabled = true;
     this.setBtnState(this.exportBtn, "running", "⏳ Export...");
-    if (this.badgeTimer) { clearTimeout(this.badgeTimer); this.badgeTimer = null; }
+    if (this.badgeTimer) {
+      clearTimeout(this.badgeTimer);
+      this.badgeTimer = null;
+    }
     const activeProj = String(this.getWatcherState?.()?.activeProject || "").trim();
     const extraObj = Array.isArray(extras) ? { extras } : {};
     this.sendBgMessage(
@@ -202,8 +224,11 @@ class ExportChunkSenderManager {
   /** Déclenche un export complet après ouverture d'un nouveau chat. */
   checkPendingFreshExport() {
     const state = this.getWatcherState();
-    const blocked = !this.isRuntimeAlive() || this.isTriggeringFresh
-      || !state?.running || !state?.hasExporter || !chrome.storage?.local?.get;
+    const blocked = !this.isRuntimeAlive()
+      || this.isTriggeringFresh
+      || !state?.running
+      || !state?.hasExporter
+      || !chrome.storage?.local?.get;
     if (blocked) return;
     try {
       chrome.storage.local.get("pendingFreshExportAt", (res) => {

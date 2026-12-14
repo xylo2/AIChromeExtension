@@ -181,7 +181,7 @@ class ProjectExportRunner:
         """Calcule le nombre de fichiers et tokens estimés par mode."""
         exporter_root: Optional[str] = self.resolve_exporter_dir()
         if not exporter_root:
-            return False, {}, "Package project_exporter introuvable dans le workspace."
+            return False, {}, "Package project_exporter introuvable."
         clean_sub: List[str] = _clean_str_list(subpaths)
         clean_ext: Optional[List[str]] = (
             _clean_str_list(extras) if extras is not None else None
@@ -249,7 +249,8 @@ class ProjectExportRunner:
         """Génère l'archive texte consolidée en dossier temporaire."""
         exporter_root: Optional[str] = self.resolve_exporter_dir()
         if not exporter_root:
-            return False, "", "Package project_exporter introuvable dans le workspace.", 0
+            msg = "Package project_exporter introuvable dans le workspace."
+            return False, "", msg, 0
         clean_sub: List[str] = _clean_str_list(subpaths)
         clean_ext: Optional[List[str]] = (
             _clean_str_list(extras) if extras is not None else None
@@ -257,7 +258,9 @@ class ProjectExportRunner:
         target_real: str = os.path.realpath(self.target_dir)
         env: Dict[str, str] = self._build_subprocess_env(exporter_root)
         try:
-            with tempfile.TemporaryDirectory(prefix="watch_clip_export_") as tmp_dir:
+            with tempfile.TemporaryDirectory(
+                prefix="watch_clip_export_"
+            ) as tmp_dir:
                 cmd = self._build_export_cmd(
                     exporter_root, target_real, tmp_dir, mode, clean_sub, clean_ext
                 )

@@ -34,8 +34,12 @@ class EventHistoryPanelManager {
 
   /** Déduplique les événements par fichier en gardant le plus récent. */
   getLatestByFile(watcherState) {
-    const rawList = Array.isArray(watcherState?.recentEvents) ? watcherState.recentEvents : [];
-    const fallback = watcherState?.lastEvent ? [String(watcherState.lastEvent)] : [];
+    const rawList = Array.isArray(watcherState?.recentEvents)
+      ? watcherState.recentEvents
+      : [];
+    const fallback = watcherState?.lastEvent
+      ? [String(watcherState.lastEvent)]
+      : [];
     const source = rawList.length > 0 ? rawList : fallback;
     const latestMap = new Map();
     for (const rawEv of source) {
@@ -51,7 +55,8 @@ class EventHistoryPanelManager {
   /** Indique si une ligne de statut correspond à un état KO ou > 250l. */
   isNonFunctionalStatus(eventStr) {
     const badRe = new RegExp(
-      "^\\[(?:SYNTAXE|TRUNC|ATTENTE|BLOQU[EÉ]|TAILLE|ENT[ÊE]TE CASS[ÉE])\\]", "i"
+      "^\\[(?:SYNTAXE|TRUNC|ATTENTE|BLOQU[EÉ]|TAILLE|ENT[ÊE]TE CASS[ÉE])\\]",
+      "i"
     );
     return badRe.test(String(eventStr || "").trim());
   }
@@ -59,7 +64,9 @@ class EventHistoryPanelManager {
   /** Extrait les statuts non fonctionnels parmi la liste dédupliquée. */
   extractNonFunctionalStatuses(events) {
     const list = Array.isArray(events) ? events : [];
-    return list.map((e) => String(e || "").trim()).filter((e) => this.isNonFunctionalStatus(e));
+    return list
+      .map((e) => String(e || "").trim())
+      .filter((e) => this.isNonFunctionalStatus(e));
   }
   /** Ferme la popin de diff .prev si elle est ouverte. */
   closeDiffModal() {
@@ -86,25 +93,37 @@ class EventHistoryPanelManager {
   applyStateFromResponse(st, msgType, res) {
     if (!st || !res?.ok) return;
     st.lastEvent = res.last_event ?? null;
-    st.recentEvents = Array.isArray(res.recent_events) ? res.recent_events : [];
-    const hasTs = res.event_timestamps && typeof res.event_timestamps === "object";
+    st.recentEvents = Array.isArray(res.recent_events)
+      ? res.recent_events
+      : [];
+    const hasTs = res.event_timestamps
+      && typeof res.event_timestamps === "object";
     if (hasTs) st.eventTimestamps = res.event_timestamps;
     if (Array.isArray(res.prev_files)) st.prevFiles = res.prev_files;
     if (Array.isArray(res.locked_files)) st.lockedFiles = res.locked_files;
     if (Array.isArray(res.staged_files)) st.stagedFiles = res.staged_files;
     if (msgType === "RESET_FILE_EVENT" || msgType === "IGNORE_FILE_EVENT") {
-      st.hasSyntaxError = st.recentEvents.some((e) => /^\[(?:SYNTAXE|TRUNC)\]/i.test(String(e)));
-      st.hasHeaderError = st.recentEvents.some((e) => /^\[ENT[ÊE]TE CASS[ÉE]\]/i.test(String(e)));
+      st.hasSyntaxError = st.recentEvents.some(
+        (e) => /^\[(?:SYNTAXE|TRUNC)\]/i.test(String(e))
+      );
+      st.hasHeaderError = st.recentEvents.some(
+        (e) => /^\[ENT[ÊE]TE CASS[ÉE]\]/i.test(String(e))
+      );
     }
   }
 
   /** Déclenche la restauration .prev, le verrouillage ou le reset. */
   triggerEntryAction(msgType, subject) {
     if (typeof this.sendBgMessage !== "function" || !subject) return;
-    const isFileArg = msgType === "RESTORE_FILE_PREV" || msgType === "TOGGLE_FILE_LOCK";
-    const payload = isFileArg ? { type: msgType, file: subject } : { type: msgType, subject };
+    const isFileArg = msgType === "RESTORE_FILE_PREV"
+      || msgType === "TOGGLE_FILE_LOCK";
+    const payload = isFileArg
+      ? { type: msgType, file: subject }
+      : { type: msgType, subject };
     this.sendBgMessage(payload, (res) => {
-      const st = typeof this.getStateFn === "function" ? this.getStateFn() : null;
+      const st = typeof this.getStateFn === "function"
+        ? this.getStateFn()
+        : null;
       this.applyStateFromResponse(st, msgType, res);
       if (msgType === "RESTORE_FILE_PREV" && res?.ok) this.closeDiffModal();
       this.refresh(st);
@@ -142,7 +161,9 @@ class EventHistoryPanelManager {
         )
       );
     }
-    const canTest = !isBad && typeof this.onRunFileTest === "function" && /\.(?:py|js)$/i.test(subj);
+    const canTest = !isBad
+      && typeof this.onRunFileTest === "function"
+      && /\.(?:py|js)$/i.test(subj);
     if (canTest) {
       btnBox.appendChild(
         this.makeRowActionBtn(
@@ -162,7 +183,9 @@ class EventHistoryPanelManager {
       ),
       this.makeRowActionBtn(
         isLocked ? "🔓" : "🔒",
-        isLocked ? "Déverrouiller et appliquer .staged" : "Verrouiller manuellement (.staged)",
+        isLocked
+          ? "Déverrouiller et appliquer .staged"
+          : "Verrouiller manuellement (.staged)",
         () => this.triggerEntryAction("TOGGLE_FILE_LOCK", subj)
       )
     );
@@ -170,14 +193,17 @@ class EventHistoryPanelManager {
   }
   /** Construit une ligne de statut horodatée avec diff et cadenas. */
   buildEventRow(
-    ev, prevSet = new Set(), lockSet = new Set(), stagedSet = new Set(), timestamps = {}
+    ev, prevSet = new Set(), lockSet = new Set(),
+    stagedSet = new Set(), timestamps = {}
   ) {
     const isBad = this.isNonFunctionalStatus(ev);
     const subj = this.extractEventSubject(ev);
     const hasPrev = prevSet.has(subj);
     const isLocked = lockSet.has(subj);
     const isStaged = stagedSet.has(subj);
-    const hasTs = timestamps && typeof timestamps[subj] === "string" && timestamps[subj];
+    const hasTs = timestamps
+      && typeof timestamps[subj] === "string"
+      && timestamps[subj];
     const tsPrefix = hasTs ? `${timestamps[subj]} ` : "";
     const row = document.createElement("div");
     row.className = "gmc-git-item-row gmc-event-row";
@@ -213,7 +239,9 @@ class EventHistoryPanelManager {
       const badge = fmt ? fmt(proj) : ` [${proj || "."}]`;
       this.headerEl.textContent = `📋 Suivi d'assemblage${badge} (max 10)`;
     }
-    while (this.listEl.firstChild) this.listEl.removeChild(this.listEl.firstChild);
+    while (this.listEl.firstChild) {
+      this.listEl.removeChild(this.listEl.firstChild);
+    }
     if (items.length === 0) {
       const empty = document.createElement("div");
       empty.className = "gmc-git-item-row";
@@ -238,13 +266,22 @@ class EventHistoryPanelManager {
     if (!this.panelEl || !this.listEl) return;
     const proj = String(watcherState?.activeProject || "").trim();
     const items = this.getLatestByFile(watcherState);
-    const prevArr = Array.isArray(watcherState?.prevFiles) ? watcherState.prevFiles : [];
-    const lockArr = Array.isArray(watcherState?.lockedFiles) ? watcherState.lockedFiles : [];
-    const stagedArr = Array.isArray(watcherState?.stagedFiles) ? watcherState.stagedFiles : [];
-    const timestamps = watcherState?.eventTimestamps && typeof watcherState.eventTimestamps === "object"
+    const prevArr = Array.isArray(watcherState?.prevFiles)
+      ? watcherState.prevFiles
+      : [];
+    const lockArr = Array.isArray(watcherState?.lockedFiles)
+      ? watcherState.lockedFiles
+      : [];
+    const stagedArr = Array.isArray(watcherState?.stagedFiles)
+      ? watcherState.stagedFiles
+      : [];
+    const timestamps = watcherState?.eventTimestamps
+      && typeof watcherState.eventTimestamps === "object"
       ? watcherState.eventTimestamps
       : {};
-    const sig = JSON.stringify([proj, items, prevArr, lockArr, stagedArr, timestamps]);
+    const sig = JSON.stringify([
+      proj, items, prevArr, lockArr, stagedArr, timestamps
+    ]);
     if (this.lastRenderSig === sig && this.listEl.children.length > 0) return;
     this.lastRenderSig = sig;
     const sets = {
@@ -259,14 +296,18 @@ class EventHistoryPanelManager {
 
   /** Transmet à l'IA les fichiers non fonctionnels sans fermer la popin. */
   sendNonFunctionalToAi(watcherState) {
-    const broken = this.extractNonFunctionalStatuses(this.getLatestByFile(watcherState));
+    const broken = this.extractNonFunctionalStatuses(
+      this.getLatestByFile(watcherState)
+    );
     if (broken.length === 0) return;
     if (typeof this.onBeforeSend === "function") this.onBeforeSend(broken);
     /** Construit et insère le prompt récapitulatif des fichiers KO. */
     const dispatchPrompt = (syntaxErr) => {
       const diffHelper = window.GmcEventHistoryDiffUiHelper;
       const prompt = diffHelper
-        ? diffHelper.buildBrokenFilesPrompt(broken, syntaxErr, (e) => this.extractEventSubject(e))
+        ? diffHelper.buildBrokenFilesPrompt(
+          broken, syntaxErr, (e) => this.extractEventSubject(e)
+        )
         : broken.join("\n");
       this.budget?.recordPayload?.(prompt);
       this.chat?.insertPrompt?.(prompt, { minDelayMs: 650, maxWaitMs: 5500 });
@@ -282,9 +323,14 @@ class EventHistoryPanelManager {
 
   /** Ouvre ou ferme la fenêtre déplaçable des derniers statuts. */
   toggle(getWatcherState) {
-    if (this.panelEl) { this.close(); return; }
+    if (this.panelEl) {
+      this.close();
+      return;
+    }
     this.lastRenderSig = "";
-    this.getStateFn = typeof getWatcherState === "function" ? getWatcherState : null;
+    this.getStateFn = typeof getWatcherState === "function"
+      ? getWatcherState
+      : null;
     const panel = document.createElement("div");
     panel.className = "gmc-git-panel gmc-event-history-panel";
     const header = document.createElement("div");
@@ -295,7 +341,9 @@ class EventHistoryPanelManager {
     actions.className = "gmc-git-panel-actions";
     const sendBtn = this.makeRowActionBtn(
       "", "Transmettre les fichiers KO ou > 250 lignes à l'IA",
-      () => this.sendNonFunctionalToAi(this.getStateFn ? this.getStateFn() : null)
+      () => this.sendNonFunctionalToAi(
+        this.getStateFn ? this.getStateFn() : null
+      )
     );
     sendBtn.className = "gmc-git-btn-verify";
     const closeBtn = this.makeRowActionBtn("Fermer", "", () => this.close());

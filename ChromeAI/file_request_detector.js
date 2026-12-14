@@ -8,8 +8,11 @@
 class FileRequestDetectorManager {
   /** Initialise le détecteur avec l'injecteur de chat et le pont. */
   constructor(
-    chatInjector, sendBgMessage, tokenBudget = null,
-    getActiveProjectFn = null, onSwitchProjectFn = null
+    chatInjector,
+    sendBgMessage,
+    tokenBudget = null,
+    getActiveProjectFn = null,
+    onSwitchProjectFn = null
   ) {
     this.chat = chatInjector;
     this.sendBgMessage = sendBgMessage;
@@ -27,10 +30,17 @@ class FileRequestDetectorManager {
     this.suppressedSignature = "";
     this.barEl = null;
     this.LEAF_TURN_SEL = [
-      "[data-aim-turn]", "model-response", ".ds-markdown", ".ds-message", ".pWvJNd"
+      "[data-aim-turn]",
+      "model-response",
+      ".ds-markdown",
+      ".ds-message",
+      ".pWvJNd"
     ].join(", ");
     this.OUTER_TURN_SEL = [
-      ".mZJni", '[data-scope-id="turn"]', "[data-turn-id]", "message-content"
+      ".mZJni",
+      '[data-scope-id="turn"]',
+      "[data-turn-id]",
+      "message-content"
     ].join(", ");
   }
 
@@ -61,13 +71,17 @@ class FileRequestDetectorManager {
     const isOwn = (el) => Boolean(el.closest?.(ownSel));
     /** Sélectionne le dernier tour feuille contenant des candidats ou du texte. */
     const pickBest = (sel) => {
-      const all = Array.from(document.querySelectorAll(sel)).filter((el) => !isOwn(el));
+      const all = Array.from(document.querySelectorAll(sel)).filter(
+        (el) => !isOwn(el)
+      );
       const leaves = all.filter(
         (el) => !all.some((other) => other !== el && el.contains?.(other))
       );
       const ordered = [...leaves].reverse();
       for (const el of ordered) {
-        if (this.isTurnVisible(el) && this.extractCandidatePaths(el).length > 0) return el;
+        if (this.isTurnVisible(el) && this.extractCandidatePaths(el).length > 0) {
+          return el;
+        }
       }
       for (const el of ordered) {
         const len = String(el.textContent || "").trim().length;
@@ -109,28 +123,36 @@ class FileRequestDetectorManager {
       return window.GmcBlockAckHelper.writeClipboardSafe(content);
     }
     if (typeof navigator !== "undefined" && navigator.clipboard?.writeText) {
-      try { await navigator.clipboard.writeText(content); return true; } catch (_e) {}
+      try {
+        await navigator.clipboard.writeText(content);
+        return true;
+      } catch (_e) {}
     }
     return false;
   }
 
   /** Dépose les fichiers résolus dans le compositeur sans envoi. */
   attachResolvedBundle(paths, includeTests, attachBtn) {
-    const canDrop = this.chat?.dropFile || this.chat?.attacher?.dropFileVerified;
+    const canDrop = this.chat?.dropFile
+      || this.chat?.attacher?.dropFileVerified;
     if (!this.sendBgMessage || !canDrop) return;
     const origLabel = attachBtn.textContent;
     attachBtn.disabled = true;
     attachBtn.textContent = "⏳ Préparation...";
     const msg = {
-      type: "RESOLVE_REQUESTED_FILES", paths,
-      includeTests: Boolean(includeTests), project: this.getActiveProject()
+      type: "RESOLVE_REQUESTED_FILES",
+      paths,
+      includeTests: Boolean(includeTests),
+      project: this.getActiveProject()
     };
     this.sendBgMessage(msg, async (res) => {
       attachBtn.disabled = false;
       if (!res?.ok || !res.content) {
         const reason = String(res?.error || "").trim();
         attachBtn.textContent = reason ? `❌ ${reason}` : "❌ Introuvable";
-        setTimeout(() => { attachBtn.textContent = origLabel; }, 2500);
+        setTimeout(() => {
+          attachBtn.textContent = origLabel;
+        }, 2500);
         return;
       }
       const fname = res.filename || "requested_files.txt";
@@ -140,13 +162,18 @@ class FileRequestDetectorManager {
       if (!attached) {
         const copied = await this.copyFallbackToClipboard(res.content);
         attachBtn.textContent = copied
-          ? "⚠️ Copié (Ctrl+V pour coller)" : "❌ Échec dépôt pièce jointe";
-        setTimeout(() => { attachBtn.textContent = origLabel; }, 3500);
+          ? "⚠️ Copié (Ctrl+V pour coller)"
+          : "❌ Échec dépôt pièce jointe";
+        setTimeout(() => {
+          attachBtn.textContent = origLabel;
+        }, 3500);
         return;
       }
       this.budget?.recordManualAttachment?.(fname, res.content.length);
       attachBtn.textContent = `✅ ${res.file_count} fichier(s) déposé(s)`;
-      setTimeout(() => { attachBtn.textContent = origLabel; }, 2200);
+      setTimeout(() => {
+        attachBtn.textContent = origLabel;
+      }, 2200);
     });
   }
   /** Crée le libellé à case à cocher pour inclure les tests liés. */
@@ -159,7 +186,8 @@ class FileRequestDetectorManager {
     cb.checked = false;
     cb.addEventListener("change", onToggleFn);
     lbl.appendChild(cb);
-    lbl.appendChild(document.createTextNode(` Inclure les tests liés (${relatedTests.length})`));
+    const txt = ` Inclure les tests liés (${relatedTests.length})`;
+    lbl.appendChild(document.createTextNode(txt));
     return { lbl, cb };
   }
 
@@ -195,12 +223,18 @@ class FileRequestDetectorManager {
   /** Formate la liste explicite des noms de fichiers identifiés. */
   formatFoundSummary(foundPaths, missingPaths = []) {
     const shortNames = foundPaths.map((p) => String(p).split("/").at(-1) || p);
-    const missTxt = missingPaths.length > 0 ? ` • ${missingPaths.length} introuvable(s)` : "";
+    const missTxt = missingPaths.length > 0
+      ? ` • ${missingPaths.length} introuvable(s)`
+      : "";
     return `📄 ${shortNames.join(", ")}${missTxt}`;
   }
   /** Construit et insère la barre compacte en pied de bulle IA. */
   renderActionBar(
-    turnEl, foundPaths, relatedTests, missingPaths = [], suggestedProject = ""
+    turnEl,
+    foundPaths,
+    relatedTests,
+    missingPaths = [],
+    suggestedProject = ""
   ) {
     this.clearBar(false);
     if (!turnEl || foundPaths.length === 0) return;
@@ -209,14 +243,20 @@ class FileRequestDetectorManager {
     const info = document.createElement("span");
     info.className = "gmc-file-req-info";
     info.textContent = this.formatFoundSummary(foundPaths, missingPaths);
-    const extraMissing = missingPaths.length > 0 ? ["--- Introuvables ---", ...missingPaths] : [];
+    const extraMissing = missingPaths.length > 0
+      ? ["--- Introuvables ---", ...missingPaths]
+      : [];
     info.title = [...foundPaths, ...extraMissing].join("\n");
     bar.appendChild(info);
     let testCb = null;
-    const attachBtn = this.createAttachButton(foundPaths, () => Boolean(testCb?.checked));
+    const attachBtn = this.createAttachButton(
+      foundPaths,
+      () => Boolean(testCb?.checked)
+    );
     /** Actualise le libellé du bouton selon l'inclusion des tests. */
     const syncLabel = () => {
-      const total = foundPaths.length + (testCb?.checked ? relatedTests.length : 0);
+      const extraCount = testCb?.checked ? relatedTests.length : 0;
+      const total = foundPaths.length + extraCount;
       attachBtn.textContent = `📎 Joindre ${total} fichier(s)`;
     };
     if (relatedTests.length > 0) {
@@ -228,7 +268,10 @@ class FileRequestDetectorManager {
     bar.appendChild(attachBtn);
     const cleanSuggested = String(suggestedProject || "").trim();
     const curProj = String(this.getActiveProject() || "").trim().toLowerCase();
-    if (cleanSuggested && cleanSuggested.toLowerCase() !== curProj && this.onSwitchProject) {
+    const canSwitch = cleanSuggested
+      && cleanSuggested.toLowerCase() !== curProj
+      && this.onSwitchProject;
+    if (canSwitch) {
       bar.appendChild(this.createSwitchProjectButton(cleanSuggested));
     }
     turnEl.appendChild(bar);
@@ -238,21 +281,32 @@ class FileRequestDetectorManager {
   /** Interroge le watcher pour résoudre les chemins candidats détectés. */
   _resolveAndRenderTurn(turnEl, candidates, proj, sig) {
     const msg = {
-      type: "RESOLVE_REQUESTED_FILES", paths: candidates,
-      includeTests: false, project: proj
+      type: "RESOLVE_REQUESTED_FILES",
+      paths: candidates,
+      includeTests: false,
+      project: proj
     };
     this.sendBgMessage(msg, (res) => {
       if (this.suppressedSignature === sig) return;
-      const hasFound = res?.ok && Array.isArray(res.found_paths) && res.found_paths.length > 0;
+      const hasFound = res?.ok
+        && Array.isArray(res.found_paths)
+        && res.found_paths.length > 0;
       if (!hasFound) {
         this.lastSignature = "";
         this.clearBar(false);
         return;
       }
+      const relTests = Array.isArray(res.related_test_paths)
+        ? res.related_test_paths
+        : [];
+      const missPaths = Array.isArray(res.missing_paths)
+        ? res.missing_paths
+        : [];
       this.renderActionBar(
-        turnEl, res.found_paths,
-        Array.isArray(res.related_test_paths) ? res.related_test_paths : [],
-        Array.isArray(res.missing_paths) ? res.missing_paths : [],
+        turnEl,
+        res.found_paths,
+        relTests,
+        missPaths,
         res.suggested_project || ""
       );
     });
@@ -260,7 +314,10 @@ class FileRequestDetectorManager {
 
   /** Analyse la dernière bulle IA et affiche la barre si fichiers trouvés. */
   scanLastTurn(watcherRunning = true) {
-    if (!watcherRunning || !this.sendBgMessage) { this.clearBar(false); return; }
+    if (!watcherRunning || !this.sendBgMessage) {
+      this.clearBar(false);
+      return;
+    }
     const turnEl = this.findLastAssistantTurn();
     const candidates = this.extractCandidatePaths(turnEl);
     if (candidates.length === 0) {
@@ -269,11 +326,16 @@ class FileRequestDetectorManager {
       return;
     }
     const proj = String(this.getActiveProject() || "").trim();
-    const sig = `${proj}|${String(turnEl?.textContent || "").length}|${candidates.join(",")}`;
+    const textLen = String(turnEl?.textContent || "").length;
+    const sig = `${proj}|${textLen}|${candidates.join(",")}`;
     const barAlive = Boolean(
-      this.barEl && this.barEl.isConnected !== false && turnEl?.contains?.(this.barEl)
+      this.barEl
+      && this.barEl.isConnected !== false
+      && turnEl?.contains?.(this.barEl)
     );
-    if (sig === this.suppressedSignature || (sig === this.lastSignature && barAlive)) return;
+    if (sig === this.suppressedSignature || (sig === this.lastSignature && barAlive)) {
+      return;
+    }
     this.suppressedSignature = "";
     this.lastSignature = sig;
     this._resolveAndRenderTurn(turnEl, candidates, proj, sig);
