@@ -49,7 +49,6 @@ class TestSyntaxCheckerAndIntegration(unittest.TestCase):
                 assert err_js is not None
                 self.assertEqual(err_js["line"], 2)
                 self.assertIn("SyntaxError", str(err_js["message"]))
-
             with patch.object(SyntaxChecker, "_find_node", return_value=None):
                 err_fast = SyntaxChecker.check_file(str(bad_js), "bad.js")
                 self.assertIsNotNone(err_fast)
@@ -64,6 +63,7 @@ class TestSyntaxCheckerAndIntegration(unittest.TestCase):
             self.assertTrue(SyntaxChecker._is_nodeenv_wrapper("C:/git/tools/.venv/Scripts/node.exe"))
             self.assertFalse(SyntaxChecker._is_nodeenv_wrapper("C:/Program Files/nodejs/node.exe"))
             self.assertTrue(any_process_running([]))
+
     def test_assembler_and_http_endpoint_report_and_clear_syntax_error(self) -> None:
         with tempfile.TemporaryDirectory() as tmp_dir:
             cfg = WatcherConfig(config_path="missing.ini")
@@ -92,7 +92,6 @@ class TestSyntaxCheckerAndIntegration(unittest.TestCase):
             data = json.loads(handler.wfile.getvalue().decode("utf-8"))
             self.assertTrue(data["ok"])
             self.assertEqual(data["syntax_error"]["file"], "app/broken.py")
-
             asm.process_text("=== FILE: app/broken.py ===\ndef ok():\n    return 1\n")
             self.assertEqual(asm.last_event, "[OK] app/broken.py")
             self.assertIsNone(asm.last_syntax_error)
@@ -118,6 +117,14 @@ class TestSyntaxCheckerAndIntegration(unittest.TestCase):
             self.assertTrue(asm.last_event.startswith("[TAILLE] app/over_255.py"))
             self.assertIn("255 lignes > 250", asm.last_event)
             self.assertIn("méthode de comptage", asm.last_event)
+
+            commented_body = "\n".join(["# commentaire"] * 220 + ["z = 1"])
+            asm.process_text(f"=== FILE: app/commented.py ===\n{commented_body}\n")
+            self.assertEqual(asm.last_event, "[OK] app/commented.py")
+
+            test_body = "\n".join(f"t_{i} = {i}" for i in range(360))
+            asm.process_text(f"=== FILE: app/tests/test_big.py ===\n{test_body}\n")
+            self.assertIn("360 lignes >= 350/450", asm.last_event or "")
 
 
 if __name__ == "__main__":
