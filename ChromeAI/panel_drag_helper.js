@@ -42,7 +42,6 @@ class PanelDragHelper {
       top: Math.min(maxTop, Math.max(8, Math.round(top)))
     };
   }
-
   /** Détecte le bord ou coin survolé ('n','s','e','w','ne','nw','se','sw'). */
   static detectResizeEdge(rect, clientX, clientY) {
     if (!rect || rect.width <= 0 || rect.height <= 0) return "";
@@ -70,6 +69,7 @@ class PanelDragHelper {
     if (edge === "ne" || edge === "sw") return "nesw-resize";
     return "";
   }
+
   /** Calcule le nouveau rectangle borné en gardant le bord opposé fixe. */
   static computeResizedRect(startRect, edge, dx, dy) {
     const hasWin = typeof window !== "undefined";
@@ -105,7 +105,6 @@ class PanelDragHelper {
       height: Math.round(bottom - top)
     };
   }
-
   /** Applique le positionnement absolu explicite (sans transform). */
   static applyExplicitFrame(panel, left, top, width = null, height = null) {
     panel.style.transform = "none";
@@ -175,7 +174,6 @@ class PanelDragHelper {
     document.addEventListener?.("mousemove", onMove);
     document.addEventListener?.("mouseup", onUp);
   }
-
   /** Démarre le déplacement fluide à la souris sans transform CSS. */
   static beginPanelDrag(panel, storageKey, downEv) {
     if (typeof panel.getBoundingClientRect !== "function") return;
@@ -251,6 +249,19 @@ class PanelDragHelper {
       );
       PanelDragHelper.applyExplicitFrame(panel, clamped.left, clamped.top);
       PanelDragHelper.positions.set(storageKey, clamped);
+    }
+    if (typeof window !== "undefined" && !panel._gmcResizeBound) {
+      panel._gmcResizeBound = true;
+      window.addEventListener?.("resize", () => {
+        if (!panel.isConnected || !panel.style.left) return;
+        const r = panel.getBoundingClientRect?.();
+        if (!r || r.width <= 0) return;
+        const clamped = PanelDragHelper.clampPosition(
+          r.left, r.top, r.width, r.height
+        );
+        PanelDragHelper.applyExplicitFrame(panel, clamped.left, clamped.top);
+        PanelDragHelper.positions.set(storageKey, clamped);
+      });
     }
     PanelDragHelper.attachCornerZone(panel, storageKey);
     panel.addEventListener?.("mousemove", (ev) => {

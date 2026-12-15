@@ -1,5 +1,32 @@
 # Journal des réorientations et écarts de l'IA
 
+## 2026-12-15 07:10 (durée : 31 min)
+- IA : Gemini | Web
+- Projet : tools/ChromeAI
+- Échanges : 17
+- Tokens : ~285k
+- Tests : ko (1/174 KO [1/66 JS ChromeAI]) -> ok (175/175 OK [Python, 66/66 JS Node, E2E Chromium])
+- Accompli : Alignement du test unitaire du panneau TODO sur l'isolation par onglet et stabilisation des scénarios E2E multi-onglets et épinglage projet (175/175 tests au vert).
+- RAF session : aucun
+- Écarts :
+  - [dérive / oubli de contexte] (x1) Omission du préfixe racine du projet dans les balises d'en-tête de fichier lors de la première écriture.
+  - [défaut produit] (x2) Sélecteurs DOM de test et synchronisation multi-onglets E2E erronés avant stabilisation complète des assertions.
+
+
+## 2026-12-14 22:28 (durée : 11 min)
+- IA : Gemini | Web
+- Projet : tools/ChromeAI
+- Échanges : 17
+- Tokens : ~275k
+- Tests : nc -> ko (1/174 tests KO [1/66 JS ChromeAI], 32 erreurs qualité)
+- Accompli : Ajout du scénario E2E de résilience session, déduplication de la file d'attente interactive, bornage resize et ajustements UI/projet actif.
+- RAF session : Corriger l'échec unitaire sur l'affichage du bouton TODO lors d'un changement d'état de projet (1/66 KO) et résorber les 32 erreurs qualité (dont 14 fichiers > 250 lignes).
+- Écarts :
+  - [dérive / oubli de contexte] (x3) Omission répétée du préfixe racine du projet dans les balises d'en-tête de fichiers malgré les rejets du watcher.
+  - [bloc trop long] (x1) Émission d'un bloc partiel ayant écrasé un fichier existant et dépassement du seuil de 250 lignes sur un module modifié.
+  - [défaut produit] (x2) Régression introduite sur le masquage dynamique du bouton TODO lors d'un changement d'état de projet (1/66 tests JS KO) et suppression initiale d'assertions de test restaurées ensuite.
+
+
 ## 2026-12-14 21:14 (durée : 69 min)
 - IA : Google AI | Web
 - Projet : tools

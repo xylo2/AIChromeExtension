@@ -18,7 +18,7 @@ Gabarit d'une session :
 - IA : <service> | <Web ou CLI> | <version>
 - Projet : <projet>
 - Échanges : <nombre>
-- Tokens : <volume>
+- Tokens : <volume estimé>
 - Tests : <ok|ko|nc> -> <ok|ko|nc>
 - Accompli : <2 lignes max>
 - RAF session : <reste sur la session ou aucun>

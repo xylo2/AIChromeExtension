@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 Utilisateur_A
 // Lancer avec : node --test tools/ChromeAI/tests/extension_composer_attacher.test.js
 
 const test = require("node:test");
@@ -103,7 +105,7 @@ test("ComposerQuickButtonsManager affiche l'indicateur de tokens près du micro 
   mgr.mount();
   assert.equal(composerBox.classList.contains("gmc-composer-budget-red"), true);
 });
-test("ChatInjector protège la saisie utilisateur via file d'attente interactive, bloque micro/+ et gère les pièces jointes", () => {
+test("ChatInjector protège la saisie utilisateur via file d'attente dédupliquée, bloque micro/+ et gère les pièces jointes", () => {
   const captureListeners = {};
   const scheduledTimers = [];
   const intervals = [];
@@ -167,10 +169,18 @@ test("ChatInjector protège la saisie utilisateur via file d'attente interactive
   const sendBtn = { tagName: "BUTTON", className: "send-btn", isConnected: true, disabled: false, textContent: "Envoyer", getAttribute: () => "Envoyer", getBoundingClientRect: () => ({ width: 32, height: 32 }), click() { sentPayloads.push(draftArea.value); draftArea.value = ""; } };
   injector.findChatInputElement = () => draftArea; injector.findSubmitButton = () => sendBtn; scheduledTimers.length = 0;
   assert.equal(injector.insertPrompt("Rapport automatique à l'IA", { minDelayMs: 0, maxWaitMs: 1000 }), true);
-  assert.equal(draftArea.value, "Mon brouillon en cours d'écriture");
+  assert.equal(injector.insertPrompt("Rapport automatique à l'IA", { minDelayMs: 0, maxWaitMs: 1000 }), true);
   assert.equal(injector.promptQueue.queue.length, 1);
+  assert.equal(draftArea.value, "Mon brouillon en cours d'écriture");
   bodyChildren.at(0).children.at(2).listeners.click({ stopPropagation() {} });
   assert.equal(draftArea.value, "Mon brouillon en cours d'écriture\n\nRapport automatique à l'IA");
+  draftArea.value = "Autre brouillon";
+  for (let i = 1; i <= 3; i += 1) {
+    injector.insertPrompt(`Erreur de syntaxe détectée dans mod_${i}.py`, { minDelayMs: 0, maxWaitMs: 1000 });
+  }
+  assert.equal(injector.promptQueue.queue.length, 1);
+  assert.ok(bodyChildren.at(0).children.at(0).textContent.includes("1 message en attente"));
+  injector.promptQueue.clearQueue();
   draftArea.value = "";
   for (const fn of captureListeners.keydown || []) fn({ type: "keydown", isTrusted: true, target: draftArea });
   assert.equal(injector.insertPrompt("Continue", { minDelayMs: 0, maxWaitMs: 1000 }), true);
@@ -179,6 +189,7 @@ test("ChatInjector protège la saisie utilisateur via file d'attente interactive
   scheduledTimers.at(-1).fn();
   assert.deepEqual(sentPayloads, ["Continue"]);
 });
+
 test("ChatInjector et ChatFileAttacher excluent les champs de l'historique et bloquent les boutons d'édition d'ancien prompt", () => {
   const captureListeners = {};
   const timers = [];

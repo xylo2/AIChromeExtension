@@ -183,18 +183,23 @@ class ContentRuntimeHandlersHelper {
       const prev = cfg.getWatcherState();
       const wasOff = !prev?.running;
       const pinned = cfg.readTabProject();
+      const domSel = String(cfg.els?.projectSelect?.value || "").trim();
+      const effectivePinned = pinned !== null ? pinned : (domSel || null);
       const incProj = String(incoming.activeProject || "").trim();
-      if (pinned !== null && incProj !== pinned) {
+      if (effectivePinned !== null && incProj !== effectivePinned) {
+        if (pinned === null && effectivePinned) {
+          cfg.writeTabProject(effectivePinned);
+        }
         const merged = ContentRuntimeHandlersHelper.mergePinnedProjectState(
-          prev, incoming, pinned
+          prev, incoming, effectivePinned
         );
         cfg.setWatcherState(merged);
         ContentRuntimeHandlersHelper.scanIfNeeded(cfg, wasOff);
         cfg.getRefreshState?.()?.();
         return;
       }
-      if (pinned === null && typeof incoming.activeProject === "string") {
-        cfg.writeTabProject(incoming.activeProject);
+      if (pinned === null && typeof incoming.activeProject === "string" && incProj) {
+        cfg.writeTabProject(incProj);
       }
       cfg.setWatcherState(incoming);
       ContentRuntimeHandlersHelper.scanIfNeeded(cfg, wasOff);

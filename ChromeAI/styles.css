@@ -13,13 +13,21 @@
   border: 1px solid rgba(71, 85, 105, 0.65);
   box-shadow: 0 8px 24px rgba(0, 0, 0, 0.36);
   backdrop-filter: blur(8px);
+  width: fit-content;
   max-width: calc(100vw - 32px);
+  box-sizing: border-box;
   font-family: 'Google Sans', Roboto, Arial, sans-serif;
   pointer-events: auto;
 }
 
-.gmc-floating-bar.gmc-offline-bar { padding: 4px 6px; gap: 0; border-radius: 999px; }
-.gmc-floating-row { display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: 5px; }
+.gmc-floating-bar.gmc-offline-bar {
+  padding: 4px 6px;
+  gap: 0;
+  border-radius: 999px;
+  align-items: center;
+}
+.gmc-floating-bar.gmc-offline-bar .gmc-global-status-pill { margin-right: 0; }
+.gmc-floating-row { display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: 5px; max-width: 100%; }
 .gmc-floating-row:empty { display: none !important; }
 .gmc-floating-row-actions, .gmc-floating-row-dom { padding-top: 5px; border-top: 1px solid rgba(71, 85, 105, 0.5); }
 .gmc-global-status-pill { margin-right: auto; }
@@ -169,7 +177,6 @@ pre.gmc-collapsed-code, code.gmc-collapsed-code, .gmc-spilled-hidden, .gmc-colla
   display: flex; flex-direction: column; gap: 4px; padding: 10px 14px;
   overflow-y: auto; flex: 1 1 auto;
 }
-
 .gmc-git-item-row {
   display: flex; align-items: center; gap: 8px; padding: 6px 8px;
   border-radius: 6px; background: #1e293b; border: 1px solid #334155; color: #f1f5f9;

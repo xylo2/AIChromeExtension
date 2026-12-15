@@ -47,6 +47,7 @@ class PromptQueueHelper {
     }
     return true;
   }
+
   /** Écoute les frappes clavier et saisies dans les champs du chat. */
   bindTypingTracker() {
     if (typeof document?.addEventListener !== "function") return;
@@ -81,10 +82,29 @@ class PromptQueueHelper {
     return (Date.now() - this.lastUserTypingAt) < this.TYPING_COOLDOWN_MS;
   }
 
-  /** Ajoute un envoi automatique en file et affiche la pastille. */
+  /** Calcule une clé de déduplication pour éviter les doublons en file. */
+  computeEntryKey(entry) {
+    const raw = String(entry?.promptText || "").trim();
+    if (!raw) return "";
+    if (/^Erreur de syntaxe détectée/i.test(raw)) return "auto_fix_syntax";
+    if (/^Troncature IA bloquée/i.test(raw)) return "auto_fix_trunc";
+    if (raw === "Continue" || raw.startsWith("Continue (et pour")) return "cycle_continue";
+    const attach = String(entry?.attachment?.filename || "").trim();
+    return `${attach}::${raw.slice(0, 120)}`;
+  }
+
+  /** Ajoute un envoi automatique en file (dédupliqué) et affiche la pastille. */
   enqueue(entry) {
     if (!entry || !entry.promptText) return false;
-    this.queue.push(entry);
+    const key = this.computeEntryKey(entry);
+    const existingIdx = key
+      ? this.queue.findIndex((q) => this.computeEntryKey(q) === key)
+      : -1;
+    if (existingIdx >= 0) {
+      this.queue[existingIdx] = entry;
+    } else {
+      this.queue.push(entry);
+    }
     this.renderPill();
     this.startAutoReleasePoll();
     return true;
@@ -100,6 +120,7 @@ class PromptQueueHelper {
     this.pillEl?.remove();
     this.pillEl = null;
   }
+
   /** Surveille l'effacement du brouillon pour libérer la file. */
   startAutoReleasePoll() {
     if (this.freePollTimer || typeof setInterval !== "function") return;
@@ -149,6 +170,7 @@ class PromptQueueHelper {
     else this.renderPill();
     return true;
   }
+
   /** Positionne la pastille juste au-dessus du compositeur actif. */
   positionAboveComposer(pill) {
     const inputEl = this.resolveDraftInput();

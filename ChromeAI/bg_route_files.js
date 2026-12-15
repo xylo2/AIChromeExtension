@@ -67,6 +67,7 @@ class GmcBgRouteFiles {
     }
     return nativeTok;
   }
+
   /** Exécute une requête HTTP locale avec resynchronisation sur HTTP 401. */
   static async fetchWithTokenFallback(router, url, options, apiToken) {
     /** Envoie la requête HTTP munie du jeton fourni. */
@@ -132,7 +133,7 @@ class GmcBgRouteFiles {
         router.postJson(
           "/process-clipboard",
           { text: String(message.text || "") },
-          20000,
+          4500,
           "Assemblage direct KO."
         ),
       RESET_FILE_EVENT: () =>

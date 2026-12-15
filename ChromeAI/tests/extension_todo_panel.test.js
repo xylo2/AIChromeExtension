@@ -69,14 +69,13 @@ test("PanelDragHelper rend mobile, borne et redimensionne", () => {
   assert.equal(panel2.style.width, "540px");
   assert.equal(panel2.style.height, "340px");
 });
-
 test("content.js affiche .gmc-todo-btn et gère les onglets", () => {
   const createdNodes = [];
   const bodyChildren = [];
   const droppedFiles = [];
   const sentPrompts = [];
   const savedTodoMsgs = [];
-  let onMessageCb = null;
+  const sessionStore = new Map();
   const makeNode = (tag = "DIV") => {
     const node = {
       tagName: String(tag).toUpperCase(), className: "",
@@ -85,12 +84,8 @@ test("content.js affiche .gmc-todo-btn et gère les onglets", () => {
       dataset: {}, attrs: {}, children: [], listeners: {},
       parentElement: null,
       get firstChild() { return this.children.at(0) || null; },
-      removeChild(c) {
-        this.children = this.children.filter((x) => x !== c);
-      },
-      getBoundingClientRect: () => ({
-        left: 400, top: 200, width: 420, height: 220
-      }),
+      removeChild(c) { this.children = this.children.filter((x) => x !== c); },
+      getBoundingClientRect: () => ({ left: 400, top: 200, width: 420, height: 220 }),
       classList: {
         set: new Set(),
         add(c) { this.set.add(c); },
@@ -103,16 +98,8 @@ test("content.js affiche .gmc-todo-btn et gère les onglets", () => {
       querySelector: () => null,
       querySelectorAll: () => [],
       append(...items) { items.forEach((it) => this.appendChild(it)); },
-      appendChild(n) {
-        n.parentElement = this;
-        this.children.push(n);
-        return n;
-      },
-      insertBefore(n) {
-        n.parentElement = this;
-        this.children.push(n);
-        return n;
-      },
+      appendChild(n) { n.parentElement = this; this.children.push(n); return n; },
+      insertBefore(n) { n.parentElement = this; this.children.push(n); return n; },
       addEventListener(ev, fn) { this.listeners[ev] = fn; },
       remove() {
         const i = bodyChildren.indexOf(this);
@@ -124,6 +111,10 @@ test("content.js affiche .gmc-todo-btn et gère les onglets", () => {
   };
   const hostName = ["www", "google", "com"].join(".");
   const sandbox = {
+    sessionStorage: {
+      getItem: (k) => (sessionStore.has(k) ? sessionStore.get(k) : null),
+      setItem: (k, v) => sessionStore.set(k, String(v))
+    },
     window: {
       innerWidth: 1280, innerHeight: 800,
       location: { hostname: hostName, href: "https://" + hostName },
@@ -131,14 +122,9 @@ test("content.js affiche .gmc-todo-btn et gère les onglets", () => {
     },
     document: {
       hidden: false,
-      body: {
-        appendChild(n) { bodyChildren.push(n); },
-        querySelector: () => null,
-        querySelectorAll: () => []
-      },
+      body: { appendChild(n) { bodyChildren.push(n); }, querySelector: () => null, querySelectorAll: () => [] },
       createElement: makeNode, querySelector: () => null,
-      querySelectorAll: () => [], addEventListener() {},
-      removeEventListener() {}
+      querySelectorAll: () => [], addEventListener() {}, removeEventListener() {}
     },
     MutationObserver: class { observe() {} disconnect() {} },
     setTimeout: (fn) => { if (typeof fn === "function") fn(); return 1; },
@@ -147,10 +133,11 @@ test("content.js affiche .gmc-todo-btn et gère les onglets", () => {
     chrome: {
       runtime: {
         id: "ext-todo", lastError: null,
-        onMessage: { addListener(fn) { onMessageCb = fn; } },
+        onMessage: { addListener() {} },
         sendMessage(msg, cb) {
           if (msg?.type === "REFRESH_STATUS") {
-            cb?.({ running: true, activeProject: "ProjA", hasTodo: true });
+            const proj = msg.project ?? "ProjA";
+            cb?.({ running: true, activeProject: proj, hasTodo: proj !== "ProjSansTodo" });
           } else if (msg?.type === "LIST_WORKSPACE_PROJECTS") {
             cb?.({ ok: true, projects: ["ProjA", "ProjSansTodo"] });
           } else if (msg?.type === "GET_TODO_FILE") {
@@ -158,7 +145,8 @@ test("content.js affiche .gmc-todo-btn et gère les onglets", () => {
               { path: "TODO.md", label: "TODO.md" },
               { path: "docs/TODO_BUGS.md", label: "BUGS" }
             ];
-            cb?.({ ok: true, filename: "TODO.md", content: "- [ ] X\n", files });
+            const content = msg.file === "docs/TODO_BUGS.md" ? "- Bug 1\n" : "- X\n";
+            cb?.({ ok: true, filename: msg.file || "TODO.md", content, files });
           } else if (msg?.type === "SAVE_TODO_FILE") {
             savedTodoMsgs.push(msg);
             cb?.({ ok: true, filename: msg.file || "TODO.md" });
@@ -167,10 +155,7 @@ test("content.js affiche .gmc-todo-btn et gère les onglets", () => {
           }
         }
       },
-      storage: {
-        onChanged: { addListener() {} },
-        local: { get(_k, cb) { cb?.({}); }, set() {} }
-      }
+      storage: { onChanged: { addListener() {} }, local: { get(_k, cb) { cb?.({}); }, set() {} } }
     }
   };
   vm.createContext(sandbox);
@@ -199,8 +184,8 @@ test("content.js affiche .gmc-todo-btn et gère les onglets", () => {
     pickExcuse() { return ""; }
   };
   const mods = [
-    "panel_drag_helper.js", "todo_panel.js", "content_events.js",
-    "content_runtime_handlers.js", "content_bootstrap.js", "content.js"
+    "panel_drag_helper.js", "floating_bar_ui.js", "todo_panel.js",
+    "content_events.js", "content_runtime_handlers.js", "content_bootstrap.js", "content.js"
   ];
   for (const mod of mods) {
     vm.runInContext(fs.readFileSync(path.join(EXTENSION_DIR, mod), "utf-8"), sandbox);
@@ -211,9 +196,19 @@ test("content.js affiche .gmc-todo-btn et gère les onglets", () => {
   todoBtn.listeners.click({ preventDefault() {}, stopPropagation() {} });
   const popin = bodyChildren.find((n) => n.className.includes("gmc-todo-panel"));
   assert.ok(popin);
-  onMessageCb?.({
-    type: "WATCHER_STATE_CHANGED",
-    state: { running: true, activeProject: "ProjSansTodo", hasTodo: false }
-  });
+  const tabs = popin.children.at(1).children;
+  assert.equal(tabs.length, 2);
+  tabs.at(1).listeners.click({ stopPropagation() {} });
+  const editor = createdNodes.find((n) => n.tagName === "TEXTAREA");
+  assert.equal(editor.value, "- Bug 1\n");
+  editor.value = "- [x] Bug 1 résolu\n";
+  editor.listeners.input();
+  const actionsRow = popin.children.find((c) => c.className === "gmc-git-panel-actions");
+  actionsRow.children.at(0).listeners.click({ stopPropagation() {} });
+  assert.equal(savedTodoMsgs.at(-1)?.file, "docs/TODO_BUGS.md");
+  const projectSelect = createdNodes.find((n) => n.tagName === "SELECT");
+  projectSelect.value = "ProjSansTodo";
+  projectSelect.listeners.change();
   assert.equal(todoBtn.style.display, "none");
+  assert.equal(bodyChildren.some((n) => n.className.includes("gmc-todo-panel")), false);
 });
