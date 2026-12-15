@@ -66,14 +66,18 @@ class GitCommitUiHelper {
     return btn;
   }
 
-  /** Affiche un encadré d'erreur Git avec boutons copie et IA. */
+  /** Affiche un bandeau d'erreur Git en tête du conteneur avec copie et IA. */
   renderErrorBox(bar, titleText, fullErrorText, existingSnapshot = null) {
     this.preserveScroll(bar, () => {
       let box = bar.querySelector(".gmc-git-error-box");
       if (!box) {
         box = document.createElement("div");
         box.className = "gmc-git-error-box";
-        bar.appendChild(box);
+        if (typeof bar.insertBefore === "function" && bar.firstChild) {
+          bar.insertBefore(box, bar.firstChild);
+        } else {
+          bar.appendChild(box);
+        }
       }
       box.innerHTML = "";
       const topRow = document.createElement("div");
@@ -108,6 +112,7 @@ class GitCommitUiHelper {
       box.append(topRow, pre);
     }, existingSnapshot);
   }
+
   /** Envoie un message au service worker avec timeout et garde. */
   sendRuntimeSafe(payload, onDone, timeoutMs = 20000) {
     if (!chrome.runtime?.id) {
@@ -130,7 +135,7 @@ class GitCommitUiHelper {
     }, timeoutMs);
     try {
       chrome.runtime.sendMessage(payload, (res) => {
-        const err = chrome.runtime.lastError?.message;
+        const err = chrome.runtime?.lastError?.message;
         const fallback = res || { ok: false, error: "Vide." };
         finish(err ? { ok: false, error: err } : fallback);
       });
@@ -138,6 +143,7 @@ class GitCommitUiHelper {
       finish({ ok: false, error: err?.message || "Contexte invalidé (F5)." });
     }
   }
+
   /** Construit l'URL d'une nouvelle conversation vierge. */
   buildFreshChatUrl(currentHref) {
     const url = new URL(currentHref);
@@ -164,6 +170,7 @@ class GitCommitUiHelper {
       + `-${pad(dateObj.getDate())}`;
     return `${day} ${pad(dateObj.getHours())}:${pad(dateObj.getMinutes())}`;
   }
+
   /** Construit le prompt demandant la mise à jour du journal IA. */
   buildAiJournalPrompt() {
     const stamp = this.formatSessionTimestamp(new Date());

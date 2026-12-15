@@ -3,6 +3,14 @@
 
 /** Construction de la popin Git et scan des blocs journal/commit. */
 class GitScanUiHelper {
+  /** Résout le projet actif effectif de l'onglet. */
+  static resolveEffectiveProject(mgr) {
+    if (window.GmcGitCommitRunnerHelper) {
+      return window.GmcGitCommitRunnerHelper.resolveEffectiveProject(mgr);
+    }
+    return String(mgr?.activeProject || "").trim();
+  }
+
   /** Crée une ligne de case à cocher pour un fichier modifié. */
   static createEntryRow(list, entry) {
     const row = document.createElement("label");
@@ -22,27 +30,8 @@ class GitScanUiHelper {
     return cb;
   }
 
-  /** Construit et affiche la popin déplaçable des fichiers modifiés. */
-  static openPanel(mgr, entries, projectName = "") {
-    mgr.close();
-    mgr.armHostMicGuard(2500);
-    mgr.activeProject = String(projectName || "").trim();
-    const panel = document.createElement("div");
-    panel.className = "gmc-git-panel";
-    const evts = ["pointerdown", "mousedown", "click", "keydown", "keyup"];
-    for (const evtName of evts) {
-      panel.addEventListener(evtName, (e) => e.stopPropagation());
-    }
-    const header = document.createElement("div");
-    header.className = "gmc-git-panel-header";
-    const fmt = window.GmcPanelDragHelper?.formatProjectBadge;
-    const badge = fmt ? fmt(projectName) : ` [${mgr.activeProject || "."}]`;
-    header.textContent = `🔀 Fichiers modifiés${badge} (${entries.length})`;
-    const list = document.createElement("div");
-    list.className = "gmc-git-panel-list";
-    const checkboxes = entries.map(
-      (entry) => GitScanUiHelper.createEntryRow(list, entry)
-    );
+  /** Construit la barre d'actions de la popin des fichiers modifiés. */
+  static _buildPanelActions(mgr, checkboxes) {
     const actions = document.createElement("div");
     actions.className = "gmc-git-panel-actions";
     const closeBtn = document.createElement("button");
@@ -79,12 +68,36 @@ class GitScanUiHelper {
       mgr.submitSelection(checkboxes, commitBtn, allBtns, "commit");
     });
     actions.append(closeBtn, diffOnlyBtn, commitBtn);
+    return actions;
+  }
+
+  /** Construit et affiche la popin déplaçable des fichiers modifiés. */
+  static openPanel(mgr, entries, projectName = "") {
+    mgr.close();
+    mgr.armHostMicGuard(2500);
+    mgr.activeProject = String(projectName || "").trim();
+    const panel = document.createElement("div");
+    panel.className = "gmc-git-panel";
+    const evts = ["pointerdown", "mousedown", "click", "keydown", "keyup"];
+    for (const evtName of evts) {
+      panel.addEventListener(evtName, (e) => e.stopPropagation());
+    }
+    const header = document.createElement("div");
+    header.className = "gmc-git-panel-header";
+    const fmt = window.GmcPanelDragHelper?.formatProjectBadge;
+    const badge = fmt ? fmt(projectName) : ` [${mgr.activeProject || "."}]`;
+    header.textContent = `🔀 Fichiers modifiés${badge} (${entries.length})`;
+    const list = document.createElement("div");
+    list.className = "gmc-git-panel-list";
+    const checkboxes = entries.map(
+      (entry) => GitScanUiHelper.createEntryRow(list, entry)
+    );
+    const actions = GitScanUiHelper._buildPanelActions(mgr, checkboxes);
     panel.append(header, list, actions);
     document.body.appendChild(panel);
     window.GmcPanelDragHelper?.attach?.(panel, header, "git_panel");
     mgr.panelEl = panel;
   }
-
   /** Attache la barre d'actions sur un bloc JOURNAL_ENTRY. */
   static attachJournalBar(mgr, pre, rawCode) {
     const bar = document.createElement("div");
@@ -102,7 +115,11 @@ class GitScanUiHelper {
       e.preventDefault();
       e.stopPropagation();
       revalBtn.blur?.();
-      mgr.requestCommitMessageWithContext();
+      mgr.requestCommitMessageWithContext(
+        null,
+        null,
+        GitScanUiHelper.resolveEffectiveProject(mgr)
+      );
     });
     insertBtn.addEventListener("click", (e) => {
       e.preventDefault();
@@ -115,7 +132,7 @@ class GitScanUiHelper {
       insertBtn.textContent = "⏳ Insertion...";
       const payload = {
         type: "JOURNAL_ENTRY",
-        project: mgr.activeProject,
+        project: GitScanUiHelper.resolveEffectiveProject(mgr),
         entry: rawCode
       };
       mgr.uiHelper.sendRuntimeSafe(payload, (res) => {
@@ -157,63 +174,6 @@ class GitScanUiHelper {
       GitScanUiHelper.attachJournalBar(mgr, pre, rawCode);
     }
   }
-  /** Exécute le commit Git depuis un bloc COMMIT_MESSAGE. */
-  static async runCommitClick(mgr, pre, bar, btn) {
-    const msgText = mgr.extractCommitMessage(pre);
-    if (!msgText || !mgr.uiHelper) {
-      return;
-    }
-    const snap = mgr.uiHelper.captureScrollState(bar);
-    mgr.uiHelper.preserveScroll(bar, () => {
-      btn.disabled = true;
-      btn.textContent = "⏳ Commit en cours...";
-    }, snap);
-    try {
-      await navigator.clipboard.writeText(msgText);
-    } catch (_err) {
-      // Presse-papiers indisponible.
-    }
-    mgr.uiHelper.restoreScrollState(snap);
-    let files = mgr.lastValidatedFiles;
-    if (files.length === 0 && chrome.storage?.local?.get && chrome.runtime?.id) {
-      try {
-        const st = await chrome.storage.local.get("savedGitSelectedFiles");
-        files = st.savedGitSelectedFiles || [];
-      } catch (_err) {
-        files = [];
-      }
-    }
-    const msg = {
-      type: "GIT_COMMIT",
-      project: mgr.activeProject,
-      message: msgText,
-      files
-    };
-    mgr.uiHelper.sendRuntimeSafe(msg, (res) => {
-      if (res?.ok) {
-        mgr.lastValidatedFiles = [];
-        chrome.storage?.local?.remove?.("savedGitSelectedFiles")?.catch?.(() => {});
-        mgr.uiHelper.preserveScroll(bar, () => {
-          btn.textContent = "✅ Commit effectué";
-          btn.classList.add("state-pass");
-          bar.querySelector(".gmc-git-error-box")?.remove();
-          mgr.attachPostCommitButtons(bar);
-        }, snap);
-      } else {
-        mgr.uiHelper.preserveScroll(bar, () => {
-          btn.disabled = false;
-          btn.textContent = "❌ Échec git commit";
-          btn.classList.add("state-fail");
-        }, snap);
-        mgr.uiHelper.renderErrorBox(
-          bar,
-          "Détail de l'erreur git commit",
-          res?.error || "Erreur git commit inconnue.",
-          snap
-        );
-      }
-    }, 30000);
-  }
 
   /** Détecte les blocs COMMIT_MESSAGE et attache Commit/Push. */
   static scanCommitBlocks(mgr) {
@@ -242,7 +202,7 @@ class GitScanUiHelper {
         e.stopPropagation();
         e.stopImmediatePropagation?.();
         btn.blur?.();
-        GitScanUiHelper.runCommitClick(mgr, pre, bar, btn);
+        window.GmcGitCommitRunnerHelper?.runCommitClick(mgr, pre, bar, btn);
       });
       bar.appendChild(btn);
       pre.parentNode.insertBefore(bar, pre.nextSibling);

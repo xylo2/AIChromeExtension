@@ -26,7 +26,7 @@
         "token_budget_storage.js", "token_budget.js", "panel_resize_math.js", "panel_drag_helper.js",
         "prompt_templates.js", "composer_ui.js", "composer_buttons.js",
         "export_prompt_helper.js", "export_menu.js", "export_chunk_sender.js",
-        "git_push_ui_helper.js", "git_commit_ui.js", "git_scan_ui_helper.js",
+        "git_push_ui_helper.js", "git_commit_ui.js", "git_commit_runner.js", "git_scan_ui_helper.js",
         "git_panel.js", "event_history_diff_ui.js", "event_history_panel.js",
         "todo_panel.js", "test_panel.js", "test_args_menu.js",
         "test_actions_helper.js", "test_runner_launcher.js", "test_actions.js",

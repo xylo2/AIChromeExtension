@@ -3,7 +3,6 @@
 > **Règle impérative** : avant toute implémentation, soumettre **une seule micro-décision à la fois** (options nommées A, B, C… + option recommandée) à validation utilisateur.
 
 ## Priorité 3 — Bugs fonctionnels
-- [ ] **3.88 [STABILITÉ RÉINJECTION & GIT_COMMIT]** — Purger systématiquement les anciens écouteurs/intervalles à la réinjection ou au démarrage (clignotement `Modifications Git`), resynchroniser de force le projet actif avant `GIT_COMMIT` et afficher l'erreur `git commit` en bannière haute.
 - [ ] **3.76 [PERTE RAPPORT TESTS AU 1ER MESSAGE]** — Persister et restaurer le rapport de tests KO lors d'une redirection SPA initiale (`/search`).
 - [ ] **3.89 [JOURNAL IA]** — Adapter `watch_clipboard/clipboard_watcher/journal_api.py` (ainsi que `ChromeAI/git_scan_ui_helper.js` et `ChromeAI/prompts/git_verify.md`) au format actuel de `JOURNAL_REORIENTATIONS_IA.md`.
 - [ ] **3.86 [RETOUR VISUEL GIT]** — Désactiver le bouton et afficher un retour visuel immédiat (`⏳` / `✅` / `❌`) sur `🔄 Revalider la doc` et `💬 Message de commit`.

@@ -169,11 +169,27 @@ class ContentBootstrapHelper {
     let settleTimer = null;
     let statusTimer = null;
     let observer = null;
+    let disposed = false;
+    /** Écoute les notifications d'état diffusées par le service worker. */
+    const onRuntimeMsg = (msg) => {
+      if (disposed || !cfg.isAlive()) {
+        stopPrev();
+        return;
+      }
+      if (msg?.type === "WATCHER_STATE_CHANGED" && msg.state) {
+        cfg.eventsCtrl?.handleStateUpdate(msg.state);
+      }
+    };
     /** Nettoie l'instance active lorsque le runtime est invalidé. */
     const stopPrev = () => {
+      if (disposed) return;
+      disposed = true;
       if (window.__gmcStopPreviousInstance === stopPrev) {
         window.__gmcStopPreviousInstance = null;
       }
+      try {
+        chrome.runtime?.onMessage?.removeListener?.(onRuntimeMsg);
+      } catch (_err) {}
       clearInterval(statusTimer);
       cfg.chunkSender?.dispose();
       clearTimeout(scanTimer);
@@ -189,7 +205,7 @@ class ContentBootstrapHelper {
     cfg.floatingBar.setAttribute("data-gmc-live", "true");
     /** Interroge le service worker pour synchroniser l'état du watcher. */
     const refreshState = () => {
-      if (!cfg.isAlive()) {
+      if (disposed || !cfg.isAlive()) {
         stopPrev();
         return;
       }
@@ -198,7 +214,7 @@ class ContentBootstrapHelper {
         ? { type: "REFRESH_STATUS", project: pinned }
         : { type: "REFRESH_STATUS" };
       chrome.runtime.sendMessage(msg, (st) => {
-        const ok = cfg.isAlive() && !chrome.runtime?.lastError && st;
+        const ok = !disposed && cfg.isAlive() && !chrome.runtime?.lastError && st;
         if (ok) {
           cfg.eventsCtrl?.handleStateUpdate(st);
         }
@@ -206,7 +222,7 @@ class ContentBootstrapHelper {
     };
     cfg.setRefreshState(refreshState);
     observer = new MutationObserver((records) => {
-      if (!cfg.isAlive()) {
+      if (disposed || !cfg.isAlive()) {
         stopPrev();
         return;
       }
@@ -223,14 +239,7 @@ class ContentBootstrapHelper {
     observer.observe(document.body, { childList: true, subtree: true });
     cfg.updateIndicators();
     refreshState();
-    chrome.runtime?.onMessage?.addListener((msg) => {
-      const hasState = cfg.isAlive()
-        && msg?.type === "WATCHER_STATE_CHANGED"
-        && msg.state;
-      if (hasState) {
-        cfg.eventsCtrl?.handleStateUpdate(msg.state);
-      }
-    });
+    chrome.runtime?.onMessage?.addListener(onRuntimeMsg);
   }
 }
 window.GmcContentBootstrapHelper = ContentBootstrapHelper;

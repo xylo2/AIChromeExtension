@@ -16,7 +16,8 @@ const JS_MODULES = [
   "panel_resize_math.js", "panel_drag_helper.js",
   "prompt_templates.js", "composer_ui.js", "composer_buttons.js",
   "export_prompt_helper.js", "export_menu.js", "export_chunk_sender.js",
-  "git_push_ui_helper.js", "git_commit_ui.js", "git_scan_ui_helper.js",
+  "git_push_ui_helper.js", "git_commit_ui.js",
+  "git_commit_runner.js", "git_scan_ui_helper.js",
   "git_panel.js", "event_history_diff_ui.js", "event_history_panel.js",
   "todo_panel.js", "test_panel.js", "test_args_menu.js",
   "test_actions_helper.js", "test_runner_launcher.js", "test_actions.js",
@@ -46,6 +47,7 @@ test("manifest.json déclare les permissions et tous les modules", () => {
   const bgPath = path.join(EXTENSION_DIR, "break_guard.js");
   assert.equal(fs.existsSync(bgPath), false);
 });
+
 test("chaque module respecte les règles d'affichage web", () => {
   const extra = [
     "bg_tab_reinjector.js", "bg_native_flow.js", "bg_native_helper.js",
@@ -66,7 +68,6 @@ test("chaque module respecte les règles d'affichage web", () => {
   assert.ok(css.includes(".gmc-floating-row:empty"));
   assert.ok(css.includes(".gmc-code-header-btn"));
 });
-
 test("SpillDetector, CodeBlockManager, GitPanel et Popup", async () => {
   let blurred = false;
   let scrollRestores = 0;
@@ -166,9 +167,10 @@ test("SpillDetector, CodeBlockManager, GitPanel et Popup", async () => {
     "file_attacher.js", "chat_injector.js", "token_budget_storage.js",
     "token_budget.js", "prompt_templates.js", "export_prompt_helper.js",
     "export_menu.js", "git_push_ui_helper.js", "git_commit_ui.js",
-    "git_scan_ui_helper.js", "git_panel.js", "suite_banner.js",
-    "suite_prompt_detector.js", "block_verifier.js", "block_header_helper.js",
-    "block_controls_render.js", "block_controls_ui.js", "turn_compactor.js",
+    "git_commit_runner.js", "git_scan_ui_helper.js", "git_panel.js",
+    "suite_banner.js", "suite_prompt_detector.js", "block_verifier.js",
+    "block_header_helper.js", "block_controls_render.js",
+    "block_controls_ui.js", "turn_compactor.js",
     "turn_group_renderer.js", "turn_grouper.js", "block_ack_ui.js",
     "block_ack_helper.js", "block_purge_helper.js", "block_manager.js",
     "cycle_quota_helper.js", "cycle_directives.js",
