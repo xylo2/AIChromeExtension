@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Copyright (C) 2026 Utilisateur_A
-"""Suite unittest isolée des 28 scénarios E2E Chromium pour ChromeAI."""
+"""Suite unittest isolée des 33 scénarios E2E Chromium pour ChromeAI."""
 
 import json
 from pathlib import Path
@@ -13,6 +13,7 @@ from e2e_features_scenarios import assert_extended_e2e_features
 from e2e_popup_scenarios import assert_popup_errors_and_controls
 from e2e_regression_scenarios import assert_reinject_and_multitab
 from e2e_tests_scenarios import assert_test_runner_cli_and_rerun
+from e2e_ui_and_stop_scenarios import assert_ui_anchors_and_hard_stop
 
 FAILURE_SCREENSHOT: Path = (
     Path(__file__).resolve().parents[3] / ".watch_clipboard" / "e2e_last_failure.png"
@@ -271,15 +272,19 @@ class ChromeAiE2ETestCase(unittest.TestCase):
         )
 
     def test_05_popup_errors_and_lifecycle(self) -> None:
-        """Scénarios 19-20 : filtrage erreurs popup, Vider et Arrêter/Démarrer."""
+        """Scénarios 19-20 & 30-33 : popup, barre OFF, <select> et arrêt franc."""
         self._run_isolated(
             "Scénarios 19-20 (Popup erreurs, Vider et Arrêter/Démarrer)",
             lambda: assert_popup_errors_and_controls(self.ctx, self.page, self.state),
         )
+        self._run_isolated(
+            "Scénarios 30-33 (Barre OFF bas-droite, <select>, arrêt franc, popup < 600px)",
+            lambda: assert_ui_anchors_and_hard_stop(self.ctx, self.page, self.state),
+        )
 
 
 def run_all_e2e_assertions(ctx: Any, page: Any, state: Dict[str, Any]) -> None:
-    """Exécute la suite unittest isolée des 28 scénarios E2E Chromium."""
+    """Exécute la suite unittest isolée des 33 scénarios E2E Chromium."""
     console_errors: List[str] = []
     page.on("pageerror", lambda err: console_errors.append(f"PAGEERROR: {err}"))
     page.on(

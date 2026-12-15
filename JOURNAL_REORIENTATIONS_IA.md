@@ -1,5 +1,20 @@
 # Journal des réorientations et écarts de l'IA
 
+## 2026-12-15 08:56 (durée : 53 min)
+- IA : Gemini | Web
+- Projet : tools/ChromeAI
+- Échanges : 33
+- Tokens : ~410k
+- Tests : ko (4/174 KO) -> ok (174/174 OK [Python, 65/65 JS Node, E2E Chromium])
+- Accompli : Suppression du port persistant watch_lifecycle et arrêt franc immédiat, déblocage du sélecteur de projet et ancrage bas-droite de la barre OFF, report du scan des fichiers cités en fin de rédaction IA avec extraction modulaire (174/174 tests au vert).
+- RAF session : Ajouter les scénarios E2E Chromium reproduisant les cas du matin (barre OFF bas-droite, sélecteur projet, arrêt franc) et compacter la popup sous 600 px de haut.
+- Écarts :
+  - [dérive / oubli de contexte] (x3) Balise FILE_PART placée hors clôture au premier essai, restauration d'un fichier ayant écrasé un ajout précédent et suppression temporaire d'un écouteur resize avant rétablissement.
+  - [code tassé] (x1) Condensation initiale d'un helper de déplacement pour passer sous le plafond avant extraction en sous-module dédié.
+  - [bloc trop long] (x2) Deux fichiers dépassant temporairement 250 lignes avant extraction de helpers frères.
+  - [défaut produit] (x2) Usage initial de append() au lieu de appendChild() incompatible avec des doublures DOM de test et oubli d'import dans un test unitaire.
+
+
 ## 2026-12-15 07:10 (durée : 31 min)
 - IA : Gemini | Web
 - Projet : tools/ChromeAI

@@ -6,6 +6,7 @@ import json
 from typing import Any, Dict
 import urllib.request
 
+
 def _post_real_clipboard(state: Dict[str, Any], text: str) -> None:
     """Envoie directement une charge utile au StatusServer réel en Python."""
     host_ip = ".".join(("127", "0", "0", "1"))
@@ -18,6 +19,7 @@ def _post_real_clipboard(state: Dict[str, Any], text: str) -> None:
     with opener.open(req, timeout=5.0) as resp:
         resp.read()
 
+
 def _inject_mixed_events(state: Dict[str, Any]) -> None:
     """Envoie un fichier valide (OK) et plusieurs erreurs techniques (ERR) au serveur."""
     _post_real_clipboard(
@@ -29,6 +31,7 @@ def _inject_mixed_events(state: Dict[str, Any]) -> None:
     _post_real_clipboard(
         state, "=== FILE: ../e2e_err_beta.py ===\nBAD = 2\n=== END_FILE ==="
     )
+
 
 def _assert_popup_error_filtering(popup_page: Any) -> None:
     """Vérifie que les erreurs techniques s'affichent sans les messages d'assemblage OK."""
@@ -66,9 +69,18 @@ def _assert_popup_clear_and_new_error(
         timeout=5000,
     )
 
+
 def _perform_several_copy_and_purge(page: Any) -> None:
     """Injecte 3 tours successifs et clique sur Copier & purger sur chacun."""
     page.bring_to_front()
+    page.evaluate(
+        """() => {
+            document.querySelectorAll('.gmc-queue-cancel').forEach((b) => b.click());
+            document.querySelectorAll('.gmc-prompt-queue-pill').forEach((el) => el.remove());
+            const inp = document.querySelector('#chat-input');
+            if (inp) inp.value = '';
+        }"""
+    )
     for idx in range(1, 4):
         page.evaluate(
             """(n) => {
@@ -122,6 +134,7 @@ def _mock_sw_native_lifecycle(sw: Any, state: Dict[str, Any]) -> None:
         }"""
     )
 
+
 def _assert_popup_stop_and_start_cycle(
     page: Any, popup_page: Any, sw: Any, state: Dict[str, Any]
 ) -> None:
@@ -150,6 +163,7 @@ def _assert_popup_stop_and_start_cycle(
     )
     if not start_btn.is_disabled() or stop_btn.is_disabled():
         raise AssertionError("Boutons Démarrer/Arrêter incohérents après redémarrage.")
+
 
 def assert_popup_errors_and_controls(ctx: Any, page: Any, state: Dict[str, Any]) -> None:
     """Scénarios 19-20 : filtrage des erreurs popup, purge et Arrêter/Démarrer."""

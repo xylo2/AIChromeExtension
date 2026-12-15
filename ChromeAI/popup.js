@@ -63,7 +63,6 @@ class WatcherPopupController {
     const suffix = extra ? " " + extra : "";
     prevEl.textContent = `python tools\\watch_clipboard\\watch_clipboard.py ${quoted}${suffix}`;
   }
-
   /** Affiche les erreurs techniques et logs système dans la zone dédiée. */
   renderActivityLog(entries) {
     const box = this.el("activityLogBox");
@@ -91,6 +90,7 @@ class WatcherPopupController {
     }
     box.scrollTop = box.scrollHeight;
   }
+
   /** Demande au service worker de rafraîchir les logs système. */
   refreshActivityLog(clear = false) {
     this.sendMsg({ type: "GET_ACTIVITY_LOG", clear, systemOnly: true }, (res) => {
@@ -128,7 +128,6 @@ class WatcherPopupController {
       this.updatePreviewCommand();
     });
   }
-
   /** Synchronise les badges, boutons et détails d'assemblage. */
   render(state) {
     if (!state) return;
@@ -210,9 +209,51 @@ class WatcherPopupController {
     });
   }
 
+  /** Enregistre les réglages de la popup dans storage et le service worker. */
+  saveConfig(silent = false) {
+    const btn = this.el("saveDiagBtn");
+    const errText = this.el("errText");
+    if (btn && !silent) btn.disabled = true;
+    const targetDir = this.getConfiguredRootDir();
+    const browserCloseTimeoutSec = this.getConfiguredBrowserCloseTimeout();
+    chrome.storage?.local?.set?.({
+      customRootDir: targetDir === "." ? "" : targetDir,
+      browserCloseTimeoutSec
+    });
+    const msg = {
+      type: "SAVE_DIAG_CONFIG",
+      savedRootDir: targetDir,
+      testRunner: this.el("testRunner")?.value || "",
+      extraArgs: this.el("extraArgsInput")?.value || "",
+      browserCloseTimeoutSec
+    };
+    this.sendMsg(msg, (res) => {
+      if (btn) btn.disabled = false;
+      if (res?.state) this.render(res.state);
+      if (errText && !silent) {
+        errText.style.color = "#81c995";
+        errText.textContent = "Configuration enregistrée.";
+        setTimeout(() => {
+          errText.style.color = "#f28b82";
+          errText.textContent = "";
+        }, 1500);
+      }
+    });
+  }
   /** Attache les écouteurs sur les logs système et le formulaire. */
   bindEvents() {
     this.bindLifecycleButtons();
+    const fieldIds = [
+      "rootDirInput",
+      "testRunner",
+      "extraArgsInput",
+      "browserCloseTimeoutInput"
+    ];
+    for (const id of fieldIds) {
+      this.el(id)?.addEventListener("change", () => {
+        this.saveConfig(true);
+      });
+    }
     this.el("rootDirInput")?.addEventListener("input", () => {
       this.updatePreviewCommand();
     });
@@ -226,34 +267,7 @@ class WatcherPopupController {
       this.refreshActivityLog(true);
     });
     this.el("saveDiagBtn")?.addEventListener("click", () => {
-      const btn = this.el("saveDiagBtn");
-      const errText = this.el("errText");
-      if (btn) btn.disabled = true;
-      const targetDir = this.getConfiguredRootDir();
-      const browserCloseTimeoutSec = this.getConfiguredBrowserCloseTimeout();
-      chrome.storage?.local?.set?.({
-        customRootDir: targetDir === "." ? "" : targetDir,
-        browserCloseTimeoutSec
-      });
-      const msg = {
-        type: "SAVE_DIAG_CONFIG",
-        savedRootDir: targetDir,
-        testRunner: this.el("testRunner")?.value || "",
-        extraArgs: this.el("extraArgsInput")?.value || "",
-        browserCloseTimeoutSec
-      };
-      this.sendMsg(msg, (res) => {
-        if (btn) btn.disabled = false;
-        if (res?.state) this.render(res.state);
-        if (errText) {
-          errText.style.color = "#81c995";
-          errText.textContent = "Configuration enregistrée.";
-          setTimeout(() => {
-            errText.style.color = "#f28b82";
-            errText.textContent = "";
-          }, 1500);
-        }
-      });
+      this.saveConfig(false);
     });
   }
 

@@ -35,22 +35,24 @@
   </div>
   <div class="card">
     <strong style="font-size:12px;">Configuration</strong>
-    <div class="field-group">
-      <label for="rootDirInput">Répertoire racine du workspace</label>
-      <input id="rootDirInput" type="text" placeholder="C:\git" />
-    </div>
-    <div class="field-group">
-      <label for="testRunner">Script de tests (relatif au projet ou chemin complet)</label>
-      <input id="testRunner" type="text" placeholder="tools/run_tests_clip.py" />
-    </div>
-    <div class="field-group">
-      <label for="extraArgsInput">Options CLI supplémentaires (optionnel)</label>
-      <input id="extraArgsInput" type="text" placeholder="Ex: --verbose" />
-      <code id="previewCommand" class="muted" style="display:block;margin-top:4px;">python tools\watch_clipboard\watch_clipboard.py .</code>
-    </div>
-    <div class="field-group">
-      <label for="browserCloseTimeoutInput">Délai arrêt après fermeture navigateur (s, 0 = désactivé)</label>
-      <input id="browserCloseTimeoutInput" type="number" min="0" step="5" value="60" />
+    <div class="config-grid">
+      <div class="field-group">
+        <label for="rootDirInput">Répertoire racine du workspace</label>
+        <input id="rootDirInput" type="text" placeholder="C:\git" />
+      </div>
+      <div class="field-group">
+        <label for="testRunner">Script de tests (relatif ou absolu)</label>
+        <input id="testRunner" type="text" placeholder="tools/run_tests_clip.py" />
+      </div>
+      <div class="field-group">
+        <label for="extraArgsInput">Options CLI supplémentaires</label>
+        <input id="extraArgsInput" type="text" placeholder="Ex: --verbose" />
+        <code id="previewCommand" class="muted" style="display:block;margin-top:3px;">python tools\watch_clipboard\watch_clipboard.py .</code>
+      </div>
+      <div class="field-group">
+        <label for="browserCloseTimeoutInput">Délai arrêt navigateur (s, 0 = off)</label>
+        <input id="browserCloseTimeoutInput" type="number" min="0" step="5" value="60" />
+      </div>
     </div>
     <button id="saveDiagBtn">Enregistrer la configuration</button>
   </div>
