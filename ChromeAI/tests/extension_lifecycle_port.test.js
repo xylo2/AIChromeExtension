@@ -9,27 +9,35 @@ const vm = require("node:vm");
 
 const EXTENSION_DIR = path.resolve(__dirname, "..");
 
-test("WatcherBackgroundService maintient watch_lifecycle au vert et le ferme dès OFF (3.35, 3.41)", async () => {
+test("WatcherBackgroundService évite la boucle watch_lifecycle et coupe immédiatement sur arrêt franc", async () => {
   const storage = {};
   const ports = [];
-  const postedMsgs = [];
-  const timers = [];
   const connectListeners = [];
   let running = true;
 
   const sandbox = {
     globalThis: {},
     AbortSignal: { timeout: () => ({}) },
-    setTimeout: (fn) => { timers.push(fn); return timers.length; },
+    setTimeout: (fn) => { fn(); return 1; },
     clearTimeout() {},
     setInterval: () => 1,
     fetch: async () => (running
-      ? { status: 200, ok: true, json: async () => ({ status: "running", target_dir: "C:\\git", pid: 777 }) }
+      ? {
+          status: 200,
+          ok: true,
+          json: async () => ({
+            status: "running", target_dir: "C:\\git", pid: 777
+          })
+        }
       : { status: 503, ok: false }),
     chrome: {
       action: { setBadgeText() {}, setBadgeBackgroundColor() {} },
       alarms: { create() {}, onAlarm: { addListener() {} } },
-      tabs: { query: async () => [], onActivated: { addListener() {} }, onUpdated: { addListener() {} } },
+      tabs: {
+        query: async () => [],
+        onActivated: { addListener() {} },
+        onUpdated: { addListener() {} }
+      },
       windows: { WINDOW_ID_NONE: -1, onFocusChanged: { addListener() {} } },
       runtime: {
         onInstalled: { addListener() {} },
@@ -37,22 +45,15 @@ test("WatcherBackgroundService maintient watch_lifecycle au vert et le ferme dè
         onMessage: { addListener() {} },
         onConnect: { addListener(fn) { connectListeners.push(fn); } },
         connectNative(hostName) {
-          const listeners = [];
-          const p = {
-            hostName,
-            disconnected: false,
-            postMessage(m) { postedMsgs.push(m); },
-            disconnect() { this.disconnected = true; },
-            onDisconnect: { addListener(fn) { listeners.push(fn); } },
-            triggerDisconnect() { listeners.forEach((fn) => fn()); }
-          };
-          ports.push(p);
-          return p;
+          ports.push(hostName);
+          return { postMessage() {}, disconnect() {} };
         }
       },
       storage: {
         local: {
-          get: async (k) => (typeof k === "string" ? { [k]: storage[k] } : { ...storage }),
+          get: async (k) => (
+            typeof k === "string" ? { [k]: storage[k] } : { ...storage }
+          ),
           set: async (obj) => { Object.assign(storage, obj); },
           remove: async (k) => { delete storage[k]; }
         }
@@ -60,9 +61,16 @@ test("WatcherBackgroundService maintient watch_lifecycle au vert et le ferme dè
     }
   };
   vm.createContext(sandbox);
-  vm.runInContext(fs.readFileSync(path.join(EXTENSION_DIR, "bg_native_helper.js"), "utf-8"), sandbox);
-  vm.runInContext(fs.readFileSync(path.join(EXTENSION_DIR, "bg_lifecycle_helper.js"), "utf-8"), sandbox);
-  vm.runInContext(fs.readFileSync(path.join(EXTENSION_DIR, "background.js"), "utf-8"), sandbox);
+  for (const mod of [
+    "bg_native_flow.js",
+    "bg_native_helper.js",
+    "bg_lifecycle_helper.js",
+    "background.js"
+  ]) {
+    vm.runInContext(
+      fs.readFileSync(path.join(EXTENSION_DIR, mod), "utf-8"), sandbox
+    );
+  }
 
   const bg = new sandbox.globalThis.GmcBackgroundService();
   bg.start();
@@ -76,19 +84,12 @@ test("WatcherBackgroundService maintient watch_lifecycle au vert et le ferme dè
   assert.equal(disconnectBound, true);
 
   await bg.checkStatus(true);
-  assert.equal(ports.length, 1);
-  assert.equal(postedMsgs.at(0).action, "watch_lifecycle");
-  assert.equal(postedMsgs.at(0).grace_sec, 5.0);
-
-  ports.at(0).triggerDisconnect();
-  assert.equal(timers.length, 1);
-  timers.at(0)();
-  assert.equal(ports.length, 2);
+  assert.equal(ports.length, 0);
+  assert.equal(bg.nativeHelper.shouldKeepLifecyclePort, false);
 
   running = false;
-  for (let i = 0; i < 6; i += 1) {
-    await bg.checkStatus(true);
-  }
-  assert.equal(ports.at(1).disconnected, true);
-  assert.equal(bg.nativeHelper.shouldKeepLifecyclePort, false);
+  const stopRes = await bg.nativeHelper.stopWatcherFlow(bg);
+  assert.equal(stopRes.ok, true);
+  assert.equal(stopRes.running, false);
+  assert.equal(bg.lastOnlineState, null);
 });

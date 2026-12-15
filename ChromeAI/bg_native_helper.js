@@ -2,10 +2,10 @@
 // Copyright (C) 2026 Utilisateur_A
 
 /**
- * Assistant Native Messaging, démarrage/arrêt du watcher et port cycle de vie.
+ * Assistant Native Messaging et démarrage/arrêt du watcher.
  */
 class BgNativeHelper {
-  /** Initialise le nom de l'hôte natif, la racine et le port persistant. */
+  /** Initialise le nom de l'hôte natif et la racine du workspace. */
   constructor(nativeHostName, defaultRootDir) {
     this.NATIVE_HOST_NAME = nativeHostName;
     this.DEFAULT_ROOT_DIR = defaultRootDir;
@@ -34,44 +34,12 @@ class BgNativeHelper {
     return Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("");
   }
 
-  /** Ouvre un port Native Messaging persistant tant que le watcher est actif. */
+  /** Conserve la compatibilité d'interface sans ouvrir de port permanent. */
   ensureLifecyclePort() {
-    this.shouldKeepLifecyclePort = true;
-    if (this.lifecyclePort || !chrome.runtime?.connectNative) {
-      return;
-    }
-    try {
-      const port = chrome.runtime.connectNative(this.NATIVE_HOST_NAME);
-      this.lifecyclePort = port;
-      port.onDisconnect?.addListener(() => {
-        const lastErr = chrome.runtime?.lastError?.message || "";
-        if (this.lifecyclePort === port) {
-          this.lifecyclePort = null;
-        }
-        if (this.isMissingHostError(lastErr)) {
-          this.shouldKeepLifecyclePort = false;
-          return;
-        }
-        if (!this.shouldKeepLifecyclePort || this.lifecycleReconnectTimer) {
-          return;
-        }
-        this.lifecycleReconnectTimer = setTimeout(() => {
-          this.lifecycleReconnectTimer = null;
-          if (this.shouldKeepLifecyclePort && !this.lifecyclePort) {
-            this.ensureLifecyclePort();
-          }
-        }, 4500);
-      });
-      port.postMessage?.({
-        action: "watch_lifecycle",
-        port: 18765,
-        grace_sec: 5.0,
-      });
-    } catch (_err) {
-      this.lifecyclePort = null;
-    }
+    this.closeLifecyclePort();
   }
-  /** Ferme proprement le port persistant de cycle de vie. */
+
+  /** Ferme tout port de cycle de vie résiduel et annule ses minuteurs. */
   closeLifecyclePort() {
     this.shouldKeepLifecyclePort = false;
     if (this.lifecycleReconnectTimer) {
@@ -85,7 +53,6 @@ class BgNativeHelper {
       this.lifecyclePort = null;
     }
   }
-
   /** Récupère le jeton de session actif auprès de l'hôte natif local. */
   fetchSessionToken() {
     return new Promise((resolve) => {

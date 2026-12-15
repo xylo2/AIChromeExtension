@@ -23,7 +23,7 @@
       "js": [
         "spill_heuristics.js", "spill_detector.js", "prompt_queue_ui.js",
         "file_attacher_shield.js", "file_attacher.js", "chat_injector.js",
-        "token_budget_storage.js", "token_budget.js", "panel_drag_helper.js",
+        "token_budget_storage.js", "token_budget.js", "panel_resize_math.js", "panel_drag_helper.js",
         "prompt_templates.js", "composer_ui.js", "composer_buttons.js",
         "export_prompt_helper.js", "export_menu.js", "export_chunk_sender.js",
         "git_push_ui_helper.js", "git_commit_ui.js", "git_scan_ui_helper.js",
@@ -36,7 +36,7 @@
         "block_controls_ui.js", "turn_compactor.js",
         "turn_group_renderer.js", "turn_grouper.js", "block_ack_ui.js",
         "block_ack_helper.js", "block_purge_helper.js", "block_manager.js",
-        "file_request_parser.js", "file_request_detector.js", "floating_bar_ui.js",
+        "file_request_parser.js", "file_request_bar_ui.js", "file_request_detector.js", "floating_bar_ui.js",
         "cycle_quota_helper.js", "cycle_directives.js",
         "cycle_action_runner.js", "cycle_automation.js",
         "content_automation.js", "watcher_start_dialog.js",

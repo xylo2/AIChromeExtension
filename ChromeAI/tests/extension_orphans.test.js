@@ -45,11 +45,10 @@ test("aucun fichier .js ou .css orphelin dans ChromeAI et syntaxe JS valide", ()
 
   assert.deepEqual(orphans, [], `Fichiers orphelins détectés dans ChromeAI : ${orphans.join(", ")}`);
 });
-test("BgNativeHelper et GmcBgTabReinjector réinjectent uniquement si runtimeId diffère et stoppent sur hôte absent", async () => {
+test("BgNativeHelper et GmcBgTabReinjector réinjectent uniquement si runtimeId diffère et détectent hôte absent", async () => {
   const executedFns = [];
   const injectedFiles = [];
   let staleRemoved = 0;
-  let disconnectCb = null;
   const pageWin = { __gmcInitialized: true, __gmcRuntimeId: "old-ext-id" };
   const sandbox = {
     globalThis: {},
@@ -60,11 +59,7 @@ test("BgNativeHelper et GmcBgTabReinjector réinjectent uniquement si runtimeId 
     chrome: {
       runtime: {
         id: "new-ext-id",
-        lastError: null,
-        connectNative: () => ({
-          onDisconnect: { addListener(fn) { disconnectCb = fn; } },
-          postMessage() {}
-        })
+        lastError: null
       },
       tabs: { query: async () => [{ id: 42 }] },
       scripting: {
@@ -98,7 +93,9 @@ test("BgNativeHelper et GmcBgTabReinjector réinjectent uniquement si runtimeId 
   assert.equal(injectedFiles.length, 0);
 
   helper.ensureLifecyclePort();
-  sandbox.chrome.runtime.lastError = { message: "Specified native messaging host not found." };
-  disconnectCb();
   assert.equal(helper.shouldKeepLifecyclePort, false);
+  assert.equal(
+    helper.isMissingHostError("Specified native messaging host not found."),
+    true
+  );
 });

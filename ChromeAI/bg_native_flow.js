@@ -78,6 +78,8 @@ class GmcBgNativeFlow {
   static async stopWatcherFlow(helper, svc) {
     svc.isStopping = true;
     helper.closeLifecyclePort();
+    svc.consecutiveStatusFailures = svc.MAX_CONSECUTIVE_STATUS_FAILURES;
+    svc.lastOnlineState = null;
     let stopError = "";
     try {
       const tok = await svc.getApiToken();
@@ -99,7 +101,7 @@ class GmcBgNativeFlow {
     svc.consecutiveStatusFailures = svc.MAX_CONSECUTIVE_STATUS_FAILURES;
     svc.lastOnlineState = null;
     await chrome.storage.local.remove("watcherApiToken");
-    const finalState = await svc.waitForExpectedState(false, 2500);
+    const finalState = await svc.waitForExpectedState(false, 4500);
     svc.isStopping = false;
     if (finalState?.running) {
       return {
