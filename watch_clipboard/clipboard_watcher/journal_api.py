@@ -12,13 +12,30 @@ ENTRY_RE = re.compile(
     r"===\s*JOURNAL_ENTRY\s*===\s*\n(.*?)\n\s*===\s*END_JOURNAL\s*===",
     re.DOTALL,
 )
-ROW_RE = re.compile(
-    r"^\|\s*\*\*(\d{4}-\d{2}-\d{2}\s+\d{2}:\d{2})\*\*\s*\|(.+)$"
-)
-CUMUL_RE = re.compile(r"^\|\s*\*\*Cumul\*\*\s*\|")
 SECTION_RE = re.compile(
-    r"^##\s+Session\s+(\d{4}-\d{2}-\d{2}\s+\d{2}:\d{2})\b"
+    r"^##\s+(?:Session\s+)?(\d{4}-\d{2}-\d{2}\s+\d{2}:\d{2})\b"
 )
+_FIELD_ALIASES: Dict[str, str] = {
+    "session_start": "session_start",
+    "session": "session_start",
+    "horodatage": "session_start",
+    "debut": "session_start",
+    "ia": "ia",
+    "ai": "ia",
+    "modele": "ia",
+    "projet": "projet",
+    "project": "projet",
+    "echanges": "echanges",
+    "exchanges": "echanges",
+    "tokens": "tokens",
+    "tests": "tests",
+    "accompli": "accompli",
+    "titre": "accompli",
+    "title": "accompli",
+    "resume": "accompli",
+    "raf": "raf",
+    "raf session": "raf",
+}
 
 
 def _apply_journal_field(
@@ -27,25 +44,15 @@ def _apply_journal_field(
     """Applique une paire clé/valeur dans l'entrée journal."""
     k_low: str = key.strip().lower()
     v_str: str = val.strip()
-    if k_low in ("session_start", "session", "horodatage", "debut"):
-        data["session_start"] = v_str
-    elif k_low in ("ia", "ai", "modele") and v_str:
-        data["ia"] = v_str
-    elif k_low in ("projet", "project") and v_str:
-        data["projet"] = v_str.strip("`")
-    elif k_low in ("titre", "title", "resume") and v_str:
-        data["titre"] = v_str
-    elif k_low in ("categories", "cats", "compteurs"):
-        nums: List[int] = []
-        for raw_num in re.findall(r"\d+", v_str)[:8]:
-            nums.append(int(raw_num))
-        data["categories"] = nums + [0] * (8 - len(nums))
-    elif k_low in ("details", "detail", "notes"):
-        if v_str:
+    if k_low in ("ecarts", "details", "detail", "notes"):
+        if v_str and v_str.lower() not in ("aucun", "néant", "neant", "-"):
             item: str = v_str if v_str.startswith("-") else f"- {v_str}"
-            details: List[str] = data["details"]  # type: ignore[assignment]
-            details.append(item)
+            ecarts: List[str] = data["ecarts"]  # type: ignore[assignment]
+            ecarts.append(item)
         return True
+    target: Optional[str] = _FIELD_ALIASES.get(k_low)
+    if target and v_str:
+        data[target] = v_str.strip("`") if target == "projet" else v_str
     return False
 def parse_journal_entry_block(
     raw_text: str,
@@ -56,26 +63,30 @@ def parse_journal_entry_block(
     body: str = m.group(1) if m else text
     data: Dict[str, object] = {
         "session_start": "",
-        "ia": "Assistant IA",
-        "projet": "tools",
-        "titre": "Session de développement",
-        "categories": [0] * 8,
-        "details": [],
+        "ia": "",
+        "projet": "",
+        "echanges": "",
+        "tokens": "",
+        "tests": "",
+        "accompli": "",
+        "raf": "",
+        "ecarts": [],
     }
-    in_details: bool = False
+    in_ecarts: bool = False
     for raw_line in body.splitlines():
         stripped: str = raw_line.strip()
         if not stripped or stripped.startswith("==="):
             continue
-        if in_details:
-            line_item: str = (
-                stripped if stripped.startswith("-") else f"- {stripped}"
-            )
-            details: List[str] = data["details"]  # type: ignore[assignment]
-            details.append(line_item)
+        if in_ecarts:
+            if stripped.lower() not in ("aucun", "néant", "neant"):
+                line_item: str = (
+                    stripped if stripped.startswith("-") else f"- {stripped}"
+                )
+                ecarts: List[str] = data["ecarts"]  # type: ignore[assignment]
+                ecarts.append(line_item)
         elif ":" in stripped:
             key, val = stripped.split(":", 1)
-            in_details = _apply_journal_field(data, key, val)
+            in_ecarts = _apply_journal_field(data, key, val)
     stamp: str = str(data["session_start"]).strip()
     if not re.match(r"^\d{4}-\d{2}-\d{2}\s+\d{2}:\d{2}$", stamp):
         err_msg: str = (
@@ -98,95 +109,39 @@ def compute_duration_label(
         mins: int = max(1, int(round(delta_sec / 60.0)))
         return f"~{mins} min"
     except ValueError:
-        return "—"
-def _build_table_row(entry: Dict[str, object], duration_lbl: str) -> str:
-    """Construit la ligne Markdown du tableau de synthèse."""
-    cats: List[int] = list(entry["categories"])  # type: ignore[arg-type]
-    total: int = sum(cats)
-    parts: List[str] = []
-    for count in cats:
-        parts.append(str(count))
-    cat_cells: str = " | ".join(parts)
-    return (
-        f"| **{entry['session_start']}** | {duration_lbl} | {entry['ia']} "
-        f"| `{entry['projet']}` | {cat_cells} | **{total}** |"
-    )
-
-
+        return ""
 def _build_section_block(
     entry: Dict[str, object], duration_lbl: str
 ) -> List[str]:
-    """Construit les lignes Markdown de la section détaillée."""
-    title_line: str = (
-        f"## Session {entry['session_start']} — {entry['titre']} "
-        f"(`{entry['projet']}`, durée : {duration_lbl})"
+    """Construit la section Markdown au format JOURNAL_INSTRUCTIONS_IA.md."""
+    dur_part: str = f" (durée : {duration_lbl})" if duration_lbl else ""
+    lines: List[str] = [f"## {entry['session_start']}{dur_part}"]
+    meta_fields: Tuple[Tuple[str, str], ...] = (
+        ("IA", "ia"),
+        ("Projet", "projet"),
+        ("Échanges", "echanges"),
+        ("Tokens", "tokens"),
+        ("Tests", "tests"),
+        ("Accompli", "accompli"),
+        ("RAF session", "raf"),
     )
-    lines: List[str] = [
-        title_line,
-        f"- **IA** : {entry['ia']} — **Durée** : {duration_lbl}",
-        "- **Réorientations & écarts constatés** :",
-    ]
-    details: List[str] = list(entry["details"])  # type: ignore[arg-type]
-    if details:
-        for detail in details:
+    for label, key in meta_fields:
+        val: str = str(entry.get(key, "")).strip()
+        if val:
+            lines.append(f"- {label} : {val}")
+    ecarts: List[str] = list(entry["ecarts"])  # type: ignore[arg-type]
+    if ecarts:
+        lines.append("- Écarts :")
+        for detail in ecarts:
             prefix: str = "  " if detail.startswith("-") else "  - "
             lines.append(f"{prefix}{detail}")
-    else:
-        lines.append(
-            "  - Aucun écart ni réorientation signalé sur cette session."
-        )
     return lines
-
-
-def _recompute_cumul_row(lines: List[str]) -> List[str]:
-    """Recalcule la ligne Cumul à partir des lignes de session."""
-    sums: List[int] = [0] * 8
-    cumul_idx: int = -1
-    for idx, line in enumerate(lines):
-        stripped: str = line.strip()
-        if CUMUL_RE.match(stripped):
-            cumul_idx = idx
-            continue
-        if ROW_RE.match(stripped):
-            cells: List[str] = []
-            for raw_cell in stripped.strip("|").split("|"):
-                cells.append(raw_cell.strip().strip("*"))
-            if len(cells) >= 13:
-                for i in range(8):
-                    try:
-                        sums[i] += int(cells[4 + i])
-                    except ValueError:
-                        pass
-    if cumul_idx >= 0:
-        bold_sums: List[str] = []
-        for s_val in sums:
-            bold_sums.append(f"**{s_val}**")
-        cat_cells: str = " | ".join(bold_sums)
-        lines[cumul_idx] = (
-            f"| **Cumul** | — | — | — | {cat_cells} | **{sum(sums)}** |"
-        )
-    return lines
-def _upsert_table_row(
-    lines: List[str], stamp: str, new_row: str
-) -> List[str]:
-    """Insère ou remplace la ligne de session dans le tableau."""
-    sep_idx: int = -1
-    for idx, line in enumerate(lines):
-        m = ROW_RE.match(line.strip())
-        if m and m.group(1) == stamp:
-            lines[idx] = new_row
-            return _recompute_cumul_row(lines)
-        if sep_idx < 0 and line.strip().startswith("| :--- |"):
-            sep_idx = idx
-    if sep_idx >= 0:
-        lines.insert(sep_idx + 1, new_row)
-    return _recompute_cumul_row(lines)
 
 
 def _upsert_section(
     lines: List[str], stamp: str, section_lines: List[str]
 ) -> List[str]:
-    """Insère ou remplace la section détaillée horodatée."""
+    """Insère ou remplace la section détaillée tout en haut sous l'en-tête."""
     first_sec: int = -1
     for idx, line in enumerate(lines):
         m = SECTION_RE.match(line.strip())
@@ -200,9 +155,9 @@ def _upsert_section(
                 if SECTION_RE.match(lines[j].strip()):
                     end_idx = j
                     break
-            return lines[:idx] + section_lines + lines[end_idx:]
+            return lines[:idx] + [*section_lines, ""] + lines[end_idx:]
     if first_sec >= 0:
-        return lines[:first_sec] + section_lines + lines[first_sec:]
+        return lines[:first_sec] + [*section_lines, ""] + lines[first_sec:]
     sep: List[str] = [""] if lines and lines[-1].strip() else []
     return lines + sep + section_lines
 
@@ -223,19 +178,16 @@ def apply_journal_entry_to_file(
         lines: List[str] = f_in.read().splitlines()
     stamp: str = str(entry["session_start"])
     duration_lbl: str = compute_duration_label(stamp, now=now)
-    lines = _upsert_table_row(
-        lines, stamp, _build_table_row(entry, duration_lbl)
-    )
     lines = _upsert_section(
         lines, stamp, _build_section_block(entry, duration_lbl)
     )
     with open(real_path, "w", encoding="utf-8", newline="\n") as f_out:
         f_out.write("\n".join(lines).rstrip() + "\n")
-    cats: List[int] = list(entry["categories"])  # type: ignore[arg-type]
+    ecarts: List[str] = list(entry["ecarts"])  # type: ignore[arg-type]
     meta: Dict[str, object] = {
         "session_start": stamp,
         "duration": duration_lbl,
-        "total": sum(cats),
+        "ecarts_count": len(ecarts),
         "path": real_path,
     }
     return True, meta, ""

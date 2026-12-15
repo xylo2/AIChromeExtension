@@ -40,9 +40,9 @@ class GmcBgTabReinjector {
       "floating_bar_ui.js", "cycle_quota_helper.js",
       "cycle_directives.js", "cycle_action_runner.js",
       "cycle_automation.js", "content_automation.js",
-      "watcher_start_dialog.js", "content_events.js",
-      "content_runtime_handlers.js", "content_bootstrap.js",
-      "content.js"
+      "watcher_start_dialog.js", "content_events_bindings.js",
+      "content_events.js", "content_runtime_handlers.js",
+      "content_bootstrap.js", "content.js"
     ];
   }
   /** Réinjecte uniquement content.js si les classes existent. */

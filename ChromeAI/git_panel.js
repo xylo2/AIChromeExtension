@@ -31,21 +31,14 @@ class GitPanelManager {
     this.micGuardUntil = Math.max(this.micGuardUntil, Date.now() + durationMs);
     const skipSel = ".gmc-floating-bar, .gmc-git-panel, "
       + ".gmc-composer-quick-group, .gmc-placeholder";
-    if (
-      typeof document === "undefined"
-      || this._micGuardInstalled
-      || typeof document.addEventListener !== "function"
-    ) {
-      return;
-    }
+    if (typeof document === "undefined" || this._micGuardInstalled
+      || typeof document.addEventListener !== "function") return;
     this._micGuardInstalled = true;
     const micRe = /\b(?:micro|microphone|dict[eé]e|voice|vocal|speech|audio)\b/;
     /** Indique si la cible appartient à un bouton micro de l'hôte. */
     const isMic = (target) => {
       const btn = target?.closest?.("button, [role='button']");
-      if (!btn || btn.closest?.(skipSel)) {
-        return false;
-      }
+      if (!btn || btn.closest?.(skipSel)) return false;
       const meta = [
         btn.getAttribute?.("aria-label") || "",
         btn.getAttribute?.("title") || "",
@@ -56,9 +49,7 @@ class GitPanelManager {
     };
     /** Bloque l'événement lorsqu'il vise un bouton micro protégé. */
     const handler = (ev) => {
-      if (Date.now() > this.micGuardUntil || !isMic(ev.target)) {
-        return;
-      }
+      if (Date.now() > this.micGuardUntil || !isMic(ev.target)) return;
       ev.preventDefault?.();
       ev.stopPropagation?.();
       ev.stopImmediatePropagation?.();
@@ -120,12 +111,11 @@ class GitPanelManager {
     }
     return lines.join("\n").trim();
   }
+
   /** Extrait la ligne d'erreur principale d'une sortie git push. */
   extractPushErrorSummary(rawError) {
-    const lines = String(rawError || "")
-      .split("\n")
-      .map((l) => l.trim())
-      .filter(Boolean);
+    const lines = String(rawError || "").split("\n")
+      .map((l) => l.trim()).filter(Boolean);
     const errRe = /^(?:! \[|fatal:|error:|remote: error)/i;
     return lines.find((l) => errRe.test(l)) || lines.at(0) || "Erreur git push";
   }
@@ -155,7 +145,6 @@ class GitPanelManager {
   open(entries, projectName = "") {
     window.GmcGitScanUiHelper?.openPanel(this, entries, projectName);
   }
-
   /** Traite la réponse de GIT_DIFF_SELECTED et injecte le prompt. */
   _handleDiffResponse(res, selected, triggerBtn, mode) {
     if (chrome.runtime?.lastError || !res?.ok) {
@@ -171,9 +160,7 @@ class GitPanelManager {
       return;
     }
     const diffContent = String(res.content || res.diff || "");
-    if (diffContent) {
-      this.chat.dropFile(diffFile, diffContent, false);
-    }
+    if (diffContent) this.chat.dropFile(diffFile, diffContent, false);
     const isDocsFlow = mode === "commit" || mode === "verify";
     this.chat.insertPrompt(prompt, {
       minDelayMs: 1800,
@@ -191,20 +178,14 @@ class GitPanelManager {
     const selected = checkboxes
       .filter((c) => c.checked)
       .map((c) => c.dataset.path);
-    if (selected.length === 0) {
-      return;
-    }
+    if (selected.length === 0) return;
     this.lastValidatedFiles = [...selected];
     const proj = this.activeProject;
     if (chrome.storage?.local?.set) {
-      chrome.storage.local.set({
-        savedGitSelectedFiles: this.lastValidatedFiles
-      });
+      chrome.storage.local.set({ savedGitSelectedFiles: this.lastValidatedFiles });
     }
     const origLabels = actionBtns.map((b) => b.textContent);
-    actionBtns.forEach((b) => {
-      b.disabled = true;
-    });
+    actionBtns.forEach((b) => { b.disabled = true; });
     triggerBtn.textContent = "⏳ Diff en cours...";
     const msg = { type: "GIT_DIFF_SELECTED", project: proj, files: selected };
     chrome.runtime.sendMessage(msg, (res) => {
@@ -215,29 +196,33 @@ class GitPanelManager {
       this._handleDiffResponse(res, selected, triggerBtn, mode);
     });
   }
+
   /** Récupère le contexte Git/docs et demande le message de commit. */
   requestCommitMessageWithContext(
     sendBgMessage,
     onPrepared = null,
-    explicitProject = null
+    explicitProject = null,
+    triggerBtn = null
   ) {
+    const runner = window.GmcGitCommitRunnerHelper;
+    if (runner?.requestCommitMessageWithContext) {
+      runner.requestCommitMessageWithContext(
+        this, sendBgMessage, onPrepared, explicitProject, triggerBtn
+      );
+      return;
+    }
     const files = Array.isArray(this.lastValidatedFiles)
       ? this.lastValidatedFiles
       : [];
     const proj = typeof explicitProject === "string"
-      ? explicitProject.trim()
-      : this.activeProject;
+      ? explicitProject.trim() : this.activeProject;
     /** Prépare le contexte reçu et insère le prompt de commit. */
     const dispatch = (res) => {
       const ctxName = res?.filename || "git_commit_context.txt";
       const ctxBody = res?.ok ? String(res.content || "") : "";
       const prompt = this.buildCommitMessageOnlyPrompt(ctxName);
-      if (!prompt) {
-        return;
-      }
-      if (typeof onPrepared === "function") {
-        onPrepared(prompt, ctxBody);
-      }
+      if (!prompt) return;
+      if (typeof onPrepared === "function") onPrepared(prompt, ctxBody);
       if (ctxBody && typeof this.chat?.dropFile === "function") {
         this.chat.dropFile(ctxName, ctxBody, false);
       }
@@ -253,13 +238,13 @@ class GitPanelManager {
     }
     if (chrome?.runtime?.sendMessage) {
       chrome.runtime.sendMessage(msg, (r) => {
-        void chrome.runtime?.lastError;
-        dispatch(r);
+        dispatch(chrome.runtime?.lastError ? null : r);
       });
       return;
     }
     dispatch(null);
   }
+
   /** Injecte les boutons post-commit (Push, Nouveau chat & Exporter). */
   attachPostCommitButtons(bar) {
     if (!bar.querySelector(".gmc-git-push-btn")) {

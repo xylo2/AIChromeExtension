@@ -33,6 +33,7 @@ test("ContentEventsController active Auto-fix par défaut, gère Alt+P/S/T, Nouv
   vm.runInContext(fs.readFileSync(path.join(EXTENSION_DIR, "git_push_ui_helper.js"), "utf-8"), sandbox);
   vm.runInContext(fs.readFileSync(path.join(EXTENSION_DIR, "git_commit_ui.js"), "utf-8"), sandbox);
   vm.runInContext(fs.readFileSync(path.join(EXTENSION_DIR, "content_automation.js"), "utf-8"), sandbox);
+  vm.runInContext(fs.readFileSync(path.join(EXTENSION_DIR, "content_events_bindings.js"), "utf-8"), sandbox);
   vm.runInContext(fs.readFileSync(path.join(EXTENSION_DIR, "content_events.js"), "utf-8"), sandbox);
   const els = {
     statusPill: makeBtn(), autoSyntaxBtn: makeBtn(), copyPurgeAllBtn: makeBtn(), purgeBtn: makeBtn(), eventPill: makeBtn(), commitMsgBtn: makeBtn(),
@@ -102,6 +103,7 @@ test("startWatcherFromPill affiche la popin d'erreur et la commande install_nati
   };
   vm.createContext(sandbox);
   vm.runInContext(fs.readFileSync(path.join(EXTENSION_DIR, "watcher_start_dialog.js"), "utf-8"), sandbox);
+  vm.runInContext(fs.readFileSync(path.join(EXTENSION_DIR, "content_events_bindings.js"), "utf-8"), sandbox);
   vm.runInContext(fs.readFileSync(path.join(EXTENSION_DIR, "content_events.js"), "utf-8"), sandbox);
   const statusPill = makeEl("BUTTON");
   let starting = false;

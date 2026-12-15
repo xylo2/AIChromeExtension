@@ -1,5 +1,20 @@
 # Journal des réorientations et écarts de l'IA
 
+# session_start: 2026-12-15 12:33
+duree: ~76 min
+ia: Gemini | Web
+projet: tools
+echanges: 25
+tokens: ~198k
+tests: ok -> ko (175/176 OK : 108/108 Python OK, 67/67 Node OK, 1/1 E2E test_01 KO)
+accompli: Livraison complète et commit de 3.88, mise à jour de journal_api.py et prompts pour 3.89, et implémentation du retour visuel Git 3.86 (175/175 unitaires OK).
+raf: Restaurer content_runtime_handlers.js et file_request_detector.js à HEAD pour débloquer le test E2E test_01, aérer 3 lignes dans content_events.js et commiter 3.89 + 3.86.
+ecarts:
+- [bloc trop long] (x4) Dépassement temporaire du plafond de 250 lignes ou 50 lignes lors des modifications initiales.
+- [code tassé] (x3) Lignes compactées introduites dans styles.css, content_events.js et file_request_detector.js.
+- [dérive / oubli de contexte] (x3) Modifications non nécessaires de content_runtime_handlers.js et file_request_detector.js ayant cassé le scénario E2E de détection des fichiers cités.
+
+
 ## 2026-12-15 12:31
 - IA : Google Gemini | Web
 - Projet : tools

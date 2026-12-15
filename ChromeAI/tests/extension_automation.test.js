@@ -77,7 +77,7 @@ test("Cycle automatique complet et Auto-fix", async () => {
     "block_controls_ui.js", "block_purge_helper.js", "block_manager.js",
     "cycle_quota_helper.js", "cycle_directives.js", "cycle_action_runner.js",
     "cycle_automation.js", "content_automation.js", "build_package_runner.js",
-    "content_events.js"
+    "content_events_bindings.js", "content_events.js"
   ]) {
     const src = fs.readFileSync(path.join(EXTENSION_DIR, mod), "utf-8");
     vm.runInContext(src, sandbox);
@@ -227,7 +227,8 @@ test("Correctifs Lot 1 : crédit, tests, Fix OFF et purge", () => {
   vm.createContext(sandbox);
   for (const mod of [
     "cycle_quota_helper.js", "cycle_directives.js", "cycle_action_runner.js",
-    "cycle_automation.js", "content_automation.js", "content_events.js",
+    "cycle_automation.js", "content_automation.js",
+    "content_events_bindings.js", "content_events.js",
     "content_runtime_handlers.js", "content_bootstrap.js"
   ]) vm.runInContext(fs.readFileSync(path.join(EXTENSION_DIR, mod), "utf-8"), sandbox);
   const els = {

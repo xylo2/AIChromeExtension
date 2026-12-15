@@ -189,9 +189,9 @@ class GitCommitUiHelper {
     return [
       `Mets à jour ${bt}JOURNAL_REORIENTATIONS_IA.md${bt} `
         + `pour la session **${stamp}** (interface : ${host}).`,
-      "1. Identifie-toi explicitement (nom, modèle/version, plateforme).",
-      "2. Recense les réorientations selon les 8 catégories officielles.",
-      "3. Ajoute la section horodatée et mets à jour le tableau."
+      "1. Respecte strictement le gabarit de JOURNAL_INSTRUCTIONS_IA.md.",
+      "2. Utilise uniquement les 8 étiquettes d'écarts autorisées.",
+      "3. Place la session tout en haut sous l'en-tête (sans tableau)."
     ].join("\n");
   }
 

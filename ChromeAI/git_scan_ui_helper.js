@@ -70,7 +70,6 @@ class GitScanUiHelper {
     actions.append(closeBtn, diffOnlyBtn, commitBtn);
     return actions;
   }
-
   /** Construit et affiche la popin déplaçable des fichiers modifiés. */
   static openPanel(mgr, entries, projectName = "") {
     mgr.close();
@@ -98,6 +97,7 @@ class GitScanUiHelper {
     window.GmcPanelDragHelper?.attach?.(panel, header, "git_panel");
     mgr.panelEl = panel;
   }
+
   /** Attache la barre d'actions sur un bloc JOURNAL_ENTRY. */
   static attachJournalBar(mgr, pre, rawCode) {
     const bar = document.createElement("div");
@@ -118,16 +118,15 @@ class GitScanUiHelper {
       mgr.requestCommitMessageWithContext(
         null,
         null,
-        GitScanUiHelper.resolveEffectiveProject(mgr)
+        GitScanUiHelper.resolveEffectiveProject(mgr),
+        revalBtn
       );
     });
     insertBtn.addEventListener("click", (e) => {
       e.preventDefault();
       e.stopPropagation();
       insertBtn.blur?.();
-      if (!mgr.uiHelper) {
-        return;
-      }
+      if (!mgr.uiHelper) return;
       insertBtn.disabled = true;
       insertBtn.textContent = "⏳ Insertion...";
       const payload = {
@@ -156,20 +155,15 @@ class GitScanUiHelper {
     bar.append(insertBtn, revalBtn);
     pre.parentNode.insertBefore(bar, pre.nextSibling);
   }
-
   /** Détecte les blocs JOURNAL_ENTRY et attache leurs actions. */
   static scanJournalBlocks(mgr) {
     const tagRe = /^(?:(?:#|\/\/)\s*)?===\s*JOURNAL_ENTRY\s*===\s*$/;
     for (const pre of document.querySelectorAll("pre")) {
       const done = pre.getAttribute("data-gmc-journal-processed") === "true"
         || pre.getAttribute("data-gmc-purged") === "true";
-      if (done) {
-        continue;
-      }
+      if (done) continue;
       const rawCode = mgr.spill.extractRawCode(pre);
-      if (!tagRe.test(mgr.spill.findFirstNonEmptyLine(rawCode))) {
-        continue;
-      }
+      if (!tagRe.test(mgr.spill.findFirstNonEmptyLine(rawCode))) continue;
       pre.setAttribute("data-gmc-journal-processed", "true");
       GitScanUiHelper.attachJournalBar(mgr, pre, rawCode);
     }
@@ -181,14 +175,10 @@ class GitScanUiHelper {
     for (const pre of document.querySelectorAll("pre")) {
       const done = pre.getAttribute("data-gmc-commit-processed") === "true"
         || pre.getAttribute("data-gmc-purged") === "true";
-      if (done) {
-        continue;
-      }
+      if (done) continue;
       const raw = mgr.spill.extractRawCode(pre);
       const first = mgr.spill.findFirstNonEmptyLine(raw);
-      if (!mgr.spill.COMMIT_TAG_REGEX.test(first)) {
-        continue;
-      }
+      if (!mgr.spill.COMMIT_TAG_REGEX.test(first)) continue;
       pre.setAttribute("data-gmc-commit-processed", "true");
       const bar = document.createElement("div");
       bar.className = "gmc-commit-action-bar";

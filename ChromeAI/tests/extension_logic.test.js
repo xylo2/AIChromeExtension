@@ -32,8 +32,8 @@ const JS_MODULES = [
   "cycle_quota_helper.js", "cycle_directives.js",
   "cycle_action_runner.js", "cycle_automation.js",
   "content_automation.js", "watcher_start_dialog.js",
-  "content_events.js", "content_runtime_handlers.js",
-  "content_bootstrap.js", "content.js"
+  "content_events_bindings.js", "content_events.js",
+  "content_runtime_handlers.js", "content_bootstrap.js", "content.js"
 ];
 
 test("manifest.json déclare les permissions et tous les modules", () => {
@@ -47,7 +47,6 @@ test("manifest.json déclare les permissions et tous les modules", () => {
   const bgPath = path.join(EXTENSION_DIR, "break_guard.js");
   assert.equal(fs.existsSync(bgPath), false);
 });
-
 test("chaque module respecte les règles d'affichage web", () => {
   const extra = [
     "bg_tab_reinjector.js", "bg_native_flow.js", "bg_native_helper.js",
@@ -175,7 +174,8 @@ test("SpillDetector, CodeBlockManager, GitPanel et Popup", async () => {
     "block_ack_helper.js", "block_purge_helper.js", "block_manager.js",
     "cycle_quota_helper.js", "cycle_directives.js",
     "cycle_action_runner.js", "cycle_automation.js",
-    "content_events.js", "popup_view.js", "popup.js"
+    "content_events_bindings.js", "content_events.js",
+    "popup_view.js", "popup.js"
   ]) {
     vm.runInContext(
       fs.readFileSync(path.join(EXTENSION_DIR, mod), "utf-8"), sandbox

@@ -56,6 +56,91 @@ class GitCommitRunnerHelper {
     }
     return [];
   }
+  /** Pilote l'état visuel (⏳ / ✅ / ❌) d'un bouton de contexte Git. */
+  static bindActionFeedback(triggerBtn) {
+    const domBtn = typeof document !== "undefined"
+      ? document.querySelector?.(".gmc-commit-msg-btn")
+      : null;
+    const btn = triggerBtn || domBtn;
+    if (!btn) return { succeed() {}, fail() {} };
+    const origText = btn.textContent || "";
+    const origTitle = btn.title || "";
+    /** Applique une classe d'état et un libellé au bouton. */
+    const setUi = (cls, txt, disabled, title = origTitle) => {
+      btn.disabled = disabled;
+      btn.classList?.remove("state-running", "state-pass", "state-fail");
+      if (cls) btn.classList?.add(cls);
+      btn.textContent = txt;
+      btn.title = title;
+    };
+    setUi("state-running", "⏳ Préparation...", true);
+    return {
+      /** Affiche la confirmation verte pendant 2 secondes. */
+      succeed() {
+        setUi("state-pass", "✅ Envoyé", false);
+        setTimeout(() => setUi("", origText, false), 2000);
+      },
+      /** Affiche l'état rouge d'échec avec l'erreur en infobulle. */
+      fail(errMsg) {
+        const detail = String(errMsg || "Erreur contexte commit.");
+        setUi("state-fail", "❌ Échec", false, detail);
+      }
+    };
+  }
+
+  /** Récupère le contexte Git/docs et demande le message de commit. */
+  static requestCommitMessageWithContext(
+    mgr,
+    sendBgMessage,
+    onPrepared = null,
+    explicitProject = null,
+    triggerBtn = null
+  ) {
+    if (triggerBtn?.disabled) return;
+    const ui = GitCommitRunnerHelper.bindActionFeedback(triggerBtn);
+    const files = Array.isArray(mgr.lastValidatedFiles)
+      ? mgr.lastValidatedFiles
+      : [];
+    const proj = typeof explicitProject === "string"
+      ? explicitProject.trim()
+      : mgr.activeProject;
+    /** Prépare le contexte reçu et insère le prompt de commit. */
+    const dispatch = (res) => {
+      if (res && res.ok === false) {
+        ui.fail(res.error || "Erreur contexte commit.");
+        return;
+      }
+      const ctxName = res?.filename || "git_commit_context.txt";
+      const ctxBody = res?.ok ? String(res.content || "") : "";
+      const prompt = mgr.buildCommitMessageOnlyPrompt(ctxName);
+      if (!prompt) {
+        ui.fail("Modèle git_commit_only.md manquant.");
+        return;
+      }
+      if (typeof onPrepared === "function") onPrepared(prompt, ctxBody);
+      if (ctxBody && typeof mgr.chat?.dropFile === "function") {
+        mgr.chat.dropFile(ctxName, ctxBody, false);
+      }
+      const opts = ctxBody
+        ? { minDelayMs: 1500, maxWaitMs: 7000, waitForFile: ctxName }
+        : true;
+      mgr.chat?.insertPrompt?.(prompt, opts);
+      ui.succeed();
+    };
+    const msg = { type: "GIT_COMMIT_CONTEXT", project: proj, files };
+    if (typeof sendBgMessage === "function") {
+      sendBgMessage(msg, dispatch);
+      return;
+    }
+    if (chrome?.runtime?.sendMessage) {
+      chrome.runtime.sendMessage(msg, (r) => {
+        const runtimeErr = chrome.runtime?.lastError?.message;
+        dispatch(runtimeErr ? { ok: false, error: runtimeErr } : r);
+      });
+      return;
+    }
+    dispatch(null);
+  }
   /** Met à jour l'interface après succès ou échec de GIT_COMMIT. */
   static handleCommitResult(mgr, bar, btn, snap, res) {
     if (res?.ok) {

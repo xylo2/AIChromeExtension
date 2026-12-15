@@ -2,10 +2,11 @@
 // Copyright (C) 2026 Utilisateur_A
 
 /**
- * Tests unitaires de non-régression pour 3.88 :
+ * Tests unitaires de non-régression pour 3.88 et 3.86 :
  * - Anti-clignotement des capacités projet par onglet (content_runtime_handlers.js)
  * - Synchronisation forcée du projet actif avant GIT_COMMIT (git_commit_runner.js)
  * - Bannière haute d'erreur Git .gmc-git-top-banner (git_commit_ui.js)
+ * - Retour visuel ⏳ / ✅ / ❌ sur Revalider la doc & Générer commit (3.86)
  */
 const test = require("node:test");
 const assert = require("node:assert/strict");
@@ -134,7 +135,7 @@ function loadScriptsInSandbox(scriptNames) {
   return { sandbox, doc, body, storageData, sessionData };
 }
 test("3.88: anti-clignotement des capacités projet et absence de boucle REFRESH_STATUS", () => {
-  const { sandbox } = loadScriptsInSandbox(["content_runtime_handlers.js"]);
+  const { sandbox, doc } = loadScriptsInSandbox(["content_runtime_handlers.js"]);
   const Helper = sandbox.window.GmcContentRuntimeHandlersHelper;
   let currentState = {
     running: true, activeProject: "tools",
@@ -142,8 +143,18 @@ test("3.88: anti-clignotement des capacités projet et absence de boucle REFRESH
     hasBuildPackage: false, hasExporter: true
   };
   let refreshCalls = 0;
+  const sel = doc.createElement("select");
+  sel.value = "tools";
   const cfg = {
-    els: { projectSelect: { value: "tools" } },
+    floatingBar: doc.createElement("div"),
+    els: {
+      projectSelect: sel,
+      statusPill: doc.createElement("span"),
+      todoBtn: doc.createElement("button"),
+      nextChunkBtn: doc.createElement("button"),
+      guidedBtn: doc.createElement("button"),
+      budgetPill: doc.createElement("span")
+    },
     isAlive: () => true,
     readTabProject: () => "tools",
     writeTabProject() {},
@@ -178,7 +189,7 @@ test("3.88: anti-clignotement des capacités projet et absence de boucle REFRESH
   assert.equal(currentState.hasTodo, true);
 });
 
-test("3.88: synchronisation forcée du projet actif avant GIT_COMMIT et bannière haute d'erreur", async () => {
+test("3.88 & 3.86: sync GIT_COMMIT, bannière haute d'erreur et retour visuel ⏳ / ✅ / ❌", async () => {
   const sentMessages = [];
   const insertedPrompts = [];
   const { sandbox, doc, body, storageData, sessionData } = loadScriptsInSandbox([
@@ -206,7 +217,9 @@ test("3.88: synchronisation forcée du projet actif avant GIT_COMMIT et bannièr
   const mgr = {
     activeProject: "",
     uiHelper: ui,
+    chat: ui.chat,
     lastValidatedFiles: ["ChromeAI/styles.css"],
+    buildCommitMessageOnlyPrompt: () => "Génère le message de commit",
     extractCommitMessage: () => "fix(ChromeAI): bannière erreur",
     extractPushErrorSummary: (e) => e,
     attachPostCommitButtons() {}
@@ -222,8 +235,7 @@ test("3.88: synchronisation forcée du projet actif avant GIT_COMMIT et bannièr
 
   const banner = doc.querySelector(".gmc-git-top-banner");
   assert.ok(banner, "La bannière haute .gmc-git-top-banner doit être affichée");
-  const detailPre = banner.children[1];
-  assert.ok(detailPre.textContent.includes("Tests navigateur E2E requis"));
+  assert.ok(banner.children[1].textContent.includes("Tests navigateur E2E requis"));
 
   const btns = banner.children[0].children[1].children;
   const askAiBtn = btns.find((b) => b.textContent.includes("Envoyer à l'IA"));
@@ -233,4 +245,16 @@ test("3.88: synchronisation forcée du projet actif avant GIT_COMMIT et bannièr
 
   await RunnerHelper.runCommitClick(mgr, {}, bar, btn);
   assert.equal(doc.querySelector(".gmc-git-top-banner"), null);
+
+  const revalBtn = doc.createElement("button");
+  revalBtn.textContent = "🔄 Revalider la doc";
+  let pendingCb = null;
+  RunnerHelper.requestCommitMessageWithContext(mgr, (_m, cb) => { pendingCb = cb; }, null, "tools", revalBtn);
+  assert.equal(revalBtn.disabled, true);
+  assert.equal(revalBtn.textContent, "⏳ Préparation...");
+  assert.equal(revalBtn.classList.contains("state-running"), true);
+  pendingCb({ ok: true, filename: "git_commit_context.txt", content: "" });
+  assert.equal(revalBtn.disabled, false);
+  assert.equal(revalBtn.textContent, "✅ Envoyé");
+  assert.equal(revalBtn.classList.contains("state-pass"), true);
 });
