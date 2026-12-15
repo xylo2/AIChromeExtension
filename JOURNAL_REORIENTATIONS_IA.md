@@ -1,5 +1,19 @@
 # Journal des réorientations et écarts de l'IA
 
+## 2026-12-15 12:31
+- IA : Google Gemini | Web
+- Projet : tools
+- Échanges : 18
+- Tokens : ~295k tokens
+- Tests : ok -> ok (174/174 unitaires Python/Node + 35/35 E2E Chromium)
+- Accompli : Ajout du cache 5 s sur la résolution de fichiers, rejet explicite des contenus géants (>10/15 Mo), écriture disque atomique, scénarios E2E 34-35, et stabilisation de la réinjection à chaud + workflow GIT_COMMIT.
+- RAF session : aucun
+- Écarts :
+  - [bloc trop long] (x2) Dépassement ponctuel de plafonds de taille sur des assistants E2E et UI avant découpage en fonctions ou modules dédiés.
+  - [code tassé] (x1) Une première réduction de taille a compacté plusieurs instructions avant scission propre du module.
+  - [défaut produit] (x1) Changement du format d'un état de test E2E avant restauration de la compatibilité avec un test existant.
+
+
 ## 2026-12-15 11:25 (durée : 17 min)
 - IA : Gemini | Web
 - Projet : tools/ChromeAI
