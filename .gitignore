@@ -12,4 +12,5 @@ dist/
 build/
 .venv/
 venv/
-.coverage
+ci_report.txt
+ci_coverage.txt
