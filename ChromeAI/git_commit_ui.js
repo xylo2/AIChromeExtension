@@ -27,9 +27,7 @@ class GitCommitUiHelper {
 
   /** Restaure immédiatement et à la frame suivante le scroll capturé. */
   restoreScrollState(snapshot) {
-    if (!snapshot) {
-      return;
-    }
+    if (!snapshot) return;
     /** Applique les coordonnées de scroll capturées. */
     const apply = () => {
       for (const [el, top, left] of snapshot.scrollers) {
@@ -39,14 +37,10 @@ class GitCommitUiHelper {
       const moved = typeof window !== "undefined"
         && typeof window.scrollTo === "function"
         && (window.scrollY !== snapshot.winY || window.scrollX !== snapshot.winX);
-      if (moved) {
-        window.scrollTo(snapshot.winX, snapshot.winY);
-      }
+      if (moved) window.scrollTo(snapshot.winX, snapshot.winY);
     };
     apply();
-    if (typeof requestAnimationFrame === "function") {
-      requestAnimationFrame(apply);
-    }
+    if (typeof requestAnimationFrame === "function") requestAnimationFrame(apply);
   }
 
   /** Exécute une mutation DOM en figeant la position de scroll. */
@@ -66,6 +60,36 @@ class GitCommitUiHelper {
     return btn;
   }
 
+  /** Construit le contenu interne commun aux bandeaux d'erreur Git. */
+  _populateErrorContent(box, titleText, fullErrorText, onClose = null) {
+    box.innerHTML = "";
+    const topRow = document.createElement("div");
+    topRow.className = "gmc-git-error-header";
+    const titleSpan = document.createElement("span");
+    titleSpan.textContent = "❌ " + titleText;
+    const btnGroup = document.createElement("div");
+    btnGroup.className = "gmc-git-error-actions";
+    const copyBtn = this._makeErrorBtn("📋 Copier l'erreur", async () => {
+      try { await navigator.clipboard.writeText(fullErrorText); } catch (_e) {}
+      copyBtn.textContent = "✅ Copié !";
+      setTimeout(() => { copyBtn.textContent = "📋 Copier l'erreur"; }, 1400);
+    });
+    const askAiBtn = this._makeErrorBtn("→ Envoyer à l'IA", () => {
+      const t = String.fromCharCode(96).repeat(3);
+      const body = `Erreur Git (${titleText}) :\n${t}text\n${fullErrorText}\n${t}\n`;
+      if (this.chat) this.chat.insertPrompt(body, true);
+    });
+    btnGroup.append(copyBtn, askAiBtn);
+    if (typeof onClose === "function") {
+      btnGroup.appendChild(this._makeErrorBtn("Fermer", onClose));
+    }
+    topRow.append(titleSpan, btnGroup);
+    const pre = document.createElement("pre");
+    pre.className = "gmc-git-error-detail";
+    pre.textContent = String(fullErrorText || "Erreur inconnue.");
+    box.append(topRow, pre);
+  }
+
   /** Affiche un bandeau d'erreur Git en tête du conteneur avec copie et IA. */
   renderErrorBox(bar, titleText, fullErrorText, existingSnapshot = null) {
     this.preserveScroll(bar, () => {
@@ -79,40 +103,26 @@ class GitCommitUiHelper {
           bar.appendChild(box);
         }
       }
-      box.innerHTML = "";
-      const topRow = document.createElement("div");
-      topRow.className = "gmc-git-error-header";
-      const titleSpan = document.createElement("span");
-      titleSpan.textContent = "❌ " + titleText;
-      const btnGroup = document.createElement("div");
-      btnGroup.className = "gmc-git-error-actions";
-      const copyBtn = this._makeErrorBtn("📋 Copier l'erreur", async () => {
-        try {
-          await navigator.clipboard.writeText(fullErrorText);
-        } catch (_err) {
-          // Presse-papiers indisponible.
-        }
-        copyBtn.textContent = "✅ Copié !";
-        setTimeout(() => {
-          copyBtn.textContent = "📋 Copier l'erreur";
-        }, 1400);
-      });
-      const askAiBtn = this._makeErrorBtn("→ Envoyer à l'IA", () => {
-        const t = String.fromCharCode(96).repeat(3);
-        const body = `Erreur Git (${titleText}) :\n${t}text\n${fullErrorText}\n${t}\n`;
-        if (this.chat) {
-          this.chat.insertPrompt(body, true);
-        }
-      });
-      btnGroup.append(copyBtn, askAiBtn);
-      topRow.append(titleSpan, btnGroup);
-      const pre = document.createElement("pre");
-      pre.className = "gmc-git-error-detail";
-      pre.textContent = String(fullErrorText || "Erreur inconnue.");
-      box.append(topRow, pre);
+      this._populateErrorContent(box, titleText, fullErrorText);
     }, existingSnapshot);
   }
 
+  /** Ferme la bannière haute d'erreur Git si elle est affichée. */
+  removeTopErrorBanner() {
+    if (typeof document !== "undefined") {
+      document.querySelectorAll?.(".gmc-git-top-banner")?.forEach?.((el) => el.remove?.());
+    }
+  }
+
+  /** Affiche une bannière d'erreur Git fixe tout en haut de l'écran. */
+  showTopErrorBanner(titleText, fullErrorText) {
+    if (typeof document === "undefined" || !document.body?.appendChild) return;
+    this.removeTopErrorBanner();
+    const banner = document.createElement("div");
+    banner.className = "gmc-git-error-box gmc-git-top-banner";
+    this._populateErrorContent(banner, titleText, fullErrorText, () => banner.remove());
+    document.body.appendChild(banner);
+  }
   /** Envoie un message au service worker avec timeout et garde. */
   sendRuntimeSafe(payload, onDone, timeoutMs = 20000) {
     if (!chrome.runtime?.id) {
@@ -122,9 +132,7 @@ class GitCommitUiHelper {
     let settled = false;
     /** Termine la requête une seule fois et annule le minuteur. */
     const finish = (res) => {
-      if (settled) {
-        return;
-      }
+      if (settled) return;
       settled = true;
       clearTimeout(timer);
       onDone(res);
@@ -189,9 +197,7 @@ class GitCommitUiHelper {
 
   /** Envoie automatiquement la demande de mise à jour du journal. */
   triggerAiJournalUpdate() {
-    if (!this.chat?.insertPrompt) {
-      return false;
-    }
+    if (!this.chat?.insertPrompt) return false;
     return Boolean(this.chat.insertPrompt(this.buildAiJournalPrompt(), true));
   }
 
@@ -203,11 +209,7 @@ class GitCommitUiHelper {
   /** Traite le résultat de la requête GIT_PUSH et met à jour la barre. */
   _handlePushResult(bar, pushBtn, manager, res) {
     return window.GmcGitPushUiHelper?.handlePushResult(
-      this,
-      bar,
-      pushBtn,
-      manager,
-      res
+      this, bar, pushBtn, manager, res
     );
   }
 

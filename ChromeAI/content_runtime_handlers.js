@@ -120,22 +120,38 @@ class ContentRuntimeHandlersHelper {
     }
   }
 
+  /** Mémorise les capacités d'un projet pour éviter tout clignotement. */
+  static rememberProjectCaps(cfg, st) {
+    if (!st?.running) return;
+    const key = String(st.activeProject || "").trim();
+    if (!cfg._projectCapsCache) cfg._projectCapsCache = new Map();
+    cfg._projectCapsCache.set(key, {
+      hasGit: Boolean(st.hasGit),
+      hasTodo: Boolean(st.hasTodo),
+      hasRunTestsClip: Boolean(st.hasRunTestsClip),
+      hasBuildPackage: Boolean(st.hasBuildPackage),
+      hasExporter: Boolean(st.hasExporter),
+      testRunnerPath: st.testRunnerPath || null
+    });
+  }
+
   /** Fusionne un état global en préservant les capacités du projet épinglé. */
-  static mergePinnedProjectState(prev, incoming, pinned) {
+  static mergePinnedProjectState(prev, incoming, pinned, capsCache = null) {
     const keepFlags = Boolean(prev?.running && incoming?.running);
     if (!keepFlags) {
       return { ...prev, ...incoming, activeProject: pinned };
     }
+    const saved = capsCache?.get(pinned) || prev;
     return {
       ...prev,
       ...incoming,
       activeProject: pinned,
-      hasGit: prev.hasGit,
-      hasTodo: prev.hasTodo,
-      hasRunTestsClip: prev.hasRunTestsClip,
-      hasBuildPackage: prev.hasBuildPackage,
-      hasExporter: prev.hasExporter,
-      testRunnerPath: prev.testRunnerPath
+      hasGit: Boolean(saved.hasGit),
+      hasTodo: Boolean(saved.hasTodo),
+      hasRunTestsClip: Boolean(saved.hasRunTestsClip),
+      hasBuildPackage: Boolean(saved.hasBuildPackage),
+      hasExporter: Boolean(saved.hasExporter),
+      testRunnerPath: saved.testRunnerPath ?? prev.testRunnerPath
     };
   }
 
@@ -182,6 +198,7 @@ class ContentRuntimeHandlersHelper {
       if (!incoming) return;
       const prev = cfg.getWatcherState();
       const wasOff = !prev?.running;
+      if (!incoming.running) cfg._lastPinnedSyncKey = "";
       const pinned = cfg.readTabProject();
       const domSel = String(cfg.els?.projectSelect?.value || "").trim();
       const effectivePinned = pinned !== null ? pinned : (domSel || null);
@@ -191,16 +208,22 @@ class ContentRuntimeHandlersHelper {
           cfg.writeTabProject(effectivePinned);
         }
         const merged = ContentRuntimeHandlersHelper.mergePinnedProjectState(
-          prev, incoming, effectivePinned
+          prev, incoming, effectivePinned, cfg._projectCapsCache
         );
         cfg.setWatcherState(merged);
         ContentRuntimeHandlersHelper.scanIfNeeded(cfg, wasOff);
-        cfg.getRefreshState?.()?.();
+        const syncKey = `${effectivePinned}|${incoming.running ? 1 : 0}`;
+        if (incoming.running && cfg._lastPinnedSyncKey !== syncKey) {
+          cfg._lastPinnedSyncKey = syncKey;
+          cfg.getRefreshState?.()?.();
+        }
         return;
       }
+      cfg._lastPinnedSyncKey = "";
       if (pinned === null && typeof incoming.activeProject === "string" && incProj) {
         cfg.writeTabProject(incProj);
       }
+      ContentRuntimeHandlersHelper.rememberProjectCaps(cfg, incoming);
       cfg.setWatcherState(incoming);
       ContentRuntimeHandlersHelper.scanIfNeeded(cfg, wasOff);
     };

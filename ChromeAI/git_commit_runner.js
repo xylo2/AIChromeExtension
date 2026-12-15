@@ -3,27 +3,42 @@
 
 /** Résolution du projet actif et exécution sécurisée du commit Git. */
 class GitCommitRunnerHelper {
-  /** Résout le projet actif effectif de l'onglet (select DOM, sessionStorage, manager). */
+  /** Résout et resynchronise le projet actif effectif de l'onglet. */
   static resolveEffectiveProject(mgr) {
+    let resolved = "";
     if (typeof document !== "undefined" && document.querySelector) {
       const selVal = document.querySelector(".gmc-project-select")?.value;
-      if (typeof selVal === "string" && selVal.trim()) {
-        mgr.activeProject = selVal.trim();
-        return mgr.activeProject;
+      if (typeof selVal === "string") resolved = selVal.trim();
+    }
+    if (!resolved) {
+      try {
+        if (typeof sessionStorage !== "undefined") {
+          const pinned = sessionStorage.getItem("gmcTabActiveProject");
+          if (pinned !== null && pinned.trim()) resolved = pinned.trim();
+        }
+      } catch (_err) {
+        // sessionStorage indisponible.
       }
     }
+    if (!resolved) {
+      resolved = String(mgr?.activeProject || "").trim();
+    }
+    if (mgr) mgr.activeProject = resolved;
     try {
-      if (typeof sessionStorage !== "undefined") {
-        const pinned = sessionStorage.getItem("gmcTabActiveProject");
-        if (pinned !== null && pinned.trim()) {
-          mgr.activeProject = pinned.trim();
-          return mgr.activeProject;
-        }
+      if (typeof sessionStorage !== "undefined" && resolved) {
+        sessionStorage.setItem("gmcTabActiveProject", resolved);
       }
     } catch (_err) {
       // sessionStorage indisponible.
     }
-    return String(mgr?.activeProject || "").trim();
+    if (chrome.storage?.local?.set && chrome.runtime?.id) {
+      try {
+        chrome.storage.local.set({ activeWorkspaceProject: resolved });
+      } catch (_err) {
+        // storage indisponible.
+      }
+    }
+    return resolved;
   }
 
   /** Charge la liste des fichiers sélectionnés en mémoire ou stockage. */
@@ -41,12 +56,12 @@ class GitCommitRunnerHelper {
     }
     return [];
   }
-
   /** Met à jour l'interface après succès ou échec de GIT_COMMIT. */
   static handleCommitResult(mgr, bar, btn, snap, res) {
     if (res?.ok) {
       mgr.lastValidatedFiles = [];
       chrome.storage?.local?.remove?.("savedGitSelectedFiles")?.catch?.(() => {});
+      mgr.uiHelper?.removeTopErrorBanner?.();
       mgr.uiHelper.preserveScroll(bar, () => {
         btn.textContent = "✅ Commit effectué";
         btn.classList.add("state-pass");
@@ -65,6 +80,7 @@ class GitCommitRunnerHelper {
       btn.classList.add("state-fail");
     }, snap);
     mgr.uiHelper.renderErrorBox(bar, "Détail de l'erreur git commit", fullErr, snap);
+    mgr.uiHelper?.showTopErrorBanner?.("Échec du git commit", fullErr);
     if (mgr.panelEl) {
       mgr.uiHelper.renderErrorBox(
         mgr.panelEl,
@@ -74,6 +90,7 @@ class GitCommitRunnerHelper {
       );
     }
   }
+
   /** Exécute le commit Git depuis un bloc COMMIT_MESSAGE. */
   static async runCommitClick(mgr, pre, bar, btn) {
     const msgText = mgr.extractCommitMessage(pre);

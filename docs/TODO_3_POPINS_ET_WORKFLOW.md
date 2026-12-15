@@ -36,12 +36,6 @@
     3. Afficher la numérotation des tests Python au format **`[index/total]`** (ex. `[87/90] TestStatusServer.test_...` au lieu de `[87] TestStatusServer.test_...`).
     4. Diffuser la sortie des tests Node.js en **streaming temps réel** au fur et à mesure de leur exécution (sans mise en mémoire tampon globale jusqu'à la fin).
     5. Marquer clairement le **début de chaque nouveau test Node.js** dans le flux d'affichage (`[i/N]` ou en-tête explicite) afin d'identifier immédiatement le test en cours.
-- [ ] **3.88 [STABILITÉ RÉINJECTION À CHAUD, SYNCHRONISATION PROJET `GIT_COMMIT` & BANNIÈRE ERREUR GIT]**
-  (`ChromeAI/content.js`, `ChromeAI/bg_tab_reinjector.js`, `ChromeAI/git_commit_ui.js`, `ChromeAI/git_panel.js` — *soumettre une micro-décision avant implémentation*) :
-  - *Attendus* :
-    1. Purger systématiquement les anciens écouteurs et intervalles (`AbortController` / `cleanup`) lors de la réinjection à chaud de l'extension afin d'éviter la coexistence de deux instances et le clignotement du bouton `Modifications Git`. Note : il y a aussi clignotement lorsqu'on lance chrome, qu'on installe l'extension, qu'on démarre le watcher, et qu'on bascule sur le projet tools.
-    2. Resynchroniser de force le projet actif du sélecteur de l'onglet (`sessionStorage` + `chrome.storage.local`) avant chaque exécution de `GIT_COMMIT` pour ne jamais envoyer l'ancien dossier (`.` au lieu de `tools`).
-    3. Afficher le rapport détaillé d'échec `git commit` dans une bannière haute visible en haut de l'écran en plus du bloc contextuel sous le bouton.
 - [ ] **3.39 / 3.13 / 3.4–3.12 [ISOLATION ONGLET & CALIBRATION TOKENS]**
   (`ChromeAI/content.js`, `ChromeAI/token_budget.js`) :
   - *Attendus* : finaliser l'isolation multi-onglets (`3.39`) et affiner la calibration de la jauge de tokens multi-langages (`3.13`).
