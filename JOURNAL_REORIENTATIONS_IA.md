@@ -1,5 +1,21 @@
 # Journal des réorientations et écarts de l'IA
 
+## 2026-12-15 11:25 (durée : 17 min)
+- IA : Gemini | Web
+- Projet : tools/ChromeAI
+- Échanges : 13
+- Tokens : ~315k
+- Tests : ok -> ok
+- Accompli : Compaction de la popup sous 600 px avec sauvegarde automatique des réglages et ajout des 4 scénarios E2E Chromium 30-33 (barre OFF bas-droite, sélecteur projet, arrêt franc et hauteur popup).
+- RAF session : aucun
+- Écarts :
+  - [dérive / oubli de contexte] (x1) Livraison initiale d'un bloc CSS hors clôture Markdown avant réémission encadrée.
+  - [bloc trop long] (x1) Fragment final dépassant temporairement 65 lignes avant scission en deux parties.
+  - [code tassé] (x1) Plusieurs écouteurs d'événements condensés sur une seule ligne avant aération.
+  - [défaut produit] (x1) Référence erronée à window au lieu de globalThis dans un espion E2E exécuté côté Service Worker.
+  - [plantage IA] (x1) Réponse vide générée lors de la première rédaction de l'entrée de journal.
+
+
 ## 2026-12-15 08:56 (durée : 53 min)
 - IA : Gemini | Web
 - Projet : tools/ChromeAI

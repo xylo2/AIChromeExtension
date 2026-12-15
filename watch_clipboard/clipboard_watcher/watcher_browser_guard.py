@@ -11,6 +11,8 @@ from clipboard_watcher.browser_monitor import any_process_running
 from clipboard_watcher.syntax_checker import SyntaxChecker
 from clipboard_watcher.win32_process_helper import KNOWN_BROWSERS
 
+MAX_CLIPBOARD_CHARS: int = 10 * 1024 * 1024
+
 
 def is_any_browser_running(watcher: Any, bound_default: Any) -> bool:
     """Vérifie en un instantané si un navigateur tourne."""
@@ -39,6 +41,8 @@ def resolve_browser_close_timeout(config: Any) -> float:
         except ValueError:
             pass
     return max(0.0, float(getattr(config, "browser_close_timeout_sec", 60.0)))
+
+
 def should_exit_with_browser(watcher: Any) -> bool:
     """Arrête le démon si lancé par l'extension et fermé."""
     if os.environ.get("WATCH_CLIPBOARD_AUTO_EXIT") == "0":
@@ -74,6 +78,16 @@ def process_clipboard_snapshot(
     """Traite un texte presse-papiers et met à jour l'état courant."""
     if not current:
         return last_seen, saved_user_clip
+    if len(current) > MAX_CLIPBOARD_CHARS:
+        if current != last_seen:
+            size_mb: float = len(current) / (1024 * 1024)
+            err_msg = (
+                f"Presse-papiers ignoré : taille excessive "
+                f"({size_mb:.1f} Mo > 10 Mo)"
+            )
+            GLOBAL_ACTIVITY_LOG.record("ERR", err_msg)
+            SyntaxChecker._safe_print(f"[ERREUR] {err_msg}")
+        return current, saved_user_clip
     if not watcher.assembler.has_file_tags(current):
         if current != last_seen:
             return current, current

@@ -62,7 +62,12 @@ class StatusHttpMixin:
 
     def do_POST(self: Any) -> None:
         """Délègue le routage des requêtes HTTP POST."""
-        handle_post_request(self)
+        from clipboard_watcher.status_server import PayloadTooLargeError
+
+        try:
+            handle_post_request(self)
+        except PayloadTooLargeError as exc:
+            self._send_json(413, {"ok": False, "error": str(exc)})
     def _execute_tests_streaming(
         self: Any,
         test_script: str,

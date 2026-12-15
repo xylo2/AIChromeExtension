@@ -10,6 +10,7 @@ import sys
 import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import Any, Dict, List, Optional, Tuple
+from clipboard_watcher.activity_log import GLOBAL_ACTIVITY_LOG
 from clipboard_watcher.file_reader_api import SavedFileReader
 from clipboard_watcher.project_resolver import resolve_project_dir
 from clipboard_watcher.status_server_git import StatusGitExportMixin
@@ -19,6 +20,13 @@ from clipboard_watcher.status_server_paths import (
     resolve_test_runner_path,
 )
 from clipboard_watcher.test_runner_api import LiveTestManager
+
+MAX_HTTP_BODY_BYTES: int = 15 * 1024 * 1024
+
+
+class PayloadTooLargeError(ValueError):
+    """Exception levée lorsqu'une requête HTTP dépasse MAX_HTTP_BODY_BYTES."""
+
 
 class _QuietThreadingHTTPServer(ThreadingHTTPServer):
     """Serveur HTTP multi-thread ignorant les coupures réseau client."""
@@ -34,6 +42,8 @@ class _QuietThreadingHTTPServer(ThreadingHTTPServer):
         ):
             return
         super().handle_error(request, client_address)
+
+
 class _StatusRequestHandler(
     StatusGitExportMixin, StatusHttpMixin, BaseHTTPRequestHandler
 ):
@@ -56,18 +66,36 @@ class _StatusRequestHandler(
         return hmac.compare_digest(tok, self.api_token)
 
     def _drain_unread_body(self, max_bytes: int = 65536) -> None:
-        """Consomme le corps d'une requête POST non lue."""
+        """Consomme le corps d'une requête POST non lue par morceaux bornés."""
         try:
-            content_len: int = int(self.headers.get("Content-Length", "0") or "0")
-            if 0 < content_len <= max_bytes:
-                self.rfile.read(content_len)
+            remaining: int = min(
+                int(self.headers.get("Content-Length", "0") or "0"),
+                max_bytes,
+            )
+            while remaining > 0:
+                chunk: bytes = self.rfile.read(min(remaining, 65536))
+                if not chunk:
+                    break
+                remaining -= len(chunk)
         except Exception:
             pass
 
     def _read_json_body(self) -> Dict[str, Any]:
-        """Lit et désérialise le corps JSON d'une requête POST."""
+        """Lit le corps JSON POST ou lève PayloadTooLargeError au-delà de 15 Mo."""
         try:
             content_len: int = int(self.headers.get("Content-Length", "0") or "0")
+        except (TypeError, ValueError):
+            content_len = 0
+        if content_len > MAX_HTTP_BODY_BYTES:
+            self._drain_unread_body(max_bytes=content_len)
+            size_mb: float = content_len / (1024 * 1024)
+            err_msg: str = (
+                f"Requête HTTP ignorée : taille excessive "
+                f"({size_mb:.1f} Mo > 15 Mo)."
+            )
+            GLOBAL_ACTIVITY_LOG.record("ERR", err_msg)
+            raise PayloadTooLargeError(err_msg)
+        try:
             if content_len > 0:
                 parsed = json.loads(self.rfile.read(content_len).decode("utf-8"))
                 if isinstance(parsed, dict):
@@ -75,7 +103,6 @@ class _StatusRequestHandler(
         except Exception:
             pass
         return {}
-
     def _is_within_allowed_roots(self, candidate: str, roots: List[str]) -> bool:
         """Vérifie qu'un chemin résolu reste à l'intérieur des racines."""
         return is_within_allowed_roots(candidate, roots)
@@ -99,6 +126,7 @@ class _StatusRequestHandler(
     def _read_saved_file_from_header(self, header: str) -> Tuple[bool, str, str]:
         """Relit le fichier ou fragment désigné par une balise FILE."""
         return self._file_reader().read_from_header(header)
+
     def _resolve_exporter_package_dir(self, project: str = "") -> Optional[str]:
         """Localise le dossier contenant le package project_exporter."""
         return self._exporter(project).resolve_exporter_dir()
@@ -133,6 +161,7 @@ class _StatusRequestHandler(
             custom_path,
             self._is_within_allowed_roots,
         )
+
 
 class StatusServer:
     """Serveur HTTP léger exécuté dans un thread démon."""

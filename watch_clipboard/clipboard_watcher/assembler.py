@@ -22,6 +22,7 @@ from clipboard_watcher.assembler_write_helper import (
 )
 from clipboard_watcher.config import WatcherConfig
 from clipboard_watcher.file_protection import FileProtectionManager
+from clipboard_watcher.file_request_resolver import RequestedFilesResolver
 from clipboard_watcher.part_assembler import (
     MALFORMED_HEADER_RE,
     finalize_batch_events,
@@ -148,6 +149,8 @@ class FileAssembler:
 
     def _record_event(self, tag: str, target_path: str, detail: str = "") -> None:
         "Formate, mémorise et journalise un événement."
+        if tag in ("OK", "COMPLET", "SUPPRIMÉ", "RESTAURÉ", "TAILLE"):
+            RequestedFilesResolver.invalidate_cache()
         record_assembler_event(self, tag, target_path, detail)
 
     def _purge_file_cache(self, rel_display: str) -> None:
@@ -171,6 +174,7 @@ class FileAssembler:
         SyntaxChecker.verify_written_file(
             self, target_path, ok_tag=ok_tag, ok_detail=ok_detail
         )
+
     def _write_validated_content(
         self,
         target_path: str,
