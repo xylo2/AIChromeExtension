@@ -1,9 +1,8 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Copyright (C) 2026 Utilisateur_A
-"""Scénarios E2E 30-33 : barre OFF bas-droite, <select>, arrêt franc et popup < 600px."""
+"""Scénarios E2E 30-34 : barre OFF, <select>, arrêt franc, popup et stabilité."""
 
 from typing import Any, Dict
-
 
 def assert_offline_bar_bottom_right_anchor(
     ctx: Any, page: Any, state: Dict[str, Any]
@@ -25,7 +24,6 @@ def assert_offline_bar_bottom_right_anchor(
     finally:
         off_page.close()
         state["watcher_stopped"] = False
-
 
 def assert_project_select_opens_without_drag_block(
     page: Any, state: Dict[str, Any]
@@ -54,6 +52,7 @@ def assert_project_select_opens_without_drag_block(
         "() => sessionStorage.getItem('gmcTabActiveProject') === 'AnonVault'",
         timeout=5000,
     )
+
 def _install_stop_spy_in_sw(sw: Any) -> None:
     """Espionne connectNative/sendNativeMessage dans le Service Worker."""
     sw.evaluate(
@@ -66,13 +65,22 @@ def _install_stop_spy_in_sw(sw: Any) -> None:
                 return { postMessage() {}, disconnect() {}, onDisconnect: { addListener() {} } };
             };
             chrome.runtime.sendNativeMessage = (_host, msg, cb) => {
-                if (String(msg?.action || '') === 'start') globalThis.__e2eStartCalls += 1;
+                if (String(msg?.action || '') === 'start') {
+                    globalThis.__e2eStartCalls += 1;
+                    const base = 'http://' + ['127', '0', '0', '1'].join('.') + ':18765';
+                    fetch(base + '/e2e-restart', { method: 'POST' })
+                        .then(() => cb?.({ ok: true, pid: 4242 }))
+                        .catch(() => cb?.({ ok: true, pid: 4242 }));
+                    return;
+                }
+                if (String(msg?.action || '') === 'get_token') {
+                    cb?.({ ok: true, api_token: '' });
+                    return;
+                }
                 cb?.({ ok: true });
             };
         }"""
     )
-
-
 def assert_hard_stop_and_popup_height(
     ctx: Any, page: Any, sw: Any, state: Dict[str, Any]
 ) -> None:
@@ -107,10 +115,77 @@ def assert_hard_stop_and_popup_height(
     finally:
         popup_page.close()
         state["watcher_stopped"] = False
+
+def _measure_bar_stability_over_polls(fresh: Any) -> Dict[str, Any]:
+    """Observe l'absence de recréation ou masquage de .gmc-git-btn sur 4 cycles."""
+    fresh.evaluate(
+        """() => {
+            const bar = document.querySelector('.gmc-floating-bar');
+            const btn = document.querySelector('.gmc-git-btn');
+            globalThis.__e2eBarRef = bar;
+            globalThis.__e2eGitRef = btn;
+            globalThis.__e2eFlickerCount = 0;
+            const obs = new MutationObserver(() => {
+                const curBar = document.querySelector('.gmc-floating-bar');
+                const curGit = document.querySelector('.gmc-git-btn');
+                const hidden = !curGit || curGit.offsetParent === null || curGit.style.display === 'none';
+                if (curBar !== globalThis.__e2eBarRef || curGit !== globalThis.__e2eGitRef || hidden) {
+                    globalThis.__e2eFlickerCount += 1;
+                }
+            });
+            obs.observe(document.body, { childList: true, subtree: true, attributes: true });
+            globalThis.__e2eStabilityObs = obs;
+        }"""
+    )
+    for _ in range(4):
+        fresh.evaluate("() => window.dispatchEvent(new Event('focus'))")
+        fresh.wait_for_timeout(350)
+    return fresh.evaluate(
+        """() => {
+            globalThis.__e2eStabilityObs?.disconnect();
+            return {
+                bars: document.querySelectorAll('.gmc-floating-bar').length,
+                gits: document.querySelectorAll('.gmc-git-btn').length,
+                flickers: globalThis.__e2eFlickerCount || 0,
+                selected: document.querySelector('.gmc-project-select')?.value || '',
+            };
+        }"""
+    )
+
+def assert_start_and_project_switch_stability(
+    ctx: Any, page: Any, sw: Any, state: Dict[str, Any]
+) -> None:
+    """Scénario 34 : démarrage depuis barre OFF + bascule projet sans clignotement Git."""
+    _install_stop_spy_in_sw(sw)
+    state["watcher_stopped"] = True
+    state["workspace_projects"] = ["AnonVault", "tools"]
+    fresh = ctx.new_page()
+    try:
+        fresh.goto(page.url, wait_until="domcontentloaded")
+        pill = fresh.locator(".gmc-global-status-pill.offline")
+        pill.wait_for(state="visible", timeout=8000)
+        pill.click()
+        fresh.locator(".gmc-global-status-pill.online").wait_for(timeout=8000)
+        sel = fresh.locator(".gmc-project-select")
+        fresh.wait_for_function(
+            "() => Array.from(document.querySelectorAll('.gmc-project-select option')).some((o) => o.value === 'tools')",
+            timeout=5000,
+        )
+        sel.select_option("tools")
+        fresh.locator(".gmc-git-btn").wait_for(state="visible", timeout=5000)
+        metrics = _measure_bar_stability_over_polls(fresh)
+        if metrics["bars"] != 1 or metrics["gits"] != 1 or metrics["flickers"] != 0:
+            raise AssertionError(f"Clignotement ou doublon détecté après bascule projet : {metrics}")
+        if metrics["selected"] != "tools":
+            raise AssertionError(f"Projet actif perdu après scrutin : {metrics}")
+    finally:
+        fresh.close()
+        state["watcher_stopped"] = False
+
 def assert_ui_anchors_and_hard_stop(
     ctx: Any, page: Any, state: Dict[str, Any]
 ) -> None:
-    """Exécute les scénarios E2E 30 à 33."""
+    """Exécute les scénarios E2E 30 à 34."""
     workers = ctx.service_workers or [ctx.wait_for_event("serviceworker", timeout=5000)]
     sw = workers[0]
     assert_offline_bar_bottom_right_anchor(ctx, page, state)
@@ -119,3 +194,4 @@ def assert_ui_anchors_and_hard_stop(
     page.locator(".gmc-global-status-pill.online").wait_for(timeout=8000)
     assert_project_select_opens_without_drag_block(page, state)
     assert_hard_stop_and_popup_height(ctx, page, sw, state)
+    assert_start_and_project_switch_stability(ctx, page, sw, state)

@@ -6,6 +6,7 @@ from datetime import datetime
 import os
 from typing import Any, List, Optional
 
+from clipboard_watcher.file_lock_manager import atomic_write_text
 from clipboard_watcher.part_header_utils import (  # noqa: F401
     MALFORMED_HEADER_RE,
     clean_block_lines,
@@ -14,7 +15,6 @@ from clipboard_watcher.part_header_utils import (  # noqa: F401
 )
 from clipboard_watcher.project_resolver import list_workspace_projects
 from clipboard_watcher.syntax_checker import SyntaxChecker
-
 
 def cleanup_excess_parts(temp_base_path: str, start: int, end: int) -> None:
     """Supprime les fragments résiduels et leur métadonnée."""
@@ -27,7 +27,6 @@ def cleanup_excess_parts(temp_base_path: str, start: int, end: int) -> None:
         if os.path.exists(meta_path):
             os.remove(meta_path)
 
-
 def purge_file_cache(assembler: Any, rel_display: str) -> None:
     """Supprime les fragments d'un fichier dans .watch_clipboard."""
     try:
@@ -35,7 +34,6 @@ def purge_file_cache(assembler: Any, rel_display: str) -> None:
         cleanup_excess_parts(temp_base, 1, assembler.config.max_parts)
     except (ValueError, OSError):
         pass
-
 
 def push_history_event(assembler: Any, event_text: str) -> None:
     """Conserve le dernier statut des 10 derniers fichiers."""
@@ -61,8 +59,6 @@ def push_history_event(assembler: Any, event_text: str) -> None:
                 stale_keys.append(key)
         for stale in stale_keys:
             del timestamps[stale]
-
-
 def finalize_batch_events(
     assembler: Any,
     updated: int,
@@ -83,7 +79,6 @@ def finalize_batch_events(
         push_history_event(assembler, blocked_event)
     elif len(touched) > 1 and assembler.last_event:
         assembler.last_event = f"{assembler.last_event} (+{len(touched) - 1})"
-
 
 def reset_assembler_event(
     assembler: Any, subject: str, ignore: bool = False
@@ -127,7 +122,6 @@ def reset_assembler_event(
         assembler.recent_events[-1] if assembler.recent_events else None
     )
 
-
 def _should_purge_previous_parts(
     old_sig: Optional[str], new_sig: str
 ) -> bool:
@@ -137,12 +131,10 @@ def _should_purge_previous_parts(
     if old_sig.isdigit() and new_sig.isdigit():
         return int(new_sig) < int(old_sig)
     return True
-
-
 def _sync_batch_total(
     temp_base_path: str, total_parts: Optional[int], max_parts: int
 ) -> None:
-    """Met à jour .meta en gardant .partK sauf si new_N < old_N."""
+    """Met à jour .meta de façon atomique en gardant .partK sauf si N baisse."""
     meta_path: str = f"{temp_base_path}.meta"
     new_sig: str = str(total_parts) if total_parts else ""
     old_sig: Optional[str] = None
@@ -155,16 +147,14 @@ def _sync_batch_total(
     if _should_purge_previous_parts(old_sig, new_sig):
         cleanup_excess_parts(temp_base_path, 1, max_parts)
     if new_sig:
-        with open(meta_path, "w", encoding="utf-8", newline="\n") as mf:
-            mf.write(new_sig + "\n")
+        atomic_write_text(meta_path, new_sig + "\n", encoding="utf-8")
     elif os.path.exists(meta_path):
         os.remove(meta_path)
-
 
 def assemble_partial_file(
     assembler: Any, header: str, clean_code: str
 ) -> None:
-    """Enregistre un fragment et tente l'assemblage complet."""
+    """Enregistre un fragment de façon atomique et tente l'assemblage complet."""
     rel_raw, info_raw = header.split("|", 1)
     rel_path, part_info = rel_raw.strip(), info_raw.strip()
     target_path: str = assembler.resolve_target_path(rel_path)
@@ -177,11 +167,11 @@ def assemble_partial_file(
     stray_part: str = f"{target_path}.part{part_num}"
     if os.path.isfile(stray_part):
         os.remove(stray_part)
-    os.makedirs(os.path.dirname(temp_base_path) or ".", exist_ok=True)
     _sync_batch_total(temp_base_path, total_parts, assembler.config.max_parts)
     part_file: str = f"{temp_base_path}.part{part_num}"
-    with open(part_file, "w", encoding=assembler.config.encoding, newline="\n") as pf:
-        pf.write(clean_code + "\n")
+    atomic_write_text(
+        part_file, clean_code + "\n", encoding=assembler.config.encoding
+    )
     if total_parts:
         cleanup_excess_parts(
             temp_base_path, total_parts + 1, assembler.config.max_parts
@@ -189,7 +179,6 @@ def assemble_partial_file(
     try_assemble_parts(
         assembler, target_path, temp_base_path, part_num, total_parts
     )
-
 
 def try_assemble_parts(
     assembler: Any, target_path: str, temp_base_path: str,

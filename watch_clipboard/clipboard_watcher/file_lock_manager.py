@@ -3,8 +3,37 @@
 """Verrouillage manuel persistant (locked.txt) et mise en attente .staged."""
 
 import os
+import tempfile
 from typing import Any, Callable, List, Optional, Set, Tuple
 
+def atomic_write_text(
+    target_path: str,
+    content: str,
+    encoding: str = "utf-8",
+    newline: str = "\n",
+) -> None:
+    """Écrit content dans un fichier temporaire adjacent puis os.replace."""
+    parent_dir: str = os.path.dirname(os.path.abspath(target_path)) or "."
+    os.makedirs(parent_dir, exist_ok=True)
+    base_name: str = os.path.basename(target_path)
+    fd, tmp_path = tempfile.mkstemp(
+        prefix=f".{base_name}.", suffix=".tmp", dir=parent_dir
+    )
+    try:
+        with os.fdopen(
+            fd, "w", encoding=encoding, newline=newline
+        ) as f_tmp:
+            f_tmp.write(content)
+            f_tmp.flush()
+            os.fsync(f_tmp.fileno())
+        os.replace(tmp_path, target_path)
+    except Exception:
+        if os.path.exists(tmp_path):
+            try:
+                os.remove(tmp_path)
+            except OSError:
+                pass
+        raise
 
 class FileLockManager:
     """Gère le verrouillage manuel 🔒/🔓 et le stockage .staged."""
@@ -58,7 +87,7 @@ class FileLockManager:
         except OSError:
             return set()
     def save_locked_files(self, locked: Set[str]) -> None:
-        """Persiste la liste triée des fichiers verrouillés."""
+        """Persiste la liste triée des fichiers verrouillés de façon atomique."""
         valid_items: List[str] = []
         for path_item in locked:
             if self.resolve_pair(path_item) is not None:
@@ -68,9 +97,9 @@ class FileLockManager:
             if os.path.isfile(self.lock_file_path):
                 os.remove(self.lock_file_path)
             return
-        os.makedirs(self.temp_dir, exist_ok=True)
-        with open(self.lock_file_path, "w", encoding="utf-8", newline="\n") as f_lock:
-            f_lock.write("\n".join(clean_items) + "\n")
+        atomic_write_text(
+            self.lock_file_path, "\n".join(clean_items) + "\n", encoding="utf-8"
+        )
 
     def is_locked(self, rel_path: str) -> bool:
         """Indique si rel_path est actuellement verrouillé manuellement."""
@@ -83,14 +112,12 @@ class FileLockManager:
         return bool(pair and os.path.isfile(pair[1]))
 
     def stage_content(self, rel_path: str, content: str) -> bool:
-        """Écrit le contenu reçu dans .staged sans toucher au disque."""
+        """Écrit le contenu reçu dans .staged de façon atomique."""
         pair = self.resolve_pair(rel_path)
         if pair is None:
             return False
         _, staged_p = pair
-        os.makedirs(os.path.dirname(staged_p) or ".", exist_ok=True)
-        with open(staged_p, "w", encoding=self.encoding, newline="\n") as f_stg:
-            f_stg.write(content)
+        atomic_write_text(staged_p, content, encoding=self.encoding)
         return True
 
     def clear_staged(self, rel_path: str) -> None:
@@ -111,11 +138,9 @@ class FileLockManager:
             return False
         with open(staged_p, "r", encoding=self.encoding, errors="replace") as f_stg:
             staged_code: str = f_stg.read()
-        os.remove(staged_p)
         backup_fn(target_p)
-        os.makedirs(os.path.dirname(target_p) or ".", exist_ok=True)
-        with open(target_p, "w", encoding=self.encoding, newline="\n") as f_out:
-            f_out.write(staged_code)
+        atomic_write_text(target_p, staged_code, encoding=self.encoding)
+        os.remove(staged_p)
         if assembler is not None and hasattr(assembler, "_verify_written_syntax"):
             assembler._verify_written_syntax(
                 target_p, ok_tag="OK", ok_detail="déverrouillé 🔓"

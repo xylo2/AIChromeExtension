@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Copyright (C) 2026 Utilisateur_A
-"""Suite unittest isolée des 33 scénarios E2E Chromium pour ChromeAI."""
+"""Suite unittest isolée des 35 scénarios E2E Chromium pour ChromeAI."""
 
 import json
 from pathlib import Path
@@ -18,7 +18,6 @@ from e2e_ui_and_stop_scenarios import assert_ui_anchors_and_hard_stop
 FAILURE_SCREENSHOT: Path = (
     Path(__file__).resolve().parents[3] / ".watch_clipboard" / "e2e_last_failure.png"
 )
-
 
 def _collect_dom_diagnostics(page: Any, console_errors: List[str]) -> str:
     """Capture une capture d'écran et résume l'état réel du DOM et de la console."""
@@ -47,6 +46,7 @@ def _collect_dom_diagnostics(page: Any, console_errors: List[str]) -> str:
         f"\n  • Erreurs console/JS : {err_lines}"
         f"\n  • {shot_info}"
     )
+
 def _post_reset_payload(state: Dict[str, Any]) -> None:
     """Envoie un bloc valide au StatusServer réel pour remettre l'état à [OK]."""
     real_port = state.get("real_port")
@@ -65,7 +65,6 @@ def _post_reset_payload(state: Dict[str, Any]) -> None:
     with opener.open(req, timeout=5.0) as resp:
         resp.read()
 
-
 def reset_e2e_environment(page: Any, state: Dict[str, Any]) -> None:
     """Réinitialise le DOM de la page et l'état du FileAssembler entre deux tests."""
     state["watcher_stopped"] = False
@@ -81,8 +80,6 @@ def reset_e2e_environment(page: Any, state: Dict[str, Any]) -> None:
         "?.addEventListener('submit', (e) => e.preventDefault())"
     )
     page.locator(".gmc-global-status-pill.online").wait_for(timeout=8000)
-
-
 def _seed_assembler_event(page: Any, state: Dict[str, Any]) -> None:
     """Envoie un fragment [ATTENTE] au serveur réel et force refreshState via pageshow."""
     host_ip = ".".join(("127", "0", "0", "1"))
@@ -98,6 +95,7 @@ def _seed_assembler_event(page: Any, state: Dict[str, Any]) -> None:
     with opener.open(req, timeout=5.0) as resp:
         resp.read()
     page.evaluate("() => window.dispatchEvent(new Event('pageshow'))")
+
 def assert_blocks_spill_and_file_req(page: Any, state: Dict[str, Any]) -> None:
     """Scénarios 1-3 : barre flottante, regroupement, débordement rouge et fichiers."""
     page.bring_to_front()
@@ -129,7 +127,6 @@ def assert_blocks_spill_and_file_req(page: Any, state: Dict[str, Any]) -> None:
             "Bouton '📎 Joindre' cliqué sans appel POST /resolve-requested-files."
         )
 
-
 def assert_cycle_and_dom_purge(page: Any, state: Dict[str, Any]) -> None:
     """Scénario 4 : Cycle ON, copie/purge DOM et insertion Continue."""
     page.locator(".gmc-auto-test-btn").click()
@@ -147,6 +144,7 @@ def assert_cycle_and_dom_purge(page: Any, state: Dict[str, Any]) -> None:
         timeout=7000,
     )
     page.locator(".gmc-auto-test-btn").click()
+
 def assert_history_and_git_panels(page: Any, state: Dict[str, Any]) -> None:
     """Scénarios 5-7 : popin suivi + verrou 🔒, panneau Git Diff et Commit."""
     _seed_assembler_event(page, state)
@@ -175,7 +173,44 @@ def assert_history_and_git_panels(page: Any, state: Dict[str, Any]) -> None:
     page.wait_for_timeout(300)
     if not any("validation navigateur Chromium" in m for m in state["git_commits"]):
         raise AssertionError("Message de commit non transmis via POST /git-commit.")
-
+def assert_full_git_commit_and_push_workflow(
+    page: Any, state: Dict[str, Any]
+) -> None:
+    """Scénario 35 : Diff -> Docs & Commit, Générer commit, Commit et Push origin."""
+    state["git_commit_contexts"].clear()
+    state["git_commits"].clear()
+    state["git_pushes"].clear()
+    page.bring_to_front()
+    page.locator(".gmc-git-btn").click()
+    panel = page.locator(".gmc-git-panel")
+    panel.wait_for(timeout=5000)
+    panel.locator(".gmc-git-btn-validate").click()
+    commit_msg_btn = page.locator(".gmc-commit-msg-btn")
+    commit_msg_btn.wait_for(state="visible", timeout=5000)
+    page.wait_for_function(
+        "() => (document.querySelector('#chat-input')?.value || '').includes('git_changes.diff.txt')",
+        timeout=5000,
+    )
+    page.evaluate("() => { const el = document.querySelector('#chat-input'); if (el) el.value = ''; }")
+    commit_msg_btn.click()
+    page.wait_for_function(
+        "() => (document.querySelector('#chat-input')?.value || '').includes('git_commit_context.txt')",
+        timeout=5000,
+    )
+    if not state["git_commit_contexts"]:
+        raise AssertionError("Contexte commit (/git-commit-context) non récupéré.")
+    commit_btn = page.locator(".gmc-git-commit-btn").first
+    commit_btn.wait_for(timeout=5000)
+    commit_btn.click()
+    push_btn = page.locator(".gmc-git-push-btn").first
+    push_btn.wait_for(state="visible", timeout=5000)
+    if not state["git_commits"]:
+        raise AssertionError("Requête POST /git-commit non exécutée.")
+    push_btn.click()
+    ci_btn = page.locator(".gmc-git-ci-btn").first
+    ci_btn.wait_for(state="visible", timeout=5000)
+    if not state["git_pushes"]:
+        raise AssertionError("Requête POST /git-push non exécutée.")
 
 def assert_todo_export_and_queue(page: Any, state: Dict[str, Any]) -> None:
     """Scénarios 8-11 : TODO.md, Export skeleton et protection de brouillon."""
@@ -210,6 +245,7 @@ def assert_todo_export_and_queue(page: Any, state: Dict[str, Any]) -> None:
         "() => (document.querySelector('#chat-input')?.value || '').includes('tools/bad.py')",
         timeout=5000,
     )
+
 class ChromeAiE2ETestCase(unittest.TestCase):
     """Cas de test unittest isolés partageant le contexte navigateur Chromium."""
 
@@ -228,7 +264,7 @@ class ChromeAiE2ETestCase(unittest.TestCase):
             raise AssertionError(f"[ÉCHEC {label}] {exc}{diag}") from exc
 
     def test_01_blocks_cycle_history_and_git(self) -> None:
-        """Scénarios 1-7 : regroupement, spill, Cycle ON, suivi verrou et Git."""
+        """Scénarios 1-7 & 35 : regroupement, spill, Cycle ON, suivi verrou et Git complet."""
         self._run_isolated(
             "Scénarios 1-3 (Blocs, débordement, fichiers cités)",
             lambda: assert_blocks_spill_and_file_req(self.page, self.state),
@@ -240,6 +276,10 @@ class ChromeAiE2ETestCase(unittest.TestCase):
         self._run_isolated(
             "Scénarios 5-7 (Suivi verrou 🔒, Git Diff, Commit)",
             lambda: assert_history_and_git_panels(self.page, self.state),
+        )
+        self._run_isolated(
+            "Scénario 35 (Workflow Git complet Diff -> Docs -> Commit -> Push)",
+            lambda: assert_full_git_commit_and_push_workflow(self.page, self.state),
         )
 
     def test_02_multi_batches_sandwich_and_watcher_survival(self) -> None:
@@ -272,19 +312,18 @@ class ChromeAiE2ETestCase(unittest.TestCase):
         )
 
     def test_05_popup_errors_and_lifecycle(self) -> None:
-        """Scénarios 19-20 & 30-33 : popup, barre OFF, <select> et arrêt franc."""
+        """Scénarios 19-20 & 30-34 : popup, barre OFF, <select>, arrêt franc et stabilité."""
         self._run_isolated(
             "Scénarios 19-20 (Popup erreurs, Vider et Arrêter/Démarrer)",
             lambda: assert_popup_errors_and_controls(self.ctx, self.page, self.state),
         )
         self._run_isolated(
-            "Scénarios 30-33 (Barre OFF bas-droite, <select>, arrêt franc, popup < 600px)",
+            "Scénarios 30-34 (Barre OFF, <select>, arrêt franc, popup < 600px, stabilité)",
             lambda: assert_ui_anchors_and_hard_stop(self.ctx, self.page, self.state),
         )
 
-
 def run_all_e2e_assertions(ctx: Any, page: Any, state: Dict[str, Any]) -> None:
-    """Exécute la suite unittest isolée des 33 scénarios E2E Chromium."""
+    """Exécute la suite unittest isolée des 35 scénarios E2E Chromium."""
     console_errors: List[str] = []
     page.on("pageerror", lambda err: console_errors.append(f"PAGEERROR: {err}"))
     page.on(

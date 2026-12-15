@@ -9,7 +9,8 @@
 - **Double canal avec repli automatique & sûreté multi-threads (`3.65`, `5.6`)** :
   1. **HTTP direct** (`POST /process-clipboard`, canal principal depuis l'extension Chrome) : envoi direct de la charge utile sans écriture préalable dans le presse-papiers système (`BlockAckHelper.copyAndConfirmBeforePurge`), avec acquittement monotone sur `processed_seq` et `processed_header_counts`, et bascule automatique vers le presse-papiers système (`writeClipboardSafe`) en cas d'échec ou délai dépassé HTTP.
   2. **Presse-papiers système (`win32_clipboard.py`, `clipboard_backend.py`, `watcher.py`)** : surveillance continue en mémoire (`12` tentatives Win32 avec `20 ms`, backoff adaptatif au repos passant à `1.0 s` après `4 s` d'inactivité et sortie de boucle sur `seq_num` verrouillé), protégée par un verrou réentrant `threading.RLock()` dans `FileAssembler` contre les accès concurrents HTTP/watcher, avec restauration immédiate du contenu utilisateur précédent.
-- **Format des blocs (`3.68`)** :
+- **Format des blocs & écriture atomique (`3.68`, `3.82`)** :
+  - Toutes les écritures disque critiques (`atomic_write_text` dans `file_lock_manager.py`, utilisé par `assembler_write_helper.py` et `part_assembler.py`) passent par un fichier temporaire adjacent (`tempfile.mkstemp`), un vidage matériel (`flush()` + `os.fsync()`) et un remplacement atomique (`os.replace()`), garantissant l'absence de fichier vide ou tronqué en cas d'interruption.
   - Fichier complet : `=== FILE: <chemin> ===` … `=== END_FILE ===`.
   - Fichier fractionné : `=== FILE_PART: <chemin> | N/M ===` … `=== END_FILE ===` (assemblage ordonné dans `.watch_clipboard`, purge automatique des fragments obsolètes lorsque `M` diminue ou sur réception de `1/M` complet, et mise à jour partielle chirurgicale lorsque `M` augmente avec des parties déjà présentes en cache).
   - Suppression : `=== DELETE_FILE: <chemin> ===` (avec sauvegarde `.prev` avant suppression).

@@ -9,7 +9,7 @@ import sys
 import tempfile
 import threading
 import time
-from typing import Any, Dict, List, Tuple
+from typing import Any, Dict, List, Optional, Tuple
 import urllib.request
 
 WATCHER_ROOT: Path = Path(__file__).resolve().parents[3] / "watch_clipboard"
@@ -75,7 +75,6 @@ def _load_real_templates() -> List[Dict[str, Any]]:
         })
     return items
 
-
 def make_initial_state() -> Dict[str, Any]:
     """Démarre un vrai StatusServer + FileAssembler sur un workspace temporaire."""
     ws_dir = tempfile.mkdtemp(prefix="gmc_e2e_real_")
@@ -97,11 +96,11 @@ def make_initial_state() -> Dict[str, Any]:
         "watcher_stopped": False, "status_delay_sec": 0.0,
         "test_run_mode": "ok", "workspace_projects": ["AnonVault", "tools"],
         "clipboard_payloads": [], "resolved_requests": [],
-        "locked_files": [], "git_diffs": [], "git_commits": [],
+        "locked_files": [], "git_diffs": [], "git_commit_contexts": [],
+        "git_commits": [], "git_commit_payloads": [], "git_pushes": [],
         "saved_todos": [], "exported_modes": [],
         "has_syntax_error": False, "last_event": None, "recent_events": [],
     }
-
 
 def _send_cors_json(
     handler: BaseHTTPRequestHandler, payload: Dict[str, Any], code: int = 200
@@ -113,6 +112,7 @@ def _send_cors_json(
     handler.send_header("Access-Control-Allow-Origin", "*")
     handler.end_headers()
     handler.wfile.write(data)
+
 def _proxy_to_real_server(
     handler: BaseHTTPRequestHandler, state: Dict[str, Any], method: str, raw_body: bytes = b""
 ) -> Dict[str, Any]:
@@ -125,7 +125,6 @@ def _proxy_to_real_server(
     opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
     with opener.open(req, timeout=8.0) as resp:
         return json.loads(resp.read().decode("utf-8"))
-
 def _build_test_stream_payload(state: Dict[str, Any]) -> Dict[str, Any]:
     """Construit la réponse /test-stream simulée selon test_run_mode."""
     is_ko = state.get("test_run_mode") == "ko"
@@ -163,6 +162,7 @@ def _handle_stub_get(handler: BaseHTTPRequestHandler, path: str) -> bool:
         _send_cors_json(handler, {"ok": True, "syntax_error": {"file": "tools/bad.py", "line": 2, "message": "SyntaxError", "snippet": "> 2: def x(:"}})
         return True
     return False
+
 def _handle_get(handler: BaseHTTPRequestHandler, state: Dict[str, Any]) -> None:
     """Traite les routes GET via le vrai StatusServer et les stubs restants."""
     p = handler.path
@@ -204,19 +204,37 @@ def _handle_get(handler: BaseHTTPRequestHandler, state: Dict[str, Any]) -> None:
     handler.end_headers()
     handler.wfile.write(PAGE_HTML.encode("utf-8"))
 
+def _handle_git_post(path: str, body: Dict[str, Any], state: Dict[str, Any]) -> Optional[Dict[str, Any]]:
+    """Traite les routes POST Git simulées (/git-diff, /git-commit-context, /git-commit, /git-push)."""
+    if path.startswith("/git-commit-context"):
+        state["git_commit_contexts"].append(dict(body))
+        return {"ok": True, "filename": "git_commit_context.txt", "content": "=== GIT DIFF ===\n+ok\n=== DOCS ===\n"}
+    if path.startswith("/git-diff"):
+        state["git_diffs"].append(list(body.get("files") or []))
+        return {"ok": True, "filename": "git_changes.diff.txt", "content": "diff --git a/x b/x\n+ok\n"}
+    if path.startswith("/git-commit"):
+        state["git_commits"].append(str(body.get("message", "")))
+        state.setdefault("git_commit_payloads", []).append(dict(body))
+        return {"ok": True, "output": "[main 1234567] commit ok"}
+    if path.startswith("/git-push"):
+        state["git_pushes"].append(dict(body))
+        ci_url = "https://" + "github" + ".com/xylo2/AIChromeExtension/actions"
+        return {"ok": True, "output": "To origin/main\n * main -> main", "ci_url": ci_url}
+    return None
+
 def _handle_post(handler: BaseHTTPRequestHandler, state: Dict[str, Any]) -> None:
     """Traite les routes POST en relayant /process-clipboard au vrai StatusServer."""
     length = int(handler.headers.get("Content-Length", "0") or "0")
     raw_bytes = handler.rfile.read(length)
     body = json.loads(raw_bytes.decode("utf-8") or "{}")
     p = handler.path
-    if p.startswith("/shutdown"):
-        state["watcher_stopped"] = True
-        _send_cors_json(handler, {"ok": True, "status": "stopping"})
+    git_res = _handle_git_post(p, body, state)
+    if git_res is not None:
+        _send_cors_json(handler, git_res)
         return
-    if p.startswith("/e2e-restart"):
-        state["watcher_stopped"] = False
-        _send_cors_json(handler, {"ok": True, "status": "running"})
+    if p.startswith("/shutdown") or p.startswith("/e2e-restart"):
+        state["watcher_stopped"] = p.startswith("/shutdown")
+        _send_cors_json(handler, {"ok": True, "status": "stopping" if state["watcher_stopped"] else "running"})
         return
     if p.startswith("/run-tests-start") or p.startswith("/run-tests-stop"):
         _send_cors_json(handler, {"ok": True, "started": True})
@@ -230,14 +248,6 @@ def _handle_post(handler: BaseHTTPRequestHandler, state: Dict[str, Any]) -> None
         state["locked_files"].append(str(body.get("file", "")))
         _send_cors_json(handler, {"ok": True, "locked": True, "locked_files": state["locked_files"], "last_event": state["last_event"], "recent_events": state["recent_events"]})
         return
-    if p.startswith("/git-diff"):
-        state["git_diffs"].append(list(body.get("files") or []))
-        _send_cors_json(handler, {"ok": True, "filename": "git_changes.diff.txt", "content": "diff --git a/x b/x\n+ok\n"})
-        return
-    if p.startswith("/git-commit"):
-        state["git_commits"].append(str(body.get("message", "")))
-        _send_cors_json(handler, {"ok": True, "output": "[main 1234567] commit ok"})
-        return
     if p.startswith("/todo-file"):
         state["saved_todos"].append(str(body.get("content", "")))
         _send_cors_json(handler, {"ok": True, "filename": "TODO.md", "message": "Enregistré"})
@@ -247,8 +257,7 @@ def _handle_post(handler: BaseHTTPRequestHandler, state: Dict[str, Any]) -> None
         _send_cors_json(handler, {"ok": True, "filename": "tools_skeleton_export.txt", "content": "=== EXPORT ===\n", "file_count": 10, "estimated_tokens": 2000})
         return
     state["clipboard_payloads"].append(str(body.get("text", "")))
-    data = _proxy_to_real_server(handler, state, "POST", raw_bytes)
-    _send_cors_json(handler, data)
+    _send_cors_json(handler, _proxy_to_real_server(handler, state, "POST", raw_bytes))
 
 class _QuietThreadingHTTPServer(ThreadingHTTPServer):
     """Serveur HTTP silencieux lors des coupures de socket navigateur."""

@@ -6,6 +6,7 @@
 import os
 from typing import Any, List, Optional, Set, Tuple
 from clipboard_watcher.activity_log import GLOBAL_ACTIVITY_LOG
+from clipboard_watcher.file_lock_manager import atomic_write_text
 from clipboard_watcher.part_assembler import (
     assemble_partial_file,
     clean_block_lines,
@@ -14,7 +15,6 @@ from clipboard_watcher.part_assembler import (
 )
 from clipboard_watcher.syntax_checker import SyntaxChecker
 
-
 def write_validated_content(
     assembler: Any,
     target_path: str,
@@ -22,7 +22,7 @@ def write_validated_content(
     ok_tag: str = "OK",
     ok_detail: str = "",
 ) -> None:
-    "Vérifie troncature, respecte .staged ou écrit sur disque."
+    "Vérifie troncature, respecte .staged ou écrit atomiquement sur disque."
     rel_display: str = os.path.relpath(
         target_path, assembler.base_dir
     ).replace(chr(92), "/")
@@ -43,14 +43,13 @@ def write_validated_content(
         )
         return
     assembler.protection.backup_before_overwrite(target_path)
-    os.makedirs(os.path.dirname(target_path) or ".", exist_ok=True)
-    with open(
-        target_path, "w", encoding=assembler.config.encoding, newline="\n"
-    ) as f_out:
-        f_out.write(full_source + "\n")
+    atomic_write_text(
+        target_path, full_source + "\n", encoding=assembler.config.encoding
+    )
     assembler._verify_written_syntax(
         target_path, ok_tag=ok_tag, ok_detail=ok_detail
     )
+
 def dispatch_parsed_block(
     assembler: Any, kind: str, header: str, clean_code: str
 ) -> None:
@@ -66,7 +65,6 @@ def dispatch_parsed_block(
         )
         target = assembler.resolve_target_path(header)
         assembler._write_validated_content(target, clean_code, ok_tag="OK")
-
 
 def apply_parsed_parts(
     assembler: Any, parts: List[str], unsafe_err_cls: type[Exception]
