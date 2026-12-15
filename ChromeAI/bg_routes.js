@@ -152,7 +152,6 @@ class GmcBgMessageRouter {
     }
     return { ok: true, entries: this.bgLog };
   }
-
   /** Enregistre la configuration active dans chrome.storage.local. */
   async saveDiagConfig(msg) {
     if (globalThis.GmcBgRouteActions) {
@@ -187,7 +186,9 @@ class GmcBgMessageRouter {
     };
     return {
       GET_STATUS: () => this.svc.checkStatus(false, msgProj),
-      REFRESH_STATUS: () => this.svc.checkStatus(true, msgProj),
+      REFRESH_STATUS: () => this.svc.checkStatus(
+        true, msgProj, Boolean(message.softRefresh)
+      ),
       SET_ACTIVE_PROJECT: setProj,
       SET_PROJECT: setProj,
       START_WATCHER: () => {

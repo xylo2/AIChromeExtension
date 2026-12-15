@@ -158,29 +158,24 @@ def _read_unseen_stderr(stderr_p: str, clear_requested: bool) -> List[Dict[str, 
     if clear_requested:
         _STDERR_CLEAR_OFFSETS[stderr_p] = file_size
         return []
+    if prev_off <= 0:
+        return read_stderr_entries(stderr_p)
     if file_size <= prev_off or not os.path.isfile(stderr_p):
         return []
-    try:
-        with open(stderr_p, "rb") as f_bin:
-            f_bin.seek(prev_off)
-            tail_txt: str = f_bin.read().decode("utf-8", errors="replace")
-    except OSError:
-        return []
-    items: List[Dict[str, str]] = []
-    for raw_ln in tail_txt.splitlines():
-        line: str = raw_ln.strip()
-        if not line or (line.startswith("[") and "] START " in line):
-            continue
-        is_dated: bool = len(line) >= 21 and line.startswith("[20")
-        ts_val: str = line[12:20] if is_dated else "--:--:--"
-        items.append({"ts": ts_val, "category": "STDERR", "message": line})
-    return items[-20:]
+    return read_stderr_entries(stderr_p, min_offset=prev_off)
 
 def _handle_activity_log_get(handler: Any, params: dict) -> None:
     """Retourne les entrées du journal d'activité."""
+    watch_root: str = os.path.dirname(
+        os.path.dirname(os.path.abspath(__file__))
+    )
+    stderr_p: str = os.path.join(
+        watch_root, ".native_host", "watch_clipboard_stderr.log"
+    )
     clear_req: bool = next(iter(params.get("clear", [])), "").strip() == "1"
     if clear_req:
         GLOBAL_ACTIVITY_LOG.clear()
+        _read_unseen_stderr(stderr_p, True)
     sys_only: bool = (
         next(iter(params.get("system_only", [])), "").strip() == "1"
     )
@@ -188,13 +183,7 @@ def _handle_activity_log_get(handler: Any, params: dict) -> None:
         system_only=sys_only
     )
     if sys_only:
-        watch_root: str = os.path.dirname(
-            os.path.dirname(os.path.abspath(__file__))
-        )
-        stderr_p: str = os.path.join(
-            watch_root, ".native_host", "watch_clipboard_stderr.log"
-        )
-        tail_entries = _read_unseen_stderr(stderr_p, clear_req)
+        tail_entries = _read_unseen_stderr(stderr_p, False)
         merged = [*entries, *tail_entries]
         entries = sorted(merged, key=lambda e: e.get("ts", ""))[-100:]
     handler._send_json(200, {"ok": True, "entries": entries})

@@ -38,7 +38,9 @@ class GmcBgStatusPoller {
     }
   }
   /** Exécute le cycle complet de vérification /status sans clignotement. */
-  static async checkStatus(svc, forceBroadcast = false, explicitProject = null) {
+  static async checkStatus(
+    svc, forceBroadcast = false, explicitProject = null, softRefresh = false
+  ) {
     if (svc.isChecking && explicitProject === null) {
       if (svc.lastOnlineState) {
         return { ...svc.lastOnlineState };
@@ -63,8 +65,13 @@ class GmcBgStatusPoller {
       const rawState = await GmcBgStatusPoller.fetchCurrentState(
         svc, runner, project, prefs.watcherApiToken || ""
       );
-      const state = svc.resolveGracefulStatus(rawState, project);
-      if (forceBroadcast) {
+      const keepOnline = Boolean(
+        softRefresh && svc.lastOnlineState && !rawState.running && !svc.isStopping
+      );
+      const state = keepOnline
+        ? { ...svc.lastOnlineState, activeProject: project }
+        : svc.resolveGracefulStatus(rawState, project);
+      if (forceBroadcast && !keepOnline) {
         svc.lastKnownSignature = "";
       }
       await GmcBgStatusPoller.syncLifecycleAndStorage(

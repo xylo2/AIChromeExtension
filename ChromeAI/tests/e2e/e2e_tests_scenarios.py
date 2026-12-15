@@ -42,8 +42,6 @@ def _open_and_verify_cli_options(page: Any) -> Any:
     if not no_clip_cb.is_checked() or not no_clip_cb.is_disabled():
         raise AssertionError("Option --no-clipboard attendue cochée et verrouillée.")
     return panel
-
-
 def _assert_ko_run_and_rerun_button(page: Any, state: Dict[str, Any]) -> None:
     """Exécute un run KO en streaming et vérifie l'apparition du bouton Relancer KO."""
     _clear_assembler_errors(state)
@@ -74,5 +72,8 @@ def assert_test_runner_cli_and_rerun(page: Any, state: Dict[str, Any]) -> None:
         "() => (document.querySelector('.gmc-test-output-pre')?.textContent || '').includes('100.0%')",
         timeout=6000,
     )
-    out_panel.locator(".gmc-git-btn-close").click()
+    page.evaluate(
+        "() => document.querySelector('.gmc-test-output-panel .gmc-git-btn-close')?.click()"
+    )
+    out_panel.wait_for(state="hidden", timeout=6000)
     rerun_btn.wait_for(state="hidden", timeout=6000)

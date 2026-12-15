@@ -164,3 +164,54 @@ test("BlockAckHelper et CodeBlockManager transmettent en HTTP direct ou basculen
   assert.equal(clipboardWriteCalls, 1);
   assert.match(lastCopiedClipboard, /fallback\.py/);
 });
+test("BlockAckHelper valide le repli presse-papiers sans erreur en mode console 401", async () => {
+  const loggedEvents = [];
+  const refreshMsgs = [];
+  let copiedText = "";
+  const sandbox = {
+    window: {},
+    navigator: {
+      clipboard: {
+        writeText: async (txt) => { copiedText = txt; }
+      }
+    },
+    chrome: {
+      runtime: {
+        id: "ext-console-401",
+        lastError: null,
+        sendMessage(msg, cb) {
+          if (msg.type === "PROCESS_CLIPBOARD_DIRECT") {
+            cb({ ok: false, error: "Erreur HTTP 401 (unauthorized)" });
+            return;
+          }
+          if (msg.type === "REFRESH_STATUS") {
+            refreshMsgs.push(msg);
+            cb({ running: true, processedSeq: 4, processedHeaders: [] });
+            return;
+          }
+          if (msg.type === "LOG_LOCAL_EVENT") {
+            loggedEvents.push(msg);
+          }
+          cb(null);
+        }
+      }
+    },
+    setTimeout: (fn) => { fn(); return 1; },
+    clearTimeout() {}
+  };
+  vm.createContext(sandbox);
+  vm.runInContext(fs.readFileSync(path.join(EXTENSION_DIR, "block_ack_ui.js"), "utf-8"), sandbox);
+  vm.runInContext(fs.readFileSync(path.join(EXTENSION_DIR, "block_ack_helper.js"), "utf-8"), sandbox);
+
+  const AckHelper = sandbox.window.GmcBlockAckHelper;
+  const mgr = { syncItem() {} };
+  const ok = await AckHelper.copyAndConfirmBeforePurge(
+    [{ headerName: "console_demo.py", purged: false }],
+    "=== FILE: console_demo.py ===\nVAL = 1\n",
+    mgr
+  );
+  assert.equal(ok, true);
+  assert.match(copiedText, /console_demo\.py/);
+  assert.equal(loggedEvents.length, 0);
+  assert.equal(refreshMsgs.some((m) => m.softRefresh === true), true);
+});

@@ -94,7 +94,8 @@ test("WatcherBackgroundService purge le jeton si l'hôte natif échoue au démar
   assert.equal(res.ok, false);
   assert.equal(storage.watcherApiToken, undefined);
 });
-test("WatcherBackgroundService absorbe 5 timeouts /status transitoires avant de passer OFF", async () => {
+
+test("GmcBgStatusPoller absorbe 5 timeouts et ignore les échecs sur REFRESH_STATUS doux", async () => {
   const storage = {};
   let serverReachable = true;
   const sandbox = {
@@ -104,7 +105,7 @@ test("WatcherBackgroundService absorbe 5 timeouts /status transitoires avant de 
     clearTimeout() {},
     setInterval: () => 1,
     fetch: async () => {
-      if (!serverReachable) throw new Error("timeout transitoire");
+      if (!serverReachable) throw new Error("401 unauthorized");
       return {
         status: 200,
         ok: true,
@@ -124,6 +125,7 @@ test("WatcherBackgroundService absorbe 5 timeouts /status transitoires avant de 
     }
   };
   vm.createContext(sandbox);
+  vm.runInContext(fs.readFileSync(path.join(EXTENSION_DIR, "bg_status_poller.js"), "utf-8"), sandbox);
   vm.runInContext(fs.readFileSync(path.join(EXTENSION_DIR, "bg_lifecycle_helper.js"), "utf-8"), sandbox);
   vm.runInContext(fs.readFileSync(path.join(EXTENSION_DIR, "background.js"), "utf-8"), sandbox);
 
@@ -132,11 +134,16 @@ test("WatcherBackgroundService absorbe 5 timeouts /status transitoires avant de 
   assert.equal(sOnline.running, true);
 
   serverReachable = false;
+  for (let i = 0; i < 8; i += 1) {
+    const soft = await bg.checkStatus(true, null, true);
+    assert.equal(soft.running, true);
+  }
+  assert.equal(bg.consecutiveStatusFailures, 0);
+
   for (let i = 0; i < 5; i += 1) {
     const sTransient = await bg.checkStatus(false);
     assert.equal(sTransient.running, true);
   }
-
   const sFinal = await bg.checkStatus(false);
   assert.equal(sFinal.running, false);
 });

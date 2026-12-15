@@ -48,15 +48,20 @@ class ActivityLogBuffer:
             self._entries.clear()
 
 
-def read_stderr_entries(stderr_log_path: str, limit: int = 20) -> List[Dict[str, str]]:
+def read_stderr_entries(
+    stderr_log_path: str, limit: int = 20, min_offset: int = 0
+) -> List[Dict[str, str]]:
     """Lit les dernières lignes techniques de watch_clipboard_stderr.log."""
     if not stderr_log_path or not os.path.isfile(stderr_log_path):
         return []
     try:
-        with open(stderr_log_path, "r", encoding="utf-8", errors="replace") as f_log:
-            raw_lines = [ln.strip() for ln in f_log.read().splitlines() if ln.strip()]
+        with open(stderr_log_path, "rb") as f_log:
+            if min_offset > 0:
+                f_log.seek(min_offset)
+            raw_text = f_log.read().decode("utf-8", errors="replace")
     except OSError:
         return []
+    raw_lines = [ln.strip() for ln in raw_text.splitlines() if ln.strip()]
     entries: List[Dict[str, str]] = []
     for line in raw_lines[-limit:]:
         if line.startswith("[") and "] START " in line:

@@ -157,6 +157,7 @@ class WatcherBackgroundService {
     this.lastOnlineState = null;
     return state;
   }
+
   /** Interroge /status sur le serveur local authentifié. */
   async fetchRemoteStatus(state, runner, project, token) {
     const params = [
@@ -178,10 +179,12 @@ class WatcherBackgroundService {
   }
 
   /** Vérifie /status, persiste l'état et notifie les onglets. */
-  async checkStatus(forceBroadcast = false, explicitProject = null) {
+  async checkStatus(
+    forceBroadcast = false, explicitProject = null, softRefresh = false
+  ) {
     if (globalThis.GmcBgStatusPoller) {
       return globalThis.GmcBgStatusPoller.checkStatus(
-        this, forceBroadcast, explicitProject
+        this, forceBroadcast, explicitProject, softRefresh
       );
     }
     const proj = explicitProject || "";

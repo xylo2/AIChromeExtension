@@ -1,5 +1,47 @@
 # Journal des réorientations et écarts de l'IA
 
+# session_start: 2026-12-15 17:10
+durée : 6min
+ia: Gemini | Web | 3 Flash
+projet: tools
+echanges: 4
+tokens: ~165k
+tests: ko -> ok
+accompli: Finalisation du correctif anti-clignotement ON -> OFF -> ON lors du repli presse-papiers 401 en mode console, stabilisation de la fermeture du panneau dans le Scénario E2E 21 et purge de la tâche 3.96 dans le TODO.
+raf: aucun
+ecarts:
+- [non-conformité format] (x1) Débordement initial de la partie 1/2 d'un fichier E2E imposant une réémission séparée du premier fragment.
+
+
+# session_start: 2026-12-15 14:15
+duree: ~66 min
+ia: Gemini | Web | 3 Flash
+projet: tools
+echanges: 23
+tokens: ~250k
+tests: ok -> ko (176/177 OK : 108/108 Python OK, 68/68 Node OK, 0/1 E2E Chromium KO sur course DOM Scénario 21 ; 1 alerte qualité restante)
+accompli: Réparation du test CI GitHub Actions sur le journal d'activité technique, implémentation du correctif anti-clignotement ON -> OFF -> ON lors de « Copier à partir d'ici & purger » en mode console sans jeton, ajout de 2 tests unitaires associés et rédaction détaillée de la tâche 3.96 dans le TODO pour finalisation et test E2E.
+raf: Exécuter la tâche 3.96 (corriger la dernière alerte qualité, stabiliser la fermeture du panneau dans le Scénario 21 E2E, ajouter le scénario E2E Chromium anti-clignotement copie/purge console et commiter), puis enchaîner sur 3.90.
+ecarts:
+- [bloc trop long] (x5) Multiples dépassements du plafond de 250 lignes lors du découpage de la logique d'acquittement faute de comptage exact préalable.
+- [non-conformité format] (x2) Erreur de numérotation des parties (1/4..4/4 au lieu de /5) causant une erreur de syntaxe et ré-introduction d'une ligne compactée en tentant de réduire la taille.
+- [défaut produit] (x3) Replis autonomes incomplets dans les sandboxes de test isolées ayant provoqué plusieurs allers-retours de tests et perturbé la fin de session sur une course DOM en E2E.
+
+
+
+# session_start: 2026-12-15 13:55
+duree: ~31 min
+ia: Gemini | Web | 3 Flash
+projet: tools
+echanges: 17
+tokens: ~192k
+tests: ok -> ok (176/176 OK : 108/108 Python OK, 67/67 Node OK, 1/1 E2E Chromium OK)
+accompli: Finalisation et commit de 3.89 & 3.86 (découpage content_events_bindings.js, doc et E2E 176/176 OK), ajout des tâches 3.90 à 3.95 au TODO après 7 micro-décisions, et harmonisation CI/GitHub Actions sur 12 dépôts (audit qualité bloquant en PR vs warning sur push direct admin, concurrency, cache pip, permissions Release et Dependabot).
+raf: Démarrer l'implémentation de la tâche 3.90 (scénarios E2E Chromium bannière commit et insertion journal).
+ecarts:
+- [bloc trop long] (x1) Dépassement temporaire de content_events.js à 285 lignes lors de l'aération, résolu par extraction de content_events_bindings.js.
+- [défaut produit] (x1) Repli autonome incomplet dans bindAll() de content_events.js ayant fait échouer 3 tests unitaires avant complétion.
+
 # session_start: 2026-12-15 12:33
 duree: ~76 min
 ia: Gemini | Web
