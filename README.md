@@ -99,6 +99,6 @@ Ce projet est distribué sous licence **GNU General Public License v3.0 (GPL-3.0
 
 😱🗣️ 💻 👶🧒🧑🧓 🔨 💔 🌊🌉 ⛵ ⛵ 🪄🦁 📄✈️ 🌫️🌧️⛈️☀️ 🛒🏪 ✈️ 3️⃣ 2️⃣ 1️⃣ 🚀 🎰 🐍 💂‍♂️🤪🌀 🥅🎣 🌈 🚫🍔↩️ 🐶🥣 🍏🍎 🪠🚶‍♂️ 🐍 🪟 🐧 👻 ⛵ ⚠️⚠️⚠️ 🕶️💻 🤗 🧳 🌊💦 🦅🪽 🎯 🪜 🧘‍♂️⛰️ 🧱 🚫💊 ♾️ ⚡ 👨👩 💻
 
-[ci-badge]: https://github.com/xylo2/AIChromeExtension/actions/workflows/ci.yml/badge.svg
+[ci-badge]: https://github.com/xylo2/AIChromeExtension/actions/workflows/ci.yml/badge.svg?branch=master
 [ci-url]: https://github.com/xylo2/AIChromeExtension/actions/workflows/ci.yml
 [lic-badge]: https://img.shields.io/badge/License-GPLv3-blue.svg
