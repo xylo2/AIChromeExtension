@@ -3,6 +3,9 @@
 
 /** Construction DOM, positionnement et synchronisation de la barre flottante. */
 class FloatingBarUiHelper {
+  static _knownCapsByProject = new Map();
+  static _lastKnownCaps = null;
+
   /** Crée un bouton stylisé dans la barre flottante. */
   static makeBtn(cls, label, title = "", hidden = false) {
     const btn = document.createElement("button");
@@ -42,7 +45,6 @@ class FloatingBarUiHelper {
         || removed.some((n) => !FloatingBarUiHelper._isOwnUiNode(n));
     });
   }
-
   /** Supprime les éléments DOM injectés par une instance précédente. */
   static cleanupExtensionDom(blockManager = null) {
     const selectors = [
@@ -67,70 +69,32 @@ class FloatingBarUiHelper {
       title: "Sélectionner le projet actif",
     });
     return {
-      statusPill: mk(
-        "gmc-global-status-pill", "", "", true
-      ),
+      statusPill: mk("gmc-global-status-pill", "", "", true),
       projectSelect,
-      budgetPill: mk(
-        "gmc-budget-pill",
-        "📊 0 / 1M tok",
-        "Vérifier l'estimation de tokens",
-        true
-      ),
+      budgetPill: mk("gmc-budget-pill", "📊 0 / 1M tok", "Vérifier tokens", true),
       autoSyntaxBtn: mk("gmc-auto-syntax-btn", "⚡ Fix ON", "Auto-fix syntaxe"),
       autoTestBtn: mk("gmc-auto-test-btn", "🔄 Cycle OFF", "Cycle automatique"),
-      newChatBtn: mk("gmc-new-chat-btn", "💬 Nouveau chat", "Ouvrir un nouveau chat"),
+      newChatBtn: mk("gmc-new-chat-btn", "💬 Nouveau chat", "Nouveau chat"),
       todoBtn: mk("gmc-todo-btn", "📝 TODO", "Afficher TODO.md", true),
       exportBtn: mk("gmc-export-btn", "📦 Exporter", "Exporter le projet", true),
-      nextChunkBtn: mk(
-        "gmc-next-chunk-btn", "📤 Lot suivant", "Envoyer le lot suivant", true
-      ),
-      buildBtn: mk(
-        "gmc-build-btn", "🔨 Générer le package", "Exécuter build_package.py", true
-      ),
-      buildLogBtn: mk(
-        "gmc-build-log-btn", "📋 Log build", "Afficher le log de build", true
-      ),
-      gitBtn: mk(
-        "gmc-git-btn", "🔀 Modifications Git", "Afficher git status", true
-      ),
-      commitMsgBtn: mk(
-        "gmc-commit-msg-btn", "✍️ Générer commit", "Générer message de commit", true
-      ),
-      testsBtn: mk(
-        "gmc-tests-btn", "🧪 Lancer les tests", "Exécuter les tests", true
-      ),
+      nextChunkBtn: mk("gmc-next-chunk-btn", "📤 Lot suivant", "Lot suivant", true),
+      buildBtn: mk("gmc-build-btn", "🔨 Générer le package", "Build package", true),
+      buildLogBtn: mk("gmc-build-log-btn", "📋 Log build", "Log de build", true),
+      gitBtn: mk("gmc-git-btn", "🔀 Modifications Git", "Afficher git status", true),
+      commitMsgBtn: mk("gmc-commit-msg-btn", "✍️ Générer commit", "Commit", true),
+      testsBtn: mk("gmc-tests-btn", "🧪 Lancer les tests", "Lancer les tests", true),
       rerunFailedBtn: mk(
-        "gmc-rerun-failed-btn",
-        "🎯 Relancer les tests KO (0)",
-        "Relancer les tests KO",
-        true
+        "gmc-rerun-failed-btn", "🎯 Relancer les tests KO (0)", "Tests KO", true
       ),
-      testLogBtn: mk(
-        "gmc-test-log-btn", "📄 Sortie tests", "Afficher la sortie des tests", true
-      ),
-      coverageBtn: mk(
-        "gmc-coverage-btn", "📊 Couverture", "Envoyer le rapport de couverture", true
-      ),
-      eventPill: mk(
-        "gmc-global-event-pill", "ℹ️ Prêt", "Suivi d'assemblage", true
-      ),
-      purgeBtn: mk(
-        "gmc-purge-all-btn", "🧹 Purger DOM", "Purger les blocs enregistrés", true
-      ),
+      testLogBtn: mk("gmc-test-log-btn", "📄 Sortie tests", "Sortie tests", true),
+      coverageBtn: mk("gmc-coverage-btn", "📊 Couverture", "Couverture", true),
+      eventPill: mk("gmc-global-event-pill", "ℹ️ Prêt", "Suivi d'assemblage", true),
+      purgeBtn: mk("gmc-purge-all-btn", "🧹 Purger DOM", "Purger les blocs", true),
       guidedBtn: mk("gmc-guided-btn", "🚨 Action", "Action guidée", true),
       yesBtn: mk("gmc-composer-btn gmc-quick-yes-btn", "Oui", "Envoyer Oui"),
-      nextBtn: mk(
-        "gmc-composer-btn gmc-quick-next-btn", "Continue", "Envoyer Continue"
-      ),
-      consignesBtn: mk(
-        "gmc-composer-btn gmc-composer-consignes",
-        "💡 Consignes ▾",
-        "Consignes rapides"
-      ),
-      excuseBtn: mk(
-        "gmc-composer-btn gmc-composer-excuse", "😅 Excuse", "Insérer une excuse"
-      ),
+      nextBtn: mk("gmc-composer-btn gmc-quick-next-btn", "Continue", "Continue"),
+      consignesBtn: mk("gmc-composer-btn gmc-composer-consignes", "💡 Consignes ▾"),
+      excuseBtn: mk("gmc-composer-btn gmc-composer-excuse", "😅 Excuse"),
     };
   }
   /** Construit la barre flottante, ses rangées et l'objet els. */
@@ -151,9 +115,7 @@ class FloatingBarUiHelper {
     const testsRow = mkRow("gmc-floating-row-tests");
     const domRow = mkRow("gmc-floating-row-dom");
     const els = FloatingBarUiHelper._createBarControls();
-    serviceRow.append(
-      els.projectSelect, els.autoSyntaxBtn, els.autoTestBtn
-    );
+    serviceRow.append(els.projectSelect, els.autoSyntaxBtn, els.autoTestBtn);
     projectRow.append(
       els.newChatBtn, els.todoBtn, els.exportBtn, els.nextChunkBtn,
       els.buildBtn, els.buildLogBtn, els.gitBtn, els.commitMsgBtn
@@ -179,59 +141,71 @@ class FloatingBarUiHelper {
   /** Met à jour les options du sélecteur de sous-projet actif. */
   static renderProjectOptions(selectEl, list, activeProj) {
     if (!selectEl) return;
+    const cleanActive = String(activeProj || "").trim();
+    const merged = Array.from(
+      new Set([...(list || []), ...(cleanActive ? [cleanActive] : [])])
+    );
     while (selectEl.firstChild) selectEl.removeChild(selectEl.firstChild);
     const rootOpt = document.createElement("option");
     rootOpt.value = "";
     rootOpt.textContent = "📁 . (Racine)";
     selectEl.appendChild(rootOpt);
-    for (const proj of list || []) {
+    for (const proj of merged) {
       const opt = document.createElement("option");
       opt.value = proj;
       opt.textContent = `📁 ${proj}`;
       selectEl.appendChild(opt);
     }
-    selectEl.value = String(activeProj || "").trim();
+    selectEl.value = cleanActive;
   }
-
   /** Produit un libellé synthétique sécurisé pour la pastille d'événement. */
   static formatCleanEventPill(state) {
     const raw = String(state?.lastEvent || "").trim();
-    if (state?.hasHeaderError || /^\[ENT[ÊE]TE CASS[ÉE]\]/i.test(raw)) {
-      return { text: "⚠️ [ENTÊTE CASSÉ]", cls: "state-fail", isNonFunc: true };
-    }
-    if (state?.hasPathError || /^\[BLOQU[EÉ]\]/i.test(raw)) {
-      return { text: "⛔ [BLOQUÉ]", cls: "state-fail", isNonFunc: true };
-    }
-    if (state?.hasSyntaxError || /^\[SYNTAXE\]/i.test(raw)) {
-      return { text: "⚠️ [SYNTAXE]", cls: "state-fail", isNonFunc: true };
-    }
-    if (/^\[TRUNC\]/i.test(raw)) {
-      return { text: "✂️ [TRUNC]", cls: "state-fail", isNonFunc: true };
-    }
-    if (/^\[TAILLE\]/i.test(raw)) {
-      return { text: "📏 [TAILLE]", cls: "state-warn", isNonFunc: true };
-    }
-    if (state?.hasPendingParts || /^\[ATTENTE\]/i.test(raw)) {
-      return { text: "⏳ [EN ATTENTE]", cls: "state-warn", isNonFunc: true };
-    }
-    if (/^\[VERROUILL[EÉ]\]/i.test(raw)) {
-      return { text: "🔒 [VERROUILLÉ]", cls: "", isNonFunc: false };
-    }
-    if (/^\[D[ÉE]VERROUILL[EÉ]\]/i.test(raw)) {
-      return { text: "🔓 [DÉVERROUILLÉ]", cls: "", isNonFunc: false };
-    }
-    if (/^\[SUPPRIM[EÉ]\]/i.test(raw)) {
-      return { text: "🗑️ [SUPPRIMÉ]", cls: "", isNonFunc: false };
-    }
-    if (/^\[COMPLET\]/i.test(raw)) {
-      return { text: "✅ [COMPLET]", cls: "state-pass", isNonFunc: false };
-    }
-    if (/^\[OK\]/i.test(raw)) {
-      return { text: "✅ [OK]", cls: "state-pass", isNonFunc: false };
+    const rules = [
+      [state?.hasHeaderError || /^\[ENT[ÊE]TE CASS[ÉE]\]/i.test(raw), "⚠️ [ENTÊTE CASSÉ]", "state-fail"],
+      [state?.hasPathError || /^\[BLOQU[EÉ]\]/i.test(raw), "⛔ [BLOQUÉ]", "state-fail"],
+      [state?.hasSyntaxError || /^\[SYNTAXE\]/i.test(raw), "⚠️ [SYNTAXE]", "state-fail"],
+      [/^\[TRUNC\]/i.test(raw), "✂️ [TRUNC]", "state-fail"],
+      [/^\[TAILLE\]/i.test(raw), "📏 [TAILLE]", "state-warn"],
+      [state?.hasPendingParts || /^\[ATTENTE\]/i.test(raw), "⏳ [EN ATTENTE]", "state-warn"],
+      [/^\[VERROUILL[EÉ]\]/i.test(raw), "🔒 [VERROUILLÉ]", ""],
+      [/^\[D[ÉE]VERROUILL[EÉ]\]/i.test(raw), "🔓 [DÉVERROUILLÉ]", ""],
+      [/^\[SUPPRIM[EÉ]\]/i.test(raw), "🗑️ [SUPPRIMÉ]", ""],
+      [/^\[COMPLET\]/i.test(raw), "✅ [COMPLET]", "state-pass"],
+      [/^\[OK\]/i.test(raw), "✅ [OK]", "state-pass"],
+    ];
+    for (const [cond, text, cls] of rules) {
+      if (cond) return { text, cls, isNonFunc: cls === "state-fail" || cls === "state-warn" };
     }
     return { text: "ℹ️ Prêt", cls: "", isNonFunc: false };
   }
 
+  /** Résout les capacités stables d'un projet sans clignotement au réveil. */
+  static _resolveStableCaps(st, selectEl) {
+    const proj = String(st?.activeProject || selectEl?.value || "").trim();
+    if (st?.running) {
+      const caps = {
+        hasTodo: Boolean(st.hasTodo),
+        hasExporter: Boolean(st.hasExporter),
+        hasBuildPackage: Boolean(st.hasBuildPackage),
+        hasGit: Boolean(st.hasGit),
+        hasRunTestsClip: Boolean(st.hasRunTestsClip),
+      };
+      FloatingBarUiHelper._knownCapsByProject.set(proj, caps);
+      FloatingBarUiHelper._lastKnownCaps = caps;
+      return caps;
+    }
+    const cached = FloatingBarUiHelper._knownCapsByProject.get(proj)
+      || FloatingBarUiHelper._lastKnownCaps;
+    if (cached) return cached;
+    return {
+      hasTodo: true,
+      hasExporter: true,
+      hasBuildPackage: false,
+      hasGit: true,
+      hasRunTestsClip: true,
+    };
+  }
   /** Affiche ou masque un bouton selon la condition donnée. */
   static _toggleElDisplay(el, cond, displayMode = "inline-flex") {
     if (el?.style) el.style.display = cond ? displayMode : "none";
@@ -239,9 +213,7 @@ class FloatingBarUiHelper {
 
   /** Synchronise la visibilité des contrôles selon l'interrupteur maître. */
   static syncBarVisibility(ctx) {
-    const {
-      floatingBar, els, watcherState: st, setBtnState
-    } = ctx;
+    const { floatingBar, els, watcherState: st, setBtnState } = ctx;
     FloatingBarUiHelper.ensureBarAttached(floatingBar);
     const enabled = st?.extensionEnabled !== false;
     floatingBar.style.display = enabled ? "flex" : "none";
@@ -250,23 +222,20 @@ class FloatingBarUiHelper {
       ctx.eventHistoryPanel?.close?.();
       return;
     }
-    const on = Boolean(st?.running);
+    const caps = FloatingBarUiHelper._resolveStableCaps(st, els.projectSelect);
     const showIf = FloatingBarUiHelper._toggleElDisplay;
     showIf(els.projectSelect, true, "inline-block");
     showIf(els.autoSyntaxBtn, true);
     showIf(els.autoTestBtn, true);
     showIf(els.newChatBtn, true);
-    showIf(els.todoBtn, !on || Boolean(st?.hasTodo));
-    showIf(els.exportBtn, !on || Boolean(st?.hasExporter));
-    showIf(els.buildBtn, !on || Boolean(st?.hasBuildPackage));
-    const hasBuildLog = Boolean(ctx.eventsCtrl?.buildRunner?.panel?.fullReport);
-    showIf(els.buildLogBtn, hasBuildLog);
-    showIf(els.gitBtn, !on || Boolean(st?.hasGit));
-    const canCommit = Boolean(st?.hasGit && ctx.canRequestCommitMsg);
-    showIf(els.commitMsgBtn, canCommit);
-    showIf(els.testsBtn, !on || Boolean(st?.hasRunTestsClip));
-    const hasTestLog = Boolean(ctx.testActions?.panel?.fullReport);
-    showIf(els.testLogBtn, hasTestLog);
+    showIf(els.todoBtn, caps.hasTodo);
+    showIf(els.exportBtn, caps.hasExporter);
+    showIf(els.buildBtn, caps.hasBuildPackage);
+    showIf(els.buildLogBtn, Boolean(ctx.eventsCtrl?.buildRunner?.panel?.fullReport));
+    showIf(els.gitBtn, caps.hasGit);
+    showIf(els.commitMsgBtn, Boolean(caps.hasGit && ctx.canRequestCommitMsg));
+    showIf(els.testsBtn, caps.hasRunTestsClip);
+    showIf(els.testLogBtn, Boolean(ctx.testActions?.panel?.fullReport));
     showIf(els.eventPill, true);
     showIf(els.purgeBtn, true);
     const pill = FloatingBarUiHelper.formatCleanEventPill(st);

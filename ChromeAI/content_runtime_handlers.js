@@ -82,8 +82,8 @@ class ContentRuntimeHandlersHelper {
 
   /** Met à jour les modules dépendants de l'état actif ou hors ligne. */
   static syncDependentWidgets(cfg, st, running, curProj, budgetLvl) {
+    cfg.syncWorkspaceProjects(false);
     if (running) {
-      cfg.syncWorkspaceProjects(false);
       if (cfg.promptTemplates?.templates.length === 0) {
         cfg.promptTemplates.syncFromServer(curProj);
       }
@@ -91,7 +91,6 @@ class ContentRuntimeHandlersHelper {
       cfg.chunkSender?.checkPendingFreshExport();
       cfg.chunkSender?.checkAutoNextChunk();
     } else {
-      cfg.resetWorkspaceProjects();
       cfg.promptTemplates?.closeMenu?.();
       cfg.fileRequestDetector?.resetCache?.();
       cfg.composerUi.groupEl.remove?.();
@@ -139,7 +138,18 @@ class ContentRuntimeHandlersHelper {
   static mergePinnedProjectState(prev, incoming, pinned, capsCache = null) {
     const keepFlags = Boolean(prev?.running && incoming?.running);
     if (!keepFlags) {
-      return { ...prev, ...incoming, activeProject: pinned };
+      const saved = capsCache?.get(pinned) || prev || {};
+      return {
+        ...prev,
+        ...incoming,
+        activeProject: pinned,
+        hasGit: Boolean(saved.hasGit),
+        hasTodo: Boolean(saved.hasTodo),
+        hasRunTestsClip: Boolean(saved.hasRunTestsClip),
+        hasBuildPackage: Boolean(saved.hasBuildPackage),
+        hasExporter: Boolean(saved.hasExporter),
+        testRunnerPath: saved.testRunnerPath ?? prev?.testRunnerPath ?? null
+      };
     }
     const saved = capsCache?.get(pinned) || prev;
     return {
@@ -154,7 +164,6 @@ class ContentRuntimeHandlersHelper {
       testRunnerPath: saved.testRunnerPath ?? prev.testRunnerPath
     };
   }
-
   /** Installe updateIndicators, scanAll et applyStateScopedToTab. */
   static attachRuntimeHandlers(cfg) {
     /** Retourne le niveau de couleur courant de la pastille budget. */
@@ -201,7 +210,9 @@ class ContentRuntimeHandlersHelper {
       if (!incoming.running) cfg._lastPinnedSyncKey = "";
       const pinned = cfg.readTabProject();
       const domSel = String(cfg.els?.projectSelect?.value || "").trim();
-      const effectivePinned = pinned !== null ? pinned : (domSel || null);
+      const effectivePinned = pinned !== null
+        ? pinned
+        : (domSel || String(prev?.activeProject || "").trim() || null);
       const incProj = String(incoming.activeProject || "").trim();
       if (effectivePinned !== null && incProj !== effectivePinned) {
         if (pinned === null && effectivePinned) {

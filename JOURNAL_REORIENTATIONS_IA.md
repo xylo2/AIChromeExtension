@@ -1,5 +1,18 @@
 # Journal des réorientations et écarts de l'IA
 
+# session_start: 2026-12-16 07:55
+duration: 32 min
+ia: Gemini | Web
+projet: tools
+echanges: 13
+tokens: ~690k
+tests: ok (179/179) -> ok (180/180 : 108/108 Python, 71/71 Node.js, 1/1 E2E ; 28 erreurs qualité tâche 3.107 restantes)
+accompli: Consolidation de TODO.md (suppression des 8 fichiers TODO obsolètes), stabilisation anti-clignotement des boutons et du sélecteur de projet de ChromeAI avec tests unitaires/E2E (180/180 OK), ajout de la consigne 05_analyse_tests_et_diagnostic.md et mise à jour de JOURNAL_INSTRUCTIONS_IA.md.
+raf: Résorber les 28 erreurs qualité JS restantes de la tâche 3.107 dans un nouveau chat.
+ecarts:
+- [contrôle à revoir] (x1) Correction d'un test d'affichage initial du bouton TODO ayant nécessité 3 allers-retours avant de trouver le bon compromis avec le repli anti-clignotement.
+
+
 # session_start: 2026-12-16 07:23
 duration: ~29 min
 ia: Gemini | Web

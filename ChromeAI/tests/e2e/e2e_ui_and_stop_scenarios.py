@@ -112,8 +112,10 @@ def assert_hard_stop_and_popup_height(
     ctx: Any, page: Any, sw: Any, state: Dict[str, Any]
 ) -> None:
     """Scénarios 32-33 : arrêt franc sans auto-relance et hauteur popup <= 600 px."""
-    _install_stop_spy_in_sw(sw, int(state.get("mock_port", 18765)))
-    ext_id = sw.url.split("/")[2]
+    state["watcher_stopped"] = False
+    active_sw = (ctx.service_workers or [sw])[0]
+    _install_stop_spy_in_sw(active_sw, int(state.get("mock_port", 18765)))
+    ext_id = active_sw.url.split("/")[2]
     popup_page = ctx.new_page()
     try:
         popup_page.set_viewport_size({"width": 540, "height": 600})
@@ -144,7 +146,7 @@ def assert_hard_stop_and_popup_height(
             raise AssertionError(
                 f"Le serveur E2E n'a pas reçu /shutdown (errText={err_msg!r}, swDiag={sw_diag})."
             )
-        spy = sw.evaluate(
+        spy = active_sw.evaluate(
             "() => ({ connects: globalThis.__e2eConnectCalls || [], starts: globalThis.__e2eStartCalls || 0 })"
         )
         if spy["connects"] or spy["starts"] > 0:
@@ -193,7 +195,8 @@ def assert_start_and_project_switch_stability(
     ctx: Any, page: Any, sw: Any, state: Dict[str, Any]
 ) -> None:
     """Scénario 34 : réveil automatique au chargement + bascule projet sans clignotement."""
-    _install_stop_spy_in_sw(sw, int(state.get("mock_port", 18765)))
+    active_sw = (ctx.service_workers or [sw])[0]
+    _install_stop_spy_in_sw(active_sw, int(state.get("mock_port", 18765)))
     state["watcher_stopped"] = True
     state["workspace_projects"] = ["AnonVault", "tools"]
     fresh = ctx.new_page()

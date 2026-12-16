@@ -9,6 +9,7 @@
 - Sur `Accompli`, résumer en 2 lignes maximum.
 - Sur `RAF session`, noter uniquement ce qui reste ouvert sur le travail entamé pendant la session (pas de backlog général), ou `aucun`.
 - Regrouper les écarts par étiquette avec leur nombre d'occurrences `(xN)`, en une ligne courte et une explication brève, sans jamais citer de détail de fichier ni expliquer comment l'écart a été rattrapé.
+- Lorsqu'un test a nécessité plus de 2 allers-retours pour être corrigé, mentionner explicitement le nombre d'allers-retours dans l'explication de l'écart (ex. `3 allers-retours`).
 - Utiliser uniquement les étiquettes autorisées ci-dessous ; si un écart n'y entre pas, demander validation à l'utilisateur pour créer une nouvelle étiquette avant de l'ajouter.
 
 Étiquettes autorisées : `défaut produit`, `contrôle à revoir`, `bloc trop long`, `dérive / oubli de contexte`, `plantage IA`, `code tassé`, `contournement de contrôle`, `décision non validée`.
