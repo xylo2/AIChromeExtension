@@ -21,6 +21,7 @@ class ContentEventsController {
       ? new window.GmcBuildPackageRunner(ctx, () => this.getSelectedProject())
       : null;
     this.wasWatcherRunning = false;
+    this.isOpeningTodo = false;
   }
 
   /** Retourne le nom du sous-dossier projet actif dans l'interface web. */
@@ -45,7 +46,6 @@ class ContentEventsController {
   processScannedBlocks() {
     this.auto?.processScannedBlocks(this.ctx.blockManager);
   }
-
   /** Exécute la demande de message de commit avec diff + documentation. */
   triggerCommitMessageRequest() {
     const {
@@ -100,7 +100,6 @@ class ContentEventsController {
     chatInjector?.insertPrompt?.(prompt, true);
     updateIndicators?.();
   }
-
   /** Met à jour l'état du watcher sans écraser le choix Fix OFF. */
   handleStateUpdate(nextState) {
     const isNowRunning = Boolean(nextState?.running);
@@ -132,7 +131,7 @@ class ContentEventsController {
       : "/search?udm=50";
   }
 
-  /** Bascule le projet actif isolément pour cet onglet. */
+  /** Bascule le projet actif isolément et immédiatement pour cet onglet. */
   switchActiveProject(nextProject) {
     if (window.GmcWatcherStartDialogHelper?.switchActiveProject) {
       window.GmcWatcherStartDialogHelper.switchActiveProject(this, nextProject);
@@ -145,27 +144,45 @@ class ContentEventsController {
       this.ctx.testActions.lastFailedTests = [];
       this.ctx.testActions.resetTestsButton?.();
     }
+    const prevState = this.ctx.getWatcherState?.() || {};
+    this.handleStateUpdate({ ...prevState, activeProject: cleanProj });
+    this.ctx.fileRequestDetector?.scanLastTurn?.(Boolean(prevState.running));
     this.ctx.sendBgMessage?.(
       { type: "REFRESH_STATUS", project: cleanProj },
       (st) => {
-        if (st) this.handleStateUpdate({ ...st, activeProject: cleanProj });
+        if (st) {
+          this.handleStateUpdate({ ...st, activeProject: cleanProj });
+          this.ctx.fileRequestDetector?.scanLastTurn?.(Boolean(st.running));
+        }
       }
     );
   }
-
   /** Ouvre ou ferme la popin TODO.md à onglets pour le projet sélectionné. */
   toggleTodoPanel() {
     if (window.GmcWatcherStartDialogHelper?.toggleTodoPanel) {
       window.GmcWatcherStartDialogHelper.toggleTodoPanel(this);
       return;
     }
-    const { todoPanel, sendBgMessage } = this.ctx;
+    const { els, todoPanel, sendBgMessage } = this.ctx;
     if (!todoPanel || todoPanel.panelEl) {
       todoPanel?.close?.();
       return;
     }
+    if (this.isOpeningTodo) return;
+    this.isOpeningTodo = true;
+    const btn = els?.todoBtn || null;
+    const origLabel = btn?.textContent || "📝 TODO";
+    if (btn) {
+      btn.disabled = true;
+      btn.textContent = "⏳ TODO...";
+    }
     const proj = this.getSelectedProject();
     sendBgMessage({ type: "GET_TODO_FILE", project: proj }, (res) => {
+      this.isOpeningTodo = false;
+      if (btn) {
+        btn.disabled = false;
+        btn.textContent = origLabel;
+      }
       if (res?.ok) {
         const fn = res.filename || "TODO.md";
         todoPanel.open(fn, res.content || "", proj, res.files || null);
@@ -230,7 +247,9 @@ class ContentEventsController {
       return;
     }
     const { els, blockManager, chatInjector, testActions, eventHistoryPanel } = this.ctx;
-    els.projectSelect?.addEventListener("change", () => this.switchActiveProject(els.projectSelect.value));
+    els.projectSelect?.addEventListener(
+      "change", () => this.switchActiveProject(els.projectSelect.value)
+    );
     els.budgetPill?.addEventListener("click", () => this.verifyTokenEstimateWithAi());
     els.newChatBtn?.addEventListener("click", () => this.openFreshChat());
     els.guidedBtn?.addEventListener("click", () => this.executeGuidedAction());

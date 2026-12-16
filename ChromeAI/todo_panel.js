@@ -56,7 +56,6 @@ class TodoPanelManager {
       : ` [${this.projectName || "."}]`;
     this.headerEl.textContent = `📝 ${this.filename}${projBadge}`;
   }
-
   /** Bascule vers l'onglet désigné par filePath. */
   selectTab(filePath) {
     const target = String(filePath || "").trim();
@@ -90,6 +89,7 @@ class TodoPanelManager {
       this.renderTabs();
     });
   }
+
   /** Construit ou actualise la barre d'onglets des fichiers TODO. */
   renderTabs() {
     if (!this.tabsEl) return;
@@ -116,7 +116,6 @@ class TodoPanelManager {
       this.tabsEl.appendChild(btn);
     }
   }
-
   /** Enregistre directement les modifications de l'onglet TODO actif. */
   saveToDisk(saveBtn = null) {
     const updatedContent = this.getCurrentContent();
@@ -134,22 +133,15 @@ class TodoPanelManager {
     this.sendBgMessage(msg, (res) => {
       if (!saveBtn) return;
       saveBtn.disabled = false;
-      if (res?.ok) {
-        saveBtn.textContent = "✅ Enregistré";
-        setTimeout(() => {
-          if (saveBtn) saveBtn.textContent = "💾 Enregistrer";
-        }, 1800);
-      } else {
-        saveBtn.textContent = "❌ Erreur";
-        setTimeout(() => {
-          if (saveBtn) saveBtn.textContent = "💾 Enregistrer";
-        }, 2200);
-      }
+      saveBtn.textContent = res?.ok ? "✅ Enregistré" : "❌ Erreur";
+      setTimeout(() => {
+        if (saveBtn) saveBtn.textContent = "💾 Enregistrer";
+      }, res?.ok ? 1800 : 2200);
     });
   }
 
-  /** Joint le fichier TODO actif à la discussion sans fermer la popin. */
-  sendToAi(sendBtn = null) {
+  /** Joint le fichier TODO actif à la discussion avant de soumettre. */
+  async sendToAi(sendBtn = null) {
     const currentText = this.getCurrentContent();
     if (!currentText) return;
     if (typeof this.onBeforeSend === "function") this.onBeforeSend();
@@ -161,21 +153,27 @@ class TodoPanelManager {
     const bt = "\x60";
     const prompt = `Fichier joint (${bt}${displayPath}${bt}) `
       + "— Liste des tâches à réaliser pour ce projet :";
-    this.budget?.recordPayload?.(currentText + "\n" + prompt);
-    this.chat?.dropFile?.(attachName, currentText, false);
-    this.chat?.insertPrompt?.(prompt, {
-      minDelayMs: 1200,
-      maxWaitMs: 6000,
-      waitForFile: attachName
-    });
     if (sendBtn) {
-      sendBtn.textContent = "✅ Envoyé à l'IA";
-      setTimeout(() => {
-        if (sendBtn) sendBtn.textContent = "→ Envoyer à l'IA";
-      }, 1800);
+      sendBtn.disabled = true;
+      sendBtn.textContent = "⏳ Dépôt...";
     }
+    const attached = this.chat?.attacher?.dropFileVerified
+      ? await this.chat.attacher.dropFileVerified(attachName, currentText)
+      : Boolean(this.chat?.dropFile?.(attachName, currentText, false));
+    if (sendBtn) sendBtn.disabled = false;
+    if (!attached) {
+      await window.GmcFileRequestBarUiHelper?.copyFallbackToClipboard?.(
+        currentText
+      );
+      if (sendBtn) sendBtn.textContent = "⚠️ Copié (Ctrl+V)";
+      return;
+    }
+    this.budget?.recordPayload?.(currentText + "\n" + prompt);
+    this.chat?.insertPrompt?.(prompt, {
+      minDelayMs: 600, maxWaitMs: 6000, waitForFile: attachName
+    });
+    if (sendBtn) sendBtn.textContent = "✅ Envoyé à l'IA";
   }
-
   /** Construit la barre d'actions Enregistrer / Envoyer / Fermer. */
   buildActionsRow() {
     const actions = document.createElement("div");
@@ -184,7 +182,7 @@ class TodoPanelManager {
     saveBtn.type = "button";
     saveBtn.className = "gmc-git-btn-verify";
     saveBtn.textContent = "💾 Enregistrer";
-    saveBtn.title = "Enregistrer directement les modifications dans le fichier TODO actif";
+    saveBtn.title = "Enregistrer directement les modifications dans TODO";
     saveBtn.addEventListener("click", (e) => {
       e.stopPropagation();
       this.saveToDisk(saveBtn);

@@ -20,3 +20,6 @@
   `node --test-force-exit --test <chemin_du_test.test.js> > trace_node.txt 2>&1`
   Ce drapeau natif force la sortie immédiate après les assertions et écrit toutes les piles d'appels dans `trace_node.txt`.
 - **Validation obligatoire** : Avant tout commit, exécuter `python run_tests_clip.py --no-clipboard --e2e` et viser **0 erreur test et 0 erreur qualité**.
+
+## 4. TODO
+- Quand tu écris une tâche à faire dans un TODO, indique le type d'export pertinent pour traiter la tâche

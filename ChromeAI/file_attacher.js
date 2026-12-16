@@ -52,7 +52,6 @@ class ChatFileAttacher {
   installGlobalShield() {
     this.shield?.installGlobalShield();
   }
-
   /** Remonte le DOM pour localiser le conteneur du compositeur. */
   findComposerContainer(inputEl) {
     let container = inputEl ? inputEl.parentElement : document.body;
@@ -124,27 +123,17 @@ class ChatFileAttacher {
   /** Referme le menu déroulant natif + s'il a été ouvert. */
   dismissPlusMenu(plusBtn) {
     const esc = {
-      key: "Escape",
-      code: "Escape",
-      keyCode: 27,
-      which: 27,
-      bubbles: true,
-      cancelable: true
+      key: "Escape", code: "Escape", keyCode: 27, which: 27,
+      bubbles: true, cancelable: true
     };
     if (typeof KeyboardEvent === "function") {
-      try {
-        plusBtn?.dispatchEvent?.(new KeyboardEvent("keydown", esc));
-      } catch (_e) {}
-      try {
-        document?.dispatchEvent?.(new KeyboardEvent("keydown", esc));
-      } catch (_e) {}
+      try { plusBtn?.dispatchEvent?.(new KeyboardEvent("keydown", esc)); } catch (_e) {}
+      try { document?.dispatchEvent?.(new KeyboardEvent("keydown", esc)); } catch (_e) {}
     }
     const isExpanded = plusBtn?.getAttribute?.("aria-expanded") === "true";
     if (isExpanded && typeof plusBtn.click === "function") {
       this.setProgrammaticPlusClick(true);
-      try {
-        plusBtn.click();
-      } catch (_e) {} finally {
+      try { plusBtn.click(); } catch (_e) {} finally {
         this.setProgrammaticPlusClick(false);
       }
     }
@@ -173,9 +162,7 @@ class ChatFileAttacher {
       return { input: null, plusClicked: false };
     }
     this.setProgrammaticPlusClick(true);
-    try {
-      plusBtn.click();
-    } catch (_e) {} finally {
+    try { plusBtn.click(); } catch (_e) {} finally {
       this.setProgrammaticPlusClick(false);
     }
     const allFileInputs = this.injector.queryDeepAll('input[type="file"]');
@@ -183,16 +170,13 @@ class ChatFileAttacher {
     this.dismissPlusMenu(plusBtn);
     return { input, plusClicked: true };
   }
-
   /** Tente un dépôt glisser-déposer ou collage sur le compositeur. */
   dispatchFallbackDropOrPaste(inputEl, composerEl, dt, filename = "") {
     const targets = [inputEl, composerEl, document.body].filter(Boolean);
     for (const target of targets) {
       for (const evtName of ["dragenter", "dragover", "drop"]) {
         const evt = new DragEvent(evtName, {
-          bubbles: true,
-          cancelable: true,
-          dataTransfer: dt
+          bubbles: true, cancelable: true, dataTransfer: dt
         });
         const handled = !target.dispatchEvent(evt)
           || this.hasAttachmentProgress(inputEl, composerEl, filename);
@@ -201,19 +185,16 @@ class ChatFileAttacher {
     }
     const canPaste = typeof ClipboardEvent === "function"
       && !this.hasAttachmentProgress(inputEl, composerEl, filename);
-    if (canPaste) {
-      for (const target of [inputEl, composerEl].filter(Boolean)) {
-        try {
-          const ev = new ClipboardEvent("paste", {
-            bubbles: true,
-            cancelable: true,
-            clipboardData: dt
-          });
-          const handled = !target.dispatchEvent(ev)
-            || this.hasAttachmentProgress(inputEl, composerEl, filename);
-          if (handled) return;
-        } catch (_e) {}
-      }
+    if (!canPaste) return;
+    for (const target of [inputEl, composerEl].filter(Boolean)) {
+      try {
+        const ev = new ClipboardEvent("paste", {
+          bubbles: true, cancelable: true, clipboardData: dt
+        });
+        const handled = !target.dispatchEvent(ev)
+          || this.hasAttachmentProgress(inputEl, composerEl, filename);
+        if (handled) return;
+      } catch (_e) {}
     }
   }
 
@@ -267,10 +248,7 @@ class ChatFileAttacher {
     const inputEl = this.injector.findChatInputElement();
     if (this.injector.promptQueue?.isUserBusyTyping(inputEl)) {
       return this.injector.promptQueue.stageOrEnqueueAttachment(
-        this,
-        filename,
-        textContent,
-        autoSubmit
+        this, filename, textContent, autoSubmit
       );
     }
     this.stagedAttachment = null;
@@ -279,8 +257,7 @@ class ChatFileAttacher {
       const bt = "\x60";
       if (!this.injector.getInputText(inputEl)) {
         this.injector.insertPromptImmediate(
-          `Fichier joint (${bt}${filename}${bt}) :`,
-          false
+          `Fichier joint (${bt}${filename}${bt}) :`, false
         );
       }
       this.injector.waitAndSubmit(inputEl, 1000, 5000, filename);
@@ -294,7 +271,7 @@ class ChatFileAttacher {
     this.dropFile(filename, textContent, false);
     if (this.stagedAttachment) return true;
     if (typeof this.injector.waitForAttachmentReady === "function") {
-      return this.injector.waitForAttachmentReady(inputEl, filename, 650);
+      return this.injector.waitForAttachmentReady(inputEl, filename, 2000);
     }
     return this.isAttachmentReady(inputEl, filename);
   }

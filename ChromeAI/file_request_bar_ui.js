@@ -2,7 +2,7 @@
 // Copyright (C) 2026 Utilisateur_A
 
 /**
- * Rendu de la barre flottante de fichiers demandés par l'IA et actions de dépôt.
+ * Rendu de la barre flottante de fichiers demandés et dépôt.
  */
 class FileRequestBarUiHelper {
   /** Copie le contenu dans le presse-papiers en repli. */
@@ -19,11 +19,20 @@ class FileRequestBarUiHelper {
     return false;
   }
 
+  /** Restaure le bouton et libère le verrou après délai. */
+  static _scheduleButtonRestore(detector, attachBtn, origLabel, delayMs) {
+    setTimeout(() => {
+      detector.isAttaching = false;
+      attachBtn.disabled = false;
+      attachBtn.textContent = origLabel;
+    }, delayMs);
+  }
   /** Dépose les fichiers résolus dans le compositeur sans envoi. */
   static attachResolvedBundle(detector, paths, includeTests, attachBtn) {
     const canDrop = detector.chat?.dropFile
       || detector.chat?.attacher?.dropFileVerified;
-    if (!detector.sendBgMessage || !canDrop) return;
+    if (!detector.sendBgMessage || !canDrop || detector.isAttaching) return;
+    detector.isAttaching = true;
     const origLabel = attachBtn.textContent;
     attachBtn.disabled = true;
     attachBtn.textContent = "⏳ Préparation...";
@@ -34,11 +43,12 @@ class FileRequestBarUiHelper {
       project: detector.getActiveProject()
     };
     detector.sendBgMessage(msg, async (res) => {
-      attachBtn.disabled = false;
       if (!res?.ok || !res.content) {
         const reason = String(res?.error || "").trim();
         attachBtn.textContent = reason ? `❌ ${reason}` : "❌ Introuvable";
-        setTimeout(() => { attachBtn.textContent = origLabel; }, 2500);
+        FileRequestBarUiHelper._scheduleButtonRestore(
+          detector, attachBtn, origLabel, 2500
+        );
         return;
       }
       const fname = res.filename || "requested_files.txt";
@@ -52,12 +62,16 @@ class FileRequestBarUiHelper {
         attachBtn.textContent = okCopy
           ? "⚠️ Copié (Ctrl+V pour coller)"
           : "❌ Échec dépôt pièce jointe";
-        setTimeout(() => { attachBtn.textContent = origLabel; }, 3500);
+        FileRequestBarUiHelper._scheduleButtonRestore(
+          detector, attachBtn, origLabel, 3500
+        );
         return;
       }
       detector.budget?.recordManualAttachment?.(fname, res.content.length);
       attachBtn.textContent = `✅ ${res.file_count} fichier(s) déposé(s)`;
-      setTimeout(() => { attachBtn.textContent = origLabel; }, 2200);
+      FileRequestBarUiHelper._scheduleButtonRestore(
+        detector, attachBtn, origLabel, 2200
+      );
     });
   }
   /** Crée le libellé à case à cocher pour inclure les tests liés. */
@@ -90,7 +104,7 @@ class FileRequestBarUiHelper {
     return btn;
   }
 
-  /** Crée le bouton de bascule rapide vers un projet frère détecté. */
+  /** Crée le bouton de bascule rapide vers un projet frère. */
   static createSwitchProjectButton(detector, suggestedProject) {
     const btn = document.createElement("button");
     btn.type = "button";
@@ -105,7 +119,6 @@ class FileRequestBarUiHelper {
     });
     return btn;
   }
-
   /** Formate la liste explicite des noms de fichiers identifiés. */
   static formatFoundSummary(foundPaths, missingPaths = []) {
     const shortNames = foundPaths.map((p) => String(p).split("/").at(-1) || p);
@@ -115,15 +128,35 @@ class FileRequestBarUiHelper {
     return `📄 ${shortNames.join(", ")}${missTxt}`;
   }
 
-  /** Construit et insère la barre compacte en pied de bulle IA. */
+  /** Construit et insère la barre compacte en pied de bulle. */
   static renderActionBar(
     detector, turnEl, foundPaths, relatedTests,
     missingPaths = [], suggestedProject = ""
   ) {
+    if (!turnEl || foundPaths.length === 0) {
+      detector.clearBar(false);
+      return null;
+    }
+    const barKey = [
+      foundPaths.join(","),
+      relatedTests.join(","),
+      suggestedProject
+    ].join("|");
+    const existing = detector.barEl;
+    if (existing && existing.isConnected && turnEl.contains(existing)
+      && existing.dataset?.gmcBarKey === barKey) {
+      return existing;
+    }
     detector.clearBar(false);
-    if (!turnEl || foundPaths.length === 0) return null;
     const bar = document.createElement("div");
     bar.className = "gmc-file-req-bar";
+    bar.dataset ||= {};
+    bar.dataset.gmcBarKey = barKey;
+    if (bar.style) {
+      bar.style.position = "relative";
+      bar.style.zIndex = "35";
+      bar.style.marginBottom = "52px";
+    }
     const info = document.createElement("span");
     info.className = "gmc-file-req-info";
     info.textContent = FileRequestBarUiHelper.formatFoundSummary(

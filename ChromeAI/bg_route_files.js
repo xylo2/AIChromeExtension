@@ -25,14 +25,13 @@ class GmcBgRouteFiles {
     });
     if (res.status !== 401) return res;
     const nextToken = await GmcBgRouteFiles.resyncApiToken(router, apiToken);
-    if (nextToken === null) return res;
+    if (nextToken === null || nextToken === apiToken) return res;
     const retryAuth = nextToken ? { "X-Watcher-Token": nextToken } : {};
     return fetch(url, {
       ...options,
       headers: { ...(options?.headers || {}), ...retryAuth },
     });
   }
-
   /** Construit les routes de lecture de fichiers, erreurs et assemblage. */
   static buildFileErrorRoutes(router, message, msgProj) {
     const enc = encodeURIComponent;

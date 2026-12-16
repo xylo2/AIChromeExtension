@@ -31,6 +31,7 @@ class FileRequestDetectorManager {
     this.lastSignature = "";
     this.suppressedSignature = "";
     this.barEl = null;
+    this.isAttaching = false;
     this.idleScanTimer = null;
     this.lastObservedTurnLen = -1;
     this.LEAF_TURN_SEL = [
@@ -48,6 +49,16 @@ class FileRequestDetectorManager {
     if (this.parser) return this.parser.extractCandidatePaths(turnEl);
     return new FileRequestParser().extractCandidatePaths(turnEl);
   }
+  /** Mesure la longueur du texte du tour sans nos propres barres injectées. */
+  _measureTurnProseLength(turnEl) {
+    const raw = String(turnEl?.textContent || "");
+    const barTxt = String(this.barEl?.textContent || "");
+    if (barTxt && turnEl?.contains?.(this.barEl)) {
+      return Math.max(0, raw.length - barTxt.length);
+    }
+    return raw.length;
+  }
+
   /** Indique si un conteneur DOM est visible. */
   isTurnVisible(el) {
     if (!el || el.isConnected === false) return false;
@@ -81,7 +92,6 @@ class FileRequestDetectorManager {
       this.idleScanTimer = null;
     }
   }
-
   /** Retourne le dernier conteneur de réponse de l'assistant. */
   findLastAssistantTurn() {
     if (typeof document?.querySelectorAll !== "function") return null;
@@ -100,7 +110,8 @@ class FileRequestDetectorManager {
       return rev.find(
         (el) => this.isTurnVisible(el) && this.extractCandidatePaths(el).length > 0
       ) || rev.find(
-        (el) => this.isTurnVisible(el) && String(el.textContent || "").trim().length > 10
+        (el) => this.isTurnVisible(el)
+          && String(el.textContent || "").trim().length > 10
       ) || leaves.at(-1) || null;
     };
     const found = pickBest(this.LEAF_TURN_SEL) || pickBest(this.OUTER_TURN_SEL);
@@ -114,6 +125,7 @@ class FileRequestDetectorManager {
   /** Purge le cache de détection et retire la barre. */
   resetCache() {
     this.clearIdleTimer();
+    this.isAttaching = false;
     this.lastObservedTurnLen = -1;
     this.lastSignature = "";
     this.suppressedSignature = "";
@@ -122,7 +134,6 @@ class FileRequestDetectorManager {
       this.barEl = null;
     }
   }
-
   /** Supprime la barre d'action injectée et mémorise la signature. */
   clearBar(suppressCurrent = false) {
     if (suppressCurrent && this.lastSignature) {
@@ -133,6 +144,7 @@ class FileRequestDetectorManager {
       this.barEl = null;
     }
   }
+
   /** Dépose les fichiers résolus via FileRequestBarUiHelper. */
   attachResolvedBundle(paths, includeTests, attachBtn) {
     if (window.GmcFileRequestBarUiHelper) {
@@ -171,7 +183,6 @@ class FileRequestDetectorManager {
     turnEl.appendChild(bar);
     this.barEl = bar;
   }
-
   /** Interroge le watcher pour résoudre les chemins candidats détectés. */
   _resolveAndRenderTurn(turnEl, candidates, proj, sig) {
     const msg = {
@@ -181,7 +192,7 @@ class FileRequestDetectorManager {
       project: proj
     };
     this.sendBgMessage(msg, (res) => {
-      if (this.suppressedSignature === sig) return;
+      if (this.suppressedSignature === sig || this.isAttaching) return;
       const hasFound = res?.ok
         && Array.isArray(res.found_paths)
         && res.found_paths.length > 0;
@@ -203,6 +214,7 @@ class FileRequestDetectorManager {
   /** Exécute l'analyse immédiate sur le tour IA stabilisé. */
   _scanStabilizedTurn(turnEl) {
     this.clearIdleTimer();
+    if (this.isAttaching) return;
     const candidates = this.extractCandidatePaths(turnEl);
     if (candidates.length === 0) {
       this.lastSignature = "";
@@ -210,7 +222,7 @@ class FileRequestDetectorManager {
       return;
     }
     const proj = String(this.getActiveProject() || "").trim();
-    const textLen = String(turnEl?.textContent || "").length;
+    const textLen = this._measureTurnProseLength(turnEl);
     const sig = `${proj}|${textLen}|${candidates.join(",")}`;
     const barAlive = Boolean(
       this.barEl
@@ -232,8 +244,9 @@ class FileRequestDetectorManager {
       this.clearBar(false);
       return;
     }
+    if (this.isAttaching) return;
     const turnEl = this.findLastAssistantTurn();
-    const curLen = String(turnEl?.textContent || "").length;
+    const curLen = this._measureTurnProseLength(turnEl);
     if (!bypassStreamWait && this.isAiGenerating()) {
       if (curLen !== this.lastObservedTurnLen || !this.idleScanTimer) {
         this.lastObservedTurnLen = curLen;

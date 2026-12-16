@@ -14,7 +14,8 @@ const JS_MODULES = [
   "file_attacher_shield.js", "file_attacher.js", "chat_injector.js",
   "token_budget_storage.js", "token_budget.js",
   "panel_resize_math.js", "panel_drag_helper.js",
-  "prompt_templates.js", "composer_ui.js", "composer_buttons.js",
+  "prompt_templates.js", "composer_ui_helper.js",
+  "composer_ui.js", "composer_buttons.js",
   "export_prompt_helper.js", "export_menu.js", "export_chunk_sender.js",
   "git_push_ui_helper.js", "git_commit_ui.js",
   "git_commit_runner.js", "git_scan_ui_helper.js",
@@ -67,31 +68,17 @@ test("chaque module respecte les règles d'affichage web", () => {
   assert.ok(css.includes(".gmc-floating-row:empty"));
   assert.ok(css.includes(".gmc-code-header-btn"));
 });
-test("SpillDetector, CodeBlockManager, GitPanel et Popup", async () => {
-  let blurred = false;
-  let scrollRestores = 0;
-  let statusCalls = 0;
-  const sentJournalPrompts = new Array();
-  const scrollerParent = {
-    tagName: "DIV", scrollTop: 420, scrollLeft: 0,
-    scrollHeight: 1500, clientHeight: 600,
-    parentElement: null, children: new Array(),
-    insertBefore(n) {
-      n.parentElement = this;
-      n.parentNode = this;
-      this.children.push(n);
-    }
-  };
-  const makeNode = (tag) => ({
+
+/** Fabrique un nœud DOM factice rattaché au conteneur défilant. */
+function makeLogicNode(tag, scrollerParent, state) {
+  const node = {
     tagName: tag, className: "", textContent: "",
     type: "", checked: false, dataset: {}, attrs: {},
     children: new Array(), listeners: {},
     parentNode: scrollerParent, parentElement: scrollerParent,
     nextSibling: null,
     classList: {
-      add(c) {
-        this._owner.className = `${this._owner.className} ${c}`.trim();
-      },
+      add(c) { this._owner.className = `${this._owner.className} ${c}`.trim(); },
       remove() {},
       _owner: null
     },
@@ -102,7 +89,7 @@ test("SpillDetector, CodeBlockManager, GitPanel et Popup", async () => {
       const hit = (c) => cls && c.className && c.className.includes(cls);
       return this.children.find(hit) || null;
     },
-    blur() { blurred = true; },
+    blur() { state.blurred = true; },
     append(...items) { this.children.push(...items); },
     appendChild(n) {
       this.parentElement = this;
@@ -116,24 +103,38 @@ test("SpillDetector, CodeBlockManager, GitPanel et Popup", async () => {
     },
     addEventListener(ev, fn) { this.listeners[ev] = fn; },
     remove() {}
-  });
-  const createWiredNode = (tag) => {
-    const n = makeNode(tag);
-    n.classList._owner = n;
-    return n;
   };
-  const preCommit = createWiredNode("PRE");
+  node.classList._owner = node;
+  return node;
+}
+/** Initialise une sandbox VM complète pour les tests d'intégration logique. */
+function buildLogicSandbox() {
+  const state = {
+    blurred: false, scrollRestores: 0, statusCalls: 0, sentJournalPrompts: []
+  };
+  const scrollerParent = {
+    tagName: "DIV", scrollTop: 420, scrollLeft: 0,
+    scrollHeight: 1500, clientHeight: 600,
+    parentElement: null, children: new Array(),
+    insertBefore(n) {
+      n.parentElement = this;
+      n.parentNode = this;
+      this.children.push(n);
+    }
+  };
+  const createEl = (tag) => makeLogicNode(tag, scrollerParent, state);
+  const preCommit = createEl("PRE");
   preCommit.textContent = "=== COMMIT_MESSAGE ===\nfeat: test\n";
   const sandbox = {
     require, __dirname: EXTENSION_DIR,
     window: {
       scrollX: 0, scrollY: 310,
-      scrollTo(_x, y) { this.scrollY = y; scrollRestores += 1; }
+      scrollTo(_x, y) { this.scrollY = y; state.scrollRestores += 1; }
     },
     Node: { ELEMENT_NODE: 1, TEXT_NODE: 3 },
     document: {
       getElementById: () => null, addEventListener() {},
-      createElement: createWiredNode, body: createWiredNode("BODY"),
+      createElement: createEl, body: createEl("BODY"),
       querySelectorAll: (s) => (
         s === "pre" ? [preCommit] : [{ textContent: "x".repeat(400) }]
       )
@@ -145,9 +146,9 @@ test("SpillDetector, CodeBlockManager, GitPanel et Popup", async () => {
           const isAck = msg?.type === "REFRESH_STATUS"
             || msg?.type === "PROCESS_CLIPBOARD_DIRECT";
           if (isAck) {
-            statusCalls += 1;
-            const h = statusCalls > 1 ? ["a.py"] : new Array();
-            cb({ ok: true, processedSeq: statusCalls, processedHeaders: h });
+            state.statusCalls += 1;
+            const h = state.statusCalls > 1 ? ["a.py"] : new Array();
+            cb({ ok: true, processedSeq: state.statusCalls, processedHeaders: h });
             return;
           }
           scrollerParent.scrollTop = 999;
@@ -157,30 +158,19 @@ test("SpillDetector, CodeBlockManager, GitPanel et Popup", async () => {
       },
       storage: { local: { get: (_k, cb) => cb({}) } }
     },
-    setTimeout: (fn, ms) => (ms === 220 && statusCalls > 0 ? fn() : 1),
+    setTimeout: (fn, ms) => (ms === 220 && state.statusCalls > 0 ? fn() : 1),
     clearTimeout() {}, requestAnimationFrame: (fn) => fn()
   };
   vm.createContext(sandbox);
-  for (const mod of [
-    "spill_heuristics.js", "spill_detector.js", "file_attacher_shield.js",
-    "file_attacher.js", "chat_injector.js", "token_budget_storage.js",
-    "token_budget.js", "prompt_templates.js", "export_prompt_helper.js",
-    "export_menu.js", "git_push_ui_helper.js", "git_commit_ui.js",
-    "git_commit_runner.js", "git_scan_ui_helper.js", "git_panel.js",
-    "suite_banner.js", "suite_prompt_detector.js", "block_verifier.js",
-    "block_header_helper.js", "block_controls_render.js",
-    "block_controls_ui.js", "turn_compactor.js",
-    "turn_group_renderer.js", "turn_grouper.js", "block_ack_ui.js",
-    "block_ack_helper.js", "block_purge_helper.js", "block_manager.js",
-    "cycle_quota_helper.js", "cycle_directives.js",
-    "cycle_action_runner.js", "cycle_automation.js",
-    "content_events_bindings.js", "content_events.js",
-    "popup_view.js", "popup.js"
-  ]) {
+  for (const mod of JS_MODULES.filter((m) => m !== "content.js" && m !== "content_bootstrap.js")) {
     vm.runInContext(
       fs.readFileSync(path.join(EXTENSION_DIR, mod), "utf-8"), sandbox
     );
   }
+  return { sandbox, state, scrollerParent };
+}
+test("SpillDetector et CodeBlockManager extraient et purgent proprement", async () => {
+  const { sandbox } = buildLogicSandbox();
   const budget = new sandbox.window.GmcTokenBudgetManager();
   assert.equal(budget.getTotalEstimatedTokens(), 100);
   const spill = new sandbox.window.GmcSpillDetector();
@@ -208,9 +198,15 @@ test("SpillDetector, CodeBlockManager, GitPanel et Popup", async () => {
   assert.equal(blockMgr.extractSingleItemCode(item), "=== FILE: a.py ===\nprint(1)");
   await blockMgr.copyAndPurge(item);
   assert.equal(purgeNotified, 1);
-  statusCalls = 0;
+});
+
+test("GitPanel et ExportMenu préservent le scroll et formatent les prompts", async () => {
+  const { sandbox, state, scrollerParent } = buildLogicSandbox();
+  state.statusCalls = 0;
+  const budget = new sandbox.window.GmcTokenBudgetManager();
+  const spill = new sandbox.window.GmcSpillDetector();
   const fakeChat = {
-    insertPrompt(t, a) { sentJournalPrompts.push({ t, a }); return true; }
+    insertPrompt(t, a) { state.sentJournalPrompts.push({ t, a }); return true; }
   };
   const gitMgr = new sandbox.window.GmcGitPanelManager(spill, fakeChat);
   gitMgr.scanCommitBlocks();
@@ -219,9 +215,9 @@ test("SpillDetector, CodeBlockManager, GitPanel et Popup", async () => {
     preventDefault() {}, stopPropagation() {}, stopImmediatePropagation() {}
   });
   assert.equal(
-    blurred && scrollerParent.scrollTop === 420
+    state.blurred && scrollerParent.scrollTop === 420
       && sandbox.window.scrollY === 310
-      && scrollRestores >= 1 && sentJournalPrompts.length === 0,
+      && state.scrollRestores >= 1 && state.sentJournalPrompts.length === 0,
     true
   );
   const pCommit = gitMgr.buildCommitPrompt(["app.py"], "git_changes.diff.txt", "commit");

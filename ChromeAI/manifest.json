@@ -24,7 +24,7 @@
         "spill_heuristics.js", "spill_detector.js", "prompt_queue_ui.js",
         "file_attacher_shield.js", "file_attacher.js", "chat_injector.js",
         "token_budget_storage.js", "token_budget.js", "panel_resize_math.js", "panel_drag_helper.js",
-        "prompt_templates.js", "composer_ui.js", "composer_buttons.js",
+        "prompt_templates.js", "composer_ui_helper.js", "composer_ui.js", "composer_buttons.js",
         "export_prompt_helper.js", "export_menu.js", "export_chunk_sender.js",
         "git_push_ui_helper.js", "git_commit_ui.js", "git_commit_runner.js", "git_scan_ui_helper.js",
         "git_panel.js", "event_history_diff_ui.js", "event_history_panel.js",

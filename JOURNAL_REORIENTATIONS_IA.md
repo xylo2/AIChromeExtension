@@ -1,5 +1,20 @@
 # Journal des réorientations et écarts de l'IA
 
+## 2026-12-16 09:02 (durée : ~45 min)
+- IA : Google AI Mode | Web
+- Projet : tools
+- Échanges : 22
+- Tokens : ~215k
+- Tests : nc -> nc
+- Accompli : Stabilisation de la barre de fichiers demandés, de la bascule de projet, du dépôt depuis TODO et découpage modulaire du gestionnaire de boutons rapides du compositeur.
+- RAF session : Recharger l'extension après vérification du manifest, synchroniser la pastille d'événement en console PowerShell et ajouter les tests unitaires Node.js dédiés (tâche 3.108).
+- Écarts :
+  - [bloc trop long] (x4) Débordements ou dépassements de taille lors de la génération de plusieurs fichiers et du TODO.
+  - [code tassé] (x1) Condensation interdite des lignes pour tenter de passer sous le seuil de longueur de fichier avant un vrai découpage modulaire.
+  - [défaut produit] (x2) Régressions introduites en cours de correction sur la détection du bouton d'ajout et le délai d'attente de vignette.
+  - [dérive / oubli de contexte] (x2) Rédaction initiale du journal sans respecter le gabarit ni les métriques attendues, et confusion ponctuelle sur le comportement non bloquant d'un avertissement de taille.
+
+
 # session_start: 2026-12-16 07:55
 duration: 32 min
 ia: Gemini | Web
