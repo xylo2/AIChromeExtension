@@ -32,7 +32,7 @@ test("WatcherBackgroundService évite la boucle watch_lifecycle et coupe immédi
       : { status: 503, ok: false }),
     chrome: {
       action: { setBadgeText() {}, setBadgeBackgroundColor() {} },
-      alarms: { create() {}, onAlarm: { addListener() {} } },
+      alarms: { create() {}, clear() {}, onAlarm: { addListener() {} } },
       tabs: {
         query: async () => [],
         onActivated: { addListener() {} },
@@ -91,5 +91,4 @@ test("WatcherBackgroundService évite la boucle watch_lifecycle et coupe immédi
   const stopRes = await bg.nativeHelper.stopWatcherFlow(bg);
   assert.equal(stopRes.ok, true);
   assert.equal(stopRes.running, false);
-  assert.equal(bg.lastOnlineState, null);
 });

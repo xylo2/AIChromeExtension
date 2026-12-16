@@ -20,14 +20,6 @@
   (`ChromeAI/panel_drag_helper.js`, `ChromeAI/event_history_panel.js`, `ChromeAI/styles.css` — *soumettre une micro-décision avant implémentation*) :
   - *Problème* : fermeture uniquement à la souris, superposition exacte au centre lors de l'ouverture de plusieurs popins simultanées, et surcharge horizontale des 5 boutons par ligne dans *Suivi d'assemblage*.
   - *Pistes* : raccourci clavier `Échap` sur la popin active, décalage en cascade (`+24px`) et regroupement/compaction des actions secondaires par fichier.
-- [ ] **3.79 [ERGONOMIE POPUP EXTENSION — COPIE COMMANDE & SAUVEGARDE AUTO]**
-  (`ChromeAI/popup.html`, `ChromeAI/popup.js`, `ChromeAI/popup_view.js` — *soumettre une micro-décision avant implémentation*) :
-  - *Problème* : sélection manuelle nécessaire pour copier la commande PowerShell d'installation Native Messaging et perte des champs modifiés si la popup est fermée sans cliquer sur *Enregistrer*.
-  - *Pistes* : bouton `📋 Copier` à côté de `installCommandText` et persistance automatique `oninput`/`onchange` des paramètres.
-- [ ] **3.86 [RETOUR VISUEL SUR « 🔄 REVALIDER LA DOC » & « 💬 MESSAGE DE COMMIT »]**
-  (`ChromeAI/git_panel.js`, `ChromeAI/content_events.js` — *soumettre une micro-décision avant implémentation*) :
-  - *Problème* : au clic sur `🔄 Revalider la doc` (dans la barre sous `=== JOURNAL_ENTRY ===`), l'appel `requestCommitMessageWithContext` s'exécute silencieusement en arrière-plan (`GIT_COMMIT_CONTEXT` + dépôt de `git_commit_context.txt` + attente pièce jointe), donnant l'impression qu'il ne se passe rien pendant plusieurs secondes.
-  - *Attendus* : désactiver le bouton déclencheur et afficher un retour visuel immédiat (`⏳ Préparation contexte...` puis `✅ Envoyé` ou `❌ Erreur`) tout au long du traitement.
 - [ ] **3.87 [OPTIONS CLI & AFFICHAGE STREAMING `run_tests_clip.py` / `TestsRunner`]**
   (`tools/run_tests_clip.py`, `TestsRunner/src/tests_runner/`, `ChromeAI/test_actions.js` — *soumettre une micro-décision avant implémentation*) :
   - *Attendus* :
@@ -36,6 +28,14 @@
     3. Afficher la numérotation des tests Python au format **`[index/total]`** (ex. `[87/90] TestStatusServer.test_...` au lieu de `[87] TestStatusServer.test_...`).
     4. Diffuser la sortie des tests Node.js en **streaming temps réel** au fur et à mesure de leur exécution (sans mise en mémoire tampon globale jusqu'à la fin).
     5. Marquer clairement le **début de chaque nouveau test Node.js** dans le flux d'affichage (`[i/N]` ou en-tête explicite) afin d'identifier immédiatement le test en cours.
+- [ ] **3.99 [DEBOUNCE 300 MS & BOUTONS `TOUT / AUCUN` DANS EXPORT & GIT]**
+  (`ChromeAI/export_menu.js`, `ChromeAI/git_scan_ui_helper.js` — *soumettre une micro-décision avant implémentation*) :
+  - *Problème* : chaque case cochée dans le menu d'export lance immédiatement un sous-processus Python `EXPORT_PREVIEW`, et la sélection/désélection en lot nécessite des clics individuels.
+  - *Attendus* : anti-rebond de `300 ms` sur le recalcul d'estimation et contrôles rapides `Tout / Aucun` dans les popins *Exporter* et *Modifications Git*.
+- [ ] **3.100 [DEMANDE MANUELLE DES FRAGMENTS `[ATTENTE]` MANQUANTS]**
+  (`ChromeAI/event_history_panel.js`, `ChromeAI/cycle_directives.js` — *soumettre une micro-décision avant implémentation*) :
+  - *Problème* : lorsqu'un fichier multi-parties reste bloqué en `[ATTENTE]` hors mode `Cycle ON`, aucun bouton ne permet d'envoyer à l'IA la liste exacte des parties manquantes.
+  - *Attendus* : bouton compact sur les lignes `[ATTENTE]` dans *Suivi d'assemblage* générant le prompt des fragments manquants.
 - [ ] **3.39 / 3.13 / 3.4–3.12 [ISOLATION ONGLET & CALIBRATION TOKENS]**
   (`ChromeAI/content.js`, `ChromeAI/token_budget.js`) :
   - *Attendus* : finaliser l'isolation multi-onglets (`3.39`) et affiner la calibration de la jauge de tokens multi-langages (`3.13`).

@@ -200,6 +200,8 @@ async function createIntegratedExtensionEnv(opts = {}) {
   const srv = await startRealStatusServer(wsDir, opts.apiToken || "e2e-tok-99");
   const storage = {
     watcherApiToken: srv.apiToken,
+    watcherPort: srv.port,
+    activeWatcherPort: srv.port,
     activeWorkspaceProject: opts.activeProject ?? "tools",
     savedTestRunner: opts.testRunner || "tools/run_tests_clip.py"
   };
@@ -229,7 +231,7 @@ async function createIntegratedExtensionEnv(opts = {}) {
   let bgService = null;
   sandbox.chrome = {
     action: { setBadgeText() {}, setBadgeBackgroundColor() {} },
-    alarms: { create() {}, onAlarm: { addListener() {} } },
+    alarms: { create() {}, clear() {}, onAlarm: { addListener() {} } },
     tabs: { query: async () => [], onActivated: { addListener() {} }, onUpdated: { addListener() {} } },
     windows: { WINDOW_ID_NONE: -1, onFocusChanged: { addListener() {} } },
     scripting: { executeScript: async () => [], insertCSS: async () => {} },
@@ -271,6 +273,7 @@ async function createIntegratedExtensionEnv(opts = {}) {
   }
   sandbox.chrome.runtime.id = "e2e-ext-id";
   bgService = new sandbox.globalThis.GmcBackgroundService();
+  bgService.activePort = srv.port;
   bgService.BASE_URL = baseUrl;
   const manifest = JSON.parse(fs.readFileSync(path.join(EXTENSION_DIR, "manifest.json"), "utf8"));
   for (const mod of manifest.content_scripts[0].js) {

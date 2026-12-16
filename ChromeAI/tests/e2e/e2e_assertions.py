@@ -13,11 +13,14 @@ from e2e_features_scenarios import assert_extended_e2e_features
 from e2e_popup_scenarios import assert_popup_errors_and_controls
 from e2e_regression_scenarios import assert_reinject_and_multitab
 from e2e_tests_scenarios import assert_test_runner_cli_and_rerun
-from e2e_ui_and_stop_scenarios import assert_ui_anchors_and_hard_stop
+from e2e_ui_and_stop_scenarios import _install_stop_spy_in_sw, assert_ui_anchors_and_hard_stop
 
 FAILURE_SCREENSHOT: Path = (
-    Path(__file__).resolve().parents[3] / ".watch_clipboard" / "e2e_last_failure.png"
+    Path(__file__).resolve().parents[3]
+    / ".watch_clipboard"
+    / "e2e_last_failure.png"
 )
+
 
 def _collect_dom_diagnostics(page: Any, console_errors: List[str]) -> str:
     """Capture une capture d'écran et résume l'état réel du DOM et de la console."""
@@ -30,7 +33,7 @@ def _collect_dom_diagnostics(page: Any, console_errors: List[str]) -> str:
     try:
         dom_snap = page.evaluate(
             """() => ({
-            statusPill: document.querySelector('.gmc-global-status-pill')?.textContent || '',
+            barDisplay: document.querySelector('.gmc-floating-bar')?.style?.display || '',
             eventPill: document.querySelector('.gmc-global-event-pill')?.textContent || '',
             openPanels: Array.from(document.querySelectorAll('.gmc-git-panel')).map((p) => p.className),
             missingPromptAlert: document.querySelector('.gmc-missing-prompt-panel')?.textContent?.trim() || '',
@@ -46,9 +49,13 @@ def _collect_dom_diagnostics(page: Any, console_errors: List[str]) -> str:
         f"\n  • Erreurs console/JS : {err_lines}"
         f"\n  • {shot_info}"
     )
-
 def _post_reset_payload(state: Dict[str, Any]) -> None:
     """Envoie un bloc valide au StatusServer réel pour remettre l'état à [OK]."""
+    asm = state.get("assembler")
+    if asm is not None:
+        asm.last_path_error = None
+        asm.last_syntax_error = None
+        asm.last_header_error = None
     real_port = state.get("real_port")
     if not real_port:
         return
@@ -65,23 +72,58 @@ def _post_reset_payload(state: Dict[str, Any]) -> None:
     with opener.open(req, timeout=5.0) as resp:
         resp.read()
 
-def reset_e2e_environment(page: Any, state: Dict[str, Any]) -> None:
-    """Réinitialise le DOM de la page et l'état du FileAssembler entre deux tests."""
+
+def _clear_composer_and_queue(page: Any, install_trace: bool = False) -> None:
+    """Vide le champ de saisie, purge la file et pose une trace si demandé."""
+    page.evaluate(
+        """(trace) => {
+            document.querySelectorAll('.gmc-queue-cancel').forEach((b) => b.click());
+            document.querySelectorAll('.gmc-prompt-queue-pill').forEach((el) => el.remove());
+            const inp = document.querySelector('#chat-input');
+            if (!inp) return;
+            inp.value = '';
+            if (trace && !inp.__e2eTraced) {
+                inp.__e2eTraced = true;
+                const desc = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value');
+                Object.defineProperty(inp, 'value', {
+                    get() { return desc.get.call(this); },
+                    set(v) {
+                        if (String(v || '').includes('outside_forbidden')) {
+                            console.error('[E2E-TRACE-INPUT]', new Error().stack);
+                        }
+                        return desc.set.call(this, v);
+                    },
+                });
+            }
+        }""",
+        install_trace,
+    )
+
+
+def reset_e2e_environment(page: Any, state: Dict[str, Any], ctx: Any = None) -> None:
+    """Réinitialise le DOM de la page, le proxy SW et l'état entre deux tests."""
     state["watcher_stopped"] = False
     state["has_syntax_error"] = False
     state["last_event"] = None
     state["recent_events"] = []
     state["test_run_mode"] = "ok"
+    if ctx is not None and getattr(ctx, "service_workers", None):
+        _install_stop_spy_in_sw(ctx.service_workers[0], int(state.get("mock_port", 18765)))
     _post_reset_payload(state)
     page.bring_to_front()
+    _clear_composer_and_queue(page, False)
     page.reload(wait_until="domcontentloaded")
     page.evaluate(
         "() => document.querySelector('form.composer-box')"
         "?.addEventListener('submit', (e) => e.preventDefault())"
     )
-    page.locator(".gmc-global-status-pill.online").wait_for(timeout=8000)
+    page.locator(".gmc-floating-bar").wait_for(state="visible", timeout=8000)
+    page.locator(".gmc-git-btn").wait_for(state="visible", timeout=8000)
+    page.evaluate("() => window.dispatchEvent(new Event('focus'))")
+    page.wait_for_timeout(350)
+    _clear_composer_and_queue(page, True)
 def _seed_assembler_event(page: Any, state: Dict[str, Any]) -> None:
-    """Envoie un fragment [ATTENTE] au serveur réel et force refreshState via pageshow."""
+    """Envoie un fragment [ATTENTE] au serveur réel et force refreshState."""
     host_ip = ".".join(("127", "0", "0", "1"))
     url = f"http://{host_ip}:{state['real_port']}/process-clipboard"
     payload = "=== FILE_PART: tools/e2e_hist_seed.py | 1/2 ===\nSEED = 1\n=== END_FILE ==="
@@ -94,17 +136,18 @@ def _seed_assembler_event(page: Any, state: Dict[str, Any]) -> None:
     opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
     with opener.open(req, timeout=5.0) as resp:
         resp.read()
-    page.evaluate("() => window.dispatchEvent(new Event('pageshow'))")
+    page.evaluate("() => window.dispatchEvent(new Event('focus'))")
+
 
 def assert_blocks_spill_and_file_req(page: Any, state: Dict[str, Any]) -> None:
-    """Scénarios 1-3 : barre flottante, regroupement, débordement rouge et fichiers."""
+    """Scénarios 1-3 : barre flottante, regroupement, débordement et fichiers."""
     page.bring_to_front()
     prevent_js = (
         "() => document.querySelector('form.composer-box')"
         "?.addEventListener('submit', (e) => e.preventDefault())"
     )
     page.evaluate(prevent_js)
-    page.locator(".gmc-global-status-pill.online").wait_for(timeout=10000)
+    page.locator(".gmc-floating-bar").wait_for(state="visible", timeout=10000)
     group_rows = page.locator(".gmc-group-row")
     if group_rows.count() == 0:
         page.wait_for_timeout(1200)
@@ -127,6 +170,7 @@ def assert_blocks_spill_and_file_req(page: Any, state: Dict[str, Any]) -> None:
             "Bouton '📎 Joindre' cliqué sans appel POST /resolve-requested-files."
         )
 
+
 def assert_cycle_and_dom_purge(page: Any, state: Dict[str, Any]) -> None:
     """Scénario 4 : Cycle ON, copie/purge DOM et insertion Continue."""
     page.locator(".gmc-auto-test-btn").click()
@@ -144,7 +188,6 @@ def assert_cycle_and_dom_purge(page: Any, state: Dict[str, Any]) -> None:
         timeout=7000,
     )
     page.locator(".gmc-auto-test-btn").click()
-
 def assert_history_and_git_panels(page: Any, state: Dict[str, Any]) -> None:
     """Scénarios 5-7 : popin suivi + verrou 🔒, panneau Git Diff et Commit."""
     _seed_assembler_event(page, state)
@@ -173,6 +216,8 @@ def assert_history_and_git_panels(page: Any, state: Dict[str, Any]) -> None:
     page.wait_for_timeout(300)
     if not any("validation navigateur Chromium" in m for m in state["git_commits"]):
         raise AssertionError("Message de commit non transmis via POST /git-commit.")
+
+
 def assert_full_git_commit_and_push_workflow(
     page: Any, state: Dict[str, Any]
 ) -> None:
@@ -181,6 +226,10 @@ def assert_full_git_commit_and_push_workflow(
     state["git_commits"].clear()
     state["git_pushes"].clear()
     page.bring_to_front()
+    page.locator(".gmc-composer-consignes").click()
+    menu = page.locator(".gmc-consignes-menu")
+    menu.wait_for(state="visible", timeout=5000)
+    page.locator(".gmc-composer-consignes").click()
     page.locator(".gmc-git-btn").click()
     panel = page.locator(".gmc-git-panel")
     panel.wait_for(timeout=5000)
@@ -211,7 +260,6 @@ def assert_full_git_commit_and_push_workflow(
     ci_btn.wait_for(state="visible", timeout=5000)
     if not state["git_pushes"]:
         raise AssertionError("Requête POST /git-push non exécutée.")
-
 def assert_todo_export_and_queue(page: Any, state: Dict[str, Any]) -> None:
     """Scénarios 8-11 : TODO.md, Export skeleton et protection de brouillon."""
     page.locator(".gmc-todo-btn").click()
@@ -226,6 +274,7 @@ def assert_todo_export_and_queue(page: Any, state: Dict[str, Any]) -> None:
     page.locator(".gmc-export-btn").click()
     exp_panel = page.locator(".gmc-export-menu-panel")
     exp_panel.wait_for(timeout=5000)
+    _clear_composer_and_queue(page, True)
     exp_panel.locator(".gmc-export-mode-btn").first.click()
     page.wait_for_function(
         "() => (document.querySelector('#chat-input')?.value || '').includes('tools_skeleton_export.txt')",
@@ -246,6 +295,7 @@ def assert_todo_export_and_queue(page: Any, state: Dict[str, Any]) -> None:
         timeout=5000,
     )
 
+
 class ChromeAiE2ETestCase(unittest.TestCase):
     """Cas de test unittest isolés partageant le contexte navigateur Chromium."""
 
@@ -256,7 +306,7 @@ class ChromeAiE2ETestCase(unittest.TestCase):
 
     def _run_isolated(self, label: str, fn: Callable[[], None]) -> None:
         """Exécute un test isolé avec remise à zéro préalable et capture DOM si échec."""
-        reset_e2e_environment(self.page, self.state)
+        reset_e2e_environment(self.page, self.state, self.ctx)
         try:
             fn()
         except Exception as exc:
@@ -264,7 +314,7 @@ class ChromeAiE2ETestCase(unittest.TestCase):
             raise AssertionError(f"[ÉCHEC {label}] {exc}{diag}") from exc
 
     def test_01_blocks_cycle_history_and_git(self) -> None:
-        """Scénarios 1-7 & 35 : regroupement, spill, Cycle ON, suivi verrou et Git complet."""
+        """Scénarios 1-7 & 35 : regroupement, spill, Cycle ON, suivi verrou et Git."""
         self._run_isolated(
             "Scénarios 1-3 (Blocs, débordement, fichiers cités)",
             lambda: assert_blocks_spill_and_file_req(self.page, self.state),
@@ -301,7 +351,7 @@ class ChromeAiE2ETestCase(unittest.TestCase):
         )
 
     def test_04_extended_features_and_multitab(self) -> None:
-        """Scénarios 22-28 : réinjection, multi-onglets, [ATTENTE], Fix OFF, Alt+S, Consignes."""
+        """Scénarios 22-28 : réinjection, multi-onglets, [ATTENTE], Fix OFF, Alt+S."""
         self._run_isolated(
             "Scénarios 24-28 (Blocage [ATTENTE], Fix OFF, Alt+S, Consignes)",
             lambda: assert_extended_e2e_features(self.page, self.state),
@@ -312,15 +362,16 @@ class ChromeAiE2ETestCase(unittest.TestCase):
         )
 
     def test_05_popup_errors_and_lifecycle(self) -> None:
-        """Scénarios 19-20 & 30-34 : popup, barre OFF, <select>, arrêt franc et stabilité."""
+        """Scénarios 19-20 & 30-34 : popup, barre OFF, <select>, arrêt franc."""
         self._run_isolated(
             "Scénarios 19-20 (Popup erreurs, Vider et Arrêter/Démarrer)",
             lambda: assert_popup_errors_and_controls(self.ctx, self.page, self.state),
         )
         self._run_isolated(
-            "Scénarios 30-34 (Barre OFF, <select>, arrêt franc, popup < 600px, stabilité)",
+            "Scénarios 30-34 (Barre OFF, <select>, arrêt franc, popup < 600px)",
             lambda: assert_ui_anchors_and_hard_stop(self.ctx, self.page, self.state),
         )
+
 
 def run_all_e2e_assertions(ctx: Any, page: Any, state: Dict[str, Any]) -> None:
     """Exécute la suite unittest isolée des 35 scénarios E2E Chromium."""

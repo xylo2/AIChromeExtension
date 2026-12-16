@@ -58,6 +58,7 @@ class FloatingBarUiHelper {
     }
     if (blockManager?.trackedBlocks) blockManager.trackedBlocks = [];
   }
+
   /** Instancie le dictionnaire des boutons et contrôles de la barre. */
   static _createBarControls() {
     const mk = FloatingBarUiHelper.makeBtn;
@@ -67,9 +68,7 @@ class FloatingBarUiHelper {
     });
     return {
       statusPill: mk(
-        "gmc-global-status-pill offline",
-        "🔴 Watcher OFF",
-        "Démarrer watch_clipboard"
+        "gmc-global-status-pill", "", "", true
       ),
       projectSelect,
       budgetPill: mk(
@@ -134,7 +133,6 @@ class FloatingBarUiHelper {
       ),
     };
   }
-
   /** Construit la barre flottante, ses rangées et l'objet els. */
   static buildBarElements() {
     document.querySelectorAll?.(".gmc-floating-bar")?.forEach?.((b) => b.remove?.());
@@ -154,7 +152,7 @@ class FloatingBarUiHelper {
     const domRow = mkRow("gmc-floating-row-dom");
     const els = FloatingBarUiHelper._createBarControls();
     serviceRow.append(
-      els.statusPill, els.projectSelect, els.autoSyntaxBtn, els.autoTestBtn
+      els.projectSelect, els.autoSyntaxBtn, els.autoTestBtn
     );
     projectRow.append(
       els.newChatBtn, els.todoBtn, els.exportBtn, els.nextChunkBtn,
@@ -169,6 +167,7 @@ class FloatingBarUiHelper {
     window.GmcPanelDragHelper?.attach?.(floatingBar, floatingBar, "floating_bar");
     return { floatingBar, projectRow, testsRow, domRow, els };
   }
+
   /** Attache les boutons rapides dans le groupe du compositeur. */
   static attachQuickButtons(composerUi, els) {
     if (!composerUi?.groupEl || !els) return;
@@ -238,56 +237,46 @@ class FloatingBarUiHelper {
     if (el?.style) el.style.display = cond ? displayMode : "none";
   }
 
-  /** Synchronise la visibilité et l'état de tous les contrôles de la barre. */
+  /** Synchronise la visibilité des contrôles selon l'interrupteur maître. */
   static syncBarVisibility(ctx) {
     const {
-      floatingBar, els, watcherState: st,
-      isStartingWatcher, setBtnState
+      floatingBar, els, watcherState: st, setBtnState
     } = ctx;
     FloatingBarUiHelper.ensureBarAttached(floatingBar);
-    const on = Boolean(st?.running);
-    floatingBar.classList?.toggle("gmc-offline-bar", !on);
-    if (!on) {
-      window.GmcPanelDragHelper?.resetToDefaultCorner?.(
-        floatingBar, "floating_bar"
-      );
-    }
-    els.statusPill.classList?.toggle("online", on);
-    els.statusPill.classList?.toggle("offline", !on);
-    if (!isStartingWatcher) {
-      els.statusPill.textContent = on ? "🟢 Watcher actif" : "🔴 Watcher OFF";
-    }
-    const showIf = FloatingBarUiHelper._toggleElDisplay;
-    showIf(els.projectSelect, on, "inline-block");
-    showIf(els.autoSyntaxBtn, on);
-    showIf(els.autoTestBtn, on);
-    showIf(els.newChatBtn, on);
-    showIf(els.todoBtn, on && Boolean(st?.hasTodo));
-    showIf(els.exportBtn, on && Boolean(st?.hasExporter));
-    showIf(els.buildBtn, on && Boolean(st?.hasBuildPackage));
-    const hasBuildLog = Boolean(ctx.eventsCtrl?.buildRunner?.panel?.fullReport);
-    showIf(els.buildLogBtn, on && hasBuildLog);
-    showIf(els.gitBtn, on && Boolean(st?.hasGit));
-    const canCommit = Boolean(st?.hasGit && ctx.canRequestCommitMsg);
-    showIf(els.commitMsgBtn, on && canCommit);
-    showIf(els.testsBtn, on && Boolean(st?.hasRunTestsClip));
-    const hasTestLog = Boolean(ctx.testActions?.panel?.fullReport);
-    showIf(els.testLogBtn, on && hasTestLog);
-    showIf(els.eventPill, on);
-    showIf(els.purgeBtn, on);
-    if (on) {
-      const pill = FloatingBarUiHelper.formatCleanEventPill(st);
-      setBtnState?.(els.eventPill, pill.cls || null, pill.text);
-      els.eventPill.title = st?.lastEvent
-        ? `${st.lastEvent} (cliquer pour le suivi)`
-        : "Suivi d'assemblage";
-      ctx.eventsCtrl?.syncToggleButtons?.();
-      ctx.testActions?.renderCoverageIndicator?.();
-      ctx.eventHistoryPanel?.refresh?.(st);
-    } else {
+    const enabled = st?.extensionEnabled !== false;
+    floatingBar.style.display = enabled ? "flex" : "none";
+    if (!enabled) {
       ctx.todoPanel?.close?.();
       ctx.eventHistoryPanel?.close?.();
+      return;
     }
+    const on = Boolean(st?.running);
+    const showIf = FloatingBarUiHelper._toggleElDisplay;
+    showIf(els.projectSelect, true, "inline-block");
+    showIf(els.autoSyntaxBtn, true);
+    showIf(els.autoTestBtn, true);
+    showIf(els.newChatBtn, true);
+    showIf(els.todoBtn, !on || Boolean(st?.hasTodo));
+    showIf(els.exportBtn, !on || Boolean(st?.hasExporter));
+    showIf(els.buildBtn, !on || Boolean(st?.hasBuildPackage));
+    const hasBuildLog = Boolean(ctx.eventsCtrl?.buildRunner?.panel?.fullReport);
+    showIf(els.buildLogBtn, hasBuildLog);
+    showIf(els.gitBtn, !on || Boolean(st?.hasGit));
+    const canCommit = Boolean(st?.hasGit && ctx.canRequestCommitMsg);
+    showIf(els.commitMsgBtn, canCommit);
+    showIf(els.testsBtn, !on || Boolean(st?.hasRunTestsClip));
+    const hasTestLog = Boolean(ctx.testActions?.panel?.fullReport);
+    showIf(els.testLogBtn, hasTestLog);
+    showIf(els.eventPill, true);
+    showIf(els.purgeBtn, true);
+    const pill = FloatingBarUiHelper.formatCleanEventPill(st);
+    setBtnState?.(els.eventPill, pill.cls || null, pill.text);
+    els.eventPill.title = st?.lastEvent
+      ? `${st.lastEvent} (cliquer pour le suivi)`
+      : "Suivi d'assemblage";
+    ctx.eventsCtrl?.syncToggleButtons?.();
+    ctx.testActions?.renderCoverageIndicator?.();
+    ctx.eventHistoryPanel?.refresh?.(st);
   }
 
   /** Délègue le rendu du panneau d'export au module dédié. */

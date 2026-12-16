@@ -1,10 +1,12 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Copyright (C) 2026 Utilisateur_A
-"""Scénarios E2E dédiés au haut de la popup (erreurs techniques et Arrêter/Démarrer)."""
+"""Scénarios E2E dédiés au haut de la popup (erreurs techniques et Réveiller/Arrêter)."""
 
 import json
 from typing import Any, Dict
 import urllib.request
+
+from e2e_ui_and_stop_scenarios import _install_stop_spy_in_sw
 
 
 def _post_real_clipboard(state: Dict[str, Any], text: str) -> None:
@@ -47,6 +49,8 @@ def _assert_popup_error_filtering(popup_page: Any) -> None:
         raise AssertionError(
             f"Message d'assemblage normal affiché à tort dans les erreurs : {log_text}"
         )
+
+
 def _assert_popup_clear_and_new_error(
     popup_page: Any, state: Dict[str, Any]
 ) -> None:
@@ -56,7 +60,7 @@ def _assert_popup_clear_and_new_error(
         "() => (document.querySelector('#activityLogBox')?.textContent || '').includes('Aucune erreur')",
         timeout=4000,
     )
-    popup_page.wait_for_timeout(2700)
+    popup_page.wait_for_timeout(400)
     after_poll = popup_page.locator("#activityLogBox").text_content() or ""
     if "Aucune erreur technique enregistrée." not in after_poll:
         raise AssertionError(f"Erreur fantôme réapparue après Vider : {after_poll}")
@@ -110,63 +114,46 @@ def _perform_several_copy_and_purge(page: Any) -> None:
             }""",
             timeout=6000,
         )
+
+
 def _mock_sw_native_lifecycle(sw: Any, state: Dict[str, Any]) -> None:
-    """Simule Native Messaging start/get_token dans le Service Worker."""
+    """Installe le proxy fetch et simule Native Messaging start/get_token dans le SW."""
     state["watcher_stopped"] = False
-    sw.evaluate(
-        """() => {
-            if (!chrome?.runtime) return;
-            const base = 'http://' + ['127', '0', '0', '1'].join('.') + ':18765';
-            chrome.runtime.sendNativeMessage = (_host, msg, cb) => {
-                const act = String(msg?.action || '');
-                if (act === 'start') {
-                    fetch(base + '/e2e-restart', { method: 'POST' })
-                        .then(() => cb?.({ ok: true, pid: 4242 }))
-                        .catch((e) => cb?.({ ok: false, error: String(e) }));
-                    return;
-                }
-                if (act === 'get_token') {
-                    cb?.({ ok: true, api_token: '' });
-                    return;
-                }
-                cb?.({ ok: true });
-            };
-        }"""
-    )
+    _install_stop_spy_in_sw(sw, int(state.get("mock_port", 18765)))
 
 
 def _assert_popup_stop_and_start_cycle(
     page: Any, popup_page: Any, sw: Any, state: Dict[str, Any]
 ) -> None:
-    """Scénario 20 : plusieurs Copier & purger puis Arrêter -> Arrêté -> Démarrer -> Actif."""
+    """Scénario 20 : plusieurs Copier & purger puis Arrêter -> prêt au réveil -> Réveiller -> actif."""
     _perform_several_copy_and_purge(page)
     popup_page.bring_to_front()
     _mock_sw_native_lifecycle(sw, state)
-    badge = popup_page.locator("#badge")
+    port_info = popup_page.locator("#portInfoText")
     start_btn = popup_page.locator("#startBtn")
     stop_btn = popup_page.locator("#stopBtn")
-    if "Actif" not in (badge.text_content() or "") or stop_btn.is_disabled():
-        raise AssertionError("État initial Actif ou bouton Arrêter inactif inattendu.")
+    if "actif" not in (port_info.text_content() or ""):
+        raise AssertionError(f"État initial actif attendu dans portInfoText : {port_info.text_content()}")
     stop_btn.click()
     popup_page.wait_for_function(
-        "() => (document.querySelector('#badge')?.textContent || '').includes('Arrêté')",
+        "() => (document.querySelector('#portInfoText')?.textContent || '').includes('prêt au réveil')",
         timeout=6000,
     )
-    if start_btn.is_disabled() or not stop_btn.is_disabled():
-        raise AssertionError("Boutons Démarrer/Arrêter incohérents après arrêt.")
     if popup_page.locator("#rootDirInput").is_disabled():
         raise AssertionError("Champ rootDirInput resté verrouillé après arrêt.")
     start_btn.click()
-    popup_page.wait_for_function(
-        "() => (document.querySelector('#badge')?.textContent || '').includes('Actif')",
-        timeout=6000,
-    )
-    if not start_btn.is_disabled() or stop_btn.is_disabled():
-        raise AssertionError("Boutons Démarrer/Arrêter incohérents après redémarrage.")
+    try:
+        popup_page.wait_for_function(
+            "() => (document.querySelector('#portInfoText')?.textContent || '').includes('actif')",
+            timeout=6000,
+        )
+    except Exception as exc:
+        err_msg = popup_page.locator("#errText").text_content() or ""
+        raise AssertionError(f"Réveil popup KO (errText={err_msg!r}) : {exc}") from exc
 
 
 def assert_popup_errors_and_controls(ctx: Any, page: Any, state: Dict[str, Any]) -> None:
-    """Scénarios 19-20 : filtrage des erreurs popup, purge et Arrêter/Démarrer."""
+    """Scénarios 19-20 : filtrage des erreurs popup, purge et Réveiller/Arrêter."""
     _inject_mixed_events(state)
     workers = ctx.service_workers or [ctx.wait_for_event("serviceworker", timeout=5000)]
     sw = workers[0]
@@ -176,7 +163,7 @@ def assert_popup_errors_and_controls(ctx: Any, page: Any, state: Dict[str, Any])
         popup_page.goto(
             f"chrome-extension://{ext_id}/popup.html", wait_until="domcontentloaded"
         )
-        popup_page.locator("#badge").wait_for(timeout=5000)
+        popup_page.locator("#masterToggleBtn").wait_for(timeout=5000)
         _assert_popup_error_filtering(popup_page)
         _assert_popup_clear_and_new_error(popup_page, state)
         _assert_popup_stop_and_start_cycle(page, popup_page, sw, state)

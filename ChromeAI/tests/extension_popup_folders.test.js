@@ -9,7 +9,7 @@ const vm = require("node:vm");
 
 const EXTENSION_DIR = path.resolve(__dirname, "..");
 
-test("WatcherPopupController configure les 4 champs actifs, réactive stopBtn en échec et synchronise customRootDir", async () => {
+test("WatcherPopupController configure les champs actifs, réveille/arrête et synchronise customRootDir", async () => {
   const domById = {};
   const sentMsgs = [];
   let stopReply = { ok: false, error: "Serveur injoignable." };
@@ -27,12 +27,12 @@ test("WatcherPopupController configure les 4 champs actifs, réactive stopBtn en
 
   for (const [id, tag] of [
     ["rootDirInput", "INPUT"], ["testRunner", "INPUT"], ["extraArgsInput", "INPUT"],
-    ["browserCloseTimeoutInput", "INPUT"], ["previewCommand", "CODE"],
-    ["installCommandText", "CODE"], ["installHelpBox", "DIV"],
+    ["watcherPortInput", "INPUT"], ["previewCommand", "CODE"], ["portInfoText", "DIV"],
+    ["installCommandText", "CODE"], ["installHelpBox", "DIV"], ["masterToggleBtn", "BUTTON"],
     ["errText", "DIV"], ["dirText", "DIV"], ["lastText", "DIV"], ["badge", "SPAN"],
     ["activityLogBox", "DIV"], ["startBtn", "BUTTON"], ["stopBtn", "BUTTON"], ["saveDiagBtn", "BUTTON"]
   ]) makeEl(tag, id);
-  const savedStorage = { customRootDir: "D:\\workspace", browserCloseTimeoutSec: 90, watchClipboardState: { running: false } };
+  const savedStorage = { customRootDir: "D:\\workspace", watcherPort: 18770, watchClipboardState: { running: false } };
   const sandbox = {
     window: { addEventListener() {} },
     globalThis: {},
@@ -46,7 +46,7 @@ test("WatcherPopupController configure les 4 champs actifs, réactive stopBtn en
     },
     chrome: {
       action: { setBadgeText() {}, setBadgeBackgroundColor() {} },
-      alarms: { create() {}, onAlarm: { addListener() {} } },
+      alarms: { create() {}, clear() {}, onAlarm: { addListener() {} } },
       tabs: { query: async () => [], onActivated: { addListener() {} }, onUpdated: { addListener() {} } },
       windows: { WINDOW_ID_NONE: -1, onFocusChanged: { addListener() {} } },
       runtime: {
@@ -56,9 +56,9 @@ test("WatcherPopupController configure les 4 champs actifs, réactive stopBtn en
         onMessage: { addListener() {} }, onConnect: { addListener() {} },
         sendMessage(msg, cb) {
           sentMsgs.push(msg);
-          if (msg.type === "START_WATCHER") cb({ ok: true, state: { running: true, targetDir: msg.targetDir, checkedAt: "12:00:01" } });
+          if (msg.type === "WAKEUP_WATCHER") cb({ ok: true, port: 18770, state: { running: true, port: 18770, targetDir: "D:\\workspace" } });
           else if (msg.type === "STOP_WATCHER") cb(stopReply);
-          else if (msg.type === "REFRESH_STATUS") cb({ running: false, checkedAt: "12:00:00" });
+          else if (msg.type === "GET_STATUS") cb({ running: false, port: 18770 });
           else if (msg.type === "GET_ACTIVITY_LOG") cb({ ok: true, entries: [] });
         }
       },
@@ -85,28 +85,28 @@ test("WatcherPopupController configure les 4 champs actifs, réactive stopBtn en
   const popup = new sandbox.window.GmcPopupController();
   popup.init();
   assert.equal(domById.rootDirInput.value, "D:\\workspace");
-  assert.equal(domById.browserCloseTimeoutInput.value, "90");
+  assert.equal(domById.watcherPortInput.value, "18770");
   assert.equal(domById.previewCommand.textContent, "python tools\\watch_clipboard\\watch_clipboard.py D:\\workspace");
   const logReq = sentMsgs.find((m) => m.type === "GET_ACTIVITY_LOG");
   assert.equal(logReq?.systemOnly, true);
 
   domById.startBtn.listeners.click();
-  const startMsg = sentMsgs.find((m) => m.type === "START_WATCHER");
-  assert.equal(startMsg?.targetDir, "D:\\workspace");
-  assert.equal(startMsg?.browserCloseTimeoutSec, 90);
+  const wakeMsg = sentMsgs.find((m) => m.type === "WAKEUP_WATCHER");
+  assert.equal(wakeMsg?.autoStart, true);
 
   domById.stopBtn.listeners.click();
   assert.equal(domById.stopBtn.disabled, false);
   assert.equal(domById.errText.textContent, "Serveur injoignable.");
 
-  stopReply = { ok: true, state: { running: false, checkedAt: "12:00:02" } };
+  stopReply = { ok: true, state: { running: false, port: 18770 } };
   domById.stopBtn.listeners.click();
-  assert.equal(domById.stopBtn.disabled, true);
+  assert.equal(domById.stopBtn.disabled, false);
 
   const bg = new sandbox.globalThis.GmcBackgroundService();
-  await new Promise((resolve) => bg.handleMessage({ type: "SAVE_DIAG_CONFIG", savedRootDir: "E:\\git", testRunner: "", extraArgs: "", browserCloseTimeoutSec: 30 }, resolve));
+  await new Promise((resolve) => bg.handleMessage({ type: "SAVE_DIAG_CONFIG", savedRootDir: "E:\\git", testRunner: "", extraArgs: "", watcherPort: 18775 }, resolve));
   assert.equal(savedStorage.savedRootDir, "E:\\git");
   assert.equal(savedStorage.customRootDir, "E:\\git");
+  assert.equal(savedStorage.watcherPort, 18775);
 
   const projectSelect = makeEl("SELECT");
   const testActions = { lastFailedTests: ["test_old"], lastTestsPassed: true, resetTestsButton() { this.resetCalled = true; } };

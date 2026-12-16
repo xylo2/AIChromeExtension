@@ -16,8 +16,9 @@ class WatcherConfig:
         self._parser: configparser.ConfigParser = configparser.ConfigParser()
         self.poll_interval: float = 0.25
         self.clear_on_startup: bool = False
-        self.auto_exit_on_browser_close: bool = True
-        self.browser_close_timeout_sec: float = 60.0
+        self.idle_shutdown_sec: float = 1800.0
+        self.auto_exit_on_browser_close: bool = False
+        self.browser_close_timeout_sec: float = 0.0
         self.max_parts: int = 20
         self.encoding: str = "utf-8"
         self.temp_dir_name: str = ".watch_clipboard"
@@ -26,7 +27,7 @@ class WatcherConfig:
         ]
         self.server_enabled: bool = True
         self.server_host: str = "127.0.0.1"
-        self.server_port: int = 8765
+        self.server_port: int = 18765
         self.test_runner_path: str = "tools/run_tests_clip.py"
         self._load()
 
@@ -38,6 +39,12 @@ class WatcherConfig:
         self.clear_on_startup = p.getboolean(
             "watcher", "clear_on_startup", fallback=self.clear_on_startup
         )
+        raw_idle = p.getfloat(
+            "watcher",
+            "idle_shutdown_sec",
+            fallback=self.idle_shutdown_sec,
+        )
+        self.idle_shutdown_sec = max(0.0, raw_idle)
         self.auto_exit_on_browser_close = p.getboolean(
             "watcher",
             "auto_exit_on_browser_close",
@@ -49,7 +56,6 @@ class WatcherConfig:
             fallback=self.browser_close_timeout_sec,
         )
         self.browser_close_timeout_sec = max(0.0, raw_timeout)
-
     def _load(self) -> None:
         """Lit le fichier config.ini s'il existe et met à jour les attributs."""
         if not os.path.isfile(self.config_path):

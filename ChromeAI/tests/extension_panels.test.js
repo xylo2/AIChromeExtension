@@ -95,6 +95,7 @@ test("ChatInjector.insertPrompt utilise focus({ preventScroll: true }) sans scro
   assert.equal(focusOpts?.preventScroll, true);
   assert.equal(scrollHistory.length, 0);
 });
+
 test("SvgPreviewManager préserve les animations SVG/CSS tout en bloquant scripts et onclick", () => {
   const appended = []; const downloaded = [];
   const makeNode = (tag) => ({
@@ -160,7 +161,7 @@ test("SvgPreviewManager préserve les animations SVG/CSS tout en bloquant script
 });
 test("CodeBlockManager garde un bouton Copier le reste après copie partielle d'un tour", async () => {
   const scrolled = []; let removedKey = null; let savedJson = "";
-  let badgeTxt = ""; let calls = 0; const clickedLinks = []; let copiedBatch = "";
+  let badgeTxt = "INIT"; let calls = 0; const clickedLinks = []; let copiedBatch = "";
   const makeEl = (tag) => ({
     tagName: tag, type: "", className: "", title: "", textContent: "",
     innerHTML: "", href: "", download: "", isConnected: true,
@@ -236,7 +237,7 @@ test("CodeBlockManager garde un bouton Copier le reste après copie partielle d'
   assert.equal(scrolled.length, 0);
   const bgSvc = new sandbox.globalThis.GmcBackgroundService();
   await bgSvc.resetColdStartState();
-  assert.equal(badgeTxt, "OFF");
+  assert.equal(badgeTxt, "");
   assert.ok(savedJson.includes('"running":false'));
   bgSvc.nativeHelper.fetchSessionToken = async () => "fresh-tok";
   assert.equal((await bgSvc.fetchWithTokenFallback("http://localhost:18765/status", {}, "stale-tok")).ok, true);

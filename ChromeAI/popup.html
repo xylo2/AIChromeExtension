@@ -8,10 +8,11 @@
 <body>
   <h1>
     <span>watch_clipboard</span>
-    <span id="badge" class="status-badge status-off">Arrêté</span>
+    <button id="masterToggleBtn" class="status-badge status-on" title="Activer ou désactiver l'interface sur les pages IA">Extension activée</button>
   </h1>
   <div class="card">
     <div id="dirText" class="muted">Dossier : —</div>
+    <div id="portInfoText" class="muted" style="margin-top:4px;">Port actif : 18765</div>
     <div id="lastText" class="muted" style="margin-top:4px;">Dernier assemblage : —</div>
     <div id="errText" class="muted" style="margin-top:4px;color:#f28b82;"></div>
     <div id="installHelpBox" class="install-box">
@@ -20,8 +21,8 @@
     </div>
   </div>
   <div class="row">
-    <button id="startBtn">▶ Démarrer</button>
-    <button id="stopBtn">■ Arrêter</button>
+    <button id="startBtn">▶ Réveiller le service</button>
+    <button id="stopBtn">■ Arrêter le service</button>
   </div>
   <div class="card">
     <div class="log-header">
@@ -50,8 +51,8 @@
         <code id="previewCommand" class="muted" style="display:block;margin-top:3px;">python tools\watch_clipboard\watch_clipboard.py .</code>
       </div>
       <div class="field-group">
-        <label for="browserCloseTimeoutInput">Délai arrêt navigateur (s, 0 = off)</label>
-        <input id="browserCloseTimeoutInput" type="number" min="0" step="5" value="60" />
+        <label for="watcherPortInput">Port HTTP par défaut (bascule +1..+5)</label>
+        <input id="watcherPortInput" type="number" min="1024" max="65530" step="1" value="18765" />
       </div>
     </div>
     <button id="saveDiagBtn">Enregistrer la configuration</button>

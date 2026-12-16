@@ -17,14 +17,14 @@ if (typeof importScripts === "function") {
 }
 
 class WatcherBackgroundService {
-  /** Initialise les URLs locales, délais et assistants. */
+  /** Initialise les URLs locales, port par défaut et assistants. */
   constructor() {
     this.HOST_LOOPBACK = ["127", "0", "0", "1"].join(".");
-    this.BASE_URL = "http://" + this.HOST_LOOPBACK + ":18765";
+    this.DEFAULT_PORT = 18765;
+    this.activePort = this.DEFAULT_PORT;
+    this.BASE_URL = "http://" + this.HOST_LOOPBACK + ":" + this.DEFAULT_PORT;
     this.ALARM_NAME = "pollWatchClipboardStatus";
     this.NATIVE_HOST_NAME = "com.watch_clipboard.host";
-    this.FAST_POLL_INTERVAL_MS = 2500;
-    this.MAX_CONSECUTIVE_STATUS_FAILURES = 6;
     this.DEFAULT_ROOT_DIR = "C:\\git";
     this.DEFAULT_TEST_RUNNER = "tools/run_tests_clip.py";
     const Native = globalThis.GmcBgNativeHelper;
@@ -36,8 +36,7 @@ class WatcherBackgroundService {
     this.lastKnownSignature = "";
     this.isChecking = false;
     this.isStopping = false;
-    this.consecutiveStatusFailures = 0;
-    this.lastOnlineState = null;
+    this.ensureReadyPromise = null;
   }
 
   /** Déduit la racine du workspace depuis le chemin actif. */
@@ -54,6 +53,7 @@ class WatcherBackgroundService {
     const saved = await chrome.storage.local.get("watcherApiToken");
     return saved.watcherApiToken || "";
   }
+
   /** Lit le sous-dossier projet sélectionné dans l'onglet. */
   async getActiveProject(explicitProject = null) {
     if (typeof explicitProject === "string") {
@@ -72,7 +72,6 @@ class WatcherBackgroundService {
     const sep = endpoint.includes("?") ? "&" : "?";
     return endpoint + sep + "project=" + encodeURIComponent(clean);
   }
-
   /** Diffuse le nouvel état aux onglets IA supportés. */
   async broadcastStateToTabs(state) {
     try {
@@ -102,22 +101,27 @@ class WatcherBackgroundService {
 
   /** Met à jour le texte (ON/OFF) et la couleur du badge. */
   updateBadge(isRunning) {
-    const color = isRunning ? "#16a34a" : "#dc2626";
-    chrome.action?.setBadgeText?.({ text: isRunning ? "ON" : "OFF" });
+    const color = isRunning ? "#16a34a" : "#64748b";
+    chrome.action?.setBadgeText?.({ text: isRunning ? "ON" : "" });
     chrome.action?.setBadgeBackgroundColor?.({ color });
   }
-  /** Réinitialise l'état persistant à OFF au démarrage. */
+
+  /** Réinitialise l'état persistant au démarrage. */
   async resetColdStartState() {
+    const saved = await chrome.storage?.local?.get?.(["gmcExtensionEnabled", "watcherPort"]);
+    const port = Number(saved?.watcherPort) || this.DEFAULT_PORT;
+    this.activePort = port;
+    this.BASE_URL = `http://${this.HOST_LOOPBACK}:${port}`;
     const cold = {
       running: false,
+      extensionEnabled: saved?.gmcExtensionEnabled !== false,
+      port,
       targetDir: null,
       activeProject: "",
       pid: null,
       checkedAt: ""
     };
     this.lastKnownSignature = "";
-    this.consecutiveStatusFailures = this.MAX_CONSECUTIVE_STATUS_FAILURES;
-    this.lastOnlineState = null;
     this.nativeHelper?.closeLifecyclePort?.();
     this.updateBadge(false);
     await chrome.storage?.local?.set?.({ watchClipboardState: cold });
@@ -137,27 +141,6 @@ class WatcherBackgroundService {
     state.pid = data.pid || null;
   }
 
-  /** Applique la tolérance de 6 échecs avant bascule OFF. */
-  resolveGracefulStatus(state, activeProject) {
-    if (state.running) {
-      this.consecutiveStatusFailures = 0;
-      this.lastOnlineState = { ...state };
-      return state;
-    }
-    const next = this.consecutiveStatusFailures + 1;
-    if (this.lastOnlineState && next < this.MAX_CONSECUTIVE_STATUS_FAILURES) {
-      this.consecutiveStatusFailures = next;
-      return {
-        ...this.lastOnlineState,
-        activeProject,
-        checkedAt: state.checkedAt
-      };
-    }
-    this.consecutiveStatusFailures = this.MAX_CONSECUTIVE_STATUS_FAILURES;
-    this.lastOnlineState = null;
-    return state;
-  }
-
   /** Interroge /status sur le serveur local authentifié. */
   async fetchRemoteStatus(state, runner, project, token) {
     const params = [
@@ -165,7 +148,7 @@ class WatcherBackgroundService {
       project && "project=" + encodeURIComponent(project)
     ].filter(Boolean);
     const query = params.length > 0 ? "?" + params.join("&") : "";
-    const opts = { signal: AbortSignal.timeout(10000), cache: "no-store" };
+    const opts = { signal: AbortSignal.timeout(4000), cache: "no-store" };
     try {
       const url = this.BASE_URL + "/status" + query;
       const res = await this.fetchWithTokenFallback(url, opts, token);
@@ -178,7 +161,15 @@ class WatcherBackgroundService {
     }
   }
 
-  /** Vérifie /status, persiste l'état et notifie les onglets. */
+  /** Garantit que watch_clipboard est réveillé avant une action. */
+  async ensureWatcherReady(autoStart = true) {
+    if (globalThis.GmcBgStatusPoller?.ensureWatcherReady) {
+      return globalThis.GmcBgStatusPoller.ensureWatcherReady(this, autoStart);
+    }
+    return { ok: true, port: this.activePort };
+  }
+
+  /** Vérifie ponctuellement /status et notifie les onglets si modifié. */
   async checkStatus(
     forceBroadcast = false, explicitProject = null, softRefresh = false
   ) {
@@ -188,14 +179,8 @@ class WatcherBackgroundService {
       );
     }
     const proj = explicitProject || "";
-    const raw = { running: false, activeProject: proj };
-    await this.fetchRemoteStatus(raw, "", proj, "");
-    const state = this.resolveGracefulStatus(raw, proj);
-    if (state.running && !this.isStopping) {
-      this.nativeHelper?.ensureLifecyclePort?.();
-    } else {
-      this.nativeHelper?.closeLifecyclePort?.();
-    }
+    const state = { running: false, activeProject: proj, port: this.activePort };
+    await this.fetchRemoteStatus(state, "", proj, "");
     return state;
   }
 
@@ -210,7 +195,7 @@ class WatcherBackgroundService {
   }
 
   /** Démarre watch_clipboard via Native Messaging. */
-  startWatcher(targetDir, extraArgs, browserCloseTimeoutSec = null) {
+  startWatcher(targetDir, extraArgs, browserCloseTimeoutSec = 0) {
     if (!this.nativeHelper) {
       return Promise.resolve({ ok: false, error: "Assistant natif indisponible." });
     }
@@ -240,7 +225,7 @@ class WatcherBackgroundService {
     return this.router ? this.router.handleMessage(message, sendResponse) : false;
   }
 
-  /** Démarre les boucles de scrutin et écouteurs du worker. */
+  /** Démarre les écouteurs du service worker. */
   start() {
     globalThis.GmcBgLifecycleHelper?.start(this);
   }

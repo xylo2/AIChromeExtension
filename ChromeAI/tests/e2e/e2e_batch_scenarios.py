@@ -32,8 +32,6 @@ def inject_ai_turn(
         }""",
         [[[h, b] for h, b in files_spec], tag_kind],
     )
-
-
 def _inject_sandwich_turn(page: Any) -> None:
     """Injecte un tour contenant un bloc débordé rouge entre deux blocs sains."""
     page.evaluate(
@@ -63,6 +61,8 @@ def _inject_sandwich_turn(page: Any) -> None:
         main.appendChild(turn);
     }"""
     )
+
+
 def _purge_last_turn_and_wait(page: Any, expected_new: int) -> None:
     """Clique sur le dernier bouton Copier & purger et attend expected_new purges."""
     before = page.locator("pre[data-gmc-purged='true']").count()
@@ -73,8 +73,6 @@ def _purge_last_turn_and_wait(page: Any, expected_new: int) -> None:
         f"() => document.querySelectorAll(\"pre[data-gmc-purged='true']\").length >= {before + expected_new}",
         timeout=6000,
     )
-
-
 def assert_sandwich_spill_and_delete(page: Any, ws: Path) -> None:
     """Scénario 17 : bloc rouge débordé entre deux blocs sains + suppression."""
     before_spill = page.locator(".gmc-row-spilled").count()
@@ -111,10 +109,10 @@ def assert_copy_purge_keeps_watcher_alive(page: Any, ws: Path) -> None:
     out_f = ws / "tools" / "e2e_session_replay.py"
     if not out_f.is_file() or "LINE_B_109 = 109" not in out_f.read_text(encoding="utf-8"):
         raise AssertionError(f"Fichier multi-parties non assemblé sur disque : {out_f}")
-    page.wait_for_timeout(600)
-    page.locator(".gmc-global-status-pill.online").wait_for(timeout=4000)
-    if page.locator(".gmc-global-status-pill.offline").count() > 0:
-        raise AssertionError("Watcher passé à OFF après clic sur Copier & purger.")
+    page.wait_for_timeout(400)
+    page.locator(".gmc-floating-bar").wait_for(state="visible", timeout=4000)
+
+
 def assert_multi_batch_and_native_copy(page: Any, state: Dict[str, Any]) -> None:
     """Scénarios 12-18 : lot de 5, 1/3..3/3, sandwich, rejet et survie watcher."""
     ws = Path(state["workspace_dir"])
@@ -133,6 +131,9 @@ def assert_multi_batch_and_native_copy(page: Any, state: Dict[str, Any]) -> None
     inject_ai_turn(page, [("../outside_forbidden.py", "BAD = 1")])
     page.locator(".gmc-header-batch-btn:not([disabled])").last.click()
     page.wait_for_function(
-        "() => !Array.from(document.querySelectorAll('.gmc-header-batch-btn')).at(-1)?.disabled",
+        "() => (document.querySelector('#chat-input')?.value || '').includes('outside_forbidden.py')",
         timeout=6000,
+    )
+    page.evaluate(
+        "() => { const inp = document.querySelector('#chat-input'); if (inp) inp.value = ''; }"
     )

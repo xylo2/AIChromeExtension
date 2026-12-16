@@ -147,15 +147,15 @@ def assert_consignes_menu_inserts_without_submit(page: Any) -> None:
 def assert_status_stability_and_immediate_block_reject(
     page: Any, state: Dict[str, Any]
 ) -> None:
-    """Scénarios 27-28 : statut ON stable sous latence et rejet [BLOQUÉ] rapide."""
-    page.locator(".gmc-global-status-pill.online").wait_for(timeout=6000)
+    """Scénarios 27-28 : barre flottante stable sous latence et rejet [BLOQUÉ] rapide."""
+    page.locator(".gmc-floating-bar").wait_for(state="visible", timeout=6000)
     state["status_delay_sec"] = 0.55
     try:
         for _ in range(3):
             page.evaluate("() => window.dispatchEvent(new Event('focus'))")
             page.wait_for_timeout(200)
-            if page.locator(".gmc-global-status-pill.offline").count() > 0:
-                raise AssertionError("Clignotement OFF détecté pendant latence /status.")
+            if not page.locator(".gmc-floating-bar").is_visible():
+                raise AssertionError("Barre flottante masquée pendant latence /status.")
     finally:
         state["status_delay_sec"] = 0.0
     page.evaluate(
@@ -194,6 +194,8 @@ def assert_status_stability_and_immediate_block_reject(
     )
     if purged_attr == "true":
         raise AssertionError("Un bloc rejeté [BLOQUÉ] ne doit pas être purgé du DOM.")
+
+
 def assert_extended_e2e_features(page: Any, state: Dict[str, Any]) -> None:
     """Exécute les scénarios E2E 24 à 28."""
     assert_tests_blocked_while_pending_file(page, state)

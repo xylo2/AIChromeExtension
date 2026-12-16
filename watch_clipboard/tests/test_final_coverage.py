@@ -59,6 +59,7 @@ class TestFinalCoverage(unittest.TestCase):
                     res_glob = NativeHostInstaller.find_real_windows_python(r"C:\Microsoft\WindowsApps\python.exe")
                     self.assertEqual(res_glob, str(real_py))
                     self.assertTrue(os.path.isfile(res_glob))
+
     def test_installer_windows_registry_and_native_host_stdio(self) -> None:
         """Vérifie l'installation registre Windows et les actions stdio de native_host."""
         with tempfile.TemporaryDirectory() as tmp_dir:
@@ -94,6 +95,7 @@ class TestFinalCoverage(unittest.TestCase):
                 native_host_mod.main()
             self.assertEqual(once_calls, [True])
             self.assertEqual(len(once_calls), 1)
+
     def test_status_server_and_watcher_remaining_branches(self) -> None:
         """Vérifie les erreurs HTTP, /shutdown, port occupé et récupération Tk du watcher."""
         with tempfile.TemporaryDirectory() as tmp_dir:
@@ -144,8 +146,7 @@ class TestFinalCoverage(unittest.TestCase):
             with patch("os.name", "posix"):
                 self.assertIsNone(watcher._get_win32_sequence_number())
                 watcher._clear_clipboard_once()
-                with patch("subprocess.run", side_effect=OSError("no pgrep")):
-                    self.assertTrue(watcher._is_process_running("chrome"))
+                self.assertFalse(watcher._should_exit_with_browser())
             seqs = iter([1, 1, 2, 3, 4])
             watcher._get_win32_sequence_number = lambda: next(seqs, 99)  # type: ignore[method-assign]
             with patch("tkinter.Tk", return_value=_FakeTk()), patch.object(watcher, "_poll_loop", side_effect=KeyboardInterrupt):

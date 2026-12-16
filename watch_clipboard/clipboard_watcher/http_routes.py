@@ -17,6 +17,7 @@ from clipboard_watcher.http_routes_post import (  # noqa: F401
 from clipboard_watcher.http_routes_status import (
     handle_status_get,
     handle_test_runner_args,
+    handle_wakeup_get,
 )
 from clipboard_watcher.project_resolver import list_workspace_projects
 from clipboard_watcher.prompt_templates_api import load_prompt_templates
@@ -40,7 +41,6 @@ def _parse_offset_param(params: dict) -> int:
     """Extrait l'indice offset entier positif depuis les paramètres."""
     raw_off: str = next(iter(params.get("offset", ["0"])), "0").strip()
     return max(0, int(raw_off)) if raw_off.isdigit() else 0
-
 def _handle_export_preview_get(
     handler: Any, params: dict, project: str
 ) -> None:
@@ -61,6 +61,7 @@ def _handle_export_preview_get(
         else {"ok": False, "error": err_p}
     )
     handler._send_json(200 if ok_p else 500, body)
+
 def _dispatch_export_or_git_get(
     handler: Any, path: str, params: dict, project: str
 ) -> bool:
@@ -99,7 +100,6 @@ def _dispatch_export_or_git_get(
         handler._send_json(200, snap)
         return True
     return False
-
 def _dispatch_file_or_error_get(
     handler: Any, path: str, params: dict
 ) -> bool:
@@ -192,6 +192,9 @@ def _dispatch_get_endpoint(
     handler: Any, path: str, params: dict, project: str
 ) -> bool:
     """Exécute les routes GET spécialisées."""
+    if path == "/wakeup":
+        handle_wakeup_get(handler)
+        return True
     if path == "/activity-log":
         _handle_activity_log_get(handler, params)
         return True
@@ -237,6 +240,9 @@ def _dispatch_get_endpoint(
 
 def handle_get_request(handler: Any) -> None:
     """Traite les routes HTTP GET du serveur local."""
+    touch_fn = getattr(handler, "touch_activity_fn", None)
+    if callable(touch_fn):
+        touch_fn()
     if not handler._is_authorized():
         handler._send_json(401, {"error": "unauthorized"})
         return

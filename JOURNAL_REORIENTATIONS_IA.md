@@ -1,5 +1,101 @@
 # Journal des réorientations et écarts de l'IA
 
+# session_start: 2026-12-16 07:23
+duration: ~29 min
+ia: Gemini | Web
+projet: tools
+echanges: 9
+tokens: ~165k
+tests: 178/179 -> 179/179 (108/108 Python, 70/70 Node.js, 35/35 scénarios E2E Chromium)
+accompli: Résolution du redémarrage intempestif du démon lors de la lecture passive des logs après un arrêt explicite depuis la popup, stabilisation du proxy loopback E2E sur recyclage du Service Worker, mise au vert complète (179/179) et mise à jour de la documentation fonctionnelle et du suivi des tâches.
+raf: Résorber les 31 erreurs qualité statique JavaScript (lignes compactées, fonctions > 50 lignes, fichiers > 250 lignes et blocs de test > 90 lignes) en nouvelle session avant commit final.
+ecarts:
+- [hypothèse non vérifiée / correction à l'aveugle] (x2) Tentatives de correction à l'aveugle sur l'arrêt E2E sans instrumentation préalable, nécessitant que l'utilisateur demande explicitement l'ajout de traces Service Worker pour isoler la cause réelle.
+- [défaut produit] (x2) Dépassement du plafond de lignes par bloc Markdown nécessitant deux redécoupages multi-parties avant assemblage complet.
+
+
+# session_start: 2026-12-15 23:38
+duration: ~37 min
+ia: Gemini | Web
+projet: tools
+echanges: 16
+tokens: ~180k
+tests: ko -> ko (178/179 OK, reste 1 E2E /shutdown)
+accompli: Rétablissement de 70/70 tests unitaires JS (bg_routes.js), suppression des erreurs console de double déclaration lors de la réinjection (bg_tab_reinjector.js), stabilisation du timeout /wakeup (bg_status_poller.js) et mise à jour de TODO.md (tâche 3.107) et export.md.
+raf: Corriger le dernier test E2E scénario 32 (/shutdown au clic sur #stopBtn dans popup.js) puis traiter les 31 erreurs qualité (3 lignes compactées, 3 fonctions > 50l, 11 fichiers > 250l, 14 tests > 90l).
+ecarts:
+- [hypothèse non vérifiée / correction à l'aveugle] (x3) Propositions de correctifs sur l'arrêt E2E (/shutdown) sans avoir préalablement lu bg_native_flow.js, run_e2e_chromium.py et popup.js.
+- [défaut produit] (x2) Dépassement de taille de bloc sur bg_routes.js et TODO.md au premier envoi, et demandes répétées d'un fichier inexistant (ChromeAI/tests/e2e/run_e2e_chromium.py au lieu de tools/run_e2e_chromium.py).
+- [dérive / oubli de contexte] (x1) Diagnostics techniques trop longs malgré la demande de concision.
+
+
+# session_start: 2026-12-15 22:57
+durée : ~39 min (22:57 → 23:36)
+ia: Gemini | Web | 3 Flash
+projet: tools
+echanges: 16
+tokens: ~310k
+tests: 178/179 -> 173/179 (régression temporaire 5 tests Node.js sur bg_routes.js en cours de rétablissement)
+accompli: Isolation et correction des courses critiques E2E dans ChromeAI/tests/e2e/ (e2e_assertions.py, e2e_batch_scenarios.py, e2e_features_scenarios.py, e2e_ui_and_stop_scenarios.py), diagnostic du blocage de ré-allumage SET_EXTENSION_ENABLED dans ChromeAI/bg_routes.js, alignement du port dynamique dans ChromeAI/tests/helpers/real_server_harness.js et documentation de --test-force-exit dans tools/INSTRUCTIONS_IA.md.
+raf:
+• Vérifier que ChromeAI/bg_routes.js (rétablissant handleMessage) repasse les 5 tests Node.js de business_workflows_e2e.test.js et le Scénario E2E 30 (SET_EXTENSION_ENABLED) au vert.
+• Résorber les 30 erreurs qualité dans ChromeAI/ (2 lignes compactées dans block_ack_helper.js:191 et content_events.js:233, 14 blocs test() > 90 lignes, 3 fonctions > 50 lignes et 11 fichiers JS > 250 lignes).
+ecarts:
+• [dérive / oubli de contexte] (x1) Réécriture de ChromeAI/bg_routes.js ayant remplacé handleMessage() par buildHandlers() sans vérifier l'appelant background.js, provoquant 5 TypeError dans business_workflows_e2e.test.js.
+• [diagnostic lent] (x1) Plusieurs tentatives successives avant d'utiliser node --test-force-exit --test pour obtenir la pile d'appels d'un test Node.js bloqué.
+
+## Session du 2026-12-15 (22:38 → 22:55 — ~17 min, 8 échanges, ~820k tokens)
+### Ce qui a été fait
+- **Restauration de `ChromeAI/prompt_templates.js`** : rétablissement du repli local `prompts/*.md` pour les tests Node.js, de l'alerte modale `.gmc-missing-prompt-panel`, du menu déroulant `💡 Consignes ▾` (`toggleMenu`, `closeMenu`, `menuEl`) et de la pré-synchronisation `syncFromServer()` au démarrage.
+- **Routage `GET_PROMPT_TEMPLATES` et synchronisation Git** : ajout de `GET_PROMPT_TEMPLATES` dans `ChromeAI/bg_route_files.js` (tout en éliminant ses 3 alertes de lignes compactées) et synchronisation automatique dans `ChromeAI/git_panel.js` avant `buildVerifyPrompt`.
+- **Résultats atteints** : passage de **8/179 KO** à **1/179 KO** (70/70 tests Node.js verts, Scénario E2E 35 Git complet vert), et baisse des erreurs qualité de **34 à 30**.
+
+### Ce qu'il reste à faire (prochaine session)
+1. **Corriger le dernier test E2E (`Scénarios 8-11`)** : dans `ChromeAI/tests/e2e/e2e_assertions.py::reset_e2e_environment()`, vider `#chat-input` et purger `.gmc-prompt-queue-pill` lors de la remise à zéro entre scénarios (le message `[BLOQUÉ] ../outside_forbidden.py` du Scénario 18 restait dans `#chat-input` et mettait l'export `tools_skeleton_export.txt` en file d'attente).
+2. **Résorber les 30 erreurs qualité restantes dans `ChromeAI/`** :
+   - 2 lignes JS compactées (`block_ack_helper.js:191`, `content_events.js:233`).
+   - 14 tests Node.js dépassant 90 lignes (découper en sous-tests `test(...)` ou helpers).
+   - 3 fonctions > 50 lignes (`background.js::broadcastStateToTabs`, `file_attacher.js::selectCompatibleFileInput`, `extension_grouping.test.js::createDomSandbox`).
+   - 11 fichiers JS > 250 lignes à modulariser.
+
+
+## Session — 2026-12-15 (21h35 → 22h36) — Refonte architecture réveil à la demande (`/wakeup`), port séquentiel & extinction sur inactivité (`3.106`)
+
+* **Métriques de session** :
+  * **Durée** : `1 h 01 min` (`21h35` à `22h36`).
+  * **Nombre d'échanges** : `34` tours utilisateur (phase d'analyse théorique + `4` micro-décisions métier + implémentation complète et alignement des tests).
+  * **Consommation estimée** : ~`900 000` tokens sur `1 000 000` (~`90 %` de la fenêtre de contexte).
+  * **Gain net de code estimé** : environ **`-180` lignes** de logique défensive complexe supprimées (polling `2,5 s`, tolérance aux 6 échecs consécutifs, port persistant `watch_lifecycle`, surveillance des processus navigateurs Windows/Linux, pastilles `ON/OFF` sur la page), pour ~`+120` lignes simples ajoutées (`GET /wakeup`, bascule séquentielle de port `port..port+5`, extinction sur `30 min` d'inactivité).
+* **Impulsion & contexte initial** :
+  * À la demande explicite de l'utilisateur (« *je veux discuter théorie, j'ai l'impression que la gestion du watcher géré par l'extension est une usine à gaz pleine de bugs pour rien* »), décision d'engager une **refonte architecturale de fond** après plusieurs dizaines de sessions IA marquées par des arrêts intempestifs du watcher, des courses critiques et des clignotements d'état.
+* **Micro-décisions métier validées (4/4)** :
+  1. **Durée de vie du service (`Option A`)** : suppression de la surveillance des processus navigateurs et extinction automatique propre du démon Python après **30 minutes d'inactivité** (`idle_shutdown_sec = 1800` dans `config_watch_clipboard.ini`).
+  2. **Retour d'inactivité (`Option C + A`)** : réveil silencieux automatique au retour sur un onglet IA (`focus` / `visibilitychange`) et avant chaque action HTTP (`ensureWatcherReady`), sans bannière ni état intermédiaire de veille.
+  3. **Conflit de port (`Option A`)** : port par défaut configurable (`18765`) avec résolution séquentielle partagée (`port..port+5`) côté Python (`StatusServer`) et côté extension (`GmcBgStatusPoller`) via vérification d'identité sur `GET /wakeup`.
+  4. **Interface de pilotage (`Option B` affinée)** : suppression des pastilles `ON/OFF` sur la page web, affichage conditionné à l'interrupteur maître **« Extension activée / désactivée »** dans la popup, réglage du port et deux boutons explicites **« ▶ Réveiller le service »** et **« ■ Arrêter le service »**.
+* **Ce qui a fonctionné** :
+  * Implémentation complète de `GET /wakeup`, du minuteur `idle_shutdown_sec` (`watcher_browser_guard.py`, `watcher.py`) et du scan séquentiel de port (`status_server.py`) : **108/108 tests Python** au vert.
+  * Suppression du polling permanent côté Service Worker (`bg_lifecycle_helper.js`, `bg_status_poller.js`, `background.js`, `bg_routes.js`, `bg_route_files.js`) et refonte de la popup (`popup.html`, `popup.js`, `popup_view.js`) et de la barre flottante (`floating_bar_ui.js`, `content_bootstrap.js`).
+  * Mise à jour des tests unitaires Python/Node.js et des scénarios E2E Chromium (`e2e_mock_server.py`, `e2e_assertions.py`, `e2e_batch_scenarios.py`, `e2e_features_scenarios.py`, `e2e_popup_scenarios.py`, `e2e_regression_scenarios.py`, `e2e_ui_and_stop_scenarios.py`).
+* **Points de vigilance / suite immédiate** :
+  * Vérifier le passage au vert de la dernière exécution `--no-clipboard --e2e` après restauration de `Map` dans `ChromeAI/prompt_templates.js`.
+  * En nouvelle session (contexte saturé à `90 %`), traiter les alertes qualité résiduelles (plafonds de lignes de fichiers/fonctions) puis commiter l'ensemble des modifications de la tâche `3.106`.
+
+
+# session_start: 2026-12-15 18:02
+durée : 28min
+ia: Gemini | Web | 3 Flash
+projet: tools
+echanges: 20
+tokens: ~370k
+tests: nc -> nc
+accompli: Audit technique et ergonomique de tools (verrouillage et persistance des lots d'export 3.97, journal configurable dans shared 3.104, mode démon externe avec isolation du lanceur natif 3.105, unification verrou watcher, purge code mort, nettoyage écouteurs et tests), mise à jour des TODO de tools et TestsRunner (formatage auto Ruff/Black et option --ci-logs), et création du script CLI multi-dépôts shared/fetch_workspace_ci_logs.py.
+raf: Implémenter les tâches 3.97, 3.104 et 3.105 dans tools ainsi que les évolutions validées dans TestsRunner.
+ecarts:
+- [plantage IA] (x1) Inclusion initiale de triples backticks littéraux dans le corps d'une réponse ayant provoqué une erreur de rendu côté interface web avant correction.
+- [dérive / oubli de contexte] (x1) Conservation initiale de deux tâches déjà réalisées dans les sous-fichiers TODO avant purge complète sur rappel de l'utilisateur.
+
+
 # session_start: 2026-12-15 17:10
 durée : 6min
 ia: Gemini | Web | 3 Flash

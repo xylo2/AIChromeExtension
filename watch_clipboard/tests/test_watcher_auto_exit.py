@@ -1,10 +1,9 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Copyright (C) 2026 Utilisateur_A
-"""Tests unitaires pour l'arrêt différé de watch_clipboard (tâches 3.35, 3.41 et 5.7)."""
+"""Tests unitaires pour l'extinction sur inactivité de watch_clipboard (tâche 3.106)."""
 
 import io
 import json
-import os
 from pathlib import Path
 import struct
 import tempfile
@@ -17,14 +16,13 @@ from clipboard_watcher.win32_process_helper import detect_parent_browser_executa
 
 
 class TestWatcherAutoExit(unittest.TestCase):
-    """Vérifie la config INI, le lancement extension et l'absence d'arrêt sur veille MV3."""
+    """Vérifie la config INI (idle_shutdown_sec = 1800) et l'absence d'arrêt sur veille MV3."""
 
-    def test_default_ini_enables_auto_exit_with_60s_timeout(self) -> None:
-        """Vérifie que config_watch_clipboard.ini active auto_exit avec délai 60 s."""
+    def test_default_ini_sets_idle_shutdown_to_30_minutes(self) -> None:
+        """Vérifie que config_watch_clipboard.ini configure idle_shutdown_sec à 1800 s."""
         ini_path: Path = Path(__file__).resolve().parents[1] / "config_watch_clipboard.ini"
         cfg: WatcherConfig = WatcherConfig(config_path=str(ini_path))
-        self.assertTrue(cfg.auto_exit_on_browser_close)
-        self.assertEqual(cfg.browser_close_timeout_sec, 60.0)
+        self.assertEqual(cfg.idle_shutdown_sec, 1800.0)
 
     def test_native_host_tags_extension_launch_and_ignores_mv3_pipe_eof(self) -> None:
         """Vérifie WATCH_CLIPBOARD_LAUNCHED_BY=extension et que watch_lifecycle ne tue pas le démon."""

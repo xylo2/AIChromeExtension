@@ -99,6 +99,7 @@ def _handle_post_build_or_export(handler: Any, path: str) -> bool:
         _handle_export_project_route(handler)
         return True
     return False
+
 def _handle_journal_entry_route(handler: Any) -> bool:
     """Insère une entrée de session dans JOURNAL_REORIENTATIONS_IA.md."""
     body = handler._read_json_body()
@@ -114,7 +115,6 @@ def _handle_journal_entry_route(handler: Any) -> bool:
     ok_j, meta_j, err_j = apply_journal_entry_to_file(j_path, raw_entry)
     _reply_result(handler, ok_j, {"ok": True, **meta_j}, err_j)
     return True
-
 
 def _handle_git_diff_or_context(handler: Any, path: str) -> None:
     """Traite POST /git-diff et POST /git-commit-context."""
@@ -149,6 +149,7 @@ def _handle_git_diff_or_context(handler: Any, path: str) -> None:
         "estimated_tokens": ProjectExportRunner.estimate_tokens(diff),
     }
     _reply_result(handler, ok_d, ok_body, err_d)
+
 def _handle_post_git(handler: Any, path: str) -> bool:
     """Traite les routes POST Git (diff, contexte, commit, push, journal)."""
     if path in ("/git-diff", "/git-commit-context"):
@@ -184,9 +185,11 @@ def _handle_post_git(handler: Any, path: str) -> bool:
         return _handle_journal_entry_route(handler)
     return False
 
-
 def handle_post_request(handler: Any) -> None:
     """Traite les routes HTTP POST du serveur local watch_clipboard."""
+    touch_fn = getattr(handler, "touch_activity_fn", None)
+    if callable(touch_fn):
+        touch_fn()
     if not handler._is_authorized():
         handler._drain_unread_body()
         handler._send_json(401, {"ok": False, "error": "unauthorized"})

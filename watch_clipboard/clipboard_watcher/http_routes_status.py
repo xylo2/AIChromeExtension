@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Copyright (C) 2026 Utilisateur_A
-"""Construction de la charge JSON /status et inspection des arguments CLI."""
+"""Construction de la charge JSON /status, /wakeup et inspection CLI."""
 
 import os
 import shlex
@@ -9,6 +9,20 @@ from typing import Any, Dict, List, Optional
 from clipboard_watcher.build_api import PackageBuildRunner
 from clipboard_watcher.script_args_inspector import inspect_python_script_args
 from clipboard_watcher.todo_api import find_project_todo_path
+
+
+def handle_wakeup_get(handler: Any) -> None:
+    """Confirme l'identité du service et réinitialise l'inactivité."""
+    handler._send_json(
+        200,
+        {
+            "ok": True,
+            "status": "ok",
+            "service": "watch_clipboard",
+            "pid": os.getpid(),
+            "port": int(getattr(handler, "server_port", 18765)),
+        },
+    )
 
 
 def handle_test_runner_args(handler: Any, params: dict) -> None:
@@ -30,8 +44,6 @@ def handle_test_runner_args(handler: Any, params: dict) -> None:
         "args": args_list,
     }
     handler._send_json(200, payload)
-
-
 def build_assembler_status_fields(asm: Any) -> Dict[str, Any]:
     """Construit la section d'état liée à l'historique et aux verrous."""
     has_prev = asm and hasattr(asm, "list_recent_prev_files")
@@ -89,6 +101,7 @@ def handle_status_get(handler: Any, params: dict) -> None:
         "status": "running",
         "service": "watch_clipboard",
         "pid": os.getpid(),
+        "port": int(getattr(handler, "server_port", 18765)),
         "target_dir": base_real,
         "active_project": rel_proj,
         "active_project_dir": proj_dir,

@@ -58,17 +58,18 @@ feat(e2e): validation navigateur Chromium
   </form>
 </body></html>"""
 def _load_real_templates() -> List[Dict[str, Any]]:
-    """Charge tous les fichiers réels de ChromeAI/prompts/ pour le serveur E2E."""
+    """Charge tous les fichiers réels de ChromeAI/prompts/ (y compris auto/)."""
     items: List[Dict[str, Any]] = []
     if not PROMPTS_DIR.is_dir():
         return items
-    for md_path in sorted(PROMPTS_DIR.glob("*.md")):
+    for md_path in sorted(PROMPTS_DIR.rglob("*.md")):
         lines = md_path.read_text(encoding="utf-8").splitlines()
         label = lines[0].lstrip("#").strip() if lines else md_path.stem
         body = "\n".join(lines[1:]).strip()
+        is_auto = md_path.parent.name == "auto" or not md_path.stem[:2].isdigit()
         items.append({
             "id": md_path.stem,
-            "kind": "manual" if md_path.stem[:2].isdigit() else "auto",
+            "kind": "auto" if is_auto else "manual",
             "label": label,
             "filename": md_path.name,
             "content": body,
@@ -101,7 +102,6 @@ def make_initial_state() -> Dict[str, Any]:
         "saved_todos": [], "exported_modes": [],
         "has_syntax_error": False, "last_event": None, "recent_events": [],
     }
-
 def _send_cors_json(
     handler: BaseHTTPRequestHandler, payload: Dict[str, Any], code: int = 200
 ) -> None:
@@ -125,6 +125,7 @@ def _proxy_to_real_server(
     opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
     with opener.open(req, timeout=8.0) as resp:
         return json.loads(resp.read().decode("utf-8"))
+
 def _build_test_stream_payload(state: Dict[str, Any]) -> Dict[str, Any]:
     """Construit la réponse /test-stream simulée selon test_run_mode."""
     is_ko = state.get("test_run_mode") == "ko"
@@ -162,17 +163,22 @@ def _handle_stub_get(handler: BaseHTTPRequestHandler, path: str) -> bool:
         _send_cors_json(handler, {"ok": True, "syntax_error": {"file": "tools/bad.py", "line": 2, "message": "SyntaxError", "snippet": "> 2: def x(:"}})
         return True
     return False
-
-def _handle_get(handler: BaseHTTPRequestHandler, state: Dict[str, Any]) -> None:
-    """Traite les routes GET via le vrai StatusServer et les stubs restants."""
+def _handle_wakeup_or_status(handler: BaseHTTPRequestHandler, state: Dict[str, Any]) -> bool:
+    """Traite GET /wakeup et GET /status pour le serveur E2E."""
     p = handler.path
+    if p.startswith("/wakeup"):
+        if state.get("watcher_stopped"):
+            handler.close_connection = True
+            return True
+        _send_cors_json(handler, {"ok": True, "status": "ok", "service": "watch_clipboard", "port": int(state.get("mock_port", 18765))})
+        return True
     if p.startswith("/status"):
         delay = float(state.get("status_delay_sec") or 0.0)
         if delay > 0:
             time.sleep(delay)
         if state.get("watcher_stopped"):
-            _send_cors_json(handler, {"status": "stopped"}, code=503)
-            return
+            handler.close_connection = True
+            return True
         data = _proxy_to_real_server(handler, state, "GET")
         data.update({"has_git": True, "has_run_tests_clip": True, "has_todo": True, "has_exporter": True})
         if state["has_syntax_error"]:
@@ -180,6 +186,13 @@ def _handle_get(handler: BaseHTTPRequestHandler, state: Dict[str, Any]) -> None:
             data["last_event"] = state["last_event"]
             data["recent_events"] = state["recent_events"]
         _send_cors_json(handler, data)
+        return True
+    return False
+
+def _handle_get(handler: BaseHTTPRequestHandler, state: Dict[str, Any]) -> None:
+    """Traite les routes GET via le vrai StatusServer et les stubs restants."""
+    p = handler.path
+    if _handle_wakeup_or_status(handler, state):
         return
     if p.startswith("/workspace-projects"):
         _send_cors_json(handler, {"ok": True, "root_dir": state["workspace_dir"], "projects": state["workspace_projects"]})

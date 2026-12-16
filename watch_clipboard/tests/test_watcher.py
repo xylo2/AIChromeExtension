@@ -1,10 +1,10 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Copyright (C) 2026 Utilisateur_A
-"""Tests unitaires de ClipboardWatcher (fermeture navigateur et récupération Tk)."""
+"""Tests unitaires de ClipboardWatcher (inactivité et récupération Tk)."""
 
-import os
 from pathlib import Path
 import tempfile
+import time
 import unittest
 from unittest.mock import patch
 from clipboard_watcher.assembler import FileAssembler
@@ -14,48 +14,25 @@ from clipboard_watcher.watcher import ClipboardWatcher
 
 
 class TestClipboardWatcher(unittest.TestCase):
-    """Vérifie l'arrêt différé avec le navigateur et la récupération Tk du presse-papiers."""
+    """Vérifie l'extinction sur inactivité et la récupération Tk du presse-papiers."""
 
-    def test_auto_exit_on_browser_close_logic(self) -> None:
-        """Vérifie le délai configurable et l'isolation console vs extension."""
+    def test_idle_shutdown_timeout_logic(self) -> None:
+        """Vérifie le délai configurable idle_shutdown_sec sans surveillance navigateur."""
         with tempfile.TemporaryDirectory() as tmp_dir:
             cfg = WatcherConfig(config_path="non_existent.ini")
-            cfg.auto_exit_on_browser_close = True
-            cfg.browser_close_timeout_sec = 60.0
+            cfg.idle_shutdown_sec = 30.0
             assembler = FileAssembler(base_dir=tmp_dir, config=cfg)
+            watcher = ClipboardWatcher(base_dir=tmp_dir, assembler=assembler, config=cfg)
 
-            with patch.dict(os.environ, {"WATCH_CLIPBOARD_LAUNCHED_BY": "", "WATCH_CLIPBOARD_BROWSER_EXE": "chrome.exe"}):
-                watcher_cli = ClipboardWatcher(base_dir=tmp_dir, assembler=assembler, config=cfg)
-                watcher_cli._started_at = 0.0
-                watcher_cli._last_browser_check = 0.0
-                watcher_cli._is_process_running = lambda _p: False  # type: ignore[method-assign]
-                self.assertFalse(watcher_cli._should_exit_with_browser())
+            now: float = time.monotonic()
+            watcher._started_at = now - 10.0
+            watcher._last_activity_at = now - 10.0
+            self.assertFalse(watcher._should_exit_with_browser())
 
-            with patch.dict(
-                os.environ,
-                {
-                    "WATCH_CLIPBOARD_LAUNCHED_BY": "extension",
-                    "WATCH_CLIPBOARD_BROWSER_EXE": "chrome.exe",
-                    "WATCH_CLIPBOARD_BROWSER_CLOSE_TIMEOUT": "10",
-                },
-            ):
-                watcher_browser = ClipboardWatcher(base_dir=tmp_dir, assembler=assembler, config=cfg)
-                watcher_browser._is_process_running = lambda _p: False  # type: ignore[method-assign]
-                self.assertFalse(watcher_browser._should_exit_with_browser())
+            watcher._started_at = now - 40.0
+            watcher._last_activity_at = now - 40.0
+            self.assertTrue(watcher._should_exit_with_browser())
 
-                watcher_browser._started_at = 0.0
-                watcher_browser._last_browser_check = 0.0
-                watcher_browser._is_process_running = lambda _p: True  # type: ignore[method-assign]
-                self.assertFalse(watcher_browser._should_exit_with_browser())
-
-                watcher_browser._last_browser_check = 0.0
-                watcher_browser._is_process_running = lambda _p: False  # type: ignore[method-assign]
-                self.assertFalse(watcher_browser._should_exit_with_browser())
-                self.assertIsNotNone(watcher_browser._browser_missing_since)
-
-                watcher_browser._last_browser_check = 0.0
-                watcher_browser._browser_missing_since = 0.0
-                self.assertTrue(watcher_browser._should_exit_with_browser())
     def test_get_clipboard_text_handles_empty_selection_and_tk_recovery(self) -> None:
         """Vérifie la gestion des sélections vides et la recréation Tk en cas de gel."""
         import tkinter as tk

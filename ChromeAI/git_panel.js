@@ -59,6 +59,7 @@ class GitPanelManager {
       document.addEventListener(evt, handler, true);
     }
   }
+
   /** Récupère le template .md demandé ou alerte s'il est absent. */
   renderTemplateStrict(id, vars) {
     if (typeof this.promptTemplates?.renderOrAlert === "function") {
@@ -75,7 +76,6 @@ class GitPanelManager {
       count
     });
   }
-
   /** Construit le prompt depuis prompts/git_diff_only.md. */
   buildDiffOnlyPrompt(selectedFiles, diffFilename) {
     const count = Array.isArray(selectedFiles) ? selectedFiles.length : 0;
@@ -145,12 +145,9 @@ class GitPanelManager {
   open(entries, projectName = "") {
     window.GmcGitScanUiHelper?.openPanel(this, entries, projectName);
   }
-  /** Traite la réponse de GIT_DIFF_SELECTED et injecte le prompt. */
-  _handleDiffResponse(res, selected, triggerBtn, mode) {
-    if (chrome.runtime?.lastError || !res?.ok) {
-      triggerBtn.textContent = "❌ Erreur diff";
-      return;
-    }
+
+  /** Injecte le prompt construit après réception du diff Git. */
+  _applyDiffPrompt(res, selected, triggerBtn, mode) {
     const diffFile = res.filename || "git_changes.diff.txt";
     const prompt = mode === "verify"
       ? this.buildVerifyPrompt(selected, diffFile)
@@ -171,6 +168,22 @@ class GitPanelManager {
     if (typeof this.onVerifySubmitted === "function") {
       this.onVerifySubmitted(isDocsFlow);
     }
+  }
+  /** Traite la réponse de GIT_DIFF_SELECTED et injecte le prompt. */
+  _handleDiffResponse(res, selected, triggerBtn, mode) {
+    if (chrome.runtime?.lastError || !res?.ok) {
+      triggerBtn.textContent = "❌ Erreur diff";
+      return;
+    }
+    const tpl = this.promptTemplates;
+    const isEmpty = tpl?.templates instanceof Map && tpl.templates.size === 0;
+    if (isEmpty && typeof tpl?.syncFromServer === "function") {
+      tpl.syncFromServer(this.activeProject, () => {
+        this._applyDiffPrompt(res, selected, triggerBtn, mode);
+      });
+      return;
+    }
+    this._applyDiffPrompt(res, selected, triggerBtn, mode);
   }
 
   /** Génère le diff des fichiers cochés, le joint et ferme la popin. */

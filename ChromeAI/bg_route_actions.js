@@ -60,22 +60,23 @@ class GmcBgRouteActions {
   static async saveDiagConfig(svc, msg) {
     const cleanRoot = String(msg.savedRootDir || msg.rootDir || "").trim();
     const rootValue = cleanRoot === "." ? "" : cleanRoot;
-    const rawTimeout = msg.browserCloseTimeoutSec;
-    const validNum =
-      rawTimeout !== undefined &&
-      rawTimeout !== null &&
-      Number.isFinite(Number(rawTimeout));
-    const timeoutVal = validNum ? Math.max(0, Number(rawTimeout)) : 60;
+    const rawPort = Number(msg.watcherPort);
+    const portVal = Number.isInteger(rawPort) && rawPort >= 1024 && rawPort <= 65530
+      ? rawPort
+      : 18765;
     const payload = {
       savedTestRunner: String(msg.testRunner || "").trim(),
       savedExtraArgs: String(msg.extraArgs || "").trim(),
-      browserCloseTimeoutSec: timeoutVal,
+      watcherPort: portVal,
+      activeWatcherPort: portVal,
     };
     if (cleanRoot) {
       payload.savedRootDir = rootValue;
       payload.customRootDir = rootValue;
     }
     await chrome.storage.local.set(payload);
+    svc.activePort = portVal;
+    svc.BASE_URL = `http://${svc.HOST_LOOPBACK}:${portVal}`;
     return { ok: true, state: await svc.checkStatus(true) };
   }
 
@@ -115,6 +116,7 @@ class GmcBgRouteActions {
       ),
     };
   }
+
   /** Fusionne les erreurs techniques et locales du journal d'activité. */
   static async fetchActivityLog(router, clear = false, systemOnly = false) {
     if (clear) {

@@ -4,7 +4,6 @@
 
 from typing import Any, Dict
 
-
 def assert_hot_reinject_no_duplicates(page: Any, sw: Any) -> None:
     """Scénario 22 : réinjection à chaud sans double barre ni erreur lexicale."""
     page.bring_to_front()
@@ -42,7 +41,6 @@ def assert_hot_reinject_no_duplicates(page: Any, sw: Any) -> None:
             f"Doublon .gmc-composer-quick-group détecté : {quick_count}"
         )
 
-
 def assert_multi_tab_project_isolation(
     ctx: Any, page1: Any, state: Dict[str, Any]
 ) -> None:
@@ -62,7 +60,7 @@ def assert_multi_tab_project_isolation(
     page2 = ctx.new_page()
     try:
         page2.goto(f"{ds_origin}/", wait_until="domcontentloaded")
-        page2.locator(".gmc-global-status-pill.online").wait_for(timeout=8000)
+        page2.locator(".gmc-floating-bar").wait_for(state="visible", timeout=8000)
         sel2 = page2.locator(".gmc-project-select")
         page2.wait_for_function(
             "() => Array.from(document.querySelectorAll('.gmc-project-select option')).some((o) => o.value === 'AnonVault')",

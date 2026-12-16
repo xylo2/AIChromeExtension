@@ -2,171 +2,195 @@
 // Copyright (C) 2026 Utilisateur_A
 
 /**
- * Assistant de requêtes HTTP authentifiées et de routage des messages.
+ * Assistant de requêtes HTTP authentifiées avec wakeup et routage des messages.
  */
 class GmcBgMessageRouter {
-  /** Initialise le routeur avec le service principal et le journal local. */
+  /** Initialise le routeur avec le service de fond parent. */
   constructor(service) {
     this.svc = service;
     this.bgLog = [];
   }
 
-  /** Ajoute une entrée horodatée au journal local de l'extension. */
-  pushLocalEvent(cat, msg) {
-    const ts = new Date().toTimeString().slice(0, 8);
-    this.bgLog.push({ ts, category: `EXT:${cat}`, message: String(msg || "") });
-    if (this.bgLog.length > 80) {
-      this.bgLog.shift();
-    }
-  }
-
-  /** Resynchronise le jeton API depuis l'hôte natif sur décalage. */
-  async resyncApiToken(currentToken) {
-    if (globalThis.GmcBgRouteFiles) {
-      return globalThis.GmcBgRouteFiles.resyncApiToken(this, currentToken);
-    }
-    return null;
-  }
-
-  /** Exécute une requête HTTP locale avec resynchronisation sur HTTP 401. */
-  async fetchWithTokenFallback(url, options, apiToken) {
-    if (globalThis.GmcBgRouteFiles) {
-      return globalThis.GmcBgRouteFiles.fetchWithTokenFallback(
-        this, url, options, apiToken
-      );
-    }
-    const auth = apiToken ? { "X-Watcher-Token": apiToken } : {};
-    return fetch(url, {
-      ...options,
-      headers: { ...(options?.headers || {}), ...auth },
+  /** Ajoute un événement de diagnostic interne en mémoire (max 80 entrées). */
+  pushLocalEvent(tag, message) {
+    const now = new Date().toTimeString().slice(0, 8);
+    this.bgLog.unshift({
+      ts: now,
+      source: "extension",
+      tag: String(tag || "EXT"),
+      message: String(message || "").trim(),
+      line: `${now} [${tag || "EXT"}] ${message || ""}`.trim(),
     });
+    if (this.bgLog.length > 80) {
+      this.bgLog.length = 80;
+    }
   }
-  /** Exécute une requête POST JSON authentifiée vers le serveur local. */
+
+  /** Exécute fetch avec délai maximal sans laisser d'exception non gérée. */
+  async safeFetch(url, options, timeoutMs) {
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => ctrl.abort(), timeoutMs);
+    try {
+      return await fetch(url, { ...options, signal: ctrl.signal });
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
+  /** Réveille le service watch_clipboard avant un appel HTTP local. */
+  async ensureReadyForHttp() {
+    if (typeof this.svc.ensureWatcherReady !== "function") {
+      return { ok: true };
+    }
+    return this.svc.ensureWatcherReady(true);
+  }
+
+  /** Exécute une requête POST JSON authentifiée après wakeup. */
   async postJson(
     endpoint, bodyObj, timeoutMs = 15000, errFallback = "Erreur serveur."
   ) {
+    const ready = await this.ensureReadyForHttp();
+    if (!ready?.ok) {
+      return { ok: false, error: ready?.error || errFallback };
+    }
     try {
       const tok = await this.svc.getApiToken();
       const opts = {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(bodyObj),
-        signal: AbortSignal.timeout(timeoutMs),
       };
       const res = await this.fetchWithTokenFallback(
-        this.svc.BASE_URL + endpoint, opts, tok
+        this.svc.BASE_URL + endpoint, opts, tok, timeoutMs
       );
-      return await res.json();
+      const data = await res.json();
+      return res.ok ? data : { ok: false, error: data.error || errFallback };
     } catch (err) {
-      const detail = err?.message || "réseau";
-      return { ok: false, error: `${errFallback} (${detail})` };
+      const msg = err?.message || errFallback;
+      this.pushLocalEvent("HTTP_ERR", `${endpoint} : ${msg}`);
+      return { ok: false, error: msg };
     }
   }
-
-  /** Exécute une requête GET JSON authentifiée vers le serveur local. */
-  async getJson(endpoint, timeoutMs = 10000, errFallback = "Erreur lecture.") {
+  /** Exécute une requête GET JSON authentifiée (sans réveil forcé si passive). */
+  async getJson(
+    endpoint, timeoutMs = 10000, errFallback = "Erreur lecture.", wakeUp = true
+  ) {
+    const ready = wakeUp
+      ? await this.ensureReadyForHttp()
+      : { ok: true };
+    if (!ready?.ok) {
+      return { ok: false, error: ready?.error || errFallback };
+    }
     try {
       const tok = await this.svc.getApiToken();
-      const opts = { signal: AbortSignal.timeout(timeoutMs), cache: "no-store" };
+      const opts = { cache: "no-store" };
       const res = await this.fetchWithTokenFallback(
-        this.svc.BASE_URL + endpoint, opts, tok
+        this.svc.BASE_URL + endpoint, opts, tok, timeoutMs
       );
-      return await res.json();
-    } catch (_err) {
-      return { ok: false, error: errFallback };
+      const data = await res.json();
+      return res.ok ? data : { ok: false, error: data.error || errFallback };
+    } catch (err) {
+      const msg = err?.message || errFallback;
+      if (wakeUp) this.pushLocalEvent("HTTP_ERR", `${endpoint} : ${msg}`);
+      return { ok: false, error: msg };
     }
   }
 
-  /** Exécute une requête GET avec le paramètre ?project= du projet actif. */
-  async getWithProject(path, explicitProject = null) {
+  /** Exécute GET JSON en ajoutant le sous-dossier projet actif. */
+  async getWithProject(endpoint, explicitProject = null, timeoutMs = 10000) {
     const proj = await this.svc.getActiveProject(explicitProject);
-    return this.getJson(this.svc.appendProjectQuery(path, proj), 15000);
+    const url = this.svc.appendProjectQuery(endpoint, proj);
+    return this.getJson(url, timeoutMs);
   }
 
-  /** Exécute une requête POST JSON incluant le projet actif dans le corps. */
-  async postWithProject(path, body, timeoutMs, errMsg, explicitProject = null) {
-    const proj = await this.svc.getActiveProject(explicitProject);
-    return this.postJson(path, { ...body, project: proj }, timeoutMs, errMsg);
-  }
-  /** Construit la charge utile JSON des requêtes d'exécution de tests. */
-  async buildTestRequestBody(
-    failedTests = [], extraArgs = [], explicitProject = null
+  /** Exécute POST JSON en injectant le sous-dossier projet actif. */
+  async postWithProject(
+    endpoint, bodyObj, timeoutMs = 15000, errFallback = "Erreur serveur.",
+    explicitProject = null
   ) {
-    if (globalThis.GmcBgRouteActions) {
-      return globalThis.GmcBgRouteActions.buildTestRequestBody(
-        this.svc, failedTests, extraArgs, explicitProject
-      );
+    const proj = await this.svc.getActiveProject(explicitProject);
+    const merged = { ...bodyObj };
+    if (proj && !merged.project) {
+      merged.project = proj;
     }
-    const stored = await chrome.storage.local.get(
-      ["savedTestRunner", "activeWorkspaceProject"]
-    );
-    const proj = await this.svc.getActiveProject(
-      explicitProject ?? stored.activeWorkspaceProject
-    );
-    const body = {
-      test_runner: (stored.savedTestRunner || "").trim(),
-      project: proj,
-    };
-    if (Array.isArray(failedTests) && failedTests.length > 0) {
-      body.failed_tests = failedTests;
-    }
-    if (Array.isArray(extraArgs) && extraArgs.length > 0) {
-      body.extra_args = extraArgs;
-    }
-    return body;
+    const url = this.svc.appendProjectQuery(endpoint, proj);
+    return this.postJson(url, merged, timeoutMs, errFallback);
   }
-
-  /** Récupère les arguments CLI du script de tests actif. */
+  /** Récupère la liste des options CLI du lanceur de tests configuré. */
   async getTestRunnerArgs(explicitProject = null) {
-    const body = await this.buildTestRequestBody([], [], explicitProject);
-    const params = [
-      body.test_runner && "test_runner=" + encodeURIComponent(body.test_runner),
-      body.project && "project=" + encodeURIComponent(body.project),
-    ].filter(Boolean);
-    const q = params.length ? "?" + params.join("&") : "";
-    return this.getJson("/test-runner-args" + q, 6000);
+    const saved = await chrome.storage.local.get("savedTestRunner");
+    const runner = String(saved.savedTestRunner || "").trim();
+    const q = runner ? `?test_runner=${encodeURIComponent(runner)}` : "";
+    return this.getWithProject(`/test-runner-args${q}`, explicitProject, 10000);
   }
 
-  /** Exécute les tests et insère le rapport dans l'onglet actif. */
-  async runTests(
-    injectIntoActiveTab = true, failedTests = [],
-    extraArgs = [], explicitProject = null
-  ) {
-    if (globalThis.GmcBgRouteActions) {
-      return globalThis.GmcBgRouteActions.runTests(
-        this, injectIntoActiveTab, failedTests, extraArgs, explicitProject
-      );
-    }
-    const body = await this.buildTestRequestBody(
-      failedTests, extraArgs, explicitProject
+  /** Construit le corps JSON de requête pour l'exécution des tests. */
+  async buildTestRequestBody(msg, explicitProject = null) {
+    const saved = await chrome.storage.local.get(["savedTestRunner", "savedExtraArgs"]);
+    const proj = await this.svc.getActiveProject(explicitProject);
+    return {
+      project: proj,
+      test_runner: String(saved.savedTestRunner || "").trim(),
+      extra_args: Array.isArray(msg.extraArgs) ? msg.extraArgs : [],
+      failed_tests: Array.isArray(msg.failedTests) ? msg.failedTests : [],
+      saved_extra_args: String(saved.savedExtraArgs || "").trim(),
+    };
+  }
+
+  /** Exécute les tests du projet (mode synchrone ou streaming). */
+  async runTests(msg, explicitProject = null) {
+    const body = await this.buildTestRequestBody(msg, explicitProject);
+    const isStart = msg.type === "START_PROJECT_TESTS";
+    const endpoint = isStart ? "/run-tests-start" : "/run-tests";
+    return this.postWithProject(
+      endpoint, body, isStart ? 15000 : 120000, "Échec exécution tests.", explicitProject
     );
-    return this.postJson("/run-tests", body, 185000);
   }
 
-  /** Fusionne les erreurs techniques et locales du journal d'activité. */
-  async fetchActivityLog(clear = false, systemOnly = false) {
-    if (globalThis.GmcBgRouteActions) {
-      return globalThis.GmcBgRouteActions.fetchActivityLog(
-        this, clear, systemOnly
-      );
+  /** Relaye une requête HTTP en rafraîchissant le jeton sur HTTP 401. */
+  async fetchWithTokenFallback(url, options, apiToken, timeoutMs = 15000) {
+    const fileRoutes = globalThis.GmcBgRouteFiles;
+    if (fileRoutes?.fetchWithTokenFallback) {
+      return fileRoutes.fetchWithTokenFallback(this, url, options, apiToken);
     }
-    return { ok: true, entries: this.bgLog };
+    const auth = apiToken ? { "X-Watcher-Token": apiToken } : {};
+    return this.safeFetch(
+      url, { ...options, headers: { ...(options.headers || {}), ...auth } },
+      timeoutMs
+    );
   }
+
+  /** Retourne les logs d'activité fusionnés sans réveiller un démon arrêté. */
+  async fetchActivityLog(clear = false, systemOnly = false) {
+    if (clear) {
+      this.bgLog = [];
+      await this.getJson("/activity-log?clear=1", 5000, "Erreur lecture.", false).catch(() => {});
+      return { ok: true, entries: [] };
+    }
+    const params = systemOnly ? "?system_only=1" : "";
+    const res = await this.getJson("/activity-log" + params, 5000, "Erreur lecture.", false);
+    const srv = Array.isArray(res?.entries) ? res.entries : [];
+    const merged = [...srv, ...this.bgLog]
+      .sort((a, b) => String(a.ts).localeCompare(String(b.ts)))
+      .slice(-100);
+    return { ok: true, entries: merged };
+  }
+
   /** Enregistre la configuration active dans chrome.storage.local. */
   async saveDiagConfig(msg) {
-    if (globalThis.GmcBgRouteActions) {
-      return globalThis.GmcBgRouteActions.saveDiagConfig(this.svc, msg);
-    }
+    const act = globalThis.GmcBgRouteActions;
+    if (act?.saveDiagConfig) return act.saveDiagConfig(this.svc, msg);
     const cleanRoot = String(msg.savedRootDir || msg.rootDir || "").trim();
     const rootValue = cleanRoot === "." ? "" : cleanRoot;
-    const rawT = msg.browserCloseTimeoutSec;
-    const timeoutVal = Number.isFinite(Number(rawT))
-      ? Math.max(0, Number(rawT))
-      : 60;
+    const rawPort = Number(msg.watcherPort);
+    const portVal = Number.isInteger(rawPort) && rawPort >= 1024 && rawPort <= 65530
+      ? rawPort
+      : 18765;
     const data = {
       savedTestRunner: String(msg.testRunner || "").trim(),
       savedExtraArgs: String(msg.extraArgs || "").trim(),
-      browserCloseTimeoutSec: timeoutVal,
+      watcherPort: portVal,
+      activeWatcherPort: portVal,
     };
     if (cleanRoot) {
       data.savedRootDir = rootValue;
@@ -176,29 +200,51 @@ class GmcBgMessageRouter {
     return { ok: true, state: await this.svc.checkStatus(true) };
   }
 
-  /** Construit les routes de statut, projet et cycle de vie watcher. */
-  _buildSessionRoutes(message, msgProj) {
+  /** Construit les routes d'activation, wakeup et projet. */
+  _buildWakeupAndProjectRoutes(message, msgProj) {
     /** Mémorise le projet actif et rafraîchit l'état global. */
     const setProj = async () => {
-      const activeWorkspaceProject = String(message.project || "").trim();
-      await chrome.storage.local.set({ activeWorkspaceProject });
-      return this.svc.checkStatus(true, msgProj);
+      const p = String(message.project || "").trim();
+      await chrome.storage.local.set({ activeWorkspaceProject: p });
+      const state = await this.svc.checkStatus(true, p);
+      return { ok: true, activeProject: state?.activeProject || p, state };
     };
     return {
+      WAKEUP_WATCHER: async () => {
+        const res = await this.svc.ensureWatcherReady(message.autoStart !== false);
+        const state = res.ok ? await this.svc.checkStatus(true, msgProj) : null;
+        return { ...res, state };
+      },
+      SET_EXTENSION_ENABLED: async () => {
+        const enabled = message.enabled !== false;
+        await chrome.storage.local.set({ gmcExtensionEnabled: enabled });
+        if (enabled && typeof this.svc.ensureWatcherReady === "function") {
+          this.svc.ensureWatcherReady(true).catch(() => {});
+        }
+        const state = await this.svc.checkStatus(true, msgProj);
+        if (state) state.extensionEnabled = enabled;
+        await this.svc.broadcastStateToTabs(state || { running: false, extensionEnabled: enabled });
+        return { ok: true, enabled, state };
+      },
       GET_STATUS: () => this.svc.checkStatus(false, msgProj),
       REFRESH_STATUS: () => this.svc.checkStatus(
-        true, msgProj, Boolean(message.softRefresh)
+        message.forceBroadcast !== false, msgProj, Boolean(message.softRefresh)
       ),
       SET_ACTIVE_PROJECT: setProj,
       SET_PROJECT: setProj,
+    };
+  }
+
+  /** Construit les routes de cycle de vie, logs et dossiers workspace. */
+  _buildSessionRoutes(message, msgProj) {
+    return {
+      ...this._buildWakeupAndProjectRoutes(message, msgProj),
       START_WATCHER: () => {
-        this.pushLocalEvent("START", "Démarrage demandé");
-        return this.svc.startWatcher(
-          message.targetDir || ".", message.extraArgs, message.browserCloseTimeoutSec
-        );
+        this.pushLocalEvent("START", "Réveil du service demandé");
+        return this.svc.startWatcher(message.targetDir || ".", message.extraArgs, 0);
       },
       STOP_WATCHER: () => {
-        this.pushLocalEvent("STOP", "Arrêt demandé");
+        this.pushLocalEvent("STOP", "Arrêt du service demandé");
         return this.svc.stopWatcher();
       },
       LOG_LOCAL_EVENT: async () => {
@@ -209,11 +255,8 @@ class GmcBgMessageRouter {
         Boolean(message.clear), Boolean(message.systemOnly)
       ),
       SAVE_DIAG_CONFIG: () => this.saveDiagConfig(message),
-      LIST_WORKSPACE_PROJECTS: () => this.getJson("/workspace-projects", 6000),
-      LIST_WORKSPACE_FOLDERS: () => (
-        this.svc.nativeHelper
-          ? this.svc.nativeHelper.listWorkspaceFolders(message.rootDir)
-          : Promise.resolve({ ok: false, folders: [] })
+      LIST_WORKSPACE_PROJECTS: () => this.getWithProject(
+        "/workspace-projects", msgProj
       ),
     };
   }
@@ -221,7 +264,8 @@ class GmcBgMessageRouter {
   /** Route les messages provenant de la popup et des content scripts. */
   handleMessage(message, sendResponse) {
     if (!message) return false;
-    const msgProj = typeof message.project === "string" ? message.project : null;
+    const rawProj = typeof message.project === "string" ? message.project : "";
+    const msgProj = rawProj.trim() || null;
     const files = globalThis.GmcBgRouteFiles;
     const actions = globalThis.GmcBgRouteActions;
     const routes = {
@@ -236,4 +280,5 @@ class GmcBgMessageRouter {
     return true;
   }
 }
+
 globalThis.GmcBgMessageRouter = GmcBgMessageRouter;

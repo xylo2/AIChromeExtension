@@ -48,7 +48,6 @@ class TestExtraModulesCoverage(unittest.TestCase):
                 self.assertFalse(ok_d)
                 self.assertIn("Aucun fichier valide", err_d)
 
-            self.assertEqual(handler._compute_export_project_label(str(root), str(root / "export")), root.name)
             self.assertIsNone(handler._resolve_test_runner_path(""))
 
             with patch.object(handler, "_resolve_test_runner_path", return_value=str(root / "missing_run.py")):
@@ -59,6 +58,7 @@ class TestExtraModulesCoverage(unittest.TestCase):
                 handler.wfile = io.BytesIO()
                 handler.do_POST()
                 self.assertIn(b"introuvable", handler.wfile.getvalue())
+
     def test_native_host_and_watcher_remaining_branches(self) -> None:
         """Vérifie le démarrage de watcher via native_host et les replis Win32."""
         with tempfile.TemporaryDirectory() as tmp_dir:
@@ -88,7 +88,7 @@ class TestExtraModulesCoverage(unittest.TestCase):
             cfg = WatcherConfig(config_path="missing.ini")
             asm = FileAssembler(base_dir=tmp_dir, config=cfg)
             w = ClipboardWatcher(base_dir=tmp_dir, assembler=asm, config=cfg)
-            self.assertTrue(w._is_process_running(""))
+            self.assertFalse(w._should_exit_with_browser())
             self.assertEqual(w._get_clipboard_text(), "")
             if os.name == "nt":
                 with patch.object(ctypes.windll.user32, "GetClipboardSequenceNumber", side_effect=OSError("fail")):

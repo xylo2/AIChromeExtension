@@ -96,6 +96,7 @@ class ApplicationRunner:
         self.status_server: Optional[StatusServer] = (
             self._build_status_server(api_token, allowed_origin)
         )
+        self.watcher.attach_status_server(self.status_server)
         lock_base: str = (
             self.target_dir
             if config_file == "missing.ini"
@@ -106,6 +107,7 @@ class ApplicationRunner:
             lock_base, ".native_host", lock_name
         )
         self._instance_lock: InstanceLock = InstanceLock(lock_file)
+
     @staticmethod
     def _load_config(
         config_file: str,
@@ -168,6 +170,7 @@ class ApplicationRunner:
                     self.status_server.stop()
         finally:
             self._instance_lock.release()
+
 def _parse_cli_args(argv: List[str]) -> argparse.Namespace:
     """Analyse les arguments passés en ligne de commande."""
     parser = argparse.ArgumentParser(
@@ -209,7 +212,6 @@ def _parse_cli_args(argv: List[str]) -> argparse.Namespace:
     args, _ = parser.parse_known_args(argv)
     return args
 
-
 def main() -> None:
     """Point d'entrée CLI initialisant et exécutant ApplicationRunner."""
     _install_exit_diagnostics()
@@ -228,7 +230,6 @@ def main() -> None:
         allowed_origin=parsed.allowed_origin,
     )
     app.run()
-
 
 if __name__ == "__main__":
     main()

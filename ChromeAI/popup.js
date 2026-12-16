@@ -2,19 +2,19 @@
 // Copyright (C) 2026 Utilisateur_A
 
 /**
- * Contrôleur de la popup Watch Clipboard : état, démarrage/arrêt, logs et config.
+ * Contrôleur de la popup Watch Clipboard : interrupteur maître, réveil/arrêt, logs et port.
  */
 class WatcherPopupController {
-  /** Initialise la vue, le minuteur et l'état interne de chargement. */
+  /** Initialise la vue et l'état interne de chargement. */
   constructor() {
     this.configLoaded = false;
-    this.pollTimer = null;
+    this.extensionEnabled = true;
     this.view = window.GmcPopupView
       ? new window.GmcPopupView([
         "rootDirInput",
         "testRunner",
         "extraArgsInput",
-        "browserCloseTimeoutInput"
+        "watcherPortInput"
       ])
       : null;
   }
@@ -46,11 +46,10 @@ class WatcherPopupController {
     return (this.el("rootDirInput")?.value || "").trim() || ".";
   }
 
-  /** Retourne le délai d'arrêt navigateur saisi en secondes (défaut 60). */
-  getConfiguredBrowserCloseTimeout() {
-    const raw = this.el("browserCloseTimeoutInput")?.value;
-    const parsed = Number(raw);
-    return Number.isFinite(parsed) && parsed >= 0 ? parsed : 60;
+  /** Retourne le port HTTP configuré (défaut 18765). */
+  getConfiguredWatcherPort() {
+    const raw = Number(this.el("watcherPortInput")?.value);
+    return Number.isInteger(raw) && raw >= 1024 && raw <= 65530 ? raw : 18765;
   }
 
   /** Met à jour l'aperçu de commande CLI si présent dans le DOM. */
@@ -63,6 +62,7 @@ class WatcherPopupController {
     const suffix = extra ? " " + extra : "";
     prevEl.textContent = `python tools\\watch_clipboard\\watch_clipboard.py ${quoted}${suffix}`;
   }
+
   /** Affiche les erreurs techniques et logs système dans la zone dédiée. */
   renderActivityLog(entries) {
     const box = this.el("activityLogBox");
@@ -97,7 +97,6 @@ class WatcherPopupController {
       if (res?.ok) this.renderActivityLog(res.entries);
     });
   }
-
   /** Charge une seule fois les valeurs enregistrées depuis storage. */
   loadStoredConfig(state) {
     if (this.configLoaded) return;
@@ -106,44 +105,53 @@ class WatcherPopupController {
       "customRootDir",
       "savedTestRunner",
       "savedExtraArgs",
-      "browserCloseTimeoutSec"
+      "watcherPort",
+      "gmcExtensionEnabled"
     ];
     chrome.storage?.local?.get?.(keys, (cfg) => {
+      this.extensionEnabled = cfg?.gmcExtensionEnabled !== false;
+      this.syncMasterToggleUi();
       if (this.el("rootDirInput")) {
         this.el("rootDirInput").value = cfg?.customRootDir || "";
       }
       if (this.el("testRunner")) {
         this.el("testRunner").value = cfg?.savedTestRunner
-          || state.configuredTestRunner
+          || state?.configuredTestRunner
           || "";
       }
       if (this.el("extraArgsInput")) {
         this.el("extraArgsInput").value = cfg?.savedExtraArgs || "";
       }
-      if (this.el("browserCloseTimeoutInput")) {
-        this.el("browserCloseTimeoutInput").value = String(
-          cfg?.browserCloseTimeoutSec ?? 60
-        );
+      if (this.el("watcherPortInput")) {
+        this.el("watcherPortInput").value = String(cfg?.watcherPort ?? 18765);
       }
       this.updatePreviewCommand();
     });
   }
+
+  /** Synchronise l'apparence du bouton maître Activé / Désactivé. */
+  syncMasterToggleUi() {
+    const btn = this.el("masterToggleBtn");
+    if (!btn) return;
+    btn.textContent = this.extensionEnabled ? "Extension activée" : "Extension désactivée";
+    btn.className = this.extensionEnabled
+      ? "status-badge status-on"
+      : "status-badge status-off";
+  }
+
   /** Synchronise les badges, boutons et détails d'assemblage. */
   render(state) {
     if (!state) return;
     this.view?.renderState?.(state);
-    const running = Boolean(state.running);
-    const badge = this.el("badge");
-    const startBtn = this.el("startBtn");
-    const stopBtn = this.el("stopBtn");
-    if (badge) {
-      badge.textContent = running ? `Actif (PID ${state.pid || "?"})` : "Arrêté";
-      badge.className = running
-        ? "status-badge status-on"
-        : "status-badge status-off";
+    if (typeof state.extensionEnabled === "boolean") {
+      this.extensionEnabled = state.extensionEnabled;
+      this.syncMasterToggleUi();
     }
-    if (startBtn) startBtn.disabled = running;
-    if (stopBtn) stopBtn.disabled = !running;
+    const portVal = state.port || this.getConfiguredWatcherPort();
+    if (this.el("portInfoText")) {
+      const statusTxt = state.running ? `actif (PID ${state.pid || "?"})` : "prêt au réveil";
+      this.el("portInfoText").textContent = `Port : ${portVal} — ${statusTxt}`;
+    }
     if (this.el("dirText")) {
       this.el("dirText").textContent = `Dossier : ${state.targetDir || state.rootDir || "—"}`;
     }
@@ -158,33 +166,29 @@ class WatcherPopupController {
     this.loadStoredConfig(state);
   }
 
-  /** Déclenche le démarrage ou l'arrêt du watcher depuis la popup. */
+  /** Déclenche le réveil ou l'arrêt explicite du service depuis la popup. */
   bindLifecycleButtons() {
+    this.el("masterToggleBtn")?.addEventListener("click", () => {
+      const next = !this.extensionEnabled;
+      this.extensionEnabled = next;
+      this.syncMasterToggleUi();
+      this.sendMsg({ type: "SET_EXTENSION_ENABLED", enabled: next }, (res) => {
+        if (res?.state) this.render(res.state);
+      });
+    });
     this.el("startBtn")?.addEventListener("click", () => {
       const startBtn = this.el("startBtn");
       const errText = this.el("errText");
       if (startBtn) startBtn.disabled = true;
-      if (errText) errText.textContent = "Démarrage en cours...";
-      const targetDir = this.getConfiguredRootDir();
-      const browserCloseTimeoutSec = this.getConfiguredBrowserCloseTimeout();
-      chrome.storage?.local?.set?.({
-        customRootDir: targetDir === "." ? "" : targetDir,
-        browserCloseTimeoutSec
-      });
-      const extraArgs = (this.el("extraArgsInput")?.value || "").trim();
-      const msg = {
-        type: "START_WATCHER",
-        targetDir,
-        extraArgs,
-        browserCloseTimeoutSec
-      };
-      this.sendMsg(msg, (res) => {
+      if (errText) errText.textContent = "Réveil du service en cours...";
+      this.sendMsg({ type: "WAKEUP_WATCHER", autoStart: true }, (res) => {
+        if (startBtn) startBtn.disabled = false;
         if (res?.state) this.render(res.state);
-        else if (startBtn) startBtn.disabled = false;
         if (errText) {
+          errText.style.color = res?.ok ? "#81c995" : "#f28b82";
           errText.textContent = res?.ok
-            ? ""
-            : (res?.error || "Échec du démarrage.");
+            ? `Service prêt sur le port ${res.port || this.getConfiguredWatcherPort()}.`
+            : (res?.error || "Échec du réveil.");
         }
         this.view?.showInstallHelp?.(res?.installCommand || null);
         this.refreshActivityLog(false);
@@ -195,14 +199,15 @@ class WatcherPopupController {
       const errText = this.el("errText");
       if (stopBtn) stopBtn.disabled = true;
       this.sendMsg({ type: "STOP_WATCHER" }, (res) => {
+        if (stopBtn) stopBtn.disabled = false;
         const nextState = res?.state
           || (typeof res?.running === "boolean" ? res : null);
         if (nextState) this.render(nextState);
-        else if (stopBtn) stopBtn.disabled = res?.ok !== false;
         if (errText) {
+          errText.style.color = res?.ok === false ? "#f28b82" : "#81c995";
           errText.textContent = res?.ok === false
             ? (res.error || "Échec de l'arrêt.")
-            : "";
+            : "Service arrêté.";
         }
         this.refreshActivityLog(false);
       });
@@ -215,17 +220,18 @@ class WatcherPopupController {
     const errText = this.el("errText");
     if (btn && !silent) btn.disabled = true;
     const targetDir = this.getConfiguredRootDir();
-    const browserCloseTimeoutSec = this.getConfiguredBrowserCloseTimeout();
+    const watcherPort = this.getConfiguredWatcherPort();
     chrome.storage?.local?.set?.({
       customRootDir: targetDir === "." ? "" : targetDir,
-      browserCloseTimeoutSec
+      watcherPort,
+      activeWatcherPort: watcherPort
     });
     const msg = {
       type: "SAVE_DIAG_CONFIG",
       savedRootDir: targetDir,
       testRunner: this.el("testRunner")?.value || "",
       extraArgs: this.el("extraArgsInput")?.value || "",
-      browserCloseTimeoutSec
+      watcherPort
     };
     this.sendMsg(msg, (res) => {
       if (btn) btn.disabled = false;
@@ -240,6 +246,7 @@ class WatcherPopupController {
       }
     });
   }
+
   /** Attache les écouteurs sur les logs système et le formulaire. */
   bindEvents() {
     this.bindLifecycleButtons();
@@ -247,7 +254,7 @@ class WatcherPopupController {
       "rootDirInput",
       "testRunner",
       "extraArgsInput",
-      "browserCloseTimeoutInput"
+      "watcherPortInput"
     ];
     for (const id of fieldIds) {
       this.el(id)?.addEventListener("change", () => {
@@ -271,25 +278,12 @@ class WatcherPopupController {
     });
   }
 
-  /** Initialise l'interface et démarre le rafraîchissement périodique. */
+  /** Initialise l'interface ponctuellement à l'ouverture de la popup. */
   init() {
     this.updatePreviewCommand();
     this.bindEvents();
-    this.sendMsg({ type: "REFRESH_STATUS" }, (st) => this.render(st));
+    this.sendMsg({ type: "GET_STATUS" }, (st) => this.render(st));
     this.refreshActivityLog(false);
-    this.pollTimer = setInterval(() => {
-      this.sendMsg({ type: "REFRESH_STATUS" }, (st) => this.render(st));
-      this.refreshActivityLog(false);
-    }, 2500);
-    /** Arrête la scrutation périodique à la fermeture de la popup. */
-    const stopPoll = () => {
-      if (this.pollTimer) {
-        clearInterval(this.pollTimer);
-        this.pollTimer = null;
-      }
-    };
-    window.addEventListener?.("pagehide", stopPoll);
-    window.addEventListener?.("unload", stopPoll);
   }
 }
 window.GmcPopupController = WatcherPopupController;

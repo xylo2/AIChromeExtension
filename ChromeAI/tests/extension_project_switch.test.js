@@ -151,8 +151,9 @@ test("content.js isole le projet actif par onglet (5.8)", () => {
         id: "ext-select", lastError: null, onMessage: { addListener() {} },
         sendMessage(msg, cb) {
           sentMsgs.push(msg);
-          if (msg.type === "REFRESH_STATUS") {
-            cb({ running: true, activeProject: msg.project || "tools" });
+          if (msg.type === "WAKEUP_WATCHER" || msg.type === "REFRESH_STATUS") {
+            const st = { running: true, extensionEnabled: true, activeProject: msg.project || "tools" };
+            cb(msg.type === "WAKEUP_WATCHER" ? { ok: true, state: st } : st);
           } else if (msg.type === "LIST_WORKSPACE_PROJECTS") {
             cb({ ok: true, projects: ["AnonVault", "tools"] });
           }
@@ -160,7 +161,7 @@ test("content.js isole le projet actif par onglet (5.8)", () => {
       },
       storage: {
         onChanged: { addListener() {} },
-        local: { get(_k, cb) { cb?.({ watchClipboardState: { running: true } }); } }
+        local: { get(_k, cb) { cb?.({ gmcExtensionEnabled: true }); } }
       }
     }
   };
@@ -195,7 +196,7 @@ test("content.js isole le projet actif par onglet (5.8)", () => {
   assert.ok(selectEl);
   assert.equal(selectEl.value, "AnonVault");
   const hasScoped = sentMsgs.some(
-    (m) => m.type === "REFRESH_STATUS" && m.project === "AnonVault"
+    (m) => m.type === "WAKEUP_WATCHER" && m.project === "AnonVault"
   );
   assert.equal(hasScoped, true);
   assert.equal(sentMsgs.some((m) => m.type === "SET_ACTIVE_PROJECT"), false);

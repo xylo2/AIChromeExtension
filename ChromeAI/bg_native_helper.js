@@ -27,10 +27,17 @@ class BgNativeHelper {
     return markers.some((k) => lower.includes(k));
   }
 
-  /** Génère un jeton aléatoire cryptographique de 48 caractères hex. */
+  /** Génère un jeton aléatoire de 48 caractères hexadécimaux. */
   generateSessionToken() {
     const bytes = new Uint8Array(24);
-    crypto.getRandomValues(bytes);
+    const cryptoObj = globalThis.crypto;
+    if (cryptoObj && typeof cryptoObj.getRandomValues === "function") {
+      cryptoObj.getRandomValues(bytes);
+    } else {
+      for (let i = 0; i < bytes.length; i += 1) {
+        bytes[i] = Math.floor(Math.random() * 256);
+      }
+    }
     return Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("");
   }
 
@@ -53,10 +60,11 @@ class BgNativeHelper {
       this.lifecyclePort = null;
     }
   }
+
   /** Récupère le jeton de session actif auprès de l'hôte natif local. */
   fetchSessionToken() {
     return new Promise((resolve) => {
-      if (!chrome.runtime?.sendNativeMessage) {
+      if (typeof chrome?.runtime?.sendNativeMessage !== "function") {
         resolve(null);
         return;
       }
@@ -85,7 +93,7 @@ class BgNativeHelper {
   /** Liste les sous-dossiers projets présents sous rootDir via Native Messaging. */
   listWorkspaceFolders(rootDir) {
     return new Promise((resolve) => {
-      if (!chrome.runtime?.sendNativeMessage) {
+      if (typeof chrome?.runtime?.sendNativeMessage !== "function") {
         resolve({
           ok: false,
           folders: [],
@@ -126,6 +134,7 @@ class BgNativeHelper {
       }
     });
   }
+
   /** Construit la commande PowerShell sans dupliquer le dossier tools. */
   buildInstallCommand(rawRootDir) {
     const cleanRoot = String(rawRootDir || this.DEFAULT_ROOT_DIR)
@@ -145,6 +154,15 @@ class BgNativeHelper {
     onDone,
     browserCloseTimeoutSec = null
   ) {
+    if (typeof chrome?.runtime?.sendNativeMessage !== "function") {
+      onDone({
+        ok: false,
+        error: "API Native Messaging indisponible.",
+        missingHost: true,
+        installCommand: this.buildInstallCommand(this.DEFAULT_ROOT_DIR),
+      });
+      return;
+    }
     const hasTimeout = Number.isFinite(Number(browserCloseTimeoutSec));
     const payload = {
       action: "start",

@@ -95,7 +95,7 @@ test("WatcherBackgroundService purge le jeton si l'hôte natif échoue au démar
   assert.equal(storage.watcherApiToken, undefined);
 });
 
-test("GmcBgStatusPoller absorbe 5 timeouts et ignore les échecs sur REFRESH_STATUS doux", async () => {
+test("GmcBgStatusPoller vérifie /wakeup et /status sans tolérance aux 6 échecs", async () => {
   const storage = {};
   let serverReachable = true;
   const sandbox = {
@@ -104,8 +104,15 @@ test("GmcBgStatusPoller absorbe 5 timeouts et ignore les échecs sur REFRESH_STA
     setTimeout: (fn) => { fn(); return 1; },
     clearTimeout() {},
     setInterval: () => 1,
-    fetch: async () => {
-      if (!serverReachable) throw new Error("401 unauthorized");
+    fetch: async (url) => {
+      if (!serverReachable) throw new Error("ECONNREFUSED");
+      if (url.includes("/wakeup")) {
+        return {
+          status: 200,
+          ok: true,
+          json: async () => ({ service: "watch_clipboard", status: "ok", port: 18765 })
+        };
+      }
       return {
         status: 200,
         ok: true,
@@ -132,18 +139,9 @@ test("GmcBgStatusPoller absorbe 5 timeouts et ignore les échecs sur REFRESH_STA
   const bg = new sandbox.globalThis.GmcBackgroundService();
   const sOnline = await bg.checkStatus(true);
   assert.equal(sOnline.running, true);
+  assert.equal(sOnline.port, 18765);
 
   serverReachable = false;
-  for (let i = 0; i < 8; i += 1) {
-    const soft = await bg.checkStatus(true, null, true);
-    assert.equal(soft.running, true);
-  }
-  assert.equal(bg.consecutiveStatusFailures, 0);
-
-  for (let i = 0; i < 5; i += 1) {
-    const sTransient = await bg.checkStatus(false);
-    assert.equal(sTransient.running, true);
-  }
-  const sFinal = await bg.checkStatus(false);
-  assert.equal(sFinal.running, false);
+  const sOffline = await bg.checkStatus(false);
+  assert.equal(sOffline.running, false);
 });

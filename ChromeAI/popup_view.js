@@ -3,7 +3,7 @@
 
 /** Rendu DOM et interactions visuelles de la popup ChromeAI. */
 class WatcherPopupView {
-  /** Mémorise les identifiants des champs verrouillables. */
+  /** Mémorise les identifiants des champs configurables. */
   constructor(configInputIds) {
     this.CONFIG_INPUT_IDS = configInputIds;
   }
@@ -13,24 +13,15 @@ class WatcherPopupView {
     return document.getElementById(id);
   }
 
-  /** Verrouille ou déverrouille les champs selon l'état actif. */
+  /** Garde les champs de configuration éditables à tout moment. */
   setConfigInputsLocked(locked) {
     const isLocked = Boolean(locked);
     for (const id of this.CONFIG_INPUT_IDS) {
       const el = this.getEl(id);
       if (el) {
         el.disabled = isLocked;
-        el.title = isLocked
-          ? "Arrêtez watch_clipboard avant de modifier ce paramètre."
-          : "";
       }
     }
-  }
-
-  /** Affiche ou masque l'encadré de message d'erreur. */
-  showError(msg) {
-    const box = this.getEl("errText") || this.getEl("errorBox");
-    if (box) box.textContent = msg || "";
   }
 
   /** Affiche la commande PowerShell d'enregistrement natif. */
@@ -46,14 +37,10 @@ class WatcherPopupView {
     helpBox.style.display = "block";
   }
 
-  /** Met à jour les boutons Démarrer/Arrêter et l'aide. */
+  /** Met à jour l'aide d'installation et l'état de la popup. */
   renderState(state) {
     const running = Boolean(state && state.running);
-    this.setConfigInputsLocked(running);
-    const startBtn = this.getEl("startBtn");
-    const stopBtn = this.getEl("stopBtn");
-    if (startBtn) startBtn.disabled = running;
-    if (stopBtn) stopBtn.disabled = !running;
+    this.setConfigInputsLocked(false);
     if (running) {
       this.showInstallHelp(null);
     } else if (state?.installCmd || state?.installCommand) {

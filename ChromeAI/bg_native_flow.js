@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Utilisateur_A
 
-/** Flux asynchrone de démarrage et d'arrêt du démon watch_clipboard. */
+/** Flux asynchrone de réveil et d'arrêt du démon watch_clipboard. */
 class GmcBgNativeFlow {
   /** Attend que le serveur HTTP réponde après le lancement natif. */
   static awaitNativeStartResult(svc, res, apiToken) {
@@ -24,8 +24,8 @@ class GmcBgNativeFlow {
         }
         const stderrHint = String(res.response?.stderr || "").trim();
         const errMsg = stderrHint
-          ? `Échec démarrage watcher : ${stderrHint}`
-          : "Le démon a démarré mais le serveur HTTP 127.0.0.1:18765 ne répond pas.";
+          ? `Échec réveil watcher : ${stderrHint}`
+          : "Le démon a démarré mais le serveur HTTP local ne répond pas.";
         resolve({
           ok: false,
           error: errMsg,
@@ -52,9 +52,7 @@ class GmcBgNativeFlow {
         state: current,
       };
     }
-    const stored = await chrome.storage.local.get("browserCloseTimeoutSec");
-    const rawVal = stored?.browserCloseTimeoutSec ?? 60;
-    const timeoutSec = explicitTimeoutSec ?? Number(rawVal);
+    const timeoutSec = explicitTimeoutSec ?? 0;
     const apiToken = helper.generateSessionToken();
     await chrome.storage.local.set({ watcherApiToken: apiToken });
     return new Promise((resolve) => {
@@ -78,18 +76,18 @@ class GmcBgNativeFlow {
   static async stopWatcherFlow(helper, svc) {
     svc.isStopping = true;
     helper.closeLifecyclePort();
-    svc.consecutiveStatusFailures = svc.MAX_CONSECUTIVE_STATUS_FAILURES;
-    svc.lastOnlineState = null;
     let stopError = "";
     try {
       const tok = await svc.getApiToken();
-      const opts = {
-        method: "POST",
-        signal: AbortSignal.timeout(2500),
-      };
+      if (!svc.BASE_URL) {
+        const poller = globalThis.GmcBgStatusPoller;
+        if (poller?.resolveAvailablePort) {
+          await poller.resolveAvailablePort(svc, tok);
+        }
+      }
       const res = await svc.fetchWithTokenFallback(
         svc.BASE_URL + "/shutdown",
-        opts,
+        { method: "POST" },
         tok
       );
       if (res && !res.ok && res.status !== 404) {
@@ -98,8 +96,6 @@ class GmcBgNativeFlow {
     } catch (err) {
       stopError = err?.message || "Serveur local injoignable.";
     }
-    svc.consecutiveStatusFailures = svc.MAX_CONSECUTIVE_STATUS_FAILURES;
-    svc.lastOnlineState = null;
     await chrome.storage.local.remove("watcherApiToken");
     const finalState = await svc.waitForExpectedState(false, 4500);
     svc.isStopping = false;

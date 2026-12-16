@@ -45,6 +45,7 @@ class GmcBgTabReinjector {
       "content_bootstrap.js", "content.js"
     ];
   }
+
   /** Réinjecte uniquement content.js si les classes existent. */
   static async injectTabIfNeeded(tabId, scripts) {
     const hasChrome = typeof chrome !== "undefined";
@@ -69,11 +70,10 @@ class GmcBgTabReinjector {
           ".gmc-prompt-queue-pill", ".gmc-git-panel"
         ].join(", ");
         document.querySelectorAll(staleSel).forEach((n) => n.remove());
-        const hasLexical = typeof SpillDetector !== "undefined"
-          || typeof ContentAutomationHelper !== "undefined"
-          || typeof ContentBootstrapHelper !== "undefined"
-          || typeof CycleActionRunner !== "undefined"
+        const hasLexical = typeof WatcherStartDialogHelper !== "undefined"
           || typeof ContentEventsController !== "undefined"
+          || typeof ContentBootstrapHelper !== "undefined"
+          || typeof GmcSpillDetector !== "undefined"
           || Boolean(window.GmcCodeBlockManager)
           || Boolean(window.GmcContentEventsController);
         return hasLexical ? "entry_only" : "full";
@@ -127,4 +127,5 @@ class GmcBgTabReinjector {
     } catch (_err) {}
   }
 }
+
 globalThis.GmcBgTabReinjector = GmcBgTabReinjector;

@@ -4,7 +4,6 @@
 
 import io
 import json
-import os
 from pathlib import Path
 import subprocess
 import tempfile
@@ -16,7 +15,7 @@ from clipboard_watcher.config import WatcherConfig
 from clipboard_watcher.export_api import ProjectExportRunner
 from clipboard_watcher.native_host import NativeMessagingHost
 from clipboard_watcher.status_server import _StatusRequestHandler
-from clipboard_watcher.test_runner import find_node_binary, run_node_tests
+from clipboard_watcher.test_runner import run_node_tests
 from clipboard_watcher.watcher import ClipboardWatcher
 from install_native_host import NativeHostInstaller
 import tools.generate_icons as gen_icons_mod
@@ -64,6 +63,8 @@ class _FakeHandler(_StatusRequestHandler):
     def response_json(self) -> dict:
         raw = self.wfile.getvalue().decode("utf-8")
         return json.loads(raw) if raw else {}
+
+
 class TestServerAndToolsCoverage(unittest.TestCase):
     """Couvre les branches HTTP de _StatusRequestHandler, generate_icons et watcher."""
 
@@ -154,9 +155,7 @@ class TestServerAndToolsCoverage(unittest.TestCase):
             watcher = ClipboardWatcher(base_dir=tmp_dir, assembler=asm, config=cfg)
             watcher._root = MagicMock()
             watcher._clear_clipboard_once()
-            self.assertFalse(watcher._is_process_running("processus_inexistant_xyz_999.exe"))
-            with patch("os.name", "posix"), patch("subprocess.run", return_value=type("R", (), {"returncode": 0})()):
-                self.assertTrue(watcher._is_process_running("chrome"))
+            self.assertFalse(watcher._should_exit_with_browser())
 
             host = NativeMessagingHost(script_path=str(root / "missing_watch.py"))
             self.assertFalse(host._start_watcher_process({"action": "start"})["ok"])

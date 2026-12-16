@@ -2,7 +2,7 @@
 // Copyright (C) 2026 Utilisateur_A
 
 /**
- * Utilitaires d'amorçage et de messagerie runtime pour content.js.
+ * Utilitaires d'amorçage et de réveil sur onglet IA pour content.js.
  */
 class ContentBootstrapHelper {
   /** Indique si le nom d'hôte courant est pris en charge. */
@@ -111,10 +111,8 @@ class ContentBootstrapHelper {
     if (!cfg.updateIndicators) {
       cfg.updateIndicators = () => {
         const st = cfg.getWatcherState();
-        const on = Boolean(st?.running);
-        cfg.els.todoBtn.style.display = on && st.hasTodo
-          ? "inline-flex"
-          : "none";
+        const enabled = st?.extensionEnabled !== false;
+        cfg.floatingBar.style.display = enabled ? "flex" : "none";
       };
       cfg.setUpdateIndicators?.(cfg.updateIndicators);
     }
@@ -158,7 +156,7 @@ class ContentBootstrapHelper {
     ContentBootstrapHelper.wireInstanceLifecycle(cfg);
   }
 
-  /** Installe la fonction d'arrêt d'instance et le polling runtime. */
+  /** Installe la fonction d'arrêt d'instance et le réveil au focus. */
   static wireInstanceLifecycle(cfg) {
     const unbindSend = cfg.startDlg?.bindClearFileReqOnSend
       ? cfg.startDlg.bindClearFileReqOnSend(
@@ -167,7 +165,6 @@ class ContentBootstrapHelper {
       : () => {};
     let scanTimer = null;
     let settleTimer = null;
-    let statusTimer = null;
     let observer = null;
     let disposed = false;
     /** Écoute les notifications d'état diffusées par le service worker. */
@@ -180,6 +177,39 @@ class ContentBootstrapHelper {
         cfg.eventsCtrl?.handleStateUpdate(msg.state);
       }
     };
+    /** Réveille le service et synchronise l'état au focus de l'onglet. */
+    const wakeupAndRefresh = () => {
+      if (disposed || !cfg.isAlive()) {
+        stopPrev();
+        return;
+      }
+      chrome.storage?.local?.get?.(["gmcExtensionEnabled"], (prefs) => {
+        if (disposed || !cfg.isAlive()) return;
+        const enabled = prefs?.gmcExtensionEnabled !== false;
+        if (!enabled) {
+          cfg.eventsCtrl?.handleStateUpdate({
+            ...cfg.getWatcherState(),
+            running: false,
+            extensionEnabled: false,
+          });
+          return;
+        }
+        const pinned = cfg.readTabProject();
+        const msg = pinned !== null
+          ? { type: "WAKEUP_WATCHER", project: pinned }
+          : { type: "WAKEUP_WATCHER" };
+        chrome.runtime.sendMessage(msg, (reply) => {
+          const ok = !disposed && cfg.isAlive() && !chrome.runtime?.lastError && reply?.state;
+          if (ok) {
+            cfg.eventsCtrl?.handleStateUpdate(reply.state);
+          }
+        });
+      });
+    };
+    /** Déclenche le réveil dès que l'onglet IA redevient visible ou actif. */
+    const onTabFocus = () => {
+      if (!document.hidden) wakeupAndRefresh();
+    };
     /** Nettoie l'instance active lorsque le runtime est invalidé. */
     const stopPrev = () => {
       if (disposed) return;
@@ -190,7 +220,8 @@ class ContentBootstrapHelper {
       try {
         chrome.runtime?.onMessage?.removeListener?.(onRuntimeMsg);
       } catch (_err) {}
-      clearInterval(statusTimer);
+      document.removeEventListener?.("visibilitychange", onTabFocus);
+      window.removeEventListener?.("focus", onTabFocus);
       cfg.chunkSender?.dispose();
       clearTimeout(scanTimer);
       clearTimeout(settleTimer);
@@ -203,24 +234,7 @@ class ContentBootstrapHelper {
     };
     window.__gmcStopPreviousInstance = stopPrev;
     cfg.floatingBar.setAttribute("data-gmc-live", "true");
-    /** Interroge le service worker pour synchroniser l'état du watcher. */
-    const refreshState = () => {
-      if (disposed || !cfg.isAlive()) {
-        stopPrev();
-        return;
-      }
-      const pinned = cfg.readTabProject();
-      const msg = pinned !== null
-        ? { type: "REFRESH_STATUS", project: pinned }
-        : { type: "REFRESH_STATUS" };
-      chrome.runtime.sendMessage(msg, (st) => {
-        const ok = !disposed && cfg.isAlive() && !chrome.runtime?.lastError && st;
-        if (ok) {
-          cfg.eventsCtrl?.handleStateUpdate(st);
-        }
-      });
-    };
-    cfg.setRefreshState(refreshState);
+    cfg.setRefreshState(wakeupAndRefresh);
     observer = new MutationObserver((records) => {
       if (disposed || !cfg.isAlive()) {
         stopPrev();
@@ -229,7 +243,8 @@ class ContentBootstrapHelper {
       const ext = cfg.uiHelper
         ? cfg.uiHelper.isExternalMutation(records)
         : true;
-      if (!cfg.getWatcherState()?.running || !ext) return;
+      const enabled = cfg.getWatcherState()?.extensionEnabled !== false;
+      if (!enabled || !ext) return;
       clearTimeout(scanTimer);
       scanTimer = setTimeout(() => cfg.scanAll(false), 300);
       clearTimeout(settleTimer);
@@ -237,8 +252,10 @@ class ContentBootstrapHelper {
     });
     window.__gmcObserver = observer;
     observer.observe(document.body, { childList: true, subtree: true });
+    document.addEventListener?.("visibilitychange", onTabFocus);
+    window.addEventListener?.("focus", onTabFocus);
     cfg.updateIndicators();
-    refreshState();
+    wakeupAndRefresh();
     chrome.runtime?.onMessage?.addListener(onRuntimeMsg);
   }
 }

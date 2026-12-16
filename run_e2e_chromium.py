@@ -35,8 +35,33 @@ def write_e2e_stamp(passed: bool, detail: str = "") -> None:
     STAMP_PATH.write_text(json.dumps(payload, indent=2) + "\n", encoding="utf-8")
 
 
+def _install_sw_port_proxy(ctx: Any, port: int) -> None:
+    """Redirige fetch(:18765) dans le Service Worker vers le serveur mock E2E."""
+    workers = ctx.service_workers or [ctx.wait_for_event("serviceworker", timeout=5000)]
+    sw = workers[0]
+    sw.evaluate(
+        """(realPort) => {
+            if (globalThis.__e2eFetchProxied) return;
+            globalThis.__e2eFetchProxied = true;
+            const origFetch = globalThis.fetch.bind(globalThis);
+            const fromBase = 'http://' + ['127', '0', '0', '1'].join('.') + ':18765';
+            const toBase = 'http://' + ['127', '0', '0', '1'].join('.') + ':' + String(realPort);
+            globalThis.fetch = (input, init) => {
+                const rawUrl = typeof input === 'string' ? input : String(input?.url || '');
+                if (rawUrl.startsWith(fromBase)) {
+                    const nextUrl = rawUrl.replace(fromBase, toBase);
+                    return origFetch(nextUrl, init);
+                }
+                return origFetch(input, init);
+            };
+        }""",
+        int(port),
+    )
+
+
 def _execute_browser_scenario(sync_playwright: Any, port: int, state: Dict[str, Any]) -> None:
-    """Charge ChromeAI dans Chromium et exécute les 11 scénarios E2E."""
+    """Charge ChromeAI dans Chromium et exécute les 35 scénarios E2E."""
+    state["mock_port"] = int(port)
     user_dir = tempfile.mkdtemp(prefix="gmc_chromium_e2e_")
     ds_origin = "https://" + ".".join(("chat", "deepseek", "com"))
     local_base = "http://" + ".".join(("127", "0", "0", "1"))
@@ -66,6 +91,7 @@ def _execute_browser_scenario(sync_playwright: Any, port: int, state: Dict[str, 
                         url=r.request.url.replace(f"{local_base}:18765", f"{local_base}:{port}")
                     ),
                 )
+                _install_sw_port_proxy(ctx, port)
                 page = ctx.new_page()
                 page.goto(f"{ds_origin}/", wait_until="domcontentloaded")
                 run_all_e2e_assertions(ctx, page, state)
@@ -84,9 +110,9 @@ def _install_chromium_browser() -> bool:
 
 def _has_linux_display() -> bool:
     """Vérifie la présence d'un serveur graphique X11/Wayland sous Linux."""
-    if not sys.platform.startswith("linux"):
-        return True
-    return bool(os.environ.get("DISPLAY") or os.environ.get("WAYLAND_DISPLAY"))
+    if sys.platform.startswith("linux"):
+        return bool(os.environ.get("DISPLAY") or os.environ.get("WAYLAND_DISPLAY"))
+    return True
 
 
 def run_chromium_e2e(strict: bool = False) -> int:
@@ -112,7 +138,7 @@ def run_chromium_e2e(strict: bool = False) -> int:
             else:
                 raise
         write_e2e_stamp(True, "Validation Chromium E2E OK")
-        print("[E2E][OK] Extension ChromeAI validée dans Chromium réel (11 scénarios).", flush=True)
+        print("[E2E][OK] Extension ChromeAI validée dans Chromium réel (35 scénarios).", flush=True)
         return 0
     except Exception as exc:
         write_e2e_stamp(False, str(exc))

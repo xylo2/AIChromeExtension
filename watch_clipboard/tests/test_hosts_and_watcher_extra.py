@@ -31,9 +31,7 @@ class TestHostsAndWatcherExtra(unittest.TestCase):
             watcher = ClipboardWatcher(base_dir=tmp_dir, assembler=asm, config=cfg)
             watcher._root = MagicMock()
             watcher._clear_clipboard_once()
-            self.assertFalse(watcher._is_process_running("proc_inexistant_999.exe"))
-            with patch("os.name", "posix"), patch("subprocess.run", return_value=type("R", (), {"returncode": 0})()):
-                self.assertTrue(watcher._is_process_running("chrome"))
+            self.assertFalse(watcher._should_exit_with_browser())
 
             host = NativeMessagingHost(script_path=str(root / "absent.py"))
             self.assertFalse(host._start_watcher_process({"action": "start"})["ok"])

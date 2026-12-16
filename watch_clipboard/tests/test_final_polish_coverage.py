@@ -62,12 +62,6 @@ class TestFinalPolishCoverage(unittest.TestCase):
                 self.assertFalse(ok_p)
                 self.assertIn("invalides", err_p)
 
-            sub_dir = root / "sub_target"
-            sub_dir.mkdir()
-            handler.target_dir = str(sub_dir)
-            with patch("os.path.commonpath", side_effect=ValueError("diff drives")):
-                self.assertEqual(handler._compute_export_project_label(str(sub_dir), str(root / "export")), "sub_target")
-
             handler.target_dir = tmp_dir
             warn_msg: str = "sample.py:1: " + "Deprecation" + "Warning: old"
             (root / "warn_runner.py").write_text("print('OK')\n", encoding="utf-8")
