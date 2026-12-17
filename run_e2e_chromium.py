@@ -10,7 +10,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
-from typing import Any, Dict
+from typing import Any, Dict, List
 
 TOOLS_ROOT: Path = Path(__file__).resolve().parent
 EXTENSION_DIR: Path = TOOLS_ROOT / "ChromeAI"
@@ -59,6 +59,20 @@ def _install_sw_port_proxy(ctx: Any, port: int) -> None:
     )
 
 
+def _build_chromium_args() -> List[str]:
+    """Construit les arguments de lancement Chromium adaptés à l'OS."""
+    args = [
+        f"--disable-extensions-except={EXTENSION_DIR}",
+        f"--load-extension={EXTENSION_DIR}",
+        "--no-first-run",
+        "--no-sandbox",
+        "--disable-dev-shm-usage",
+    ]
+    if sys.platform.startswith("linux"):
+        args.extend(["--headless=new", "--disable-gpu", "--disable-software-rasterizer"])
+    return args
+
+
 def _execute_browser_scenario(sync_playwright: Any, port: int, state: Dict[str, Any]) -> None:
     """Charge ChromeAI dans Chromium et exécute les 35 scénarios E2E."""
     state["mock_port"] = int(port)
@@ -70,13 +84,7 @@ def _execute_browser_scenario(sync_playwright: Any, port: int, state: Dict[str, 
             ctx = pw.chromium.launch_persistent_context(
                 user_dir,
                 headless=False,
-                args=[
-                    f"--disable-extensions-except={EXTENSION_DIR}",
-                    f"--load-extension={EXTENSION_DIR}",
-                    "--no-first-run",
-                    "--no-sandbox",
-                    "--disable-dev-shm-usage",
-                ],
+                args=_build_chromium_args(),
             )
             try:
                 ctx.route(

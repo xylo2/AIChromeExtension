@@ -25,6 +25,13 @@ Ce document structure la migration progressive de l'extension ChromeAI vers une 
 
 ---
 
+## Tâche prioritaire : Correction CI GitHub Actions (run #50171545584, commit `3d65d8d`)
+* [ ] **Corriger l'échec de l'étape « Lancer les tests et mesurer la couverture »** (`tests (ubuntu-latest, 3.12)` / `windows-latest`, exit code 1 après ajout de `src/background/tab_project_store.ts` et `tests/extension_tab_project_isolation.test.js`) :
+  * *Export à lancer dans la prochaine session (avec le log d'erreur `gh run view 50171545584 --log-failed` ou le contenu de l'étape 6)* :
+    `export tools\ChromeAI -s docs/TODO_REFONTE_ARCHITECTURE.md .github/workflows/ tests/test_chrome_ai_js.py tests/extension_tab_project_isolation.test.js src/background/tab_project_store.ts src/background/service.ts`
+
+---
+
 ## Phase 1 : Amorçage du bundler et isolation des contextes (Terminé)
 * [x] **1.1 Outillage de build (`esbuild` + TypeScript)** : `package.json`, `tsconfig.json`, `build.mjs` et génération des 3 bundles IIFE dans `dist/`.
 * [x] **1.2 Points d'entrée uniques et simplification du Manifest** : `manifest.json`, `popup.html`, `bg_tab_reinjector.js` et adaptation des tests.
