@@ -123,6 +123,10 @@ def assert_hard_stop_and_popup_height(
             f"chrome-extension://{ext_id}/popup.html", wait_until="domcontentloaded"
         )
         popup_page.locator("#masterToggleBtn").wait_for(timeout=5000)
+        popup_page.wait_for_function(
+            "() => (document.querySelector('#portInfoText')?.textContent || '').includes('actif')",
+            timeout=6000,
+        )
         scroll_h = popup_page.evaluate("() => document.documentElement.scrollHeight")
         if int(scroll_h) > 600:
             raise AssertionError(f"Hauteur popup excessive ({scroll_h}px > 600px).")

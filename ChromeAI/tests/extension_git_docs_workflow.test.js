@@ -6,39 +6,19 @@ const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
 const vm = require("node:vm");
+const { runModuleInContext } = require("./helpers/vm_loader");
+const { createDomEnvironment } = require("./helpers/dom_stub");
 
 const EXTENSION_DIR = path.resolve(__dirname, "..");
 
-const makeNode = (tag = "DIV") => ({
-  tagName: tag, textContent: "", className: "", style: {},
-  attrs: {}, dataset: {}, checked: false, disabled: false,
-  children: [], listeners: {},
-  setAttribute(k, v) { this.attrs[k] = v; },
-  getAttribute(k) { return this.attrs[k] || null; },
-  removeAttribute(k) { delete this.attrs[k]; },
-  classList: {
-    set: new Set(),
-    add(...cs) { cs.forEach((c) => this.set.add(c)); },
-    remove(...cs) { cs.forEach((c) => this.set.delete(c)); },
-    toggle(c, f) { f ? this.set.add(c) : this.set.delete(c); },
-    contains(c) { return this.set.has(c); }
-  },
-  append(...items) { items.forEach((it) => this.appendChild(it)); },
-  appendChild(n) { this.children.push(n); return n; },
-  insertBefore(n) { this.children.push(n); return n; },
-  addEventListener(ev, fn) { this.listeners[ev] = fn; },
-  remove() {}
-});
-
 test("Workflow Git Diff -> Docs & Commit + pièce jointe contexte sur Générer commit", () => {
-  const dropped = [], prompts = [], bodyChildren = [];
+  const { document, body, createElement } = createDomEnvironment();
+  const dropped = [], prompts = [];
   const sandbox = {
-    window: {}, globalThis: {}, require, __dirname: EXTENSION_DIR,
-    document: {
-      body: { appendChild(n) { bodyChildren.push(n); } },
-      createElement: makeNode, querySelector: () => null,
-      querySelectorAll: () => [], addEventListener() {}
-    },
+    window: {},
+    require,
+    __dirname: EXTENSION_DIR,
+    document,
     chrome: {
       storage: { local: { set() {}, remove() {} } },
       runtime: {
@@ -55,37 +35,40 @@ test("Workflow Git Diff -> Docs & Commit + pièce jointe contexte sur Générer 
         }
       }
     },
-    setTimeout() { return 1; }, clearTimeout() {}
+    setTimeout() { return 1; },
+    clearTimeout() {}
   };
+  sandbox.globalThis = sandbox;
   vm.createContext(sandbox);
-  for (const mod of [
-    "spill_heuristics.js", "spill_detector.js", "prompt_templates.js",
-    "git_scan_ui_helper.js", "git_panel.js", "composer_ui.js"
-  ]) {
-    vm.runInContext(fs.readFileSync(path.join(EXTENSION_DIR, mod), "utf8"), sandbox);
-  }
+
+  const { SpillDetector } = runModuleInContext(path.join(EXTENSION_DIR, "src/content/parser/spill_detector.ts"), sandbox);
+  const { PromptTemplatesManager } = runModuleInContext(path.join(EXTENSION_DIR, "src/content/prompts/prompt_templates.ts"), sandbox);
+  const { GitPanelManager } = runModuleInContext(path.join(EXTENSION_DIR, "src/content/git/git_panel.ts"), sandbox);
+  const { ComposerQuickButtonsManager } = runModuleInContext(path.join(EXTENSION_DIR, "src/content/composer/composer_ui.ts"), sandbox);
+
   const fakeChat = {
     findChatInputElement: () => null,
     dropFile(name, content, auto) { dropped.push({ name, content, auto }); return true; },
     insertPrompt(txt, opts) { prompts.push({ txt, opts }); return true; }
   };
-  const templates = new sandbox.window.GmcPromptTemplatesManager();
+  const templates = new PromptTemplatesManager();
   assert.equal(templates.renderOrAlert("inexistant_prompt_id"), "");
-  assert.equal(bodyChildren.some((el) => el.className.includes("gmc-missing-prompt-panel")), true);
-  const gitMgr = new sandbox.window.GmcGitPanelManager(
-    new sandbox.window.GmcSpillDetector(), fakeChat, null, templates
-  );
+  assert.ok(body.querySelector(".gmc-missing-prompt-panel"));
+
+  const gitMgr = new GitPanelManager(new SpillDetector(), fakeChat, null, templates);
   gitMgr.open([{ status: "M", path: "ChromeAI/git_panel.js" }], "tools");
   const docsBtn = gitMgr.panelEl.children.at(2).children.at(2);
   assert.equal(docsBtn.textContent, "📝 Diff -> Docs & Commit");
-  docsBtn.listeners.click({ preventDefault() {}, stopPropagation() {} });
-  assert.match(prompts.at(0).txt, /toute la documentation impactée/);
+  docsBtn.click();
+  assert.match(prompts.at(0).txt, /Analyse le diff complet/);
+
   gitMgr.requestCommitMessageWithContext();
   assert.equal(dropped.at(-1).name, "git_commit_context.txt");
   assert.match(dropped.at(-1).content, /--- tools\/TODO\.md ---/);
   assert.match(prompts.at(-1).txt, /git_commit_context\.txt/);
-  const composer = new sandbox.window.GmcComposerQuickButtonsManager(
-    fakeChat, makeNode("DIV"), makeNode("BUTTON")
+
+  const composer = new ComposerQuickButtonsManager(
+    fakeChat, createElement("DIV"), createElement("BUTTON")
   );
   assert.equal(
     composer.resolveGuidedAction({
@@ -100,32 +83,22 @@ test("Workflow Git Diff -> Docs & Commit + pièce jointe contexte sur Générer 
   );
 });
 test("Lot D : scanJournalBlocks, bouton CI GitHub, bloc code commit et préfixe TODO", async () => {
+  const { document, body, createElement } = createDomEnvironment();
   const runtimeCalls = [], openedUrls = [], prompts = [];
-  const makeEl = (tag) => ({
-    tagName: tag, className: "", textContent: "", title: "",
-    disabled: false, children: [], attrs: {}, listeners: {},
-    classList: { add() {}, remove() {}, toggle() {} },
-    getAttribute(k) { return this.attrs[k] || ""; },
-    setAttribute(k, v) { this.attrs[k] = v; },
-    append(...items) { this.children.push(...items); },
-    appendChild(c) { this.children.push(c); return c; },
-    querySelector() { return null; },
-    addEventListener(ev, fn) { this.listeners[ev] = fn; },
-    blur() {}, remove() {}
-  });
-  const preJournal = makeEl("PRE");
-  preJournal.textContent = "=== JOURNAL_ENTRY ===\nsession_start: 2026-12-10 15:59\n=== END_JOURNAL ===";
-  const parentWrap = makeEl("DIV");
-  parentWrap.insertBefore = (node) => parentWrap.children.push(node);
-  preJournal.parentNode = parentWrap;
-  const doc = {
-    body: makeEl("BODY"),
-    createElement: (t) => makeEl(t.toUpperCase()),
-    querySelectorAll: (sel) => (sel === "pre" ? [preJournal] : [])
-  };
+
+  const preJournal = createElement(
+    "PRE",
+    "=== JOURNAL_ENTRY ===\nsession_start: 2026-12-10 15:59\n=== END_JOURNAL ==="
+  );
+  const parentWrap = createElement("DIV");
+  parentWrap.appendChild(preJournal);
+  body.appendChild(parentWrap);
+
   const sandbox = {
     window: { open: (u) => openedUrls.push(u) },
-    document: doc, setTimeout() { return 1; }, clearTimeout() {},
+    document,
+    setTimeout() { return 1; },
+    clearTimeout() {},
     chrome: {
       runtime: {
         id: "ext-1",
@@ -140,13 +113,13 @@ test("Lot D : scanJournalBlocks, bouton CI GitHub, bloc code commit et préfixe 
     }
   };
   vm.createContext(sandbox);
-  for (const mod of [
-    "spill_detector.js", "prompt_templates.js", "git_push_ui_helper.js",
-    "git_commit_ui.js", "git_scan_ui_helper.js", "git_panel.js", "todo_panel.js"
-  ]) {
-    vm.runInContext(fs.readFileSync(path.join(EXTENSION_DIR, mod), "utf8"), sandbox);
-  }
-  const tplMgr = new sandbox.window.GmcPromptTemplatesManager();
+
+  const { SpillDetector } = runModuleInContext(path.join(EXTENSION_DIR, "src/content/parser/spill_detector.ts"), sandbox);
+  const { PromptTemplatesManager } = runModuleInContext(path.join(EXTENSION_DIR, "src/content/prompts/prompt_templates.ts"), sandbox);
+  const { GitPanelManager } = runModuleInContext(path.join(EXTENSION_DIR, "src/content/git/git_panel.ts"), sandbox);
+  const { TodoPanelManager } = runModuleInContext(path.join(EXTENSION_DIR, "src/content/panels/todo_panel.ts"), sandbox);
+
+  const tplMgr = new PromptTemplatesManager();
   const gvBody = fs.readFileSync(path.join(EXTENSION_DIR, "prompts", "git_verify.md"), "utf8");
   const gcBody = fs.readFileSync(path.join(EXTENSION_DIR, "prompts", "git_commit_only.md"), "utf8");
   tplMgr.templates = [
@@ -155,28 +128,30 @@ test("Lot D : scanJournalBlocks, bouton CI GitHub, bloc code commit et préfixe 
   ];
   assert.match(gvBody, /=== JOURNAL_ENTRY ===/);
   assert.match(gcBody, /bloc de code Markdown/);
+
   const fakeChat = { dropFile() { return true; }, insertPrompt(txt) { prompts.push(txt); return true; } };
-  const gitMgr = new sandbox.window.GmcGitPanelManager(
-    new sandbox.window.GmcSpillDetector(), fakeChat, null, tplMgr
-  );
+  const gitMgr = new GitPanelManager(new SpillDetector(), fakeChat, null, tplMgr);
   gitMgr.scanCommitBlocks();
-  const actionBar = parentWrap.children.at(0);
+
+  const actionBar = parentWrap.querySelector(".gmc-commit-action-bar");
   assert.equal(actionBar.children.length, 2);
-  actionBar.children.at(0).listeners.click({ preventDefault() {}, stopPropagation() {} });
+  actionBar.children.at(0).click();
   assert.equal(runtimeCalls.at(0).type, "JOURNAL_ENTRY");
   assert.match(actionBar.children.at(0).textContent, /~12 min/);
-  actionBar.children.at(1).listeners.click({ preventDefault() {}, stopPropagation() {} });
+  actionBar.children.at(1).click();
   assert.match(prompts.at(0), /Message de commit final/);
   assert.match(prompts.at(0), /`git_commit_context\.txt`/);
-  const pushBar = makeEl("DIV");
+
+  const pushBar = createElement("DIV");
   const pushBtn = gitMgr.uiHelper.createPushButton(pushBar, gitMgr);
   pushBar.appendChild(pushBtn);
-  pushBtn.listeners.click({ preventDefault() {}, stopPropagation() {} });
-  const ciBtn = pushBar.children.find((c) => c.className.includes("gmc-git-ci-btn"));
+  pushBtn.click();
+  const ciBtn = pushBar.querySelector(".gmc-git-ci-btn");
   assert.ok(ciBtn);
-  ciBtn.listeners.click({ preventDefault() {}, stopPropagation() {} });
+  ciBtn.click();
   assert.equal(openedUrls.at(0), "https://example.org");
-  const todoMgr = new sandbox.window.GmcTodoPanelManager(fakeChat, null, null, () => {});
+
+  const todoMgr = new TodoPanelManager(fakeChat, null, null, () => {});
   todoMgr.projectName = "tools";
   todoMgr.filename = "TODO.md";
   todoMgr.getCurrentContent = () => "- [ ] Tâche";

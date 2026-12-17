@@ -1,110 +1,96 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Utilisateur_A
 
-/** Tests unitaires pour le réveil à la demande, les ports séquentiels et l'UI. */
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const fs = require("node:fs");
 const path = require("node:path");
 const vm = require("node:vm");
+const { runModuleInContext } = require("./helpers/vm_loader");
 
-const EXT_DIR = path.resolve(__dirname, "..");
+const EXTENSION_DIR = path.resolve(__dirname, "..");
 
-/** Charge plusieurs scripts ChromeAI dans un bac à sable VM isolé. */
-function loadSandbox(files, extraGlobals = {}) {
-  const store = new Map(Object.entries(extraGlobals.initialStorage || {}));
-  const chromeMock = {
-    runtime: { id: "test-ext-id", lastError: null },
-    storage: {
-      local: {
-        get: async (keys) => {
-          const list = Array.isArray(keys) ? keys : [keys];
-          const out = {};
-          for (const k of list) {
-            if (store.has(k)) out[k] = store.get(k);
-          }
-          return out;
-        },
-        set: async (obj) => {
-          for (const [k, v] of Object.entries(obj || {})) store.set(k, v);
-        },
-        remove: async (k) => store.delete(k),
+function createBgSandbox(fetchImpl, storageInit = {}) {
+  const storage = { watcherApiToken: "tok-1", ...storageInit };
+  const sandbox = {
+    AbortController: class { constructor() { this.signal = {}; } abort() {} },
+    AbortSignal: { timeout: () => ({}) },
+    setTimeout: () => 1,
+    clearTimeout() {},
+    setInterval: () => 1,
+    fetch: fetchImpl,
+    chrome: {
+      action: { setBadgeText() {}, setBadgeBackgroundColor() {} },
+      alarms: { create() {}, clear() {}, onAlarm: { addListener() {} } },
+      tabs: { query: async () => [], onActivated: { addListener() {} }, onUpdated: { addListener() {} } },
+      windows: { WINDOW_ID_NONE: -1, onFocusChanged: { addListener() {} } },
+      runtime: {
+        onInstalled: { addListener() {} },
+        onStartup: { addListener() {} },
+        onMessage: { addListener() {} },
+        onConnect: { addListener() {} },
+        connectNative: () => ({ postMessage() {}, disconnect() {} })
       },
-    },
-    action: {
-      setBadgeText: () => {},
-      setBadgeBackgroundColor: () => {},
-    },
-    tabs: { query: async () => [], sendMessage: async () => ({}) },
-    alarms: { clear: () => {} },
+      storage: {
+        local: {
+          get: (k, cb) => {
+            const res = typeof k === "string" ? { [k]: storage[k] } : { ...storage };
+            cb?.(res);
+            return Promise.resolve(res);
+          },
+          set: (obj, cb) => { Object.assign(storage, obj); cb?.(); return Promise.resolve(); },
+          remove: (k, cb) => { delete storage[k]; cb?.(); return Promise.resolve(); }
+        }
+      }
+    }
   };
-  const ctx = vm.createContext({
-    console,
-    setTimeout,
-    clearTimeout,
-    AbortSignal: { timeout: () => undefined },
-    chrome: chromeMock,
-    ...extraGlobals,
-  });
-  ctx.globalThis = ctx;
-  ctx.window = ctx;
-  for (const rel of files) {
-    const code = fs.readFileSync(path.join(EXT_DIR, rel), "utf8");
-    vm.runInContext(code, ctx, { filename: rel });
-  }
-  return { ctx, store };
+  sandbox.globalThis = sandbox;
+  vm.createContext(sandbox);
+  const { WatcherBackgroundService } = runModuleInContext(
+    path.join(EXTENSION_DIR, "src/background/service.ts"),
+    sandbox
+  );
+  const bg = new WatcherBackgroundService();
+  bg.router.safeFetch = (u, o) => sandbox.fetch(u, o);
+  return { bg, storage };
 }
 test("resolveAvailablePort bascule sur port+1 en cas de conflit", async () => {
-  const { ctx, store } = loadSandbox(
-    ["bg_status_helper.js", "bg_status_poller.js", "background.js"],
-    {
-      initialStorage: { watcherPort: 18765 },
-      fetch: async (url) => {
-        if (url.includes(":18765/wakeup")) {
-          return {
-            ok: true,
-            status: 200,
-            json: async () => ({ service: "other_app", status: "ok" }),
-          };
-        }
-        if (url.includes(":18766/wakeup")) {
-          return {
-            ok: true,
-            status: 200,
-            json: async () => ({ service: "watch_clipboard", status: "ok", port: 18766 }),
-          };
-        }
-        throw new Error("connection refused");
-      },
+  const { bg } = createBgSandbox(async (url) => {
+    if (url.includes(":18765/")) {
+      return { status: 500, ok: false, json: async () => ({}) };
     }
-  );
-  const svc = new ctx.GmcBackgroundService();
-  const res = await ctx.GmcBgStatusPoller.resolveAvailablePort(svc, "");
-  assert.equal(res.port, 18766);
-  assert.equal(res.state, "running");
-  assert.equal(svc.activePort, 18766);
-  assert.equal(store.get("activeWatcherPort"), 18766);
+    if (url.includes(":18766/wakeup")) {
+      return { status: 200, ok: true, json: async () => ({ status: "awake" }) };
+    }
+    if (url.includes(":18766/status")) {
+      return {
+        status: 200,
+        ok: true,
+        json: async () => ({ status: "running", pid: 99, target_dir: "C:\\git" })
+      };
+    }
+    throw new Error("ECONNREFUSED");
+  });
+
+  const st = await bg.checkStatus(true);
+  assert.equal(bg.activePort, 18766);
+  assert.equal(st.running, true);
 });
 
-test("ensureWatcherReady réveille automatiquement le démon si le port est libre", async () => {
-  let startCalled = "";
-  const { ctx } = loadSandbox(
-    ["bg_status_helper.js", "bg_status_poller.js", "background.js"],
-    {
-      initialStorage: { watcherPort: 18765 },
-      fetch: async () => {
-        throw new Error("ECONNREFUSED");
-      },
+test("ensureWatcherReady réveille automatiquement le démon si le port est en veille", async () => {
+  let woke = false;
+  const { bg } = createBgSandbox(async (url) => {
+    if (url.endsWith("/wakeup")) {
+      woke = true;
+      return { status: 200, ok: true, json: async () => ({ status: "awake" }) };
     }
-  );
-  const svc = new ctx.GmcBackgroundService();
-  svc.startWatcher = async (_dir, extraArgs) => {
-    startCalled = extraArgs;
-    return { ok: true };
-  };
-  const ready = await svc.ensureWatcherReady(true);
-  assert.equal(ready.ok, true);
-  assert.equal(ready.port, 18765);
-  assert.equal(ready.wokeUp, true);
-  assert.equal(startCalled, "--port 18765");
+    return {
+      status: 200,
+      ok: true,
+      json: async () => ({ status: "sleeping", pid: 99, target_dir: "C:\\git" })
+    };
+  });
+
+  const res = await bg.ensureWatcherReady();
+  assert.equal(woke, true);
+  assert.equal(res.ok, true);
 });

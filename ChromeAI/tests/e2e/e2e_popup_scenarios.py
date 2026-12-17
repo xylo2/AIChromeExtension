@@ -72,8 +72,6 @@ def _assert_popup_clear_and_new_error(
         "() => (document.querySelector('#activityLogBox')?.textContent || '').includes('e2e_err_gamma.py')",
         timeout=5000,
     )
-
-
 def _perform_several_copy_and_purge(page: Any) -> None:
     """Injecte 3 tours successifs et clique sur Copier & purger sur chacun."""
     page.bring_to_front()
@@ -116,19 +114,15 @@ def _perform_several_copy_and_purge(page: Any) -> None:
         )
 
 
-def _mock_sw_native_lifecycle(sw: Any, state: Dict[str, Any]) -> None:
-    """Installe le proxy fetch et simule Native Messaging start/get_token dans le SW."""
-    state["watcher_stopped"] = False
-    _install_stop_spy_in_sw(sw, int(state.get("mock_port", 18765)))
-
-
 def _assert_popup_stop_and_start_cycle(
-    page: Any, popup_page: Any, sw: Any, state: Dict[str, Any]
+    ctx: Any, page: Any, popup_page: Any, sw: Any, state: Dict[str, Any]
 ) -> None:
     """Scénario 20 : plusieurs Copier & purger puis Arrêter -> prêt au réveil -> Réveiller -> actif."""
     _perform_several_copy_and_purge(page)
+    state["watcher_stopped"] = False
+    active_sw = (ctx.service_workers or [sw])[0]
+    _install_stop_spy_in_sw(active_sw, int(state.get("mock_port", 18765)))
     popup_page.bring_to_front()
-    _mock_sw_native_lifecycle(sw, state)
     port_info = popup_page.locator("#portInfoText")
     start_btn = popup_page.locator("#startBtn")
     stop_btn = popup_page.locator("#stopBtn")
@@ -166,6 +160,6 @@ def assert_popup_errors_and_controls(ctx: Any, page: Any, state: Dict[str, Any])
         popup_page.locator("#masterToggleBtn").wait_for(timeout=5000)
         _assert_popup_error_filtering(popup_page)
         _assert_popup_clear_and_new_error(popup_page, state)
-        _assert_popup_stop_and_start_cycle(page, popup_page, sw, state)
+        _assert_popup_stop_and_start_cycle(ctx, page, popup_page, sw, state)
     finally:
         popup_page.close()

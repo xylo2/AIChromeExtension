@@ -3,58 +3,23 @@
 
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const fs = require("node:fs");
 const path = require("node:path");
 const vm = require("node:vm");
+const { runModuleInContext } = require("./helpers/vm_loader");
+const { createDomEnvironment } = require("./helpers/dom_stub");
 
 const EXTENSION_DIR = path.resolve(__dirname, "..");
 
-test("content.js initialise fallbackBar sans uiHelper ni startDlg", () => {
-  const created = [];
-  const makeNode = (tag = "DIV") => {
-    const node = {
-      tagName: String(tag).toUpperCase(),
-      className: "",
-      textContent: "",
-      value: "",
-      style: {},
-      dataset: {},
-      children: [],
-      listeners: {},
-      get firstChild() { return this.children.at(0) || null; },
-      removeChild(c) {
-        this.children = this.children.filter((x) => x !== c);
-      },
-      classList: {
-        add() {},
-        remove() {},
-        toggle() {},
-        contains: () => false
-      },
-      setAttribute() {},
-      removeAttribute() {},
-      append(...items) { this.children.push(...items); },
-      appendChild(n) { this.children.push(n); return n; },
-      addEventListener(ev, fn) { this.listeners[ev] = fn; },
-      remove() {}
-    };
-    created.push(node);
-    return node;
-  };
+test("src/content/index.ts et ContentRuntimeHandlersHelper initialisent les contrôles complets", () => {
+  const { document, body } = createDomEnvironment();
   const hostName = ["www", "google", "com"].join(".");
+
   const sandbox = {
     window: {
       location: { hostname: hostName, href: "https://" + hostName },
       addEventListener() {}
     },
-    document: {
-      hidden: false,
-      body: makeNode("BODY"),
-      createElement: makeNode,
-      querySelector: () => null,
-      querySelectorAll: () => [],
-      addEventListener() {}
-    },
+    document,
     MutationObserver: class { observe() {} disconnect() {} },
     setTimeout: () => 1,
     clearTimeout() {},
@@ -74,44 +39,21 @@ test("content.js initialise fallbackBar sans uiHelper ni startDlg", () => {
     }
   };
   vm.createContext(sandbox);
-  sandbox.window.GmcSpillDetector = class {};
-  sandbox.window.GmcChatInjector = class {
-    findChatInputElement() { return null; }
-  };
-  sandbox.window.GmcGitPanelManager = class {
-    scanCommitBlocks() {}
-    close() {}
-  };
-  sandbox.window.GmcSvgPreviewManager = class {
-    scanStandaloneBlocks() {}
-  };
-  sandbox.window.GmcComposerQuickButtonsManager = class {
-    constructor() { this.groupEl = makeNode("DIV"); }
-    resolveGuidedAction() { return null; }
-    mount() {}
-    pickExcuse() { return ""; }
-  };
-  sandbox.window.GmcCodeBlockManager = class {
-    getUnpurgedCount() { return 0; }
-    scan() {}
-    resetAutoSuiteQuota() {}
-  };
-  const mods = [
-    "test_panel.js", "test_actions_helper.js",
-    "test_runner_launcher.js", "test_actions.js",
-    "content_events.js", "content_runtime_handlers.js",
-    "content_bootstrap.js", "content.js"
-  ];
-  for (const mod of mods) {
-    const src = fs.readFileSync(path.join(EXTENSION_DIR, mod), "utf-8");
-    vm.runInContext(src, sandbox);
-  }
-  const hasClass = (cls) => created.some((n) => n.className === cls);
+
+  const { ContentRuntimeHandlersHelper } = runModuleInContext(
+    path.join(EXTENSION_DIR, "src/content/runtime/content_runtime_handlers.ts"),
+    sandbox
+  );
+  const minimal = ContentRuntimeHandlersHelper.createMinimalBar();
+  assert.equal(minimal.els.testsBtn.className, "gmc-tests-btn");
+
+  runModuleInContext(path.join(EXTENSION_DIR, "src/content/index.ts"), sandbox);
+
   assert.equal(sandbox.window.__gmcInitialized, true);
-  assert.equal(hasClass("gmc-tests-btn"), true);
-  assert.equal(hasClass("gmc-rerun-failed-btn"), true);
-  assert.equal(hasClass("gmc-coverage-btn"), true);
-  assert.equal(hasClass("gmc-auto-syntax-btn"), true);
-  assert.equal(hasClass("gmc-auto-test-btn"), true);
-  assert.equal(hasClass("gmc-git-btn"), true);
+  assert.ok(body.querySelector(".gmc-tests-btn"));
+  assert.ok(body.querySelector(".gmc-rerun-failed-btn"));
+  assert.ok(body.querySelector(".gmc-coverage-btn"));
+  assert.ok(body.querySelector(".gmc-auto-syntax-btn"));
+  assert.ok(body.querySelector(".gmc-auto-test-btn"));
+  assert.ok(body.querySelector(".gmc-git-btn"));
 });

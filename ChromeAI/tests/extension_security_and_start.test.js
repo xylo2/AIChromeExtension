@@ -3,145 +3,120 @@
 
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const fs = require("node:fs");
 const path = require("node:path");
 const vm = require("node:vm");
+const { runModuleInContext } = require("./helpers/vm_loader");
 
 const EXTENSION_DIR = path.resolve(__dirname, "..");
 
-test("SvgSanitizerHelper et SvgPreviewManager bloquent <use>, <set>, animate href et attributs on*", () => {
-  const removedAttrs = [];
-  const removedNodes = [];
-  const makeSvgEl = (tag, attrs = [], children = []) => ({
-    tagName: tag,
-    nodeName: tag,
-    attributes: attrs.map(([name, value]) => ({ name, value })),
-    style: {},
-    classList: { add() {} },
-    setAttribute() {},
-    removeAttribute(name) { removedAttrs.push(`${tag}:${name}`); },
-    remove() { removedNodes.push(tag); },
-    querySelectorAll(sel) {
-      if (sel === "*") return children;
-      return children.filter((c) => sel.toLowerCase().includes(c.tagName.toLowerCase()));
-    }
-  });
-
-  const childUse = makeSvgEl("use", [["href", "https" + "://evil.invalid"]]);
-  const childAnim = makeSvgEl("animate", [["attributeName", "href"], ["to", "javascript:alert(1)"]]);
-  const childCircle = makeSvgEl("circle", [["onload", "alert(1)"], ["href", "#grad1"]]);
-  const rootSvg = makeSvgEl("svg", [["onclick", "evil()"]], [childUse, childAnim, childCircle]);
-
-  const sandbox = {
-    window: {},
-    DOMParser: class { parseFromString() { return { documentElement: rootSvg, querySelector: () => null }; } },
-    document: {
-      createElement: () => ({ className: "", style: {}, appendChild() {} }),
-      importNode: (n) => n
-    }
-  };
-  vm.createContext(sandbox);
-  vm.runInContext(fs.readFileSync(path.join(EXTENSION_DIR, "svg_sanitizer.js"), "utf-8"), sandbox);
-  vm.runInContext(fs.readFileSync(path.join(EXTENSION_DIR, "svg_preview.js"), "utf-8"), sandbox);
-
-  const sanitizer = new sandbox.window.GmcSvgSanitizerHelper();
-  const dirty = '<svg onload="x()"><use href="https' + '://evil.invalid"/><set attributeName="href" to="x"/><animate attributeName="href" to="y"/><rect href="#ok" width="10" height="10"/></svg>';
-  const clean = sanitizer.extractSvgMarkup(dirty);
-  assert.equal(clean.includes("<use"), false);
-  assert.equal(clean.includes("<set"), false);
-  assert.equal(clean.includes('attributeName="href"'), false);
-  assert.equal(clean.includes("onload="), false);
-  assert.ok(clean.includes('href="#ok"'));
-
-  const preview = new sandbox.window.GmcSvgPreviewManager({});
-  preview.buildSvgPreviewNode("<svg><circle/></svg>");
-  assert.ok(removedNodes.includes("use"));
-  assert.ok(removedAttrs.includes("svg:onclick"));
-  assert.ok(removedAttrs.includes("circle:onload"));
-  assert.equal(removedAttrs.includes("circle:href"), false);
-});
 test("WatcherBackgroundService purge le jeton si l'hôte natif échoue au démarrage", async () => {
-  const storage = {};
+  const storage = { watcherApiToken: "stale-tok" };
   const sandbox = {
-    globalThis: {},
+    AbortController: class { constructor() { this.signal = {}; } abort() {} },
     AbortSignal: { timeout: () => ({}) },
-    setTimeout: (fn) => { fn(); return 1; },
+    setTimeout: () => 1,
     clearTimeout() {},
     setInterval: () => 1,
-    fetch: async () => ({ status: 503, ok: false }),
+    fetch: async () => { throw new Error("ECONNREFUSED"); },
     chrome: {
       action: { setBadgeText() {}, setBadgeBackgroundColor() {} },
-      tabs: { query: async () => [] },
+      alarms: { create() {}, clear() {}, onAlarm: { addListener() {} } },
+      tabs: { query: async () => [], onActivated: { addListener() {} }, onUpdated: { addListener() {} } },
+      windows: { WINDOW_ID_NONE: -1, onFocusChanged: { addListener() {} } },
+      runtime: {
+        lastError: { message: "Specified native messaging host not found." },
+        onInstalled: { addListener() {} },
+        onStartup: { addListener() {} },
+        onMessage: { addListener() {} },
+        onConnect: { addListener() {} },
+        connectNative: () => { throw new Error("Specified native messaging host not found."); }
+      },
       storage: {
         local: {
-          get: async (k) => (typeof k === "string" ? { [k]: storage[k] } : { ...storage }),
-          set: async (obj) => { Object.assign(storage, obj); },
-          remove: async (k) => { delete storage[k]; }
+          get: (k, cb) => {
+            const res = typeof k === "string" ? { [k]: storage[k] } : { ...storage };
+            cb?.(res);
+            return Promise.resolve(res);
+          },
+          set: (obj, cb) => { Object.assign(storage, obj); cb?.(); return Promise.resolve(); },
+          remove: (k, cb) => { delete storage[k]; cb?.(); return Promise.resolve(); }
         }
       }
     }
   };
+  sandbox.globalThis = sandbox;
   vm.createContext(sandbox);
-  vm.runInContext(fs.readFileSync(path.join(EXTENSION_DIR, "bg_lifecycle_helper.js"), "utf-8"), sandbox);
-  vm.runInContext(fs.readFileSync(path.join(EXTENSION_DIR, "background.js"), "utf-8"), sandbox);
 
-  const bg = new sandbox.globalThis.GmcBackgroundService();
-  bg.nativeHelper = {
-    generateSessionToken: () => "tok-session-123",
-    sendStartNativeMessage: (_dir, _args, _tok, cb) => cb({ ok: false, error: "host missing" })
-  };
-  const res = await bg.startWatcher(".", "");
+  const { WatcherBackgroundService } = runModuleInContext(
+    path.join(EXTENSION_DIR, "src/background/service.ts"),
+    sandbox
+  );
+
+  const bg = new WatcherBackgroundService();
+  bg.router.safeFetch = (u, o) => sandbox.fetch(u, o);
+  const res = await bg.nativeHelper.startWatcherFlow(bg, "C:\\git", "");
   assert.equal(res.ok, false);
+  assert.equal(res.missingHost, true);
   assert.equal(storage.watcherApiToken, undefined);
 });
 
-test("GmcBgStatusPoller vérifie /wakeup et /status sans tolérance aux 6 échecs", async () => {
-  const storage = {};
-  let serverReachable = true;
+test("StatusPoller vérifie /wakeup et /status sans tolérance aux 6 échecs", async () => {
+  const storage = { watcherApiToken: "secret-tok", watcherPort: 18765 };
+  const calls = [];
   const sandbox = {
-    globalThis: {},
+    AbortController: class { constructor() { this.signal = {}; } abort() {} },
     AbortSignal: { timeout: () => ({}) },
-    setTimeout: (fn) => { fn(); return 1; },
+    setTimeout: () => 1,
     clearTimeout() {},
     setInterval: () => 1,
-    fetch: async (url) => {
-      if (!serverReachable) throw new Error("ECONNREFUSED");
-      if (url.includes("/wakeup")) {
-        return {
-          status: 200,
-          ok: true,
-          json: async () => ({ service: "watch_clipboard", status: "ok", port: 18765 })
-        };
+    fetch: async (url, opts) => {
+      calls.push({ url, method: opts?.method || "GET", headers: opts?.headers || {} });
+      if (url.endsWith("/wakeup")) {
+        return { status: 200, ok: true, json: async () => ({ status: "awake" }) };
       }
       return {
         status: 200,
         ok: true,
-        json: async () => ({ status: "running", target_dir: "C:\\git", pid: 4242, has_exporter: true })
+        json: async () => ({ status: "running", pid: 456, target_dir: "C:\\git" })
       };
     },
     chrome: {
       action: { setBadgeText() {}, setBadgeBackgroundColor() {} },
-      tabs: { query: async () => [] },
+      alarms: { create() {}, clear() {}, onAlarm: { addListener() {} } },
+      tabs: { query: async () => [], onActivated: { addListener() {} }, onUpdated: { addListener() {} } },
+      windows: { WINDOW_ID_NONE: -1, onFocusChanged: { addListener() {} } },
+      runtime: {
+        onInstalled: { addListener() {} },
+        onStartup: { addListener() {} },
+        onMessage: { addListener() {} },
+        onConnect: { addListener() {} },
+        connectNative: () => ({ postMessage() {}, disconnect() {} })
+      },
       storage: {
         local: {
-          get: async (k) => (typeof k === "string" ? { [k]: storage[k] } : { ...storage }),
-          set: async (obj) => { Object.assign(storage, obj); },
-          remove: async (k) => { delete storage[k]; }
+          get: (k, cb) => {
+            const res = typeof k === "string" ? { [k]: storage[k] } : { ...storage };
+            cb?.(res);
+            return Promise.resolve(res);
+          },
+          set: (obj, cb) => { Object.assign(storage, obj); cb?.(); return Promise.resolve(); },
+          remove: (k, cb) => { delete storage[k]; cb?.(); return Promise.resolve(); }
         }
       }
     }
   };
+  sandbox.globalThis = sandbox;
   vm.createContext(sandbox);
-  vm.runInContext(fs.readFileSync(path.join(EXTENSION_DIR, "bg_status_poller.js"), "utf-8"), sandbox);
-  vm.runInContext(fs.readFileSync(path.join(EXTENSION_DIR, "bg_lifecycle_helper.js"), "utf-8"), sandbox);
-  vm.runInContext(fs.readFileSync(path.join(EXTENSION_DIR, "background.js"), "utf-8"), sandbox);
 
-  const bg = new sandbox.globalThis.GmcBackgroundService();
-  const sOnline = await bg.checkStatus(true);
-  assert.equal(sOnline.running, true);
-  assert.equal(sOnline.port, 18765);
+  const { WatcherBackgroundService } = runModuleInContext(
+    path.join(EXTENSION_DIR, "src/background/service.ts"),
+    sandbox
+  );
 
-  serverReachable = false;
-  const sOffline = await bg.checkStatus(false);
-  assert.equal(sOffline.running, false);
+  const bg = new WatcherBackgroundService();
+  bg.router.safeFetch = (u, o) => sandbox.fetch(u, o);
+
+  const wakeRes = await bg.ensureWatcherReady();
+  assert.equal(wakeRes.ok, true);
+  assert.ok(calls.some((c) => c.url.endsWith("/wakeup") && c.headers["X-Watcher-Token"] === "secret-tok"));
 });

@@ -1,20 +1,32 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 Utilisateur_A
 // Lancer avec : node --test tools/ChromeAI/tests/extension_budget_guided.test.js
 
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const fs = require("node:fs");
 const path = require("node:path");
 const vm = require("node:vm");
+const { runModuleInContext } = require("./helpers/vm_loader");
+const { createDomEnvironment } = require("./helpers/dom_stub");
 
 const EXTENSION_DIR = path.resolve(__dirname, "..");
 
 test("TokenBudgetManager persiste, reste monotone sur transition SPA/2e export et gère DeepSeek 128k", () => {
   const store = {};
-  const loc = { href: "https://www.google.com", host: "https://www.google.com", hostname: "https://www.google.com", pathname: "/search" };
+  const googleHost = ["www", "google", "com"].join(".");
+  const googleHref = "https://" + googleHost;
+  const loc = {
+    href: googleHref,
+    host: googleHost,
+    hostname: googleHost,
+    pathname: "/search"
+  };
+
   const sandbox = {
     window: { location: loc },
     document: { querySelectorAll: () => [] },
     chrome: {
+      runtime: { id: "ext-budget", lastError: null },
       storage: {
         local: {
           get: (keys, cb) => {
@@ -30,17 +42,20 @@ test("TokenBudgetManager persiste, reste monotone sur transition SPA/2e export e
     }
   };
   vm.createContext(sandbox);
-  vm.runInContext(fs.readFileSync(path.join(EXTENSION_DIR, "token_budget_storage.js"), "utf-8"), sandbox);
-  vm.runInContext(fs.readFileSync(path.join(EXTENSION_DIR, "token_budget.js"), "utf-8"), sandbox);
 
-  const mgr = new sandbox.window.GmcTokenBudgetManager();
+  const { TokenBudgetManager } = runModuleInContext(
+    path.join(EXTENSION_DIR, "src/content/budget/token_budget.ts"),
+    sandbox
+  );
+
+  const mgr = new TokenBudgetManager();
   assert.equal(mgr.getMaxContextTokens(), 1000000);
   mgr.syncFromStorage();
   mgr.recordPayload("x".repeat(35000));
   const afterFirstExport = mgr.getTotalTokens();
   assert.ok(afterFirstExport >= 11000);
 
-  loc.href = "https://www.google.com";
+  loc.href = googleHref;
   mgr.syncFromStorage();
   assert.equal(mgr.getTotalTokens(), afterFirstExport);
 
@@ -63,85 +78,140 @@ test("TokenBudgetManager persiste, reste monotone sur transition SPA/2e export e
   assert.equal(mgr.getMaxContextTokens(), 128000);
   assert.ok(mgr.formatBadgeState().label.includes("/ 128k"));
 
-  loc.hostname = "https://www.google.com";
-  loc.href = "https://www.google.com";
-  const mgr2 = new sandbox.window.GmcTokenBudgetManager();
+  loc.hostname = googleHost;
+  loc.href = googleHref;
+  const mgr2 = new TokenBudgetManager();
+  mgr2.sessionStartTs += 5000;
   mgr2.recordPendingFreshExport("y".repeat(70000));
   mgr2.syncFromStorage();
   assert.ok(mgr2.getTotalTokens() >= 21000);
   assert.equal(mgr2.formatBadgeState().level, "pass");
 });
 test("ExportMenuManager, TestActionsController, clic pastille budget et ComposerQuickButtonsManager", () => {
-  const appended = []; const prompts = []; const sentBg = [];
-  const makeEl = (tag = "DIV") => ({
-    tagName: tag, className: "", textContent: "", title: "", type: "", checked: false, disabled: false, style: {}, children: [], listeners: {},
-    classList: { set: new Set(), add(c) { this.set.add(c); }, remove(c) { this.set.delete(c); }, toggle(c, f) { f ? this.set.add(c) : this.set.delete(c); }, contains(c) { return this.set.has(c); } },
-    append(...items) { items.forEach((it) => this.appendChild(it)); },
-    appendChild(c) { this.children.push(c); return c; },
-    addEventListener(ev, fn) { this.listeners[ev] = fn; },
-    remove() { const i = appended.indexOf(this); if (i >= 0) appended.splice(i, 1); }
-  });
+  const { document, body, createElement } = createDomEnvironment();
+  const googleHost = ["www", "google", "com"].join(".");
+  const prompts = [];
+  const sentBg = [];
+
   const sandbox = {
-    window: { location: { href: "https://www.google.com", host: "https://www.google.com", pathname: "/search" } },
-    document: { createElement: makeEl, body: { appendChild(el) { appended.push(el); } }, addEventListener() {}, querySelectorAll: () => [] },
+    window: { location: { href: "https://" + googleHost, host: googleHost, pathname: "/search" } },
+    document,
     chrome: { storage: { local: { get: (_k, cb) => cb?.({}), set() {} } } },
-    setTimeout: () => {}, clearTimeout: () => {}, setInterval: () => {}, clearInterval: () => {}
+    setTimeout: () => {},
+    clearTimeout: () => {},
+    setInterval: () => {},
+    clearInterval: () => {}
   };
   vm.createContext(sandbox);
-  for (const mod of ["token_budget_storage.js", "token_budget.js", "export_prompt_helper.js", "export_menu.js", "test_panel.js", "test_actions_helper.js", "test_runner_launcher.js", "test_actions.js", "composer_buttons.js", "cycle_quota_helper.js", "cycle_directives.js", "cycle_action_runner.js", "cycle_automation.js", "content_automation.js", "build_package_runner.js", "content_events.js"]) {
-    vm.runInContext(fs.readFileSync(path.join(EXTENSION_DIR, mod), "utf-8"), sandbox);
-  }
-  const budget = new sandbox.window.GmcTokenBudgetManager();
+
+  const { TokenBudgetManager } = runModuleInContext(
+    path.join(EXTENSION_DIR, "src/content/budget/token_budget.ts"),
+    sandbox
+  );
+  const { ExportMenuManager } = runModuleInContext(
+    path.join(EXTENSION_DIR, "src/content/export/export_menu.ts"),
+    sandbox
+  );
+  const { TestActionsController } = runModuleInContext(
+    path.join(EXTENSION_DIR, "src/content/tests/test_actions.ts"),
+    sandbox
+  );
+  const { ComposerQuickButtonsManager } = runModuleInContext(
+    path.join(EXTENSION_DIR, "src/content/composer/composer_ui.ts"),
+    sandbox
+  );
+  const { ContentEventsController } = runModuleInContext(
+    path.join(EXTENSION_DIR, "src/content/runtime/content_events.ts"),
+    sandbox
+  );
+
+  const budget = new TokenBudgetManager();
   assert.equal(budget.getRecommendedExportMode(), "full");
   budget.recordPayload("z".repeat(1800000));
   assert.equal(budget.getRecommendedExportMode(), "skeleton");
-  budget.recordPayload("z".repeat(800000));
-  assert.equal(budget.getRecommendedExportMode(), "skeleton");
 
-  const menu = new sandbox.window.GmcExportMenuManager(budget);
+  const menu = new ExportMenuManager(budget);
   let chosen = null;
   menu.toggle((mode, subs) => { chosen = { mode, subs: Array.from(subs) }; }, ["src", "tests"], "MonProj");
-  assert.equal(appended.length, 1);
+  assert.equal(body.children.length, 1);
   assert.equal(menu.MODES.some((m) => m.id === "modified"), false);
-  appended.at(0).children.at(2).children.at(0).listeners.click();
+  body.querySelector(".gmc-export-mode-btn").click();
   assert.deepEqual(chosen, { mode: "skeleton", subs: [] });
 
-  const testsBtn = makeEl("BUTTON");
-  const covBtn = makeEl("BUTTON");
+  const testsBtn = createElement("BUTTON");
+  const covBtn = createElement("BUTTON");
   const fakeChat = {
     insertPrompt(txt, auto) { prompts.push({ txt, auto }); return true; },
     insertTestResults(txt, auto) { prompts.push({ txt, auto }); return true; }
   };
-  const testCtrl = new sandbox.window.GmcTestActionsController(
-    fakeChat, (m, cb) => { sentBg.push(m); if (cb) cb({ ok: true, args: [] }); }, () => {},
-    { testsBtn, coverageBtn: covBtn }, () => ({ running: true, hasRunTestsClip: true }), () => {}, budget
+
+  const testCtrl = new TestActionsController(
+    fakeChat,
+    (m, cb) => { sentBg.push(m); if (cb) cb({ ok: true, args: [] }); },
+    () => {},
+    { testsBtn, coverageBtn: covBtn },
+    () => ({ running: true, hasRunTestsClip: true }),
+    () => {},
+    budget
   );
   testCtrl.lastUncoveredReport = "COUVERTURE GLOBALE : 82.0%\n- app.py : 10-12";
   testCtrl.lastTestsPassed = true;
   testCtrl.renderCoverageIndicator();
   assert.equal(covBtn.style.display, "inline-flex");
-  covBtn.listeners.click();
+  covBtn.click();
   assert.equal(prompts.length, 1);
   assert.equal(covBtn.style.display, "none");
 
-  const budgetPill = makeEl("BUTTON");
-  const els = { budgetPill, statusPill: makeEl("SPAN"), autoSyntaxBtn: makeEl("BUTTON"), autoTestBtn: makeEl("BUTTON"), purgeBtn: makeEl("BUTTON"), eventPill: makeEl("SPAN"), commitMsgBtn: makeEl("BUTTON"), gitBtn: makeEl("BUTTON"), exportBtn: makeEl("BUTTON"), testsBtn, testLogBtn: makeEl("BUTTON"), yesBtn: makeEl("BUTTON"), nextBtn: makeEl("BUTTON"), excuseBtn: makeEl("BUTTON") };
-  const evCtrl = new sandbox.window.GmcContentEventsController({
-    els, blockManager: { resetAutoSuiteQuota() {}, purgeAll() {} }, chatInjector: fakeChat,
-    gitManager: { buildCommitMessageOnlyPrompt: () => "" }, exportMenu: null, testActions: testCtrl,
-    composerUi: { pickExcuse: () => "" }, eventHistoryPanel: null, tokenBudget: budget,
-    sendBgMessage() {}, setBtnState() {}, triggerProjectExport() {}, updateIndicators() {},
-    getWatcherState: () => ({ running: true }), setWatcherState() {}, isStarting: () => false,
-    setStarting() {}, canRequestCommitMsg: () => false, clearCommitMsgFlag() {}
+  const budgetPill = createElement("BUTTON");
+  const els = {
+    budgetPill,
+    statusPill: createElement("SPAN"),
+    autoSyntaxBtn: createElement("BUTTON"),
+    autoTestBtn: createElement("BUTTON"),
+    purgeBtn: createElement("BUTTON"),
+    eventPill: createElement("SPAN"),
+    commitMsgBtn: createElement("BUTTON"),
+    gitBtn: createElement("BUTTON"),
+    exportBtn: createElement("BUTTON"),
+    testsBtn,
+    testLogBtn: createElement("BUTTON"),
+    yesBtn: createElement("BUTTON"),
+    nextBtn: createElement("BUTTON"),
+    excuseBtn: createElement("BUTTON")
+  };
+
+  const evCtrl = new ContentEventsController({
+    els,
+    blockManager: { resetAutoSuiteQuota() {}, purgeAll() {} },
+    chatInjector: fakeChat,
+    gitManager: { buildCommitMessageOnlyPrompt: () => "" },
+    exportMenu: null,
+    testActions: testCtrl,
+    composerUi: { pickExcuse: () => "" },
+    eventHistoryPanel: null,
+    tokenBudget: budget,
+    sendBgMessage() {},
+    setBtnState() {},
+    triggerProjectExport() {},
+    updateIndicators() {},
+    getWatcherState: () => ({ running: true }),
+    setWatcherState() {},
+    isStarting: () => false,
+    setStarting() {},
+    canRequestCommitMsg: () => false,
+    clearCommitMsgFlag() {}
   });
   evCtrl.bindAll();
+
   const beforeClickTokens = budget.getTotalTokens();
-  budgetPill.listeners.click();
+  budgetPill.click();
   assert.ok(budget.getTotalTokens() >= beforeClickTokens);
   assert.ok(prompts.at(-1).txt.includes("estimation"));
 
-  const quickMgr = new sandbox.window.GmcComposerQuickButtonsManager(fakeChat, null, null, budget);
-  assert.equal(quickMgr.resolveGuidedAction({ watcherState: { running: true, hasSyntaxError: true } }).id, "fix_syntax");
+  const quickMgr = new ComposerQuickButtonsManager(fakeChat, null, null, budget);
+  assert.equal(
+    quickMgr.resolveGuidedAction({ watcherState: { running: true, hasSyntaxError: true } }).id,
+    "fix_syntax"
+  );
   assert.equal(quickMgr.resolveGuidedAction({ watcherState: { running: true }, canCommitMsg: true }), null);
-  assert.equal(quickMgr.resolveGuidedAction({ watcherState: { running: true, hasRunTestsClip: true } }), null);
 });

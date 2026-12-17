@@ -2,9 +2,9 @@
 
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const fs = require("node:fs");
 const path = require("node:path");
 const vm = require("node:vm");
+const { runModuleInContext } = require("./helpers/vm_loader");
 
 const EXTENSION_DIR = path.resolve(__dirname, "..");
 
@@ -25,7 +25,12 @@ test("Cycle ON sur Google AI Mode : stabilisation, verrou 1 Continue/tour, quota
     listeners: {},
     children: [],
     setAttribute() {},
-    classList: { set: new Set(), toggle(c, f) { f ? this.set.add(c) : this.set.delete(c); }, remove() {}, add() {} },
+    classList: {
+      set: new Set(),
+      toggle(c, f) { f ? this.set.add(c) : this.set.delete(c); },
+      remove() {},
+      add() {}
+    },
     addEventListener(ev, fn) { this.listeners[ev] = fn; },
     click() { testsClicked += 1; },
     remove() {}
@@ -35,7 +40,9 @@ test("Cycle ON sur Google AI Mode : stabilisation, verrou 1 Continue/tour, quota
     closest: () => null,
     contains: () => false,
     children: [],
-    querySelectorAll: () => (txt ? [{ textContent: txt, closest: () => null, children: [] }] : []),
+    querySelectorAll: () => (
+      txt ? [{ textContent: txt, closest: () => null, children: [] }] : []
+    ),
     get textContent() { return txt; }
   });
   const setProse = (txt) => { googleTurns = txt ? [makeGoogleTurn(txt)] : []; };
@@ -56,27 +63,48 @@ test("Cycle ON sur Google AI Mode : stabilisation, verrou 1 Continue/tour, quota
         return [];
       }
     },
-    chrome: { storage: { local: { get: (_k, cb) => cb({ gmcAutoCycle: true, gmcAutoFix: true }), set() {} } } },
+    chrome: {
+      storage: {
+        local: {
+          get: (_k, cb) => cb({ gmcAutoCycle: true, gmcAutoFix: true }),
+          set() {}
+        }
+      }
+    },
     setTimeout(fn) { timers.push(fn); return timers.length; },
     clearTimeout() {}
   };
   vm.createContext(sandbox);
-  for (const mod of ["cycle_quota_helper.js", "cycle_directives.js", "cycle_action_runner.js", "cycle_automation.js", "content_automation.js"]) {
-    vm.runInContext(fs.readFileSync(path.join(EXTENSION_DIR, mod), "utf-8"), sandbox);
-  }
-  let state = { running: true, hasRunTestsClip: true, hasSyntaxError: false, lastEvent: "[OK] init.py", recentEvents: ["[OK] init.py"] };
+
+  const { ContentAutomationHelper } = runModuleInContext(
+    path.join(EXTENSION_DIR, "src/content/automation/content_automation.ts"),
+    sandbox
+  );
+
+  let state = {
+    running: true,
+    hasRunTestsClip: true,
+    hasSyntaxError: false,
+    lastEvent: "[OK] init.py",
+    recentEvents: ["[OK] init.py"]
+  };
   const els = { autoSyntaxBtn: makeBtn(), autoTestBtn: makeBtn(), testsBtn: makeBtn() };
-  const helper = new sandbox.window.GmcContentAutomationHelper({
+  const helper = new ContentAutomationHelper({
     els,
     tokenBudget: { getUsageRatio: () => 0.1, recordPayload() {} },
     blockManager: {
       resetAutoSuiteQuota() {},
-      copyAndPurgeAll() { copyAllCalls += 1; return new Promise((res) => { resolveCopyPromise = res; }); },
+      copyAndPurgeAll() {
+        copyAllCalls += 1;
+        return new Promise((res) => { resolveCopyPromise = res; });
+      },
       getUnpurgedBlocks: () => unpurgedList,
       getUnpurgedCount: () => unpurgedList.length,
       isSpilledItem: (b) => Boolean(b.hasSpill)
     },
-    chatInjector: { insertPrompt: (txt, auto) => { prompts.push({ txt, auto }); return true; } },
+    chatInjector: {
+      insertPrompt: (txt, auto) => { prompts.push({ txt, auto }); return true; }
+    },
     testActions: { panel: { isRunning: false } },
     sendBgMessage() {},
     updateIndicators() {},
@@ -87,7 +115,11 @@ test("Cycle ON sur Google AI Mode : stabilisation, verrou 1 Continue/tour, quota
   helper.notifyManualBlockCopy();
 
   streamingActive = true;
-  unpurgedList = [{ headerName: "watcher.py | 4/4", el: { textContent: "=== FILE_PART: watcher.py | 4/4 ===\nx = 1" }, hasSpill: false }];
+  unpurgedList = [{
+    headerName: "watcher.py | 4/4",
+    el: { textContent: "=== FILE_PART: watcher.py | 4/4 ===\nx = 1" },
+    hasSpill: false
+  }];
   helper.processScannedBlocks(helper.ctx.blockManager);
   timers.at(-1)();
   assert.equal(copyAllCalls, 0);
@@ -131,62 +163,107 @@ test("Cycle ON : quota horaire HH:MM (+15s), bannière pause, 2e Continue court 
   const timers = [];
   const delays = [];
   const appended = [];
+
   const makeEl = () => ({
-    textContent: "", disabled: false, style: {}, listeners: {}, children: [],
+    textContent: "",
+    disabled: false,
+    style: {},
+    listeners: {},
+    children: [],
     append(...items) { this.children.push(...items); },
     setAttribute() {},
     classList: { toggle() {}, remove() {}, add() {} },
     addEventListener(ev, fn) { this.listeners[ev] = fn; },
+    click() {},
     remove() {}
   });
+
   let prose = "";
   const makeTurn = (txt) => ({
-    closest: () => null, contains: () => false, children: [],
-    querySelectorAll: () => (txt ? [{ textContent: txt, closest: () => null, children: [] }] : []),
+    closest: () => null,
+    contains: () => false,
+    children: [],
+    querySelectorAll: () => (
+      txt ? [{ textContent: txt, closest: () => null, children: [] }] : []
+    ),
     get textContent() { return txt; }
   });
+
   const sandbox = {
-    window: {}, require, __dirname: EXTENSION_DIR,
+    window: {},
+    require,
+    __dirname: EXTENSION_DIR,
     document: {
-      addEventListener() {}, createElement: makeEl,
+      addEventListener() {},
+      createElement: makeEl,
       body: { appendChild(el) { appended.push(el); } },
       querySelector: () => null,
-      querySelectorAll: (sel) => (sel.includes(".ds-markdown") && prose ? [makeTurn(prose)] : [])
+      querySelectorAll: (sel) => ((sel.includes(".mZJni") || sel.includes(".ds-markdown")) && prose ? [makeTurn(prose)] : [])
     },
-    chrome: { storage: { local: { get: (_k, cb) => cb({ gmcAutoCycle: true }), set() {} } } },
-    setTimeout(fn, ms) { timers.push(fn); delays.push(ms); return timers.length; },
+    chrome: {
+      storage: { local: { get: (_k, cb) => cb({ gmcAutoCycle: true }), set() {} } }
+    },
+    setTimeout(fn, ms) { timers.push({ fn, ms }); delays.push(ms); return timers.length; },
     clearTimeout() {},
     setInterval() { return 1; },
     clearInterval() {}
   };
   vm.createContext(sandbox);
-  for (const mod of ["suite_banner.js", "cycle_quota_helper.js", "cycle_directives.js", "cycle_action_runner.js", "cycle_automation.js", "content_automation.js"]) {
-    vm.runInContext(fs.readFileSync(path.join(EXTENSION_DIR, mod), "utf-8"), sandbox);
-  }
-  const chatInjector = { insertPrompt: (txt, auto) => { prompts.push({ txt, auto }); return true; }, findChatInputElement: () => null };
-  const suiteHelper = new sandbox.window.GmcSuiteBannerHelper(chatInjector, () => true);
-  let state = { running: true, hasRunTestsClip: true, hasSyntaxError: false, lastEvent: "[OK] a.py", recentEvents: ["[OK] a.py"] };
+
+  const { SuiteBannerHelper } = runModuleInContext(
+    path.join(EXTENSION_DIR, "src/content/blocks/suite_banner.ts"),
+    sandbox
+  );
+  const { ContentAutomationHelper } = runModuleInContext(
+    path.join(EXTENSION_DIR, "src/content/automation/content_automation.ts"),
+    sandbox
+  );
+
+  const chatInjector = {
+    insertPrompt: (txt, auto) => { prompts.push({ txt, auto }); return true; },
+    findChatInputElement: () => null
+  };
+  const suiteHelper = new SuiteBannerHelper(chatInjector, () => true);
+
+  let state = {
+    running: true,
+    hasRunTestsClip: true,
+    hasSyntaxError: false,
+    lastEvent: "[OK] a.py",
+    recentEvents: ["[OK] a.py"]
+  };
   const els = { autoSyntaxBtn: makeEl(), autoTestBtn: makeEl(), testsBtn: makeEl() };
-  const helper = new sandbox.window.GmcContentAutomationHelper({
+  const helper = new ContentAutomationHelper({
     els,
     tokenBudget: { getUsageRatio: () => 0.1, recordPayload() {} },
-    blockManager: { resetAutoSuiteQuota() {}, suiteHelper, getUnpurgedBlocks: () => [], getUnpurgedCount: () => 0 },
+    blockManager: {
+      resetAutoSuiteQuota() {},
+      suiteHelper,
+      getUnpurgedBlocks: () => [],
+      getUnpurgedCount: () => 0
+    },
     chatInjector,
     testActions: { panel: { isRunning: false } },
-    sendBgMessage() {}, updateIndicators() {}, getWatcherState: () => state
+    sendBgMessage() {},
+    updateIndicators() {},
+    getWatcherState: () => state
   });
+
   helper.autoCycleEnabled = true;
   helper.notifyManualBlockCopy();
 
   prose = "Limite horaire atteinte. Veuillez réessayer à 23:55.";
   state = { ...state, lastEvent: "[OK] a2.py", recentEvents: ["[OK] a2.py"] };
   helper.evaluateState(state);
+
   assert.ok(helper.cycle.quotaPausedUntil > Date.now());
   assert.equal(els.autoTestBtn.textContent, "⏸️ Cycle (Quota)");
   assert.equal(appended.length, 1);
   assert.ok(appended[0].children[0].textContent.includes("23:55"));
 
-  timers.at(-1)();
+  const quotaTimer = timers.find((t) => t.ms >= 15000);
+  assert.ok(quotaTimer);
+  quotaTimer.fn();
   assert.equal(helper.cycle.quotaPausedUntil, 0);
   assert.ok(prompts.at(-1).txt.startsWith("Continue (et pour tes livraisons suivantes"));
 
@@ -194,7 +271,8 @@ test("Cycle ON : quota horaire HH:MM (+15s), bannière pause, 2e Continue court 
   state = { ...state, lastEvent: "[OK] b.py", recentEvents: ["[OK] b.py"] };
   helper.evaluateState(state);
   assert.equal(delays.at(-1) <= 2000, true);
-  timers.at(-1)();
+
+  timers.at(-1).fn();
   assert.equal(prompts.at(-1).txt, "Continue");
 
   helper.cycle.onAutoTestRunResult(true);

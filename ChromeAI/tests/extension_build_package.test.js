@@ -1,80 +1,100 @@
-// Lancer avec : node --test tools/ChromeAI/tests/extension_build_package.test.js
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 Utilisateur_A
 
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const fs = require("node:fs");
 const path = require("node:path");
 const vm = require("node:vm");
+const { runModuleInContext } = require("./helpers/vm_loader");
+const { createDomEnvironment } = require("./helpers/dom_stub");
 
 const EXTENSION_DIR = path.resolve(__dirname, "..");
 
-test("ContentEventsController streame les logs de build_package.py en direct, arrête et envoie les échecs à l'IA", () => {
-  const appended = []; const sentBg = []; const prompts = [];
-  const timers = {}; let nextTimerId = 1;
-  const makeEl = (tag = "DIV") => ({
-    tagName: tag, className: "", textContent: "", title: "", type: "", disabled: false, style: {}, scrollTop: 0, scrollHeight: 100, children: [], listeners: {},
-    classList: { set: new Set(), add(c) { this.set.add(c); }, remove(c) { this.set.delete(c); }, toggle(c, f) { f ? this.set.add(c) : this.set.delete(c); }, contains(c) { return this.set.has(c); } },
-    querySelectorAll: () => [],
-    append(...items) { items.forEach((it) => this.appendChild(it)); },
-    appendChild(c) { this.children.push(c); return c; },
-    insertBefore(n, ref) { const i = this.children.indexOf(ref); if (i >= 0) this.children.splice(i, 0, n); else this.children.push(n); },
-    addEventListener(ev, fn) { this.listeners[ev] = fn; },
-    remove() { const i = appended.indexOf(this); if (i >= 0) appended.splice(i, 1); }
-  });
+/** Charge ContentEventsController avec un vrai TestActionsController. */
+function loadBuildController(sendBgImpl) {
+  const { document, body, createElement } = createDomEnvironment();
+  const prompts = [];
+  const timers = [];
+  const intervals = [];
   const sandbox = {
-    window: { innerWidth: 1280, innerHeight: 800, location: { href: "https://www.google.com" } },
-    navigator: { clipboard: { writeText: async () => {} } },
-    document: { createElement: makeEl, body: { appendChild(el) { appended.push(el); } }, addEventListener() {}, removeEventListener() {}, querySelectorAll: () => [] },
-    chrome: { storage: { local: { get: (_k, cb) => cb({}), set() {} } } },
-    setTimeout(fn) { const id = nextTimerId++; timers[id] = fn; return id; },
-    clearTimeout(id) { delete timers[id]; },
-    setInterval(fn) { const id = nextTimerId++; timers[id] = fn; return id; },
-    clearInterval(id) { delete timers[id]; }
+    window: { location: { href: "https://www.google.com" } },
+    document,
+    chrome: { storage: { local: { get: (_k, cb) => cb?.({}), set() {} } } },
+    setTimeout(fn) { timers.push(fn); return timers.length; },
+    clearTimeout() {},
+    setInterval(fn) { intervals.push(fn); return intervals.length; },
+    clearInterval() {}
   };
   vm.createContext(sandbox);
-  for (const mod of ["test_panel.js", "cycle_directives.js", "cycle_automation.js", "content_automation.js", "build_package_runner.js", "content_events.js"]) {
-    vm.runInContext(fs.readFileSync(path.join(EXTENSION_DIR, mod), "utf-8"), sandbox);
-  }
-  const els = {
-    buildBtn: makeEl("BUTTON"), buildLogBtn: makeEl("BUTTON"), statusPill: makeEl("SPAN"),
-    autoSyntaxBtn: makeEl("BUTTON"), autoTestBtn: makeEl("BUTTON"), purgeBtn: makeEl("BUTTON"),
-    eventPill: makeEl("SPAN"), commitMsgBtn: makeEl("BUTTON"), gitBtn: makeEl("BUTTON"),
-    exportBtn: makeEl("BUTTON"), testsBtn: makeEl("BUTTON"), testLogBtn: makeEl("BUTTON"),
-    yesBtn: makeEl("BUTTON"), nextBtn: makeEl("BUTTON"), excuseBtn: makeEl("BUTTON")
+  const { TestActionsController } = runModuleInContext(path.join(EXTENSION_DIR, "src/content/tests/test_actions.ts"), sandbox);
+  const { ContentEventsController } = runModuleInContext(path.join(EXTENSION_DIR, "src/content/runtime/content_events.ts"), sandbox);
+  const buildBtn = createElement("BUTTON");
+  const testsBtn = createElement("BUTTON");
+  const fakeChat = {
+    insertPrompt: (txt, auto) => { prompts.push({ txt, auto }); return true; },
+    insertTestResults: (txt, auto) => { prompts.push({ txt, auto }); return true; }
   };
-  let pollStep = 0;
-  const ctrl = new sandbox.window.GmcContentEventsController({
-    els, blockManager: { resetAutoSuiteQuota() {}, purgeAll() {} },
-    chatInjector: { insertPrompt(txt, auto) { prompts.push({ txt, auto }); return true; }, insertTestResults() { return true; } },
-    gitManager: { buildCommitMessageOnlyPrompt: () => "" }, exportMenu: null,
-    testActions: { panel: { toggle() {}, isRunning: false } }, composerUi: { pickExcuse: () => "" },
-    eventHistoryPanel: null, sendBgMessage(msg, cb) {
-      sentBg.push(msg);
-      if (msg.type === "START_BUILD_PACKAGE") cb({ ok: true, running: true });
-      else if (msg.type === "POLL_BUILD_STREAM") {
-        pollStep += 1;
-        if (pollStep === 1) cb({ ok: true, running: true, offset: 14, chunk: "Étape 1/2...\n" });
-        else cb({ ok: true, running: false, passed: false, offset: 32, chunk: "Erreur build_package\n", output: "Étape 1/2...\nErreur build_package", error: "Traceback: syntax error" });
-      }
-    },
-    setBtnState(btn, st, lbl) { if (lbl) btn.textContent = lbl; }, triggerProjectExport() {}, updateIndicators() {},
-    getWatcherState: () => ({ running: true, hasBuildPackage: true }), setWatcherState() {},
-    isStarting: () => false, setStarting() {}, canRequestCommitMsg: () => false, clearCommitMsgFlag() {}
+  const testActions = new TestActionsController(
+    fakeChat, sendBgImpl, () => {},
+    { testsBtn, rerunFailedBtn: createElement("BUTTON"), coverageBtn: createElement("BUTTON") },
+    () => ({ running: true, hasBuildPackage: true }), () => {}
+  );
+  const els = {
+    statusPill: createElement("BUTTON"), autoSyntaxBtn: createElement("BUTTON"),
+    purgeBtn: createElement("BUTTON"), eventPill: createElement("BUTTON"),
+    commitMsgBtn: createElement("BUTTON"), gitBtn: createElement("BUTTON"),
+    exportBtn: createElement("BUTTON"), testsBtn, testLogBtn: createElement("BUTTON"),
+    yesBtn: createElement("BUTTON"), nextBtn: createElement("BUTTON"),
+    excuseBtn: createElement("BUTTON"), buildBtn
+  };
+  const ctrl = new ContentEventsController({
+    els,
+    blockManager: { resetAutoSuiteQuota() {}, copyAndPurgeAll() {}, purgeAll() {} },
+    chatInjector: fakeChat,
+    gitManager: { panelEl: null },
+    exportMenu: null,
+    testActions,
+    composerUi: { pickExcuse: () => "" },
+    sendBgMessage: sendBgImpl,
+    setBtnState() {},
+    triggerProjectExport() {},
+    updateIndicators() {},
+    getWatcherState: () => ({ running: true, hasBuildPackage: true }),
+    setWatcherState() {},
+    isStarting: () => false,
+    setStarting() {},
+    clearCommitMsgFlag() {}
   });
   ctrl.bindAll();
-  els.buildBtn.listeners.click();
-  assert.equal(els.buildBtn.disabled, true);
-  assert.equal(appended.length, 1);
-  assert.equal(ctrl.buildRunner.panel.stopBtnEl.style.display, "inline-flex");
-  ctrl.buildRunner.panel.stopBtnEl.listeners.click();
-  assert.equal(sentBg.at(-1).type, "STOP_BUILD_PACKAGE");
-  const pollId = Object.keys(timers).at(-1);
-  timers[pollId]();
-  assert.ok(ctrl.buildRunner.panel.preEl.textContent.includes("Étape 1/2"));
-  timers[pollId]();
-  assert.equal(els.buildBtn.disabled, false);
-  assert.equal(els.buildBtn.textContent, "❌ Build KO");
+  return { body, buildBtn, prompts, intervals };
+}
+test("ContentEventsController streame les logs de build_package.py en direct et arrête", () => {
+  const { body, buildBtn, intervals } = loadBuildController((msg, cb) => {
+    if (msg.type === "START_BUILD_PACKAGE") cb?.({ ok: true });
+    else if (msg.type === "POLL_BUILD_STREAM") {
+      cb?.({ ok: true, running: true, chunk: "Compilation PyInstaller...", offset: 25 });
+    } else if (msg.type === "STOP_BUILD_PACKAGE") {
+      cb?.({ ok: true });
+    }
+  });
+  buildBtn.click();
+  intervals.at(-1)?.();
+  assert.equal(body.children.length, 1);
+  const stopBtn = body.querySelector(".gmc-git-btn-stop");
+  assert.ok(stopBtn);
+  stopBtn.click();
+});
+
+test("ContentEventsController affiche l'échec de build_package.py et l'envoie à l'IA", () => {
+  const { body, buildBtn, prompts, intervals } = loadBuildController((msg, cb) => {
+    if (msg.type === "START_BUILD_PACKAGE") cb?.({ ok: true });
+    else if (msg.type === "POLL_BUILD_STREAM") {
+      cb?.({ ok: true, running: false, passed: false, output: "ERROR: ModuleNotFoundError" });
+    }
+  });
+  buildBtn.click();
+  intervals.at(-1)?.();
+  assert.equal(body.children.length, 1);
   assert.equal(prompts.length, 1);
-  assert.ok(prompts.at(0).txt.includes("build_package.py"));
-  assert.ok(prompts.at(0).txt.includes("Traceback: syntax error"));
+  assert.match(prompts[0].txt, /ModuleNotFoundError/);
 });

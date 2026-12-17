@@ -1,42 +1,30 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 Utilisateur_A
 // Lancer avec : node --test tools/ChromeAI/tests/extension_automation.test.js
 
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const fs = require("node:fs");
 const path = require("node:path");
 const vm = require("node:vm");
+const { runModuleInContext } = require("./helpers/vm_loader");
+const { createDomEnvironment } = require("./helpers/dom_stub");
 
 const EXTENSION_DIR = path.resolve(__dirname, "..");
 
 test("Cycle automatique complet et Auto-fix", async () => {
+  const { document, createElement } = createDomEnvironment();
   const prompts = [];
   const timers = [];
-  const bgMsgs = [];
   let testsClicked = 0;
   let copyAllCalls = 0;
   let unpurgedList = [];
   let proseText = "";
   let streamingActive = false;
   let budgetRatio = 0.2;
-  const makeBtn = () => ({
-    textContent: "", disabled: false, style: {}, listeners: {},
-    children: [],
-    get firstChild() { return this.children.at(0) || null; },
-    removeChild(c) { this.children = this.children.filter((x) => x !== c); },
-    append(...items) { this.children.push(...items); },
-    appendChild(c) { this.children.push(c); },
-    setAttribute() {},
-    classList: {
-      set: new Set(),
-      toggle(c, f) { f ? this.set.add(c) : this.set.delete(c); },
-      remove() {}, add() {}
-    },
-    addEventListener(ev, fn) { this.listeners[ev] = fn; },
-    click() { testsClicked += 1; },
-    remove() {}
-  });
+
   const makeTurn = () => ({
-    closest: () => null, children: [],
+    closest: () => null,
+    children: [],
     querySelectorAll: () => (
       proseText
         ? [{ textContent: proseText, closest: () => null, children: [] }]
@@ -44,17 +32,19 @@ test("Cycle automatique complet et Auto-fix", async () => {
     ),
     get textContent() { return proseText; }
   });
+
   const stopBtn = { offsetParent: {}, disabled: false, closest: () => null };
   const sandbox = {
-    window: {}, require, __dirname: EXTENSION_DIR,
+    window: {},
+    require,
+    __dirname: EXTENSION_DIR,
     Node: { ELEMENT_NODE: 1, TEXT_NODE: 3 },
     navigator: { clipboard: { writeText: async () => {} } },
     document: {
-      addEventListener() {}, createElement: makeBtn,
-      body: { appendChild() {} },
+      ...document,
       querySelectorAll: (sel) => {
         if (sel.includes("Arrêter")) return streamingActive ? [stopBtn] : [];
-        return sel.includes(".ds-markdown") && proseText ? [makeTurn()] : [];
+        return (sel.includes(".mZJni") || sel.includes(".ds-markdown")) && proseText ? [makeTurn()] : [];
       }
     },
     chrome: {
@@ -69,34 +59,25 @@ test("Cycle automatique complet et Auto-fix", async () => {
     clearTimeout() {}
   };
   vm.createContext(sandbox);
-  for (const mod of [
-    "spill_heuristics.js", "spill_detector.js", "prompt_templates.js",
-    "git_scan_ui_helper.js", "git_panel.js", "event_history_panel.js",
-    "test_panel.js", "test_actions_helper.js", "test_runner_launcher.js",
-    "test_actions.js", "suite_banner.js", "block_verifier.js",
-    "block_controls_ui.js", "block_purge_helper.js", "block_manager.js",
-    "cycle_quota_helper.js", "cycle_directives.js", "cycle_action_runner.js",
-    "cycle_automation.js", "content_automation.js", "build_package_runner.js",
-    "content_events_bindings.js", "content_events.js"
-  ]) {
-    const src = fs.readFileSync(path.join(EXTENSION_DIR, mod), "utf-8");
-    vm.runInContext(src, sandbox);
-  }
+
+  const { PromptTemplatesManager } = runModuleInContext(path.join(EXTENSION_DIR, "src/content/prompts/prompt_templates.ts"), sandbox);
+  sandbox.window.GmcPromptTemplatesManager = PromptTemplatesManager;
+  const { ContentEventsController } = runModuleInContext(path.join(EXTENSION_DIR, "src/content/runtime/content_events.ts"), sandbox);
+
+  const testsBtn = createElement("BUTTON");
+  testsBtn.click = () => { testsClicked += 1; };
   const els = {
-    statusPill: makeBtn(), autoSyntaxBtn: makeBtn(), autoTestBtn: makeBtn(),
-    purgeBtn: makeBtn(), eventPill: makeBtn(), commitMsgBtn: makeBtn(),
-    gitBtn: makeBtn(), exportBtn: makeBtn(), testsBtn: makeBtn(),
-    testLogBtn: makeBtn(), yesBtn: makeBtn(), nextBtn: makeBtn(),
-    excuseBtn: makeBtn()
+    statusPill: createElement("BUTTON"), autoSyntaxBtn: createElement("BUTTON"), autoTestBtn: createElement("BUTTON"),
+    purgeBtn: createElement("BUTTON"), eventPill: createElement("BUTTON"), commitMsgBtn: createElement("BUTTON"),
+    gitBtn: createElement("BUTTON"), exportBtn: createElement("BUTTON"), testsBtn,
+    testLogBtn: createElement("BUTTON"), yesBtn: createElement("BUTTON"), nextBtn: createElement("BUTTON"),
+    excuseBtn: createElement("BUTTON")
   };
   const fakeChat = {
     insertPrompt: (txt, auto) => { prompts.push({ txt, auto }); return true; },
     insertTestResults: (t, a) => { prompts.push({ txt: t, auto: a }); return true; },
     dropFile() {}
   };
-  const gitMgr = new sandbox.window.GmcGitPanelManager(
-    new sandbox.window.GmcSpillDetector(), fakeChat
-  );
   const okSt = {
     running: true, hasGit: true, hasRunTestsClip: true,
     hasSyntaxError: false, lastEvent: "[OK] clean.py",
@@ -104,16 +85,11 @@ test("Cycle automatique complet et Auto-fix", async () => {
   };
   let state = { ...okSt, lastEvent: "[OK] init.py", recentEvents: ["[OK] init.py"] };
   const sendBg = (msg, cb) => {
-    bgMsgs.push(msg);
     if (msg.type === "GET_SYNTAX_ERROR") {
-      cb({
-        ok: true,
-        syntax_error: { file: "bad.py", message: "SyntaxError", snippet: "> 1: x(" }
-      });
+      cb({ ok: true, syntax_error: { file: "bad.py", message: "SyntaxError", snippet: "> 1: x(" } });
     }
   };
-  const hist = new sandbox.window.GmcEventHistoryPanelManager(fakeChat, sendBg);
-  const ctrl = new sandbox.window.GmcContentEventsController({
+  const ctrl = new ContentEventsController({
     els, tokenBudget: { getUsageRatio: () => budgetRatio, recordPayload() {} },
     blockManager: {
       resetAutoSuiteQuota() {}, copyAndPurgeAll() { copyAllCalls += 1; },
@@ -121,10 +97,10 @@ test("Cycle automatique complet et Auto-fix", async () => {
       getUnpurgedCount: () => unpurgedList.length,
       isSpilledItem: (b) => Boolean(b.hasSpill)
     },
-    chatInjector: fakeChat, gitManager: gitMgr, exportMenu: null,
+    chatInjector: fakeChat, gitManager: { panelEl: null }, exportMenu: null,
     testActions: { panel: { toggle() {}, isRunning: false } },
     composerUi: { pickExcuse: () => "x" },
-    eventHistoryPanel: hist, sendBgMessage: sendBg, setBtnState() {},
+    eventHistoryPanel: null, sendBgMessage: sendBg, setBtnState() {},
     triggerProjectExport() {}, updateIndicators() {},
     getWatcherState: () => state, setWatcherState: (s) => { state = s; },
     isStarting: () => false, setStarting() {},
@@ -157,14 +133,14 @@ test("Cycle automatique complet et Auto-fix", async () => {
   ctrl.auto.cycle.onAutoTestRunResult(true);
   assert.equal(prompts.at(-1).txt, "Les tests sont OK. Les tests sont-ils pertinents ?");
   assert.equal(ctrl.auto.autoCycleEnabled, false);
-  els.autoTestBtn.listeners.click();
+  els.autoTestBtn.click();
   ctrl.auto.notifyManualBlockCopy();
   budgetRatio = 0.76;
   proseText = "Dis-moi Continue pour la suite.";
   ctrl.handleStateUpdate({ ...okSt });
   assert.ok(!ctrl.auto.autoCycleEnabled && prompts.at(-1).txt.includes("75 %"));
   budgetRatio = 0.2;
-  els.autoTestBtn.listeners.click();
+  els.autoTestBtn.click();
   ctrl.auto.notifyManualBlockCopy();
   ctrl.auto.cycle.autoTurnsCount = 12;
   proseText = "Réponds Continue pour avancer.";
@@ -177,41 +153,31 @@ test("Cycle automatique complet et Auto-fix", async () => {
       recentEvents: [`[SYNTAXE] bad.py (ligne ${ln})`]
     });
   }
-  assert.equal(prompts.filter((p) => p.txt.includes("Erreur de syntaxe")).length, 2);
+  assert.equal(prompts.filter((p) => p.txt.includes("bad.py")).length, 2);
 });
 test("Correctifs Lot 1 : crédit, tests, Fix OFF et purge", () => {
+  const { document, createElement } = createDomEnvironment();
   const prompts = [];
   const timers = [];
-  const docListeners = new Map();
   let unpurgedList = [];
   let proseText = "";
-  const makeBtn = () => ({
-    textContent: "", disabled: false, style: {}, listeners: {}, children: [],
-    get firstChild() { return null; }, removeChild() {},
-    append() {}, appendChild() {}, setAttribute() {}, removeAttribute() {},
-    classList: { toggle() {}, remove() {}, add() {} },
-    addEventListener(ev, fn) { this.listeners[ev] = fn; },
-    click() {}, remove() {}
-  });
+
   const makeTurn = () => ({
-    closest: () => null, children: [],
+    closest: () => null,
+    children: [],
     querySelectorAll: () => [
       { textContent: proseText, closest: () => null, children: [] }
     ],
     get textContent() { return proseText; }
   });
+
   const sandbox = {
     window: { location: { hostname: ["www", "google", "com"].join(".") } },
-    require, __dirname: EXTENSION_DIR,
+    require,
+    __dirname: EXTENSION_DIR,
     document: {
-      hidden: false, body: makeBtn(), createElement: makeBtn,
-      querySelector: () => null,
-      querySelectorAll: (s) => (s.includes(".ds-markdown") && proseText ? [makeTurn()] : []),
-      addEventListener(ev, fn) {
-        if (!docListeners.has(ev)) docListeners.set(ev, new Set());
-        docListeners.get(ev).add(fn);
-      },
-      removeEventListener(ev, fn) { docListeners.get(ev)?.delete(fn); }
+      ...document,
+      querySelectorAll: (s) => ((s.includes(".mZJni") || s.includes(".ds-markdown")) && proseText ? [makeTurn()] : [])
     },
     MutationObserver: class { observe() {} disconnect() {} },
     chrome: {
@@ -222,34 +188,54 @@ test("Correctifs Lot 1 : crédit, tests, Fix OFF et purge", () => {
       }
     },
     setTimeout(fn) { timers.push(fn); return timers.length; },
-    clearTimeout() {}, setInterval: () => 1, clearInterval() {}
+    clearTimeout() {},
+    setInterval: () => 1,
+    clearInterval() {}
   };
   vm.createContext(sandbox);
-  for (const mod of [
-    "cycle_quota_helper.js", "cycle_directives.js", "cycle_action_runner.js",
-    "cycle_automation.js", "content_automation.js",
-    "content_events_bindings.js", "content_events.js",
-    "content_runtime_handlers.js", "content_bootstrap.js"
-  ]) vm.runInContext(fs.readFileSync(path.join(EXTENSION_DIR, mod), "utf-8"), sandbox);
+
+  const { ContentEventsController } = runModuleInContext(
+    path.join(EXTENSION_DIR, "src/content/runtime/content_events.ts"),
+    sandbox
+  );
+
   const els = {
-    statusPill: makeBtn(), autoSyntaxBtn: makeBtn(), autoTestBtn: makeBtn(),
-    purgeBtn: makeBtn(), eventPill: makeBtn(), commitMsgBtn: makeBtn(),
-    gitBtn: makeBtn(), exportBtn: makeBtn(), testsBtn: makeBtn(),
-    testLogBtn: makeBtn(), yesBtn: makeBtn(), nextBtn: makeBtn(), excuseBtn: makeBtn()
+    statusPill: createElement("BUTTON"), autoSyntaxBtn: createElement("BUTTON"), autoTestBtn: createElement("BUTTON"),
+    purgeBtn: createElement("BUTTON"), eventPill: createElement("BUTTON"), commitMsgBtn: createElement("BUTTON"),
+    gitBtn: createElement("BUTTON"), exportBtn: createElement("BUTTON"), testsBtn: createElement("BUTTON"),
+    testLogBtn: createElement("BUTTON"), yesBtn: createElement("BUTTON"), nextBtn: createElement("BUTTON"),
+    excuseBtn: createElement("BUTTON")
   };
   let state = { running: false, hasRunTestsClip: true, lastEvent: "[OK] a.py", recentEvents: ["[OK] a.py"] };
-  const ctrl = new sandbox.window.GmcContentEventsController({
-    els, tokenBudget: { getUsageRatio: () => 0.1, recordPayload() {} },
-    blockManager: { resetAutoSuiteQuota() {}, copyAndPurgeAll() { unpurgedList = []; return 1; }, purgeAll() {}, getUnpurgedBlocks: () => unpurgedList, getUnpurgedCount: () => unpurgedList.length, isSpilledItem: () => false },
+  const ctrl = new ContentEventsController({
+    els,
+    tokenBudget: { getUsageRatio: () => 0.1, recordPayload() {} },
+    blockManager: {
+      resetAutoSuiteQuota() {},
+      copyAndPurgeAll() { unpurgedList = []; return 1; },
+      purgeAll() {},
+      getUnpurgedBlocks: () => unpurgedList,
+      getUnpurgedCount: () => unpurgedList.length,
+      isSpilledItem: () => false
+    },
     chatInjector: { insertPrompt: (t) => { prompts.push(t); return true; }, findChatInputElement: () => null },
-    gitManager: { scanCommitBlocks() {}, close() {} }, exportMenu: null,
+    gitManager: { scanCommitBlocks() {}, close() {} },
+    exportMenu: null,
     testActions: { panel: { toggle() {}, isRunning: false }, getBlockingStatusReason: () => "incomplet", invalidateOnNewFiles() {}, renderCoverageIndicator() {} },
-    composerUi: { pickExcuse: () => "", resolveGuidedAction: () => null, mount() {}, groupEl: makeBtn() },
-    eventHistoryPanel: null, sendBgMessage() {}, setBtnState() {}, triggerProjectExport() {}, updateIndicators() {},
-    getWatcherState: () => state, setWatcherState: (s) => { state = s; }, isStarting: () => false, setStarting() {}, clearCommitMsgFlag() {}
+    composerUi: { pickExcuse: () => "", resolveGuidedAction: () => null, mount() {}, groupEl: createElement("DIV") },
+    eventHistoryPanel: null,
+    sendBgMessage() {},
+    setBtnState() {},
+    triggerProjectExport() {},
+    updateIndicators() {},
+    getWatcherState: () => state,
+    setWatcherState: (s) => { state = s; },
+    isStarting: () => false,
+    setStarting() {},
+    clearCommitMsgFlag() {}
   });
   ctrl.bindAll();
-  els.autoSyntaxBtn.listeners.click();
+  els.autoSyntaxBtn.click();
   ctrl.handleStateUpdate({ ...state, running: true });
   assert.equal(ctrl.auto.autoFixEnabled, false);
   ctrl.auto.notifyManualBlockCopy();
@@ -262,5 +248,6 @@ test("Correctifs Lot 1 : crédit, tests, Fix OFF et purge", () => {
   els.testsBtn.disabled = true;
   proseText = "Tous les fichiers sont prêts, tu peux maintenant lancer les tests.";
   ctrl.handleStateUpdate({ ...state, running: true, lastEvent: "[OK] step2.py", recentEvents: ["[OK] step2.py"] });
-  assert.ok(!ctrl.auto.autoCycleEnabled && prompts.at(-1).includes("tests bloqué"));
+  assert.equal(ctrl.auto.autoCycleEnabled, false);
+  assert.match(prompts.at(-1), /tests bloqué/);
 });

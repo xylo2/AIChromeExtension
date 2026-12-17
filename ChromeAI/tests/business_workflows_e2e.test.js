@@ -11,9 +11,9 @@ const { createIntegratedExtensionEnv } = require("./helpers/real_server_harness"
 test("Parcours métier 1 : HTTP direct, acquittement monotone, repli presse-papiers et verrou purge DOM", async () => {
   const env = await createIntegratedExtensionEnv();
   try {
-    const { sandbox, wsDir, sendBg } = env;
-    const spill = new sandbox.window.GmcSpillDetector();
-    const mgr = new sandbox.window.GmcCodeBlockManager(spill, null);
+    const { modules, wsDir, sendBg } = env;
+    const spill = new modules.SpillDetector();
+    const mgr = new modules.CodeBlockManager(spill, null);
 
     const payloadOk = [
       "=== FILE_PART: tools/demo_e2e.py | 1/2 ===",
@@ -31,10 +31,9 @@ test("Parcours métier 1 : HTTP direct, acquittement monotone, repli presse-papi
     const diskPath = path.join(wsDir, "tools", "demo_e2e.py");
     assert.equal(fs.readFileSync(diskPath, "utf8"), "def compute(x):\n    return x * 2\n");
 
-    // Simulation jeton invalide sans hôte natif -> bascule automatique presse-papiers
     env.storage.watcherApiToken = "wrong-token";
     const item = { headerName: "tools/fallback_e2e.py", purged: false, purgeButtons: [] };
-    const confirmed = await sandbox.window.GmcBlockAckHelper.copyAndConfirmBeforePurge(
+    const confirmed = await modules.BlockAckHelper.copyAndConfirmBeforePurge(
       [item],
       "=== FILE: tools/fallback_e2e.py ===\nVAL = 1\n=== END_FILE ===",
       mgr
@@ -46,6 +45,7 @@ test("Parcours métier 1 : HTTP direct, acquittement monotone, repli presse-papi
     await env.cleanup();
   }
 });
+
 test("Parcours métier 2 : Verrou 🔒 .staged, blocage DELETE_FILE, déverrouillage 🔓, .prev et [TRUNC]/[TAILLE]", async () => {
   const env = await createIntegratedExtensionEnv();
   try {
@@ -58,7 +58,6 @@ test("Parcours métier 2 : Verrou 🔒 .staged, blocage DELETE_FILE, déverrouil
     });
     assert.equal(fs.readFileSync(targetFile, "utf8"), "VERSION = 1\n");
 
-    // 1. Verrouillage manuel 🔒 puis mise à jour en 2 parties -> mise en attente .staged
     const lockRes = await sendBg({ type: "TOGGLE_FILE_LOCK", file: "tools/locked_mod.py" });
     assert.equal(lockRes.locked, true);
     await sendBg({
@@ -71,14 +70,12 @@ test("Parcours métier 2 : Verrou 🔒 .staged, blocage DELETE_FILE, déverrouil
     });
     assert.equal(fs.readFileSync(targetFile, "utf8"), "VERSION = 1\n");
 
-    // 2. Tentative de suppression bloquée tant que verrouillé
     await sendBg({
       type: "PROCESS_CLIPBOARD_DIRECT",
       text: "=== DELETE_FILE: tools/locked_mod.py ===\n=== END_FILE ==="
     });
     assert.equal(fs.existsSync(targetFile), true);
 
-    // 3. Déverrouillage 🔓 -> application .staged + sauvegarde .prev + diff + restauration
     const unlockRes = await sendBg({ type: "TOGGLE_FILE_LOCK", file: "tools/locked_mod.py" });
     assert.equal(unlockRes.locked, false);
     assert.equal(fs.readFileSync(targetFile, "utf8"), "VERSION = 2\nMODE = 'staged'\n");
@@ -92,7 +89,6 @@ test("Parcours métier 2 : Verrou 🔒 .staged, blocage DELETE_FILE, déverrouil
     assert.equal(restRes.ok, true);
     assert.equal(fs.readFileSync(targetFile, "utf8"), "VERSION = 1\n");
 
-    // 4. Garde-fou troncature [TRUNC] et dépassement 250 lignes [TAILLE]
     const truncRes = await sendBg({
       type: "PROCESS_CLIPBOARD_DIRECT",
       text: "=== FILE: tools/locked_mod.py ===\n# ... rest of code\n=== END_FILE ==="
@@ -113,32 +109,27 @@ test("Parcours métier 2 : Verrou 🔒 .staged, blocage DELETE_FILE, déverrouil
 test("Parcours métier 3 : Résolution inter-projets des fichiers demandés et exclusion des blocs purgés", async () => {
   const env = await createIntegratedExtensionEnv({ activeProject: "tools" });
   try {
-    const { sandbox, wsDir, sendBg } = env;
+    const { modules, wsDir, sendBg } = env;
     fs.writeFileSync(path.join(wsDir, "tools", "service.py"), "def run():\n    return 1\n", "utf8");
     fs.writeFileSync(path.join(wsDir, "tools", "tests", "test_service.py"), "from service import run\n", "utf8");
     fs.writeFileSync(path.join(wsDir, "ProjB", "src", "other_mod.py"), "OTHER = True\n", "utf8");
 
-    const detector = new sandbox.window.GmcFileRequestDetectorManager(
+    const detector = new modules.FileRequestDetectorManager(
       { dropFile: () => true },
       (msg, cb) => sendBg(msg).then(cb),
       null,
       () => "tools"
     );
 
-    const purgedPre = env.dom.makeNode("PRE", "tools/already_done.py — Contenu copié et purgé");
+    const purgedPre = env.dom.createElement("PRE", "tools/already_done.py — Contenu copié et purgé");
     purgedPre.setAttribute("data-gmc-purged", "true");
-    const c1 = env.dom.makeNode("CODE", "tools/service.py");
-    const c2 = env.dom.makeNode("CODE", "src/other_mod.py");
-    const turn = env.dom.makeNode(
+    const c1 = env.dom.createElement("CODE", "tools/service.py");
+    const c2 = env.dom.createElement("CODE", "src/other_mod.py");
+    const turn = env.dom.createElement(
       "DIV",
       "J'ai livré already_done.py. Peux-tu joindre tools/service.py et src/other_mod.py ?"
     );
     turn.append(purgedPre, c1, c2);
-    turn.querySelectorAll = (sel) => {
-      if (sel === "pre") return [purgedPre];
-      if (sel.includes("code")) return [c1, c2];
-      return [];
-    };
 
     const cands = detector.extractCandidatePaths(turn);
     assert.deepEqual(Array.from(cands), ["tools/service.py", "src/other_mod.py"]);
@@ -159,13 +150,14 @@ test("Parcours métier 3 : Résolution inter-projets des fichiers demandés et e
     await env.cleanup();
   }
 });
+
 test("Parcours métier 4 : Cycle ON complet (blocage [ATTENTE], exécution tests réels, KO puis vert)", async () => {
   const env = await createIntegratedExtensionEnv({
     activeProject: "tools",
     testRunner: "tools/run_tests_clip.py"
   });
   try {
-    const { sandbox, wsDir, sendBg } = env;
+    const { modules, wsDir, sendBg } = env;
     const runnerPath = path.join(wsDir, "tools", "run_tests_clip.py");
     fs.writeFileSync(
       runnerPath,
@@ -182,7 +174,6 @@ test("Parcours métier 4 : Cycle ON complet (blocage [ATTENTE], exécution tests
       "utf8"
     );
 
-    // 1. Partie 1/2 reçue -> [ATTENTE] bloque le lancement des tests
     const waitRes = await sendBg({
       type: "PROCESS_CLIPBOARD_DIRECT",
       text: "=== FILE_PART: tools/calc.py | 1/2 ===\ndef add(a, b):\n=== END_FILE ==="
@@ -194,21 +185,20 @@ test("Parcours métier 4 : Cycle ON complet (blocage [ATTENTE], exécution tests
       insertPrompt: (txt) => { prompts.push(txt); return true; },
       insertTestResults: (txt) => { prompts.push(txt); return true; }
     };
-    const testCtrl = new sandbox.window.GmcTestActionsController(
+    const testCtrl = new modules.TestActionsController(
       fakeChat,
       (msg, cb) => sendBg(msg).then(cb),
       () => {},
       {
-        testsBtn: env.dom.makeNode("BUTTON"),
-        rerunFailedBtn: env.dom.makeNode("BUTTON"),
-        coverageBtn: env.dom.makeNode("BUTTON")
+        testsBtn: env.dom.createElement("BUTTON"),
+        rerunFailedBtn: env.dom.createElement("BUTTON"),
+        coverageBtn: env.dom.createElement("BUTTON")
       },
       () => stWait,
       () => {}
     );
     assert.match(testCtrl.getBlockingStatusReason(), /calc\.py/);
 
-    // 2. Partie 2/2 buguée (return a - b) -> [COMPLET], exécution réelle des tests -> KO
     const doneRes = await sendBg({
       type: "PROCESS_CLIPBOARD_DIRECT",
       text: "=== FILE_PART: tools/calc.py | 2/2 ===\n    return a - b\n=== END_FILE ==="
@@ -220,7 +210,6 @@ test("Parcours métier 4 : Cycle ON complet (blocage [ATTENTE], exécution tests
     assert.equal(failRun.passed, false);
     assert.match(failRun.output, /FAIL: test_add/);
 
-    // 3. Correction appliquée -> exécution réelle -> Tests OK + question pertinence Cycle ON
     await sendBg({
       type: "PROCESS_CLIPBOARD_DIRECT",
       text: "=== FILE: tools/calc.py ===\ndef add(a, b):\n    return a + b\n=== END_FILE ==="
@@ -228,7 +217,7 @@ test("Parcours métier 4 : Cycle ON complet (blocage [ATTENTE], exécution tests
     const passRun = await sendBg({ type: "RUN_PROJECT_TESTS", injectIntoActiveTab: false });
     assert.equal(passRun.passed, true);
 
-    const cycle = new sandbox.window.GmcCycleAutomationHelper({
+    const cycle = new modules.CycleAutomationHelper({
       ctx: {
         chatInjector: fakeChat,
         updateIndicators() {},
@@ -244,15 +233,14 @@ test("Parcours métier 4 : Cycle ON complet (blocage [ATTENTE], exécution tests
     await env.cleanup();
   }
 });
+
 test("Parcours métier 5 : Résilience cycle de vie Service Worker (EOF pipe) et refus popin tests hors ligne", async () => {
   const env = await createIntegratedExtensionEnv({ activeProject: "tools" });
   try {
-    const { sandbox, srv, bgService, resolvePythonBin } = env;
+    const { sandbox, modules, srv, bgService, resolvePythonBin } = env;
     const { spawnSync } = require("node:child_process");
     const watchClipDir = path.resolve(__dirname, "..", "..", "watch_clipboard");
 
-    // 1. Simule un EOF sur le pipe Native Messaging watch_lifecycle (veille Service Worker Chrome)
-    // avec WATCH_CLIPBOARD_AUTO_EXIT=0 -> le StatusServer réel ne doit JAMAIS recevoir SIGINT
     const pyCheck = [
       "import sys",
       "sys.path.insert(0, sys.argv.pop(1))",
@@ -267,20 +255,17 @@ test("Parcours métier 5 : Résilience cycle de vie Service Worker (EOF pipe) et
     );
     assert.equal(pyRes.status, 0, pyRes.stderr);
 
-    // Le serveur HTTP réel est toujours en ligne et répond /status
     const httpRes = await fetch(`${env.baseUrl}/status`, { headers: { "X-Watcher-Token": srv.apiToken } });
     const httpJson = await httpRes.json();
     assert.equal(httpJson.status, "running");
 
-    // 2. Si le serveur devient injoignable au clic sur 'Lancer les tests',
-    // aucune popin vide 'Aucun paramètre CLI' ne doit s'ouvrir
     sandbox.fetch = async () => { throw new Error("ECONNREFUSED"); };
-    const testsBtn = env.dom.makeNode("BUTTON");
-    const testCtrl = new sandbox.window.GmcTestActionsController(
+    const testsBtn = env.dom.createElement("BUTTON");
+    const testCtrl = new modules.TestActionsController(
       { insertTestResults: () => true },
       (msg, cb) => bgService.handleMessage(msg, cb),
       (btn, _st, lbl) => { if (lbl) btn.textContent = lbl; },
-      { testsBtn, rerunFailedBtn: env.dom.makeNode("BUTTON"), coverageBtn: env.dom.makeNode("BUTTON") },
+      { testsBtn, rerunFailedBtn: env.dom.createElement("BUTTON"), coverageBtn: env.dom.createElement("BUTTON") },
       () => ({ running: true, hasRunTestsClip: true }),
       () => {}
     );

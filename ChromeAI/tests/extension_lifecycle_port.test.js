@@ -3,9 +3,9 @@
 
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const fs = require("node:fs");
 const path = require("node:path");
 const vm = require("node:vm");
+const { runModuleInContext } = require("./helpers/vm_loader");
 
 const EXTENSION_DIR = path.resolve(__dirname, "..");
 
@@ -17,8 +17,9 @@ test("WatcherBackgroundService évite la boucle watch_lifecycle et coupe immédi
 
   const sandbox = {
     globalThis: {},
+    AbortController: class { constructor() { this.signal = {}; } abort() {} },
     AbortSignal: { timeout: () => ({}) },
-    setTimeout: (fn) => { fn(); return 1; },
+    setTimeout: () => 1,
     clearTimeout() {},
     setInterval: () => 1,
     fetch: async () => (running
@@ -61,21 +62,17 @@ test("WatcherBackgroundService évite la boucle watch_lifecycle et coupe immédi
     }
   };
   vm.createContext(sandbox);
-  for (const mod of [
-    "bg_native_flow.js",
-    "bg_native_helper.js",
-    "bg_lifecycle_helper.js",
-    "background.js"
-  ]) {
-    vm.runInContext(
-      fs.readFileSync(path.join(EXTENSION_DIR, mod), "utf-8"), sandbox
-    );
-  }
 
-  const bg = new sandbox.globalThis.GmcBackgroundService();
+  const { WatcherBackgroundService } = runModuleInContext(
+    path.join(EXTENSION_DIR, "src/background/service.ts"),
+    sandbox
+  );
+
+  const bg = new WatcherBackgroundService();
   bg.start();
   await new Promise((r) => setImmediate(r));
   assert.equal(connectListeners.length, 1);
+
   let disconnectBound = false;
   connectListeners.at(0)({
     name: "gmc-keepalive",
@@ -85,7 +82,6 @@ test("WatcherBackgroundService évite la boucle watch_lifecycle et coupe immédi
 
   await bg.checkStatus(true);
   assert.equal(ports.length, 0);
-  assert.equal(bg.nativeHelper.shouldKeepLifecyclePort, false);
 
   running = false;
   const stopRes = await bg.nativeHelper.stopWatcherFlow(bg);

@@ -3,9 +3,9 @@
 
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const fs = require("node:fs");
 const path = require("node:path");
 const vm = require("node:vm");
+const { runModuleInContext } = require("./helpers/vm_loader");
 
 const EXTENSION_DIR = path.resolve(__dirname, "..");
 
@@ -13,11 +13,24 @@ test("WatcherPopupController configure les champs actifs, réveille/arrête et s
   const domById = {};
   const sentMsgs = [];
   let stopReply = { ok: false, error: "Serveur injoignable." };
+
   const makeEl = (tag, id = "") => {
     const el = {
-      tagName: tag, id, value: "", textContent: "", title: "", disabled: false, checked: true,
-      style: {}, options: [], children: [], listeners: {},
-      classList: { set: new Set(), toggle(c, f) { f ? this.set.add(c) : this.set.delete(c); } },
+      tagName: tag,
+      id,
+      value: "",
+      textContent: "",
+      title: "",
+      disabled: false,
+      checked: true,
+      style: {},
+      options: [],
+      children: [],
+      listeners: {},
+      classList: {
+        set: new Set(),
+        toggle(c, f) { f ? this.set.add(c) : this.set.delete(c); }
+      },
       appendChild(opt) { this.options.push(opt); this.children.push(opt); },
       addEventListener(ev, fn) { this.listeners[ev] = fn; }
     };
@@ -32,7 +45,13 @@ test("WatcherPopupController configure les champs actifs, réveille/arrête et s
     ["errText", "DIV"], ["dirText", "DIV"], ["lastText", "DIV"], ["badge", "SPAN"],
     ["activityLogBox", "DIV"], ["startBtn", "BUTTON"], ["stopBtn", "BUTTON"], ["saveDiagBtn", "BUTTON"]
   ]) makeEl(tag, id);
-  const savedStorage = { customRootDir: "D:\\workspace", watcherPort: 18770, watchClipboardState: { running: false } };
+
+  const savedStorage = {
+    customRootDir: "D:\\workspace",
+    watcherPort: 18770,
+    watchClipboardState: { running: false }
+  };
+
   const sandbox = {
     window: { addEventListener() {} },
     globalThis: {},
@@ -52,14 +71,21 @@ test("WatcherPopupController configure les champs actifs, réveille/arrête et s
       runtime: {
         id: "ext-123",
         lastError: null,
-        onInstalled: { addListener() {} }, onStartup: { addListener() {} },
-        onMessage: { addListener() {} }, onConnect: { addListener() {} },
+        onInstalled: { addListener() {} },
+        onStartup: { addListener() {} },
+        onMessage: { addListener() {} },
+        onConnect: { addListener() {} },
         sendMessage(msg, cb) {
           sentMsgs.push(msg);
-          if (msg.type === "WAKEUP_WATCHER") cb({ ok: true, port: 18770, state: { running: true, port: 18770, targetDir: "D:\\workspace" } });
-          else if (msg.type === "STOP_WATCHER") cb(stopReply);
-          else if (msg.type === "GET_STATUS") cb({ running: false, port: 18770 });
-          else if (msg.type === "GET_ACTIVITY_LOG") cb({ ok: true, entries: [] });
+          if (msg.type === "WAKEUP_WATCHER") {
+            cb({ ok: true, port: 18770, state: { running: true, port: 18770, targetDir: "D:\\workspace" } });
+          } else if (msg.type === "STOP_WATCHER") {
+            cb(stopReply);
+          } else if (msg.type === "GET_STATUS") {
+            cb({ running: false, port: 18770 });
+          } else if (msg.type === "GET_ACTIVITY_LOG") {
+            cb({ ok: true, entries: [] });
+          }
         }
       },
       storage: {
@@ -73,46 +99,76 @@ test("WatcherPopupController configure les champs actifs, réveille/arrête et s
         }
       }
     },
-    setTimeout: (fn) => { fn(); return 1; }, clearTimeout() {}, setInterval: () => 1, clearInterval() {}
+    setTimeout: (fn) => { fn(); return 1; },
+    clearTimeout() {},
+    setInterval: () => 1,
+    clearInterval() {}
   };
   vm.createContext(sandbox);
-  vm.runInContext(fs.readFileSync(path.join(EXTENSION_DIR, "popup_view.js"), "utf-8"), sandbox);
-  vm.runInContext(fs.readFileSync(path.join(EXTENSION_DIR, "popup.js"), "utf-8"), sandbox);
-  vm.runInContext(fs.readFileSync(path.join(EXTENSION_DIR, "bg_routes.js"), "utf-8"), sandbox);
-  vm.runInContext(fs.readFileSync(path.join(EXTENSION_DIR, "bg_lifecycle_helper.js"), "utf-8"), sandbox);
-  vm.runInContext(fs.readFileSync(path.join(EXTENSION_DIR, "background.js"), "utf-8"), sandbox);
-  vm.runInContext(fs.readFileSync(path.join(EXTENSION_DIR, "content_events.js"), "utf-8"), sandbox);
-  const popup = new sandbox.window.GmcPopupController();
+  const { WatcherPopupController } = runModuleInContext(
+    path.join(EXTENSION_DIR, "src/popup/index.ts"),
+    sandbox
+  );
+  const { WatcherBackgroundService } = runModuleInContext(
+    path.join(EXTENSION_DIR, "src/background/service.ts"),
+    sandbox
+  );
+  const { ContentEventsController } = runModuleInContext(
+    path.join(EXTENSION_DIR, "src/content/runtime/content_events.ts"),
+    sandbox
+  );
+
+  const popup = new WatcherPopupController();
   popup.init();
+  await new Promise((r) => setImmediate(r));
+
   assert.equal(domById.rootDirInput.value, "D:\\workspace");
   assert.equal(domById.watcherPortInput.value, "18770");
-  assert.equal(domById.previewCommand.textContent, "python tools\\watch_clipboard\\watch_clipboard.py D:\\workspace");
+  assert.equal(
+    domById.previewCommand.textContent,
+    "python tools\\watch_clipboard\\watch_clipboard.py D:\\workspace"
+  );
   const logReq = sentMsgs.find((m) => m.type === "GET_ACTIVITY_LOG");
   assert.equal(logReq?.systemOnly, true);
 
   domById.startBtn.listeners.click();
+  await new Promise((r) => setImmediate(r));
   const wakeMsg = sentMsgs.find((m) => m.type === "WAKEUP_WATCHER");
   assert.equal(wakeMsg?.autoStart, true);
 
   domById.stopBtn.listeners.click();
+  await new Promise((r) => setImmediate(r));
   assert.equal(domById.stopBtn.disabled, false);
   assert.equal(domById.errText.textContent, "Serveur injoignable.");
 
   stopReply = { ok: true, state: { running: false, port: 18770 } };
   domById.stopBtn.listeners.click();
+  await new Promise((r) => setImmediate(r));
   assert.equal(domById.stopBtn.disabled, false);
 
-  const bg = new sandbox.globalThis.GmcBackgroundService();
-  await new Promise((resolve) => bg.handleMessage({ type: "SAVE_DIAG_CONFIG", savedRootDir: "E:\\git", testRunner: "", extraArgs: "", watcherPort: 18775 }, resolve));
+  const bg = new WatcherBackgroundService();
+  await new Promise((resolve) => bg.handleMessage({
+    type: "SAVE_DIAG_CONFIG",
+    savedRootDir: "E:\\git",
+    testRunner: "",
+    extraArgs: "",
+    watcherPort: 18775
+  }, resolve));
+
   assert.equal(savedStorage.savedRootDir, "E:\\git");
   assert.equal(savedStorage.customRootDir, "E:\\git");
   assert.equal(savedStorage.watcherPort, 18775);
 
   const projectSelect = makeEl("SELECT");
-  const testActions = { lastFailedTests: ["test_old"], lastTestsPassed: true, resetTestsButton() { this.resetCalled = true; } };
+  const testActions = {
+    lastFailedTests: ["test_old"],
+    lastTestsPassed: true,
+    resetTestsButton() { this.resetCalled = true; }
+  };
   const webMsgs = [];
   const persistedTabs = [];
-  const eventsCtrl = new sandbox.window.GmcContentEventsController({
+
+  const eventsCtrl = new ContentEventsController({
     els: {
       projectSelect, statusPill: makeEl("BUTTON"), purgeBtn: makeEl("BUTTON"),
       eventPill: makeEl("BUTTON"), commitMsgBtn: makeEl("BUTTON"), gitBtn: makeEl("BUTTON"),
@@ -125,15 +181,25 @@ test("WatcherPopupController configure les champs actifs, réveille/arrête et s
     exportMenu: { menuEl: null, close() {} },
     testActions,
     composerUi: { pickExcuse: () => "x" },
-    sendBgMessage: (msg, cb) => { webMsgs.push(msg); cb?.({ running: true, activeProject: msg.project }); },
+    sendBgMessage: (msg, cb) => {
+      webMsgs.push(msg);
+      cb?.({ running: true, activeProject: msg.project });
+    },
     persistTabProject: (proj) => persistedTabs.push(proj),
-    setBtnState() {}, triggerProjectExport() {}, updateIndicators() {},
-    getWatcherState: () => ({ running: true }), setWatcherState() {},
-    isStarting: () => false, setStarting() {}, clearCommitMsgFlag() {}
+    setBtnState() {},
+    triggerProjectExport() {},
+    updateIndicators() {},
+    getWatcherState: () => ({ running: true }),
+    setWatcherState() {},
+    isStarting: () => false,
+    setStarting() {},
+    clearCommitMsgFlag() {}
   });
+
   eventsCtrl.bindAll();
   projectSelect.value = "AudioTranscriber";
   projectSelect.listeners.change();
+
   assert.equal(testActions.lastFailedTests.length, 0);
   assert.equal(testActions.resetCalled, true);
   assert.deepEqual(persistedTabs, ["AudioTranscriber"]);

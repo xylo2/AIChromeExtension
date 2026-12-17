@@ -98,8 +98,6 @@ def _clear_composer_and_queue(page: Any, install_trace: bool = False) -> None:
         }""",
         install_trace,
     )
-
-
 def reset_e2e_environment(page: Any, state: Dict[str, Any], ctx: Any = None) -> None:
     """Réinitialise le DOM de la page, le proxy SW et l'état entre deux tests."""
     state["watcher_stopped"] = False
@@ -122,6 +120,8 @@ def reset_e2e_environment(page: Any, state: Dict[str, Any], ctx: Any = None) -> 
     page.evaluate("() => window.dispatchEvent(new Event('focus'))")
     page.wait_for_timeout(350)
     _clear_composer_and_queue(page, True)
+
+
 def _seed_assembler_event(page: Any, state: Dict[str, Any]) -> None:
     """Envoie un fragment [ATTENTE] au serveur réel et force refreshState."""
     host_ip = ".".join(("127", "0", "0", "1"))
@@ -137,8 +137,6 @@ def _seed_assembler_event(page: Any, state: Dict[str, Any]) -> None:
     with opener.open(req, timeout=5.0) as resp:
         resp.read()
     page.evaluate("() => window.dispatchEvent(new Event('focus'))")
-
-
 def assert_blocks_spill_and_file_req(page: Any, state: Dict[str, Any]) -> None:
     """Scénarios 1-3 : barre flottante, regroupement, débordement et fichiers."""
     page.bring_to_front()
@@ -240,7 +238,8 @@ def assert_full_git_commit_and_push_workflow(
         "() => (document.querySelector('#chat-input')?.value || '').includes('git_changes.diff.txt')",
         timeout=5000,
     )
-    page.evaluate("() => { const el = document.querySelector('#chat-input'); if (el) el.value = ''; }")
+    page.wait_for_timeout(2100)
+    _clear_composer_and_queue(page, True)
     commit_msg_btn.click()
     page.wait_for_function(
         "() => (document.querySelector('#chat-input')?.value || '').includes('git_commit_context.txt')",
@@ -260,6 +259,8 @@ def assert_full_git_commit_and_push_workflow(
     ci_btn.wait_for(state="visible", timeout=5000)
     if not state["git_pushes"]:
         raise AssertionError("Requête POST /git-push non exécutée.")
+
+
 def assert_todo_export_and_queue(page: Any, state: Dict[str, Any]) -> None:
     """Scénarios 8-11 : TODO.md, Export skeleton et protection de brouillon."""
     page.locator(".gmc-todo-btn").click()
@@ -294,8 +295,6 @@ def assert_todo_export_and_queue(page: Any, state: Dict[str, Any]) -> None:
         "() => (document.querySelector('#chat-input')?.value || '').includes('tools/bad.py')",
         timeout=5000,
     )
-
-
 class ChromeAiE2ETestCase(unittest.TestCase):
     """Cas de test unittest isolés partageant le contexte navigateur Chromium."""
 

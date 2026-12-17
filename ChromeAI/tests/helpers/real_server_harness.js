@@ -7,6 +7,7 @@ const os = require("node:os");
 const path = require("node:path");
 const vm = require("node:vm");
 const { spawn, spawnSync } = require("node:child_process");
+const { runModuleInContext } = require("./vm_loader");
 
 const EXTENSION_DIR = path.resolve(__dirname, "..", "..");
 const TOOLS_DIR = path.resolve(EXTENSION_DIR, "..");
@@ -27,7 +28,9 @@ function resolvePythonBin() {
 function nodeHttpFetch(urlStr, options = {}) {
   return new Promise((resolve, reject) => {
     const target = new URL(String(urlStr));
-    const bodyBuf = options.body ? Buffer.from(String(options.body), "utf8") : null;
+    const bodyBuf = options.body
+      ? Buffer.from(String(options.body), "utf8")
+      : null;
     const hdrs = { Connection: "close", ...(options.headers || {}) };
     if (bodyBuf && !hdrs["Content-Length"] && !hdrs["content-length"]) {
       hdrs["Content-Length"] = String(bodyBuf.length);
@@ -60,85 +63,6 @@ function nodeHttpFetch(urlStr, options = {}) {
     if (bodyBuf) req.write(bodyBuf);
     req.end();
   });
-}
-/** Crée un DOM minimal cohérent pour l'exécution de toute l'extension. */
-function buildDomStub(locObj) {
-  const docListeners = {};
-  const bodyChildren = [];
-  const makeNode = (tag = "DIV", text = "") => ({
-    nodeType: 1, tagName: String(tag).toUpperCase(), className: "",
-    textContent: text, value: "", title: "", type: "", placeholder: "",
-    checked: false, disabled: false, readOnly: false, isConnected: true,
-    style: {}, dataset: {}, attrs: {}, children: [], childNodes: [],
-    listeners: {}, parentNode: null, parentElement: null,
-    nextSibling: null, previousSibling: null, scrollTop: 0, scrollHeight: 100,
-    get firstChild() { return this.children.at(0) || null; },
-    removeChild(c) { this.children = this.children.filter((x) => x !== c); },
-    classList: {
-      set: new Set(),
-      add(...cs) { cs.forEach((c) => this.set.add(c)); },
-      remove(...cs) { cs.forEach((c) => this.set.delete(c)); },
-      toggle(c, f) {
-        const on = f === undefined ? !this.set.has(c) : Boolean(f);
-        if (on) this.set.add(c); else this.set.delete(c);
-        return on;
-      },
-      contains(c) { return this.set.has(c); }
-    },
-    setAttribute(k, v) { this.attrs[k] = String(v); },
-    getAttribute(k) { return this.attrs[k] ?? null; },
-    removeAttribute(k) { delete this.attrs[k]; },
-    matches() { return false; }, closest() { return null; },
-    contains(o) { return o === this || this.children.some((c) => c.contains?.(o)); },
-    querySelector() { return null; }, querySelectorAll() { return []; },
-    getBoundingClientRect: () => ({ left: 100, top: 650, width: 400, height: 40 }),
-    focus() {}, blur() {}, dispatchEvent() { return true; }, click() {},
-    append(...items) { items.forEach((it) => this.appendChild(it)); },
-    appendChild(c) {
-      if (c && typeof c === "object") {
-        c.parentNode = this; c.parentElement = this;
-        this.children.push(c); this.childNodes.push(c);
-      }
-      return c;
-    },
-    insertBefore(c, ref) {
-      if (c && typeof c === "object") {
-        c.parentNode = this; c.parentElement = this;
-        const idx = this.children.indexOf(ref);
-        if (idx >= 0) this.children.splice(idx, 0, c);
-        else this.children.push(c);
-      }
-      return c;
-    },
-    addEventListener(ev, fn) { this.listeners[ev] = fn; },
-    remove() {
-      const i = bodyChildren.indexOf(this);
-      if (i >= 0) bodyChildren.splice(i, 1);
-      this.isConnected = false;
-    }
-  });
-  const body = makeNode("BODY");
-  body.appendChild = (el) => {
-    el.parentNode = body; el.parentElement = body; el.isConnected = true;
-    bodyChildren.push(el);
-    return el;
-  };
-  const document = {
-    hidden: false, body, activeElement: null, createElement: makeNode,
-    createTextNode: (t) => ({ nodeType: 3, textContent: String(t || "") }),
-    getElementById: () => null, querySelector: () => null, querySelectorAll: () => [],
-    addEventListener(ev, fn) {
-      if (!docListeners[ev]) docListeners[ev] = [];
-      docListeners[ev].push(fn);
-    },
-    removeEventListener() {}
-  };
-  const windowObj = {
-    location: locObj, innerWidth: 1280, innerHeight: 800, scrollX: 0, scrollY: 0,
-    scrollTo() {}, addEventListener() {}, removeEventListener() {},
-    getComputedStyle: () => ({ display: "block", visibility: "visible" })
-  };
-  return { windowObj, document, bodyChildren, docListeners, makeNode };
 }
 /** Démarre un vrai StatusServer Python sur un port libre avec jeton API. */
 async function startRealStatusServer(workspaceDir, apiToken = "e2e-tok-99") {
@@ -192,105 +116,101 @@ async function startRealStatusServer(workspaceDir, apiToken = "e2e-tok-99") {
   };
   return { port, apiToken, stop };
 }
-/** Charge manifest.json, BackgroundService et tous les scripts de l'extension. */
+/** Charge BackgroundService et les modules ES dans le sandbox. */
 async function createIntegratedExtensionEnv(opts = {}) {
   const wsDir = fs.mkdtempSync(path.join(os.tmpdir(), "gmc_e2e_ws_"));
   fs.mkdirSync(path.join(wsDir, "tools", "tests"), { recursive: true });
   fs.mkdirSync(path.join(wsDir, "ProjB", "src"), { recursive: true });
   const srv = await startRealStatusServer(wsDir, opts.apiToken || "e2e-tok-99");
-  const storage = {
-    watcherApiToken: srv.apiToken,
-    watcherPort: srv.port,
-    activeWatcherPort: srv.port,
-    activeWorkspaceProject: opts.activeProject ?? "tools",
-    savedTestRunner: opts.testRunner || "tools/run_tests_clip.py"
-  };
-  const baseUrl = `http://127.0.0.1:${srv.port}`;
-  const locObj = {
-    hostname: ["www", "google", "com"].join("."),
-    href: `https://${["www", "google", "com"].join(".")}/search?udm=50`,
-    pathname: "/search", host: ["www", "google", "com"].join(".")
-  };
-  const dom = buildDomStub(locObj);
-  let clipboardText = "";
-  const sandbox = {
-    window: dom.windowObj, globalThis: {}, document: dom.document,
-    Node: { ELEMENT_NODE: 1, TEXT_NODE: 3 }, URL,
-    AbortSignal: { timeout: () => undefined },
-    fetch: (u, o) => nodeHttpFetch(String(u).replace("http://127.0.0.1:18765", baseUrl), o),
-    navigator: { clipboard: { writeText: async (t) => { clipboardText = String(t); } } },
-    MutationObserver: class { observe() {} disconnect() {} },
-    Event: class { constructor(t) { this.type = t; } },
-    InputEvent: class { constructor(t) { this.type = t; } },
-    KeyboardEvent: class { constructor(t) { this.type = t; } },
-    File: class { constructor(p, n) { this.parts = p; this.name = n; } },
-    DataTransfer: class { constructor() { this.files = []; this.items = { add: (f) => this.files.push(f) }; } },
-    setTimeout, clearTimeout, setInterval: () => 1, clearInterval() {},
-    requestAnimationFrame: (fn) => fn(), require, __dirname: EXTENSION_DIR
-  };
-  let bgService = null;
-  sandbox.chrome = {
-    action: { setBadgeText() {}, setBadgeBackgroundColor() {} },
-    alarms: { create() {}, clear() {}, onAlarm: { addListener() {} } },
-    tabs: { query: async () => [], onActivated: { addListener() {} }, onUpdated: { addListener() {} } },
-    windows: { WINDOW_ID_NONE: -1, onFocusChanged: { addListener() {} } },
-    scripting: { executeScript: async () => [], insertCSS: async () => {} },
-    storage: {
-      local: {
-        get: (keys, cb) => {
-          const res = typeof keys === "string" ? { [keys]: storage[keys] } : { ...storage };
-          if (typeof cb === "function") cb(res);
-          return Promise.resolve(res);
+  try {
+    const storage = {
+      watcherApiToken: srv.apiToken, watcherPort: srv.port, activeWatcherPort: srv.port,
+      activeWorkspaceProject: opts.activeProject ?? "tools",
+      savedTestRunner: opts.testRunner || "tools/run_tests_clip.py"
+    };
+    const baseUrl = `http://127.0.0.1:${srv.port}`;
+    const hostName = ["www", "google", "com"].join(".");
+    const locObj = { hostname: hostName, href: `https://${hostName}/search?udm=50`, pathname: "/search", host: hostName };
+    const { createDomEnvironment } = require("./dom_stub");
+    const dom = createDomEnvironment();
+    const windowObj = {
+      location: locObj, innerWidth: 1280, innerHeight: 800, scrollX: 0, scrollY: 0,
+      scrollTo() {}, addEventListener() {}, removeEventListener() {},
+      getComputedStyle: () => ({ display: "block", visibility: "visible" })
+    };
+    let clipboardText = "";
+    const routedFetch = (u, o) => nodeHttpFetch(String(u).replace("http://127.0.0.1:18765", baseUrl), o);
+    const sandbox = {
+      window: windowObj, document: dom.document, fetch: routedFetch,
+      Node: { ELEMENT_NODE: 1, TEXT_NODE: 3 }, URL, AbortSignal: { timeout: () => undefined },
+      navigator: { clipboard: { writeText: async (t) => { clipboardText = String(t); } } },
+      MutationObserver: class { observe() {} disconnect() {} },
+      Event: class { constructor(t) { this.type = t; } }, InputEvent: class { constructor(t) { this.type = t; } },
+      KeyboardEvent: class { constructor(t) { this.type = t; } }, File: class { constructor(p, n) { this.parts = p; this.name = n; } },
+      DataTransfer: class { constructor() { this.files = []; this.items = { add: (f) => this.files.push(f) }; } },
+      setTimeout, clearTimeout, setInterval: () => 1, clearInterval() {},
+      requestAnimationFrame: (fn) => fn(), require, __dirname: EXTENSION_DIR
+    };
+    sandbox.globalThis = sandbox;
+    let bgService = null;
+    sandbox.chrome = {
+      action: { setBadgeText() {}, setBadgeBackgroundColor() {} },
+      alarms: { create() {}, clear() {}, onAlarm: { addListener() {} } },
+      tabs: { query: async () => [], onActivated: { addListener() {} }, onUpdated: { addListener() {} } },
+      windows: { WINDOW_ID_NONE: -1, onFocusChanged: { addListener() {} } },
+      scripting: { executeScript: async () => [], insertCSS: async () => {} },
+      storage: {
+        local: {
+          get: (keys, cb) => {
+            const res = typeof keys === "string" ? { [keys]: storage[keys] } : { ...storage };
+            if (typeof cb === "function") cb(res);
+            return Promise.resolve(res);
+          },
+          set: (obj, cb) => { Object.assign(storage, obj); if (typeof cb === "function") cb(); return Promise.resolve(); },
+          remove: (k, cb) => { delete storage[k]; if (typeof cb === "function") cb(); return Promise.resolve(); }
         },
-        set: (obj, cb) => { Object.assign(storage, obj); if (typeof cb === "function") cb(); return Promise.resolve(); },
-        remove: (k, cb) => { delete storage[k]; if (typeof cb === "function") cb(); return Promise.resolve(); }
+        onChanged: { addListener() {} }
       },
-      onChanged: { addListener() {} }
-    },
-    runtime: {
-      id: "", lastError: null,
-      onInstalled: { addListener() {} }, onStartup: { addListener() {} },
-      onMessage: { addListener() {} }, onConnect: { addListener() {} },
-      sendMessage(msg, cb) {
-        if (!bgService) { cb?.({ ok: false }); return; }
-        bgService.handleMessage(msg, (reply) => cb?.(reply));
+      runtime: {
+        id: "e2e-ext-id", lastError: null,
+        onInstalled: { addListener() {} }, onStartup: { addListener() {} },
+        onMessage: { addListener() {} }, onConnect: { addListener() {} },
+        sendMessage(msg, cb) {
+          if (!bgService) { cb?.({ ok: false }); return; }
+          bgService.handleMessage(msg, (reply) => cb?.(reply));
+        }
       }
-    }
-  };
-  vm.createContext(sandbox);
-  for (const bgMod of [
-    "bg_native_flow.js",
-    "bg_native_helper.js",
-    "bg_status_helper.js",
-    "bg_status_poller.js",
-    "bg_route_files.js",
-    "bg_route_actions.js",
-    "bg_routes.js",
-    "bg_lifecycle_helper.js",
-    "background.js"
-  ]) {
-    vm.runInContext(fs.readFileSync(path.join(EXTENSION_DIR, bgMod), "utf8"), sandbox, { filename: bgMod });
-  }
-  sandbox.chrome.runtime.id = "e2e-ext-id";
-  bgService = new sandbox.globalThis.GmcBackgroundService();
-  bgService.activePort = srv.port;
-  bgService.BASE_URL = baseUrl;
-  const manifest = JSON.parse(fs.readFileSync(path.join(EXTENSION_DIR, "manifest.json"), "utf8"));
-  for (const mod of manifest.content_scripts[0].js) {
-    vm.runInContext(fs.readFileSync(path.join(EXTENSION_DIR, mod), "utf8"), sandbox, { filename: mod });
-  }
-  const cleanup = async () => {
+    };
+    vm.createContext(sandbox);
+    const { WatcherBackgroundService } = runModuleInContext(path.join(EXTENSION_DIR, "src/background/service.ts"), sandbox);
+    const modules = {
+      ...runModuleInContext(path.join(EXTENSION_DIR, "src/content/parser/spill_detector.ts"), sandbox),
+      ...runModuleInContext(path.join(EXTENSION_DIR, "src/content/blocks/block_ack_helper.ts"), sandbox),
+      ...runModuleInContext(path.join(EXTENSION_DIR, "src/content/blocks/block_manager.ts"), sandbox),
+      ...runModuleInContext(path.join(EXTENSION_DIR, "src/content/parser/file_request_detector.ts"), sandbox),
+      ...runModuleInContext(path.join(EXTENSION_DIR, "src/content/tests/test_actions.ts"), sandbox),
+      ...runModuleInContext(path.join(EXTENSION_DIR, "src/content/automation/cycle_automation.ts"), sandbox)
+    };
+    bgService = new WatcherBackgroundService();
+    bgService.activePort = srv.port;
+    bgService.BASE_URL = baseUrl;
+    bgService.ensureWatcherReady = async () => ({ ok: true, port: srv.port });
+    bgService.router.safeFetch = (u, o) => sandbox.fetch(u, o);
+    const cleanup = async () => {
+      await srv.stop();
+      try { fs.rmSync(wsDir, { recursive: true, force: true, maxRetries: 6, retryDelay: 100 }); } catch (_e) {}
+    };
+    return {
+      wsDir, baseUrl, srv, sandbox, modules, bgService, storage, dom, resolvePythonBin,
+      getClipboard: () => clipboardText,
+      sendBg: (msg) => new Promise((r) => bgService.handleMessage(msg, r)),
+      cleanup
+    };
+  } catch (err) {
     await srv.stop();
-    try {
-      fs.rmSync(wsDir, { recursive: true, force: true, maxRetries: 6, retryDelay: 100 });
-    } catch (_e) {}
-  };
-  return {
-    wsDir, baseUrl, srv, sandbox, bgService, storage, dom, resolvePythonBin,
-    getClipboard: () => clipboardText,
-    sendBg: (msg) => new Promise((r) => bgService.handleMessage(msg, r)),
-    cleanup
-  };
+    try { fs.rmSync(wsDir, { recursive: true, force: true }); } catch (_e) {}
+    throw err;
+  }
 }
 
 module.exports = { createIntegratedExtensionEnv, resolvePythonBin };

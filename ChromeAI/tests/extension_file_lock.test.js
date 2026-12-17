@@ -3,43 +3,39 @@
 
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const fs = require("node:fs");
 const path = require("node:path");
 const vm = require("node:vm");
+const { runModuleInContext } = require("./helpers/vm_loader");
+const { createDomEnvironment } = require("./helpers/dom_stub");
 
 const EXTENSION_DIR = path.resolve(__dirname, "..");
 
 test("EventHistoryPanelManager et FloatingBarUiHelper gèrent le cadenas 🔒/🔓 et le badge .staged", () => {
+  const { document } = createDomEnvironment();
   const bgSent = [];
-  const bodyChildren = [];
-  const makeNode = (tag = "DIV") => ({
-    tagName: tag, className: "", textContent: "", title: "", type: "", disabled: false,
-    style: {}, children: [], listeners: {},
-    get firstChild() { return this.children.at(0) || null; },
-    removeChild(c) { this.children = this.children.filter((x) => x !== c); },
-    classList: {
-      set: new Set(),
-      add(c) { this.set.add(c); },
-      remove(c) { this.set.delete(c); },
-      toggle(c, f) { f ? this.set.add(c) : this.set.delete(c); },
-      contains(c) { return this.set.has(c); }
-    },
-    append(...items) { this.children.push(...items); },
-    appendChild(n) { this.children.push(n); return n; },
-    addEventListener(ev, fn) { this.listeners[ev] = fn; },
-    remove() { const i = bodyChildren.indexOf(this); if (i >= 0) bodyChildren.splice(i, 1); }
-  });
-  const sandbox = {
-    window: {},
-    document: { addEventListener() {}, createElement: makeNode, body: { appendChild(n) { bodyChildren.push(n); } } }
-  };
-  vm.createContext(sandbox);
-  for (const mod of ["floating_bar_ui.js", "event_history_panel.js"]) {
-    vm.runInContext(fs.readFileSync(path.join(EXTENSION_DIR, mod), "utf-8"), sandbox);
-  }
 
-  assert.equal(sandbox.window.GmcFloatingBarUiHelper.formatCleanEventPill({ lastEvent: "[VERROUILLÉ] a.py" }).text, "🔒 [VERROUILLÉ]");
-  assert.equal(sandbox.window.GmcFloatingBarUiHelper.formatCleanEventPill({ lastEvent: "[DÉVERROUILLÉ] a.py" }).text, "🔓 [DÉVERROUILLÉ]");
+  const sandbox = { window: {}, document };
+  vm.createContext(sandbox);
+
+  const { FloatingBarUiHelper } = runModuleInContext(
+    path.join(EXTENSION_DIR, "src/content/ui/floating_bar_ui.ts"),
+    sandbox
+  );
+  const { EventHistoryPanelManager } = runModuleInContext(
+    path.join(EXTENSION_DIR, "src/content/panels/event_history_panel.ts"),
+    sandbox
+  );
+
+  const lockPill = FloatingBarUiHelper.formatCleanEventPill({
+    lastEvent: "[VERROUILLÉ] a.py"
+  });
+  assert.equal(lockPill.text, "🔒 [VERROUILLÉ]");
+
+  const unlockPill = FloatingBarUiHelper.formatCleanEventPill({
+    lastEvent: "[DÉVERROUILLÉ] a.py"
+  });
+  assert.equal(unlockPill.text, "🔓 [DÉVERROUILLÉ]");
+
   let state = {
     running: true,
     lastEvent: "[OK] app.py",
@@ -48,35 +44,44 @@ test("EventHistoryPanelManager et FloatingBarUiHelper gèrent le cadenas 🔒/�
     lockedFiles: [],
     stagedFiles: []
   };
+
   const sendBg = (msg, cb) => {
     bgSent.push(msg);
     if (msg.type === "TOGGLE_FILE_LOCK") {
       const nextLocked = !state.lockedFiles.includes(msg.file);
+      const ev = nextLocked
+        ? `[VERROUILLÉ] ${msg.file}`
+        : `[OK] ${msg.file} (déverrouillé 🔓)`;
       cb({
         ok: true,
         locked: nextLocked,
-        last_event: nextLocked ? `[VERROUILLÉ] ${msg.file}` : `[OK] ${msg.file} (déverrouillé 🔓)`,
-        recent_events: [nextLocked ? `[VERROUILLÉ] ${msg.file}` : `[OK] ${msg.file} (déverrouillé 🔓)`],
+        last_event: ev,
+        recent_events: [ev],
         prev_files: nextLocked ? [] : [msg.file],
         locked_files: nextLocked ? [msg.file] : [],
         staged_files: []
       });
     }
   };
-  const panel = new sandbox.window.GmcEventHistoryPanelManager(null, sendBg);
+
+  const panel = new EventHistoryPanelManager(null, sendBg);
   panel.toggle(() => state);
+
   const row0 = panel.listEl.children.at(0);
   const lockBtn = row0.children.at(1).children.at(-1);
   assert.equal(lockBtn.textContent, "🔒");
 
-  lockBtn.listeners.click({ stopPropagation() {} });
+  lockBtn.click();
   assert.equal(bgSent.at(0).type, "TOGGLE_FILE_LOCK");
   assert.equal(bgSent.at(0).file, "app.py");
+
   const lockedRow = panel.listEl.children.at(0);
   assert.ok(lockedRow.children.at(0).textContent.includes("[🔒]"));
   assert.equal(lockedRow.children.at(1).children.at(-1).textContent, "🔓");
 
   state.stagedFiles = ["app.py"];
   panel.refresh(state);
-  assert.ok(panel.listEl.children.at(0).children.at(0).textContent.includes("[⏸️ .staged]"));
+  assert.ok(
+    panel.listEl.children.at(0).children.at(0).textContent.includes("[⏸️ .staged]")
+  );
 });

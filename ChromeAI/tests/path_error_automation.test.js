@@ -3,15 +3,13 @@
 
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const fs = require("node:fs");
 const path = require("node:path");
 const vm = require("node:vm");
+const { runModuleInContext } = require("./helpers/vm_loader");
 
 const EXTENSION_DIR = path.resolve(__dirname, "..");
 
 function loadAutomationHelper(sandboxOverrides = {}) {
-  const tplCode = fs.readFileSync(path.join(EXTENSION_DIR, "prompt_templates.js"), "utf8");
-  const code = fs.readFileSync(path.join(EXTENSION_DIR, "content_automation.js"), "utf8");
   const sandbox = {
     window: {},
     require,
@@ -24,9 +22,18 @@ function loadAutomationHelper(sandboxOverrides = {}) {
     ...sandboxOverrides,
   };
   vm.createContext(sandbox);
-  vm.runInContext(tplCode, sandbox);
-  vm.runInContext(code, sandbox);
-  return sandbox.window.GmcContentAutomationHelper;
+
+  const { PromptTemplatesManager } = runModuleInContext(
+    path.join(EXTENSION_DIR, "src/content/prompts/prompt_templates.ts"),
+    sandbox
+  );
+  sandbox.window.GmcPromptTemplatesManager = PromptTemplatesManager;
+
+  const { ContentAutomationHelper } = runModuleInContext(
+    path.join(EXTENSION_DIR, "src/content/automation/content_automation.ts"),
+    sandbox
+  );
+  return ContentAutomationHelper;
 }
 
 test("ContentAutomationHelper signale automatiquement à l'IA les emplacements hors workspace", () => {
@@ -79,6 +86,7 @@ test("ContentAutomationHelper signale automatiquement à l'IA les emplacements h
   assert.match(sentPrompts.at(0).prompt, /AudioTranscriber/);
   assert.match(sentPrompts.at(0).prompt, /tools/);
 });
+
 test("ContentAutomationHelper demande un meilleur découpage et le fichier intégral sur erreur de syntaxe", () => {
   const Helper = loadAutomationHelper();
   const sentPrompts = [];

@@ -1,5 +1,179 @@
 # Journal des réorientations et écarts de l'IA
 
+## 2026-12-17 17:12 (durée : 14 min)
+- IA : Gemini | Web
+- Projet : ChromeAI
+- Échanges : 8 dont 14 fragments livrés ok et 0 ko ou non fonctionnels
+- Tokens : ~42 000 tokens
+- Tests : ko -> ok (0/179 tests KO : syntaxe .py ok, python ok, syntaxe node ok, node ok, e2e ok ; 11 erreurs qualité ignorées à la demande)
+- Accompli : Stabilisation des scénarios E2E 32 et 35 (arrêt watcher et temporisation du workflow Git complet) portant les 179 tests fonctionnels au vert, puis audit du diff avant commit.
+- RAF session : aucun
+- Écarts :
+  - [dérive / oubli de contexte] (x3) Deux relances inutiles pour traiter les erreurs qualité pourtant explicitement exclues par l'utilisateur, et un premier envoi de code hors bloc Markdown.
+  - [contrôle à revoir] (x1) Blocage automatique par la plateforme des pièces jointes `.ts` lors de la transmission initiale.
+
+
+## 2026-12-17 16:28 (durée : 27 min)
+- IA : Google AI | Web
+- Projet : ProjectExporter / TestsRunner / shared
+- Échanges : 18 dont 16 fragments livrés ok et 3 ko ou non fonctionnels
+- Tokens : ~95 000 tok
+- Tests : nc -> ok (ProjectExporter : 12/12 ok, TestsRunner : 53/53 ok)
+- Accompli : Ajout de l'option CLI `--subpaths` (Python et PowerShell), support hiérarchique de `.exportignore` avec remontée ancêtre, correctif de découverte de suite `suites = ["tests"]` dans TestsRunner et mise à jour documentaire.
+- RAF session : aucun
+- Écarts :
+  - [défaut produit] (x2) Conflit d'alias PowerShell sur le paramètre `Subpaths` et échec initial de 2 assertions de tests liées à l'affichage de l'arborescence omise dans le manifeste.
+  - [contrôle à revoir] (x2) Dépassement du seuil de 88 caractères par ligne et fonction dépassant 35 lignes lors de la génération initiale.
+  - [dérive / oubli de contexte] (x1) Confusion initiale sur le chemin d'exécution du lanceur de tests depuis la racine de l'espace de travail.
+
+
+## 2026-12-17 16:27 (durée : ~12 min)
+- IA : Google AI Mode | Web
+- Projet : ChromeAI
+- Échanges : 7 dont 7 fragments livrés ok et 2 ko ou non fonctionnels
+- Tokens : ~265 000
+- Tests : ko (1/179 KO, 11 erreurs qualité) -> ko (1/179 KO, 11 erreurs qualité)
+- Accompli : Diagnostic de l'échec E2E Scénario 35 (ré-injection du prompt diff par `waitAndSubmit` bloquant `git_commit_context.txt` en file d'attente) et livraison du correctif découpé.
+- RAF session : Réassembler intégralement `e2e_assertions.py` (7 parties), valider les 35 scénarios E2E et découper les 11 fonctions `test(...)` > 90 lignes.
+- Écarts :
+  - [dérive / oubli de contexte] (x2) Livraison initiale du correctif sans le fichier complet puis découpage initial en 3 parties au lieu de 7, provoquant une partie manquante à l'assemblage.
+
+
+## 2026-12-17 16:01 (durée : 17 min)
+- IA : Google AI Mode | Web
+- Projet : ChromeAI
+- Échanges : 9 dont 21 fragments livrés ok et 5 ko ou non fonctionnels
+- Tokens : ~272k
+- Tests : ko (24/178 KO) -> ko (1/175 KO, E2E non ré-exécutés)
+- Accompli : Restauration des méthodes de détection de débordement et d'état wakeup post-refonte TypeScript, alignement des tests unitaires (66/67 OK) et du hook E2E de réinjection.
+- RAF session : Vérifier le vert complet des tests (après relèvement du watchdog VM) et découper les 11 fonctions de tests > 90 lignes.
+- Écarts :
+  - [dérive / oubli de contexte] (x2) Chemin cible hors racine livré sur le premier lot (5 fragments non opérationnels) et anticipation d'un résultat de tests non confirmé dans le journal.
+  - [défaut produit] (x1) Régression d'extraction de débordement et de réinjection à chaud corrigée en 4 allers-retours.
+
+
+## 2026-12-17 08:10 (durée : 76 min)
+- IA : Gemini | Web
+- Projet : ChromeAI
+- Échanges : 16 dont 29 fragments livrés ok et 6 ko ou non fonctionnels
+- Tokens : ~495 000 tokens
+- Tests : ko -> ko (Python watch_clipboard : 108/108 ok ; Node ChromeAI : 57/70 ok, 13/70 ko ; qualité : 11 erreurs > 90 lignes)
+- Accompli : Migration des suites de tests JS/TS sur le chargeur ES/VM (`vm_loader.js`) et la doublure DOM partagée (`dom_stub.js`), déblocage de la résolution asynchrone de `storage.ts` et passage au vert des 108 tests Python et des 5 parcours métier E2E.
+- RAF session : Corriger les 13 tests Node en échec (`block_ack_helper.test.js`, `extension_autosuite_cancel.test.js`, `extension_build_package.test.js`, `extension_delete_file.test.js`, `extension_dom_selectors.test.js`, `extension_git_docs_workflow.test.js`, `extension_grouping.test.js`, `extension_logic.test.js`, `extension_orphans.test.js`, `extension_panels.test.js`, `extension_project_switch.test.js`, `extension_security_and_start.test.js`, `extension_wakeup_and_ports.test.js`) et découper les 11 blocs de tests dépassant 90 lignes.
+- Écarts :
+  - [dérive / oubli de contexte] (x5) Omission du préfixe racine du workspace (`tools/ChromeAI/`) sur le premier lot de fichiers, écriture en aveugle sans attendre les tracebacks complets et réécriture destructive de tests qui passaient déjà (`extension_panels.test.js`, `extension_grouping.test.js`, `block_ack_helper.test.js`, 4 allers-retours).
+  - [bloc trop long] (x3) Livraison de fragments dépassant la limite de 250 lignes sur la doublure DOM partagée avant extraction du moteur de sélecteurs.
+  - [défaut produit] (x2) Attente exclusive d'un callback dans `getStorage`/`setStorage` bloquant les mocks `async` de `node:test`, et gestion incomplète des sélecteurs CSS composés et du texte initial dans la doublure DOM.
+
+
+## 2026-12-17 07:00 (durée : 69 min)
+- IA : Google AI | Web
+- Projet : tools (ChromeAI)
+- Échanges : 19 dont 44 et 25
+- Tokens : ~95k
+- Tests : nc -> nc
+- Accompli : Création de `dom_stub.js`, migration complète des suites unitaires sur `src/`, suppression des anciens fichiers `.js` racine et correction du typecheck TypeScript.
+- RAF session : Exécuter et valider les suites de tests unitaires JS et E2E après suppression des anciens `.js` racine.
+- Écarts :
+  - [dérive / oubli de contexte] (x1) Omission du préfixe racine `tools/` sur les 9 premiers lots de fichiers livrés, provoquant le blocage de tous ces fichiers.
+  - [bloc trop long] (x2) Livraison de blocs trop volumineux ayant débordé du conteneur de code et tronqué la fin des fichiers.
+  - [code tassé] (x1) Code compacté sur une seule ligne dans plusieurs tests unitaires, nécessitant un rappel d'aération.
+  - [plantage IA] (x2) Deux interruptions consécutives de génération en fin de session nécessitant une relance manuelle.
+
+## session_start: 2026-12-16 23:45 (durée : 12 min)
+ia: Google AI | Web
+projet: tools/ChromeAI
+echanges: 9
+tokens: ~175k
+tests: nc -> nc
+interrogation: Combien de sessions restantes pour finir la refonte, la migration JS -> TS est-elle 1:1 ou re-réfléchie, et quel intérêt de garder les globaux `window.Gmc*` ?
+reponse: 5 à 7 sessions totales (3-4 pour finir TypeScript/tests/nettoyage, 2-3 pour Side Panel et `storage.session`), migration hybride (architecture re-réfléchie, logique métier 1:1), et abandon immédiat des globaux `window.Gmc*` puisque les tests basculent directement sur les exports ES de `src/`.
+accompli: Suppression des derniers globaux `window.Gmc*` (`src/background/index.ts`), migration de `tests/extension_orphans.test.js` sur `src/`, suppression du script provisoire `strip_gmc_globals.py` et mise à jour de `docs/TODO_REFONTE_ARCHITECTURE.md`.
+raf: Migrer les tests unitaires restants (`tests/*.test.js`) sur `src/`, supprimer les anciens `.js` racine et passer l'audit qualité (250 lignes/fichier, 50 lignes/fonction, 88 car./ligne).
+ecarts:
+- [dérive / oubli de contexte] (x2) Script proposé en Node.js au lieu de Python et livré initialement hors bloc `=== FILE ===`.
+
+
+## session_start: 2026-12-16 22:59 (durée : 35 min)
+ia: Google AI | Web
+projet: tools/ChromeAI
+echanges: 19
+tokens: ~355k
+tests: nc -> nc
+accompli: Conversion complète des 28 modules restants du Content Script en TypeScript (`src/content/*`), raccordement dans `src/content/index.ts`, correction des 17 erreurs `tsc` et mise à jour de `docs/TODO_REFONTE_ARCHITECTURE.md` (avancement refonte : ~85 %).
+raf: Vérifier `typecheck` + `build` + tests, basculer les imports des tests Node sur `src/`, supprimer les anciens `.js` racine et exécuter la passe qualité (plafonds lignes/fonctions).
+ecarts:
+- [bloc trop long] (x4) Production de blocs `FILE_PART` dépassant le plafond de 65 lignes lors de la livraison groupée de modules TypeScript.
+- [code tassé] (x3) Lignes dépassant 88 caractères ou instructions regroupées avant la passe qualité dédiée.
+- [dérive / oubli de contexte] (x2) Livraison de plusieurs fichiers sources modifiés dans une même réponse à la demande d'accélération de l'utilisateur.
+
+
+## session_start: 2026-12-16 22:45
+ia: Google AI Mode | Web
+projet: tools (ChromeAI)
+echanges: 13
+tokens: ~320k
+tests: ko -> ok
+accompli: Réparation du test E2E de cycle de vie (181/181 tests au vert) et migration en TypeScript des parsers purs et moteurs d'automatisation dans src/content/parser/ et src/content/automation/ avec mise à jour de docs/TODO_REFONTE_ARCHITECTURE.md.
+raf: Poursuivre la migration des modules restants du Content Script et basculer les tests unitaires sur src/ dans une nouvelle session.
+ecarts:
+- [bloc trop long] (x2) Un bloc de code dépassant 65 lignes a enfermé le marqueur de fin et le bloc de suivi.
+- [dérive / oubli de contexte] (x3) Omission des balises de bloc de code Markdown autour d'un fichier généré et erreurs de typage TypeScript corrigées après vérification.
+
+
+## session_start: 2026-12-16 22:12 (durée : 34 min)
+ia: Google AI | Web | Gemini
+projet: tools (ChromeAI)
+echanges: 15
+tokens: ~325k
+tests: ko -> ko (180/181 ok : Python ok, 72/72 Node.js ok, 34/35 E2E Chromium ok, 1 E2E ko sur /shutdown)
+accompli: Branchement de SiteAdapter sur les modules du Content Script, création du chargeur VM hybride esbuild/TS et passage des 72/72 tests Node.js et 34/35 scénarios E2E au vert.
+raf: Corriger l'interception du port /shutdown dans le dernier scénario E2E et résorber les avertissements qualité (lignes compactées et plafonds de fichiers).
+ecarts:
+- [code tassé] (x4) Lignes JavaScript compactées et commentaires de fonctions omis lors de la réduction sous 250 lignes.
+- [défaut produit] (x2) Adaptation du chargeur de tests VM aux imports TypeScript (4 allers-retours) et oubli du repli racine dans la popup TypeScript.
+
+## session_start: 2026-12-16 21:30 (durée : 39 min)
+ia: Google AI | Web
+projet: ChromeAI
+echanges: 23
+tokens: ~325k
+tests: nc -> ok (72/72 tests unitaires JS OK via node --test ; typecheck tsc et build esbuild OK ; E2E Chromium nc)
+accompli: Sur demande explicite de l'utilisateur (aucune session d'IA précédente n'ayant proposé de refondre l'architecture malgré les multiples bugs), audit structurel et migration progressive vers esbuild/TypeScript : bundler et isolation IIFE (Phase 1), bus de messages et stockage typés (Phase 2), migration modulaire du Service Worker et de la Popup (Phase 3.1) et création des adaptateurs Google AI / DeepSeek (Phase 4.1-4.2).
+raf: Brancher SiteAdapter dans les modules du Content Script, migrer les parsers (Phases 3.2 et 4.3) et valider la suite E2E Chromium.
+ecarts:
+- [bloc trop long] (x4) Plusieurs blocs de code dépassaient le plafond autorisé et ont dû être redécoupés en FILE_PART.
+- [défaut produit] (x3) Incompatibilité ESM/CommonJS introduite dans la configuration npm et motifs d'URL altérés par le filtre web.
+- [dérive / oubli de contexte] (x2) Livraison de contenu hors bloc de code Markdown ou répétition d'un lot déjà fourni.
+
+
+## 2026-12-16 15:26 (durée : 32 min)
+- IA : Gemini | Web
+- Projet : shared
+- Échanges : 13
+- Tests : nc -> nc
+- Accompli : Ajout de l'authentification GitHub CLI et du ciblage automatique de la branche par défaut dans l'outil de collecte CI, puis audit, correction et publication des badges CI sur l'ensemble des dépôts du workspace.
+- RAF session : Diagnostiquer l'échec du workflow de mise à jour du profil central et nettoyer les scripts provisoires du workspace.
+- Écarts :
+  - [dérive / oubli de contexte] (x1) Chemin racine cible erroné lors de la première livraison du script d'audit CI.
+  - [contrôle à revoir] (x1) URL littérale tronquée par l'assainisseur dans un script de remplacement en masse.
+
+
+## 2026-12-16 15:21 (durée : ~32 min)
+- IA : Google AI Mode | Web
+- Projet : tools
+- Échanges : 16
+- Tokens : ~165k
+- Tests : ko -> ok
+- Accompli : Remise au vert complète des suites Node.js, Python et E2E (181/181) et ajout des types d'export recommandés par tâche dans le TODO.
+- RAF session : aucun
+- Écarts :
+  - [bloc trop long] (x2) Génération de fragments multi-parties trop longs provoquant des débordements d'affichage.
+  - [dérive / oubli de contexte] (x4) Livraison de plusieurs fichiers simultanément, redemande de fichiers déjà fournis, accusation erronée de l'interface utilisateur et annotation initiale par section au lieu de par tâche.
+  - [contrôle à revoir] (x3) Plusieurs allers-retours (4 allers-retours) et diagnostics erronés sur le cache multi-parties et deux tests unitaires avant d'isoler la cause exacte des échecs.
+  - [plantage IA] (x1) Interruption d'affichage lors de la génération complète du fichier TODO.
+
+
 ## 2026-12-16 09:02 (durée : ~45 min)
 - IA : Google AI Mode | Web
 - Projet : tools
