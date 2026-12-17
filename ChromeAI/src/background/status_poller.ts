@@ -134,6 +134,7 @@ export class StatusPoller {
       return "free";
     }
   }
+
   /** Trouve en parallèle le port occupé ou le premier libre (base..base+5). */
   static async resolveAvailablePort(svc: StatusServiceTarget, token = ""): Promise<{ port: number; state: "running" | "free" | "conflict" }> {
     const saved = await getStorage(["watcherPort"]);
@@ -150,7 +151,6 @@ export class StatusPoller {
     await setStorage({ activeWatcherPort: chosen });
     return { port: chosen, state };
   }
-
   /** Garantit que watch_clipboard est réveillé avant une action ou au focus. */
   static async ensureWatcherReady(svc: StatusServiceTarget, autoStart = true): Promise<WatcherActionReply> {
     if (svc.isStopping) return { ok: false, error: "Arrêt du service en cours." };
@@ -187,6 +187,7 @@ export class StatusPoller {
     svc.setAlive?.(true);
     return { ok: true, port: probed.port, wokeUp: true, state: started.state };
   }
+
   /** Exécute la lecture distante de /status et diffuse les changements. */
   static async runStatusCheck(svc: StatusServiceTarget, forceBroadcast: boolean, explicitProject: string | null, skipPortProbe: boolean): Promise<WatcherState> {
     const prefs = await getStorage(["savedTestRunner", "watcherApiToken", "activeWorkspaceProject", "gmcExtensionEnabled"]);
@@ -202,11 +203,11 @@ export class StatusPoller {
     if (explicitProject === null) {
       await setStorage({ watchClipboardState: state });
       svc.updateBadge(state.running);
-      const sig = JSON.stringify([state.running, state.targetDir, state.activeProject, state.pid, state.hasRunTestsClip, state.hasExporter, state.hasBuildPackage, state.hasGit, state.hasTodo, state.hasSyntaxError, state.hasPathError, state.hasHeaderError, state.lastEvent, state.recentEvents, state.eventTimestamps, state.prevFiles, state.lockedFiles, state.stagedFiles, state.processedSeq]);
-      if (svc.lastKnownSignature !== sig) {
-        svc.lastKnownSignature = sig;
-        await svc.broadcastStateToTabs(state);
-      }
+    }
+    const sig = JSON.stringify([state.running, state.targetDir, state.activeProject, state.pid, state.hasRunTestsClip, state.hasExporter, state.hasBuildPackage, state.hasGit, state.hasTodo, state.hasSyntaxError, state.hasPathError, state.hasHeaderError, state.lastEvent, state.recentEvents, state.eventTimestamps, state.prevFiles, state.lockedFiles, state.stagedFiles, state.processedSeq]);
+    if (forceBroadcast || (explicitProject === null && svc.lastKnownSignature !== sig)) {
+      if (explicitProject === null) svc.lastKnownSignature = sig;
+      await svc.broadcastStateToTabs(state);
     }
     return state;
   }

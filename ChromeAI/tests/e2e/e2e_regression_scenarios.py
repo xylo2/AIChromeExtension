@@ -4,6 +4,7 @@
 
 from typing import Any, Dict
 
+
 def assert_hot_reinject_no_duplicates(page: Any, sw: Any) -> None:
     """Scénario 22 : réinjection à chaud sans double barre ni erreur lexicale."""
     page.bring_to_front()
@@ -40,6 +41,7 @@ def assert_hot_reinject_no_duplicates(page: Any, sw: Any) -> None:
         raise AssertionError(
             f"Doublon .gmc-composer-quick-group détecté : {quick_count}"
         )
+
 
 def assert_multi_tab_project_isolation(
     ctx: Any, page1: Any, state: Dict[str, Any]
@@ -95,6 +97,21 @@ def _broadcast_state_to_all_tabs(sw: Any, state_js: str) -> None:
     )
 
 
+def _get_active_tab_session_project(sw: Any) -> str:
+    """Lit le projet épinglé de l'onglet actif dans chrome.storage.session."""
+    if sw is None:
+        return ""
+    return sw.evaluate(
+        """async () => {
+            const tabs = await chrome.tabs.query({ active: true, currentWindow: true });
+            const tabId = tabs?.[0]?.id;
+            if (!tabId) return '';
+            const raw = await chrome.storage.session.get(['gmcTabProjects']);
+            return String(raw?.gmcTabProjects?.[String(tabId)] || '');
+        }"""
+    )
+
+
 def assert_queue_dedup_project_pin_and_offline_bar(
     page: Any, state: Dict[str, Any], sw: Any = None
 ) -> None:
@@ -108,18 +125,17 @@ def assert_queue_dedup_project_pin_and_offline_bar(
         timeout=5000,
     )
     sel.select_option("AnonVault")
-    page.wait_for_function(
-        "() => sessionStorage.getItem('gmcTabActiveProject') === 'AnonVault'",
-        timeout=5000,
-    )
+    page.wait_for_timeout(250)
+    if _get_active_tab_session_project(sw) != "AnonVault":
+        raise AssertionError("L'épinglage session SW AnonVault n'a pas été enregistré.")
     _broadcast_state_to_all_tabs(sw, "{ running: true, activeProject: 'tools' }")
     page.wait_for_timeout(250)
     if sel.input_value() != "AnonVault":
         raise AssertionError(
             f"Le sous-projet AnonVault a été vidé au refresh : {sel.input_value()}"
         )
-    if page.evaluate("() => sessionStorage.getItem('gmcTabActiveProject')") != "AnonVault":
-        raise AssertionError("L'épinglage sessionStorage AnonVault a été perdu.")
+    if _get_active_tab_session_project(sw) != "AnonVault":
+        raise AssertionError("L'épinglage session SW AnonVault a été perdu.")
     chat_inp = page.locator("#chat-input")
     chat_inp.fill("Rédaction d'un message pendant erreur syntaxe")
     for idx in range(3):

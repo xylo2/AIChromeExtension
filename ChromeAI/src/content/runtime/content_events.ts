@@ -63,7 +63,6 @@ export type ContentEventsContext = Omit<
   clearCommitMsgFlag?: () => void;
   getGuidedActionId?: () => string;
 };
-
 /**
  * Écouteurs DOM, raccourcis clavier, actions projet, Git, TODO et build.
  * Note : envoi de « Continue » (jamais « Suite » seul).
@@ -123,7 +122,6 @@ export class ContentEventsController implements EventsBindingsControllerTarget {
       sendBgMessage,
     } = this.ctx;
     const commitBtn = els?.commitMsgBtn || null;
-    /** Réinitialise le quota, comptabilise les tokens et efface le flag. */
     const onPrepared = (prompt: string, ctxBody: string) => {
       blockManager?.resetAutoSuiteQuota?.();
       const fullTxt = prompt + (ctxBody ? "\n" + ctxBody : "");
@@ -158,6 +156,7 @@ export class ContentEventsController implements EventsBindingsControllerTarget {
       this.triggerCommitMessageRequest();
     }
   }
+
   /** Demande à l'IA si l'estimation courante de tokens est correcte. */
   verifyTokenEstimateWithAi(): void {
     const {
@@ -189,7 +188,6 @@ export class ContentEventsController implements EventsBindingsControllerTarget {
     this.ctx.updateIndicators?.();
     this.auto.evaluateState(nextState);
   }
-
   /** Ouvre une nouvelle conversation vierge après confirmation. */
   openFreshChat(): void {
     const confirmMsg = "Ouvrir un nouveau chat ?\n"
@@ -218,7 +216,15 @@ export class ContentEventsController implements EventsBindingsControllerTarget {
       this.ctx.testActions.resetTestsButton?.();
     }
     const prevState = this.ctx.getWatcherState?.() || {};
-    this.handleStateUpdate({ ...prevState, activeProject: cleanProj });
+    this.handleStateUpdate({
+      ...prevState,
+      activeProject: cleanProj,
+      hasGit: false,
+      hasTodo: false,
+      hasRunTestsClip: false,
+      hasBuildPackage: false,
+      hasExporter: false,
+    });
     this.ctx.fileRequestDetector?.scanLastTurn?.(Boolean(prevState.running));
     this.ctx.sendBgMessage?.(
       { type: "REFRESH_STATUS", project: cleanProj },
@@ -234,29 +240,17 @@ export class ContentEventsController implements EventsBindingsControllerTarget {
   /** Ouvre ou ferme la popin TODO.md à onglets pour le projet sélectionné. */
   toggleTodoPanel(): void {
     const { els, todoPanel, sendBgMessage } = this.ctx;
-    if (!todoPanel || todoPanel.panelEl) {
-      todoPanel?.close?.();
-      return;
-    }
+    if (!todoPanel || todoPanel.panelEl) { todoPanel?.close?.(); return; }
     if (this.isOpeningTodo) return;
     this.isOpeningTodo = true;
     const btn = els?.todoBtn || null;
     const origLabel = btn?.textContent || "📝 TODO";
-    if (btn) {
-      btn.disabled = true;
-      btn.textContent = "⏳ TODO...";
-    }
+    if (btn) { btn.disabled = true; btn.textContent = "⏳ TODO..."; }
     const proj = this.getSelectedProject();
     sendBgMessage({ type: "GET_TODO_FILE", project: proj }, (res) => {
       this.isOpeningTodo = false;
-      if (btn) {
-        btn.disabled = false;
-        btn.textContent = origLabel;
-      }
-      if (res?.ok) {
-        const fn = String(res.filename || "TODO.md");
-        todoPanel.open(fn, String(res.content || ""), proj, res.files || null);
-      }
+      if (btn) { btn.disabled = false; btn.textContent = origLabel; }
+      if (res?.ok) todoPanel.open(String(res.filename || "TODO.md"), String(res.content || ""), proj, res.files || null);
     });
   }
 
@@ -266,9 +260,7 @@ export class ContentEventsController implements EventsBindingsControllerTarget {
     const proj = this.getSelectedProject();
     sendBgMessage({ type: "GIT_STATUS", project: proj }, (res) => {
       const entries = res?.entries as Array<{ status: string; path: string }> | undefined;
-      if (res?.ok && entries?.length) {
-        gitManager.open(entries, proj);
-      }
+      if (res?.ok && entries?.length) gitManager.open(entries, proj);
     });
   }
 
@@ -276,23 +268,10 @@ export class ContentEventsController implements EventsBindingsControllerTarget {
   openExportMenu(): void {
     const { exportMenu, sendBgMessage, triggerProjectExport } = this.ctx;
     const proj = this.getSelectedProject();
-    if (!exportMenu) {
-      triggerProjectExport("full", []);
-      return;
-    }
-    if (exportMenu.menuEl) {
-      exportMenu.close();
-      return;
-    }
+    if (!exportMenu) { triggerProjectExport("full", []); return; }
+    if (exportMenu.menuEl) { exportMenu.close(); return; }
     sendBgMessage({ type: "EXPORT_FOLDERS", project: proj }, (res) => {
-      const folders = (res?.folders as string[]) || [];
-      const extras = (res?.extras as unknown[]) || [];
-      exportMenu.toggle(
-        (m, sub, ext) => triggerProjectExport(m, sub, ext),
-        folders,
-        proj,
-        extras
-      );
+      exportMenu.toggle((m, sub, ext) => triggerProjectExport(m, sub, ext), (res?.folders as string[]) || [], proj, (res?.extras as unknown[]) || []);
     });
   }
 

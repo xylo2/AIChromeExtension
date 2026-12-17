@@ -1,5 +1,18 @@
 # Journal des réorientations et écarts de l'IA
 
+## 2026-12-17 23:18 (durée : 32 min)
+- IA : Google | Web | Gemini
+- Projet : ChromeAI
+- Échanges : 15 dont 22 fragments livrés ok et 0 ko ou non fonctionnels
+- Tokens : ~48 000
+- Tests : ok -> ok (181/181 OK : Python watch_clipboard 108/108, Node.js ChromeAI 72/72, E2E Chromium 1/1)
+- Accompli : Implémentation de la Phase 5.1 (source unique de vérité `tabId -> activeProject` dans `chrome.storage.session` via `TabProjectStore`), suppression de `sessionStorage` et `mergePinnedProjectState` côté Content Script.
+- RAF session : aucun
+- Écarts :
+  - [défaut produit] (x2) Diffusion `broadcastStateToTabs` oubliée lors des appels `checkStatus` avec `explicitProject` non-null et compatibilité avec l'action `REFRESH_STATUS` des mocks unitaires.
+  - [contrôle à revoir] (x2) Adaptation des assertions E2E vérifiant encore `sessionStorage` au lieu de `chrome.storage.session` et déclenchement du `focus` sur le nouvel onglet E2E (4 allers-retours E2E au total).
+
+
 ## 2026-12-17 22:43 (durée : 25 min)
 - IA : Gemini | Web
 - Projet : tools (ChromeAI & watch_clipboard)

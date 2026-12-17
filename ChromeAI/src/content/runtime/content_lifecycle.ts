@@ -43,9 +43,7 @@ export class ContentLifecycleHelper {
           cfg.eventsCtrl?.handleStateUpdate({ ...cfg.getWatcherState(), running: false, extensionEnabled: false });
           return;
         }
-        const pinned = cfg.readTabProject();
-        const msg = pinned !== null ? { type: "WAKEUP_WATCHER", project: pinned } : { type: "WAKEUP_WATCHER" };
-        chrome.runtime.sendMessage(msg, (reply?: { state?: Record<string, unknown> }) => {
+        chrome.runtime.sendMessage({ type: "WAKEUP_WATCHER" }, (reply?: { state?: Record<string, unknown> }) => {
           const ok = !disposed && cfg.isAlive() && !chrome.runtime?.lastError && Boolean(reply?.state);
           if (ok && reply?.state) cfg.eventsCtrl?.handleStateUpdate(reply.state);
         });

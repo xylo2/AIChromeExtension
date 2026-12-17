@@ -14,7 +14,7 @@ Ce document structure la migration progressive de l'extension ChromeAI vers une 
 * **Commandes disponibles** :
   * `npm --prefix tools\ChromeAI run build` : Compilation unique rapide (< 100 ms).
   * `npm --prefix tools\ChromeAI run watch` : Surveillance continue des fichiers `src/` et recompilation automatique.
-  * `npm --prefix tools\ChromeAI run typecheck` : Vérification statique TypeScript (`tsc --noEmit`).
+  * `npm --prefix tools\ChromeAI run typecheck` : Vérification statique TypeScript (`tsc --noEmit`, 0 erreur).
 * **Précaution CommonJS / ESM** : Ne pas ajouter `"type": "module"` dans `package.json` tant que les suites de tests existantes (`tests/*.test.js`) utilisent `require(...)` et `vm.runInContext`.
 
 ### 3. Exécution des tests Node.js (PowerShell)
@@ -31,31 +31,17 @@ Ce document structure la migration progressive de l'extension ChromeAI vers une 
 
 ## Phase 2 : Contrat de communication typé (`src/shared/`) (Terminé)
 * [x] **2.1 Bus de messages centralisé** : `src/shared/messages.ts` (union discriminée `ExtensionMessage`, `TabPushMessage` et wrapper `sendRuntimeMessage`).
-* [x] **2.2 Typage du stockage et de l'état** : `src/shared/storage.ts` (`WatcherState`, `ExtensionStorageSchema`, `getStorage`, `setStorage`).
+* [x] **2.2 Typage du stockage et de l'état** : `src/shared/storage.ts` (`WatcherState`, `ExtensionStorageSchema`, `getStorage`, `setStorage`, vérifié avec `tsc --noEmit` à `0` erreur).
 
 ## Phase 3 : Élimination des globaux `window.Gmc*` et découplage (Terminé)
-* [x] **3.1 Migration du Service Worker (`src/background/`) & Popup (`src/popup/`)**
-  * [x] Modules ES propres créés : `src/background/tab_reinjector.ts`, `native_host.ts`, `status_poller.ts`, `message_router.ts`, `service.ts`, `index.ts`.
-  * [x] Popup migrée vers `src/popup/index.ts` avec typage strict des messages et du stockage.
-* [x] **3.2 Conversion complète du Content Script (`src/content/`)**
-  * [x] Chargeur VM hybride esbuild créé : `tests/helpers/vm_loader.js`.
-  * [x] Parsers purs et automatisation migrés : `src/content/parser/*` et `src/content/automation/*`.
-  * [x] Modules UI, budget, prompts, compositeur, export, Git, panneaux, tests, SVG, blocs et runtime migrés (`src/content/budget/*`, `prompts/*`, `composer/*`, `export/*`, `git/*`, `panels/*`, `tests/*`, `svg/*`, `blocks/*`, `ui/*`, `runtime/*`) et raccordés dans `src/content/index.ts`.
-  * [x] Expositions globales transitoires `window.Gmc*` retirées de tous les modules TypeScript sous `src/` (exports ES purs).
-* [x] **3.3 Bascule des tests unitaires et assainissement anti-sur-mocking (Option A retenue)**
-  * **Directive de pertinence des tests (critique initiale)** :
-    1. **Éliminer le sur-mocking DOM répétitif** : helper DOM partagé `tests/helpers/dom_stub.js` créé et branché.
-    2. **Tests unitaires ciblés sur la logique pure et les règles métier complexes** : `SpillDetector`, `FileRequestParser`, `TokenBudgetManager`, `ExportPromptHelper`, `CycleDirectivesHelper`, `SvgSanitizerHelper`, `StatusPoller`, `TestActionsHelper`.
-    3. **Scénarios d'intégration réelle** : privilégier `tests/business_workflows_e2e.test.js` (vrai serveur HTTP Python `StatusServer`) et `tests/e2e/` (vrai navigateur Chromium) plutôt que des mocks artificiels d'événements ou de sélecteurs CSS.
-    4. **Note qualité** : ne pas s'attarder sur les seuils de taille (lignes/fonctions/fichiers) pendant cette bascule.
-  * [x] Toutes les suites unitaires migrées sur `src/` et `tests/helpers/dom_stub.js`.
-  * [x] Tous les anciens fichiers `.js` racine devenus obsolètes supprimés.
+* [x] **3.1 Migration du Service Worker (`src/background/`) & Popup (`src/popup/`)** : `tab_reinjector.ts`, `native_host.ts`, `status_poller.ts`, `message_router.ts`, `service.ts`, `index.ts` et `src/popup/index.ts`.
+* [x] **3.2 Conversion complète du Content Script (`src/content/`)** : tous les modules migrés vers TypeScript pur et raccordés dans `src/content/index.ts`.
+* [x] **3.3 Bascule des tests unitaires et assainissement anti-sur-mocking** : suites migrées sur `src/` et `tests/helpers/dom_stub.js`.
 
 ## Phase 4 : Isolation des adaptateurs de plateformes IA (`src/content/adapters/`) (Terminé)
-* [x] **4.1 Interface `SiteAdapter`** : contrat créé dans `src/content/adapters/site_adapter.ts`.
-* [x] **4.2 Implémentations dédiées** : `src/content/adapters/google_ai.ts`, `src/content/adapters/deepseek.ts` et usine `src/content/adapters/index.ts` (`resolveSiteAdapter`) créés.
-* [x] **4.3 Branchement dans le Content Script** : sélecteurs et plafonds de tokens de `SiteAdapter` branchés dans tous les gestionnaires clés.
+* [x] **4.1 Interface `SiteAdapter`**, **4.2 Implémentations dédiées** (`google_ai.ts`, `deepseek.ts`, `index.ts`) et **4.3 Branchement dans le Content Script**.
 
-## Phase 5 : Stabilisation de l'état et de l'interface (Moyen terme)
-* [ ] **5.1 Source unique de vérité pour l'état par onglet** : gérer `tabId -> activeProject` dans le Service Worker (`chrome.storage.session`) plutôt que via `sessionStorage` + fusion heuristique (`mergePinnedProjectState`).
-* [ ] **5.2 Déport des panneaux complexes vers le Side Panel Chrome** : déplacer les popins lourdes (Git diff, Historique d'assemblage, TODO.md, Logs de tests) vers `chrome.sidePanel`.
+## Phase 5 : Stabilisation de l'état et de l'interface (En cours)
+* [x] **5.1 Source unique de vérité pour l'état par onglet** : registre `tabId -> activeProject` dans `chrome.storage.session` (`src/background/tab_project_store.ts`), diffusion scopée par onglet et suppression de `sessionStorage` / `mergePinnedProjectState` côté Content Script.
+* [ ] **5.2 Déport des panneaux complexes vers le Side Panel Chrome** *(Export : `export tools\ChromeAI -s docs/TODO_REFONTE_ARCHITECTURE.md manifest.json build.mjs popup.html src/background/service.ts src/content/panels/ src/content/git/ src/content/tests/`)* :
+  * Déplacer les popins lourdes (Git diff, Historique d'assemblage, TODO.md, Logs de tests) vers `chrome.sidePanel`.

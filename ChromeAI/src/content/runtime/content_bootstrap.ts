@@ -69,7 +69,6 @@ export class ContentBootstrapHelper {
     ].join(", ");
     document.querySelectorAll(staleSel).forEach((el) => el.remove());
   }
-
   /** Envoie un message au service worker avec garde runtime. */
   static sendRuntimeMessage(
     payload: Record<string, unknown>,
@@ -115,6 +114,7 @@ export class ContentBootstrapHelper {
   ): void {
     FloatingBarUiHelper.renderProjectOptions(selectEl, list, activeProj);
   }
+
   /** Démarre le contrôleur d'événements et la fonction d'arrêt. */
   static startContentRuntime(cfg: ContentRuntimeConfig): void {
     ContentRuntimeHandlersHelper.attachRuntimeHandlers(cfg);
@@ -137,7 +137,6 @@ export class ContentBootstrapHelper {
       updateIndicators: cfg.updateIndicators,
       getWatcherState: cfg.getWatcherState,
       setWatcherState: cfg.applyStateScopedToTab!,
-      persistTabProject: cfg.writeTabProject,
       isStarting: cfg.isStarting,
       setStarting: cfg.setStarting,
       canRequestCommitMsg: cfg.canRequestCommitMsg,

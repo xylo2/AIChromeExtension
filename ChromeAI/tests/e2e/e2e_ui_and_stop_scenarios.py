@@ -38,7 +38,7 @@ def assert_master_toggle_hides_and_shows_bar(
 
 
 def assert_project_select_opens_without_drag_block(
-    page: Any, state: Dict[str, Any]
+    page: Any, state: Dict[str, Any], sw: Any = None
 ) -> None:
     """Scénario 31 : vérifie que .gmc-project-select ouvre et change sans blocage drag."""
     state["workspace_projects"] = ["AnonVault", "tools"]
@@ -61,9 +61,21 @@ def assert_project_select_opens_without_drag_block(
         raise AssertionError("mousedown sur .gmc-project-select bloqué par PanelDragHelper.")
     sel.select_option("AnonVault")
     page.wait_for_function(
-        "() => sessionStorage.getItem('gmcTabActiveProject') === 'AnonVault'",
+        "() => document.querySelector('.gmc-project-select')?.value === 'AnonVault'",
         timeout=5000,
     )
+    if sw is not None:
+        page.wait_for_timeout(150)
+        pinned = sw.evaluate(
+            """async () => {
+                const tabs = await chrome.tabs.query({ active: true, currentWindow: true });
+                const tabId = tabs?.[0]?.id;
+                const raw = await chrome.storage.session.get(['gmcTabProjects']);
+                return tabId ? String(raw?.gmcTabProjects?.[String(tabId)] || '') : '';
+            }"""
+        )
+        if pinned != "AnonVault":
+            raise AssertionError(f"Projet AnonVault non persisté dans chrome.storage.session : {pinned!r}")
 def _install_stop_spy_in_sw(sw: Any, mock_port: int = 18765) -> None:
     """Force le proxy fetch loopback vers mock_port et espionne Native Messaging."""
     sw.evaluate(
@@ -108,6 +120,8 @@ def _install_stop_spy_in_sw(sw: Any, mock_port: int = 18765) -> None:
         }""",
         int(mock_port or 18765),
     )
+
+
 def assert_hard_stop_and_popup_height(
     ctx: Any, page: Any, sw: Any, state: Dict[str, Any]
 ) -> None:
@@ -194,7 +208,6 @@ def _measure_bar_stability_over_polls(fresh: Any) -> Dict[str, Any]:
         }"""
     )
 
-
 def assert_start_and_project_switch_stability(
     ctx: Any, page: Any, sw: Any, state: Dict[str, Any]
 ) -> None:
@@ -206,7 +219,9 @@ def assert_start_and_project_switch_stability(
     fresh = ctx.new_page()
     try:
         fresh.goto(page.url, wait_until="domcontentloaded")
+        fresh.bring_to_front()
         fresh.locator(".gmc-floating-bar").wait_for(state="visible", timeout=8000)
+        fresh.evaluate("() => window.dispatchEvent(new Event('focus'))")
         sel = fresh.locator(".gmc-project-select")
         fresh.wait_for_function(
             "() => Array.from(document.querySelectorAll('.gmc-project-select option')).some((o) => o.value === 'tools')",
@@ -223,7 +238,6 @@ def assert_start_and_project_switch_stability(
         fresh.close()
         state["watcher_stopped"] = False
 
-
 def assert_ui_anchors_and_hard_stop(
     ctx: Any, page: Any, state: Dict[str, Any]
 ) -> None:
@@ -235,6 +249,6 @@ def assert_ui_anchors_and_hard_stop(
     page.bring_to_front()
     page.reload(wait_until="domcontentloaded")
     page.locator(".gmc-floating-bar").wait_for(state="visible", timeout=8000)
-    assert_project_select_opens_without_drag_block(page, state)
+    assert_project_select_opens_without_drag_block(page, state, sw)
     assert_hard_stop_and_popup_height(ctx, page, sw, state)
     assert_start_and_project_switch_stability(ctx, page, sw, state)

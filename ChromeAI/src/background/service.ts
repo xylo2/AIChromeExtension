@@ -7,6 +7,7 @@ import { getStorage, setStorage } from "../shared/storage";
 import { MessageRouter } from "./message_router";
 import { NativeHostClient } from "./native_host";
 import { StatusPoller } from "./status_poller";
+import { TabProjectStore } from "./tab_project_store";
 
 /** Service Worker Manifest V3 pilotant watch_clipboard. */
 export class WatcherBackgroundService {
@@ -22,6 +23,7 @@ export class WatcherBackgroundService {
   lastAliveAt = 0;
   readonly nativeHelper: NativeHostClient;
   readonly router: MessageRouter;
+  readonly tabProjects = new TabProjectStore();
   lastKnownSignature = "";
   isChecking = false;
   activeCheckPromise: Promise<WatcherState> | null = null;
@@ -44,10 +46,14 @@ export class WatcherBackgroundService {
     const saved = await getStorage(["watcherApiToken"]);
     return saved.watcherApiToken || "";
   }
-
-  /** Lit le sous-dossier projet sélectionné dans l'onglet ou le stockage. */
-  async getActiveProject(explicitProject: string | null = null): Promise<string> {
+  /** Lit le sous-dossier projet actif (explicite, par onglet ou global). */
+  async getActiveProject(
+    explicitProject: string | null = null,
+    tabId: number | null = null
+  ): Promise<string> {
     if (typeof explicitProject === "string") return explicitProject.trim();
+    const tabProj = await this.tabProjects.getTabProject(tabId);
+    if (tabProj !== null) return tabProj;
     const saved = await getStorage(["activeWorkspaceProject"]);
     return (saved.activeWorkspaceProject || "").trim();
   }
@@ -59,7 +65,8 @@ export class WatcherBackgroundService {
     const sep = endpoint.includes("?") ? "&" : "?";
     return `${endpoint}${sep}project=${encodeURIComponent(clean)}`;
   }
-  /** Diffuse le nouvel état aux onglets IA supportés. */
+
+  /** Diffuse à chaque onglet IA son état scopé sur son projet actif. */
   async broadcastStateToTabs(state: WatcherState): Promise<void> {
     try {
       const proto = "*:/" + "/";
@@ -67,10 +74,14 @@ export class WatcherBackgroundService {
       const gFr = ["google", "fr"].join(".");
       const dsRoot = ["deepseek", "com"].join(".");
       const urls = [`${proto}*.${gCom}/*`, `${proto}*.${gFr}/*`, `${proto}${dsRoot}/*`, `${proto}*.${dsRoot}/*`];
-      const msg = { type: "WATCHER_STATE_CHANGED", state };
       const tabs = await chrome.tabs.query({ url: urls });
+      const tabMap = await this.tabProjects.getAll();
       for (const tab of tabs) {
-        if (tab.id) chrome.tabs.sendMessage(tab.id, msg).catch(() => {});
+        if (!tab.id) continue;
+        const key = String(tab.id);
+        const hasPin = Object.prototype.hasOwnProperty.call(tabMap, key);
+        const scopedState = hasPin ? { ...state, activeProject: tabMap[key] } : state;
+        chrome.tabs.sendMessage(tab.id, { type: "WATCHER_STATE_CHANGED", state: scopedState }).catch(() => {});
       }
     } catch {}
   }
@@ -86,7 +97,6 @@ export class WatcherBackgroundService {
     chrome.action?.setBadgeText?.({ text: isRunning ? "ON" : "" });
     chrome.action?.setBadgeBackgroundColor?.({ color });
   }
-
   /** Réinitialise l'état persistant au démarrage. */
   async resetColdStartState(): Promise<void> {
     const saved = await getStorage(["gmcExtensionEnabled", "watcherPort"]);
@@ -108,6 +118,7 @@ export class WatcherBackgroundService {
     await setStorage({ watchClipboardState: cold });
     await this.broadcastStateToTabs(cold);
   }
+
   /** Interroge /status sur le serveur local authentifié. */
   async fetchRemoteStatus(state: WatcherState, runner: string, project: string, token: string): Promise<void> {
     const params = [
@@ -135,7 +146,6 @@ export class WatcherBackgroundService {
   ensureWatcherReady(autoStart = true): Promise<WatcherActionReply> {
     return StatusPoller.ensureWatcherReady(this, autoStart);
   }
-
   /** Vérifie ponctuellement /status et notifie les onglets si modifié. */
   checkStatus(forceBroadcast = false, explicitProject: string | null = null, skipPortProbe = false): Promise<WatcherState> {
     return StatusPoller.checkStatus(this, forceBroadcast, explicitProject, skipPortProbe);
@@ -158,8 +168,12 @@ export class WatcherBackgroundService {
   }
 
   /** Délègue le routage des messages au routeur dédié. */
-  handleMessage(message: ExtensionMessage, sendResponse: (reply: BaseReply) => void): boolean {
-    return this.router.handleMessage(message, sendResponse);
+  handleMessage(
+    message: ExtensionMessage,
+    sendResponse: (reply: BaseReply) => void,
+    tabId: number | null = null
+  ): boolean {
+    return this.router.handleMessage(message, sendResponse, tabId);
   }
 
   /** Démarre les écouteurs événementiels du service worker. */
@@ -170,6 +184,9 @@ export class WatcherBackgroundService {
       if (reinject) this.nativeHelper.reinjectContentScripts();
     };
     chrome.alarms?.clear?.(this.ALARM_NAME);
+    chrome.tabs?.onRemoved?.addListener?.((tabId) => {
+      void this.tabProjects.removeTab(tabId);
+    });
     chrome.runtime.onConnect?.addListener((port) => {
       if (port?.name === "gmc-keepalive") {
         port.onDisconnect?.addListener?.(() => void chrome.runtime?.lastError);
@@ -177,6 +194,9 @@ export class WatcherBackgroundService {
     });
     chrome.runtime.onInstalled.addListener(() => boot(true));
     chrome.runtime.onStartup.addListener(() => boot(false));
-    chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => this.handleMessage(msg as ExtensionMessage, sendResponse));
+    chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
+      const tabId = typeof sender?.tab?.id === "number" ? sender.tab.id : null;
+      return this.handleMessage(msg as ExtensionMessage, sendResponse, tabId);
+    });
   }
 }

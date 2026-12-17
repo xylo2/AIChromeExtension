@@ -19,27 +19,6 @@ export interface StartWatcherReply {
  * et helpers de cycle de vie par onglet pour content.ts.
  */
 export class WatcherStartDialogHelper {
-  /** Lit le sous-projet épinglé dans sessionStorage. */
-  static readTabProject(): string | null {
-    try {
-      if (typeof sessionStorage !== "undefined") {
-        const val = sessionStorage.getItem("gmcTabActiveProject");
-        if (val !== null) return String(val).trim();
-      }
-    } catch {}
-    return null;
-  }
-
-  /** Enregistre le sous-projet actif dans sessionStorage. */
-  static writeTabProject(proj: string): void {
-    try {
-      if (typeof sessionStorage !== "undefined") {
-        const clean = String(proj || "").trim();
-        sessionStorage.setItem("gmcTabActiveProject", clean);
-      }
-    } catch {}
-  }
-
   /** Construit la barre flottante de repli si besoin. */
   static createFallbackBar(): {
     floatingBar: HTMLDivElement;
@@ -100,11 +79,9 @@ export class WatcherStartDialogHelper {
     chatInjector: { findChatInputElement?: () => HTMLElement | null } | null,
     detector: { clearBar?: (suppressCurrent?: boolean) => void } | null
   ): () => void {
-    /** Supprime et mémorise la barre courante de fichiers cités. */
     const clearBar = () => {
       detector?.clearBar?.(true);
     };
-    /** Efface la barre lorsque la touche Entrée soumet le champ actif. */
     const onKey = (ev: KeyboardEvent) => {
       const plain = !ev.shiftKey && !ev.ctrlKey && !ev.altKey;
       if (ev.key === "Enter" && plain) {
@@ -114,7 +91,6 @@ export class WatcherStartDialogHelper {
         if (hit) clearBar();
       }
     };
-    /** Efface la barre au clic sur un bouton natif d'envoi du chat. */
     const onClick = (ev: MouseEvent) => {
       const btn = (ev.target as Element | null)?.closest?.("button, [role='button']");
       const own = ".gmc-floating-bar, .gmc-file-req-bar";
@@ -154,7 +130,6 @@ export class WatcherStartDialogHelper {
     const detail = String(
       reply?.error || reply?.response?.error || defaultMsg
     ).trim();
-    /** Instancie un élément DOM avec classe et texte optionnel. */
     const mk = (tag: string, cls: string, txt = "") => {
       const el = document.createElement(tag);
       el.className = cls;

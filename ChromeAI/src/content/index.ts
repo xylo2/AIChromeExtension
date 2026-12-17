@@ -57,11 +57,9 @@ import { SpillDetector } from "./parser/spill_detector";
 import { PromptTemplatesManager } from "./prompts/prompt_templates";
 import { ContentBootstrapHelper } from "./runtime/content_bootstrap";
 import type { ContentRuntimeConfig } from "./runtime/content_runtime_handlers";
-import { WatcherStartDialogHelper } from "./runtime/watcher_start_dialog";
 import { SvgPreviewManager } from "./svg/svg_preview";
 import { TestActionsController } from "./tests/test_actions";
 import { FloatingBarUiHelper } from "./ui/floating_bar_ui";
-
 (() => {
   const win = window as unknown as {
     __gmcInitialized?: boolean;
@@ -93,7 +91,7 @@ import { FloatingBarUiHelper } from "./ui/floating_bar_ui";
   let watcherState: Record<string, unknown> = {
     running: false,
     targetDir: null,
-    activeProject: WatcherStartDialogHelper.readTabProject() || "",
+    activeProject: "",
     hasRunTestsClip: false,
     hasExporter: false,
     hasBuildPackage: false,
@@ -248,8 +246,6 @@ import { FloatingBarUiHelper } from "./ui/floating_bar_ui";
     fileRequestDetector,
     svgPreview,
     isAlive,
-    readTabProject: WatcherStartDialogHelper.readTabProject,
-    writeTabProject: WatcherStartDialogHelper.writeTabProject,
     syncWorkspaceProjects,
     getWatcherState: () => watcherState,
     setWatcherState: (st) => { watcherState = st; },
