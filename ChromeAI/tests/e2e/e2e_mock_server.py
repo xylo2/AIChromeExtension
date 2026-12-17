@@ -105,14 +105,17 @@ def make_initial_state() -> Dict[str, Any]:
 def _send_cors_json(
     handler: BaseHTTPRequestHandler, payload: Dict[str, Any], code: int = 200
 ) -> None:
-    """Envoie une réponse JSON UTF-8 avec en-têtes CORS ouverts."""
+    """Envoie une réponse JSON UTF-8 non mise en cache avec en-têtes CORS."""
     data = json.dumps(payload).encode("utf-8")
+    handler.close_connection = True
     handler.send_response(code)
     handler.send_header("Content-Type", "application/json")
+    handler.send_header("Cache-Control", "no-store")
+    handler.send_header("Connection", "close")
+    handler.send_header("Content-Length", str(len(data)))
     handler.send_header("Access-Control-Allow-Origin", "*")
     handler.end_headers()
     handler.wfile.write(data)
-
 def _proxy_to_real_server(
     handler: BaseHTTPRequestHandler, state: Dict[str, Any], method: str, raw_body: bytes = b""
 ) -> Dict[str, Any]:
@@ -168,7 +171,7 @@ def _handle_wakeup_or_status(handler: BaseHTTPRequestHandler, state: Dict[str, A
     p = handler.path
     if p.startswith("/wakeup"):
         if state.get("watcher_stopped"):
-            handler.close_connection = True
+            _send_cors_json(handler, {"ok": False, "status": "stopped"}, code=503)
             return True
         _send_cors_json(handler, {"ok": True, "status": "ok", "service": "watch_clipboard", "port": int(state.get("mock_port", 18765))})
         return True
@@ -177,7 +180,7 @@ def _handle_wakeup_or_status(handler: BaseHTTPRequestHandler, state: Dict[str, A
         if delay > 0:
             time.sleep(delay)
         if state.get("watcher_stopped"):
-            handler.close_connection = True
+            _send_cors_json(handler, {"ok": False, "status": "stopped"}, code=503)
             return True
         data = _proxy_to_real_server(handler, state, "GET")
         data.update({"has_git": True, "has_run_tests_clip": True, "has_todo": True, "has_exporter": True})
@@ -188,7 +191,6 @@ def _handle_wakeup_or_status(handler: BaseHTTPRequestHandler, state: Dict[str, A
         _send_cors_json(handler, data)
         return True
     return False
-
 def _handle_get(handler: BaseHTTPRequestHandler, state: Dict[str, Any]) -> None:
     """Traite les routes GET via le vrai StatusServer et les stubs restants."""
     p = handler.path

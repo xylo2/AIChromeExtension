@@ -4,12 +4,44 @@
 
 import os
 import re
-from typing import Callable, List, Set, Tuple
+from typing import Callable, List, Optional, Set, Tuple
 
 TEST_FILE_RE = re.compile(
     r"(?:^test_.*\.py$|_test\.py$|\.(?:test|spec)\.js$)",
     re.IGNORECASE,
 )
+
+
+def extract_explicit_sibling_dir(
+    workspace_real: str,
+    raw_cand: str,
+    proj_prefix: str,
+    ignored_dirs: Set[str],
+    is_within_roots: Callable[[str, List[str]], bool],
+) -> Optional[str]:
+    """Retourne le nom du projet frère ciblé ou None."""
+    clean: str = raw_cand.strip().replace("\\", "/")
+    if clean.startswith("./"):
+        clean = clean[2:]
+    if clean.startswith("../"):
+        clean = clean[3:]
+    parts: List[str] = [p for p in clean.split("/") if p]
+    if len(parts) < 2 or ".." in parts:
+        return None
+    top_dir: str = parts[0]
+    if top_dir in ignored_dirs or top_dir.startswith("."):
+        return None
+    proj_top: str = proj_prefix.split("/")[0] if proj_prefix else ""
+    if proj_top and top_dir.lower() == proj_top.lower():
+        return None
+    cand_dir: str = os.path.realpath(
+        os.path.join(workspace_real, top_dir)
+    )
+    if not os.path.isdir(cand_dir):
+        return None
+    if not is_within_roots(cand_dir, [workspace_real]):
+        return None
+    return top_dir
 
 
 def resolve_workspace_direct(
@@ -35,8 +67,6 @@ def resolve_workspace_direct(
         cand_abs, workspace_real
     ).replace("\\", "/")
     return [(norm_rel, cand_abs)]
-
-
 def match_single_candidate(
     workspace_real: str,
     raw_cand: str,

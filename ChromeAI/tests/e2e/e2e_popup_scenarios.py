@@ -112,8 +112,6 @@ def _perform_several_copy_and_purge(page: Any) -> None:
             }""",
             timeout=6000,
         )
-
-
 def _assert_popup_stop_and_start_cycle(
     ctx: Any, page: Any, popup_page: Any, sw: Any, state: Dict[str, Any]
 ) -> None:
@@ -143,7 +141,15 @@ def _assert_popup_stop_and_start_cycle(
         )
     except Exception as exc:
         err_msg = popup_page.locator("#errText").text_content() or ""
-        raise AssertionError(f"Réveil popup KO (errText={err_msg!r}) : {exc}") from exc
+        port_msg = port_info.text_content() or ""
+        sw_diag = active_sw.evaluate(
+            "async () => ({ starts: globalThis.__e2eStartCalls || 0, "
+            "log: (globalThis.__e2eFetchLog || []).slice(-12), "
+            "store: await chrome.storage.local.get(['watchClipboardState']) })"
+        )
+        raise AssertionError(
+            f"Réveil popup KO (errText={err_msg!r}, portInfo={port_msg!r}, swDiag={sw_diag}) : {exc}"
+        ) from exc
 
 
 def assert_popup_errors_and_controls(ctx: Any, page: Any, state: Dict[str, Any]) -> None:

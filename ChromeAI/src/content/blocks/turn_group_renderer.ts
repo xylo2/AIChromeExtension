@@ -86,7 +86,7 @@ export class TurnGroupRendererHelper {
     } else {
       const mCode = mgr.extractSingleItemCode(m);
       const mLines = mCode ? mCode.split("\n").length : 0;
-      const mSpill = Boolean(m.spilledNodes?.length > 0);
+      const mSpill = Boolean(m.hasSpill || (m.spilledNodes?.length || 0) > 0);
       m.hasSpill = mSpill;
       grouper.reintegrateSpilledIntoPre(m, mCode);
       const badge = controlsUi.detectFileTypeBadge(m.headerName);
@@ -124,7 +124,6 @@ export class TurnGroupRendererHelper {
       );
     }
   }
-
   /** Rend les lignes stables d'une carte multi-blocs. */
   static renderGroupMembersList(
     grouper: TurnGrouperRendererTarget,

@@ -19,10 +19,12 @@ export class WatcherBackgroundService {
 
   activePort = 18765;
   BASE_URL = "";
+  lastAliveAt = 0;
   readonly nativeHelper: NativeHostClient;
   readonly router: MessageRouter;
   lastKnownSignature = "";
   isChecking = false;
+  activeCheckPromise: Promise<WatcherState> | null = null;
   isStopping = false;
   ensureReadyPromise: Promise<WatcherActionReply> | null = null;
 
@@ -30,6 +32,11 @@ export class WatcherBackgroundService {
     this.BASE_URL = `http://${this.HOST_LOOPBACK}:${this.DEFAULT_PORT}`;
     this.nativeHelper = new NativeHostClient(this.NATIVE_HOST_NAME, this.DEFAULT_ROOT_DIR);
     this.router = new MessageRouter(this);
+  }
+
+  /** Met à jour l'horodatage de disponibilité confirmée du démon. */
+  setAlive(alive: boolean): void {
+    this.lastAliveAt = alive ? Date.now() : 0;
   }
 
   /** Lit le jeton d'authentification HTTP stocké localement. */
@@ -52,7 +59,6 @@ export class WatcherBackgroundService {
     const sep = endpoint.includes("?") ? "&" : "?";
     return `${endpoint}${sep}project=${encodeURIComponent(clean)}`;
   }
-
   /** Diffuse le nouvel état aux onglets IA supportés. */
   async broadcastStateToTabs(state: WatcherState): Promise<void> {
     try {
@@ -73,6 +79,7 @@ export class WatcherBackgroundService {
   async fetchWithTokenFallback(url: string, options: RequestInit, apiToken: string): Promise<Response> {
     return this.router.fetchWithTokenFallback(url, options, apiToken);
   }
+
   /** Met à jour le texte (ON/OFF) et la couleur du badge. */
   updateBadge(isRunning: boolean): void {
     const color = isRunning ? "#16a34a" : "#64748b";
@@ -86,6 +93,7 @@ export class WatcherBackgroundService {
     const port = Number(saved.watcherPort) || this.DEFAULT_PORT;
     this.activePort = port;
     this.BASE_URL = `http://${this.HOST_LOOPBACK}:${port}`;
+    this.setAlive(false);
     const cold: WatcherState = {
       running: false,
       extensionEnabled: saved.gmcExtensionEnabled !== false,
@@ -100,7 +108,6 @@ export class WatcherBackgroundService {
     await setStorage({ watchClipboardState: cold });
     await this.broadcastStateToTabs(cold);
   }
-
   /** Interroge /status sur le serveur local authentifié. */
   async fetchRemoteStatus(state: WatcherState, runner: string, project: string, token: string): Promise<void> {
     const params = [
@@ -113,9 +120,13 @@ export class WatcherBackgroundService {
       const res = await this.fetchWithTokenFallback(`${this.BASE_URL}/status${query}`, opts, token);
       const data = res.ok ? await res.json() : null;
       if (data?.status === "running") {
+        this.setAlive(true);
         await StatusPoller.applyRemoteStatusData(state, data, project);
+      } else {
+        this.setAlive(false);
       }
     } catch {
+      this.setAlive(false);
       state.running = false;
     }
   }
@@ -126,8 +137,8 @@ export class WatcherBackgroundService {
   }
 
   /** Vérifie ponctuellement /status et notifie les onglets si modifié. */
-  checkStatus(forceBroadcast = false, explicitProject: string | null = null): Promise<WatcherState> {
-    return StatusPoller.checkStatus(this, forceBroadcast, explicitProject);
+  checkStatus(forceBroadcast = false, explicitProject: string | null = null, skipPortProbe = false): Promise<WatcherState> {
+    return StatusPoller.checkStatus(this, forceBroadcast, explicitProject, skipPortProbe);
   }
 
   /** Attend que le watcher atteigne l'état attendu. */
@@ -142,6 +153,7 @@ export class WatcherBackgroundService {
 
   /** Arrête le serveur local via POST /shutdown. */
   stopWatcher(): Promise<WatcherActionReply> {
+    this.setAlive(false);
     return this.nativeHelper.stopWatcherFlow(this);
   }
 

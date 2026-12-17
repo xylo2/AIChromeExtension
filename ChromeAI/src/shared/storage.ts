@@ -1,6 +1,39 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Utilisateur_A
 
+/** État courant du serveur watch_clipboard diffusé aux onglets. */
+export interface WatcherState {
+  running: boolean;
+  extensionEnabled?: boolean;
+  port?: number;
+  targetDir: string | null;
+  activeProject: string;
+  pid?: number | null;
+  command?: string | null;
+  hasRunTestsClip?: boolean;
+  hasExporter?: boolean;
+  hasBuildPackage?: boolean;
+  hasGit?: boolean;
+  hasTodo?: boolean;
+  hasSyntaxError?: boolean;
+  hasPathError?: boolean;
+  hasHeaderError?: boolean;
+  testRunnerPath?: string | null;
+  lastEvent?: string | null;
+  lastError?: string | null;
+  recentEvents?: string[];
+  eventTimestamps?: Record<string, string>;
+  prevFiles?: string[];
+  lockedFiles?: string[];
+  stagedFiles?: string[];
+  processedHeaders?: string[];
+  processedHeaderCounts?: Record<string, number>;
+  processedSeq?: number;
+  configuredTestRunner?: string;
+  checkedAt?: string;
+  [key: string]: unknown;
+}
+
 /**
  * Schéma typé des clés persistées dans chrome.storage.local.
  */
@@ -8,11 +41,14 @@ export interface ExtensionStorageSchema {
   watcherPort?: number;
   activeWatcherPort?: number;
   watcherApiToken?: string;
-  watchClipboardState?: Record<string, unknown>;
+  watchClipboardState?: WatcherState;
   activeWorkspaceProject?: string;
+  savedRootDir?: string;
+  customRootDir?: string;
   savedTestRunner?: string;
   savedExtraArgs?: string;
   savedGitSelectedFiles?: string[];
+  gmcExtensionEnabled?: boolean;
   gmcAutoCycle?: boolean;
   gmcAutoFix?: boolean;
   gmcTokenBudgetsByConv?: Record<string, unknown>;
@@ -20,7 +56,6 @@ export interface ExtensionStorageSchema {
   pendingFreshExportAt?: number;
   gmcCustomPrompts?: Record<string, string>;
 }
-
 /** Retourne l'erreur Chrome runtime éventuelle sans exception. */
 export function getRuntimeLastError(): string | null {
   try {
@@ -51,7 +86,7 @@ export async function getStorage<K extends keyof ExtensionStorageSchema>(
       }
       resolve((raw || {}) as Pick<ExtensionStorageSchema, K>);
     };
-    const maybePromise = chrome.storage.local.get(keys, finish);
+    const maybePromise: unknown = chrome.storage.local.get(keys, finish);
     if (maybePromise && typeof (maybePromise as Promise<unknown>).then === "function") {
       (maybePromise as Promise<unknown>).then(finish).catch(() => finish({}));
     }
@@ -72,7 +107,7 @@ export async function setStorage(
       settled = true;
       resolve(!getRuntimeLastError());
     };
-    const maybePromise = chrome.storage.local.set(items, finish);
+    const maybePromise: unknown = chrome.storage.local.set(items, finish);
     if (maybePromise && typeof (maybePromise as Promise<unknown>).then === "function") {
       (maybePromise as Promise<unknown>).then(finish).catch(() => {
         if (!settled) { settled = true; resolve(false); }

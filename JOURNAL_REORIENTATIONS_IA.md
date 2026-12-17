@@ -1,5 +1,60 @@
 # Journal des réorientations et écarts de l'IA
 
+## 2026-12-17 22:43 (durée : 25 min)
+- IA : Gemini | Web
+- Projet : tools (ChromeAI & watch_clipboard)
+- Échanges : 6 dont 9 fragments livrés ok et 0 ko ou non fonctionnels
+- Tokens : ~95k
+- Tests : ko -> ko (Python 108/108 ok, JS 71/71 ok, tsc 0 erreur, E2E 34/35 ok / 1 ko)
+- Accompli : Diagnostic et correction de l'empoisonnement du cache `lastAliveAt` lors des appels passifs `GET /activity-log` après arrêt du service dans `MessageRouter`.
+- RAF session : Recompiler `dist/background.js`, valider le scénario E2E `_assert_popup_stop_and_start_cycle` et finaliser le point 2 de la tâche `3.110`.
+- Écarts :
+  - [défaut produit] (x2) Livraison des fragments hors bloc de code lors d'un premier envoi et diagnostic initial incomplet sur la cause du maintien de `lastAliveAt` nécessitant 3 allers-retours.
+
+
+## 2026-12-17 20:50 (durée : 79 min)
+- IA : Gemini | Web
+- Projet : tools (ChromeAI & watch_clipboard)
+- Échanges : 21 dont 55 fragments livrés ok et 6 ko ou non fonctionnels
+- Tokens : ~150k
+- Tests : nc -> ko (Python 108/108 ok, JS 71/71 ok, tsc 0 erreur, E2E 34/35 ok / 1 ko)
+- Accompli : Parallélisation des 6 sondes `/wakeup` (`450 ms`), cache `setAlive` (`2,5 s`), typage explicite `AbortError`, découpage `content_lifecycle.ts`, export `WatcherState` (`tsc` 0 erreur), persistance `hasSpill`, cache global workspace dans `file_request_resolver.py` et mise à jour de `SPECIFICATIONS_FONCTIONNELLES.md` et `TODO.md`.
+- RAF session : Corriger le dernier scénario E2E (`_assert_popup_stop_and_start_cycle`, `starts: 0` après clic sur Démarrer) et réaliser le point 2 de la tâche `3.110` (court-circuit `isExternalMutation`, espacement scan streaming `1200–1500 ms` et migration `os.scandir`).
+- Écarts :
+  - [défaut produit] (x5) Première livraison sous forme de diff partiel au lieu de fragments complets `1/N..N/N`, marqueur `FILE_PART` placé hors du bloc de code, usage de `AbortController` absent du sandbox Node, régression temporaire via `?_t=` sur `/wakeup`, et échec E2E `_assert_popup_stop_and_start_cycle` non résolu après 4 allers-retours.
+  - [plantage IA] (x1) Interruption du flux de génération sur le fragment `4/4` de `file_request_resolver.py`.
+
+### Synthèse technique de la session (`3.110` — Point 1)
+- **Sondage de port & fast-path (`status_poller.ts`, `service.ts`, `message_router.ts`, `native_host.ts`)** :
+  - Parallélisation des 6 sondes `/wakeup` (`base..base+5`) via `Promise.all` avec timeout court (`450 ms`) et en-tête `Connection: close` (pire cas ramené de `9 000 ms` à `450 ms`).
+  - Ajout d'un cache court de disponibilité centralisé via `setAlive(alive)` / `lastAliveAt` (`2,5 s`, invalidé sur erreur réseau ou arrêt) et mutualisation des vérifications concurrentes via `activeCheckPromise`.
+  - Passage de `skipPortProbe = true` après `ensureWatcherReady` dans `WAKEUP_WATCHER` pour éviter un double sondage immédiat.
+- **Gestion propre des annulations HTTP (`message_router.ts`)** :
+  - Typage explicite de `ctrl.abort(new DOMException("Timeout HTTP", "TimeoutError"))` et filtrage silencieux des `AbortError` / `TimeoutError` dans `postJson` et `getJson`.
+- **Cycle de vie, rendu & typage strict (`content_lifecycle.ts`, `content_bootstrap.ts`, `turn_group_renderer.ts`, `storage.ts`)** :
+  - Extraction de `ContentLifecycleHelper` (< 160 lignes par fichier) avec verrou *leading-edge* (`150 ms`) sur `visibilitychange` / `focus`.
+  - Export de `WatcherState` et complétion de `ExtensionStorageSchema` dans `src/shared/storage.ts` (`tsc --noEmit` passé à `0` erreur).
+  - Préservation de `m.hasSpill` lors des re-rendus successifs dans `TurnGroupRendererHelper`.
+- **Résolution de fichiers côté serveur (`file_request_resolver.py`)** :
+  - Partage du cache d'indexation global workspace (TTL `5 s`) et restriction de `_find_related_tests` aux seuls projets effectivement résolus.
+- **Documentation (`docs/SPECIFICATIONS_FONCTIONNELLES.md`, `TODO.md`)** :
+  - Mise à jour des spécifications fonctionnelles et ajout du bilan d'étape + commande d'export dans `TODO.md`.
+
+
+## 2026-12-17 17:16 (durée : 12 min)
+- IA : Google AI Mode | Web
+- Projet : tools
+- Échanges : 9 dont 11 fragments livrés ok et 6 ko ou non fonctionnels
+- Tokens : ~122k
+- Tests : nc -> nc
+- Accompli : Audit de pertinence de la suite de tests ChromeAI, correction de trois suites unitaires Node.js et mise à jour de TODO.md avec la lenteur extension.
+- RAF session : Finaliser la correction de trois suites de tests restantes et exécuter la suite de tests complète.
+- Écarts :
+  - [dérive / oubli de contexte] (x1) Mélange de plusieurs fichiers modifiés dans une même réponse malgré la règle d'un seul fichier par tour.
+  - [bloc trop long] (x3) Débordement hors du bloc de code lors de la livraison de fragments multi-parties nécessitant 3 allers-retours.
+  - [défaut produit] (x1) Lenteur généralisée de l'extension et timeouts répétés sur la résolution des fichiers demandés.
+
+
 ## 2026-12-17 17:12 (durée : 14 min)
 - IA : Gemini | Web
 - Projet : ChromeAI

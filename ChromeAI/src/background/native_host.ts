@@ -11,6 +11,7 @@ export interface WatcherLifecycleTarget {
   HOST_LOOPBACK?: string;
   activePort?: number;
   BASE_URL: string;
+  setAlive?(alive: boolean): void;
   isStopping: boolean;
   getApiToken(): Promise<string>;
   checkStatus(forceBroadcast?: boolean): Promise<WatcherState>;
@@ -192,12 +193,12 @@ export class NativeHostClient {
     });
     return this.activeStartPromise;
   }
-
   /** Arrête le serveur local watch_clipboard via POST /shutdown. */
   async stopWatcherFlow(
     svc: WatcherLifecycleTarget
   ): Promise<WatcherActionReply> {
     svc.isStopping = true;
+    svc.setAlive?.(false);
     let stopError = "";
     try {
       const tok = await svc.getApiToken();
@@ -218,6 +219,7 @@ export class NativeHostClient {
     }
     await chrome.storage?.local?.remove?.("watcherApiToken");
     const finalState = await svc.waitForExpectedState(false, 4500);
+    svc.setAlive?.(false);
     svc.isStopping = false;
     if (finalState?.running) {
       return {

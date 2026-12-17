@@ -67,10 +67,11 @@ class RequestedFilesResolver:
         return collected
 
     def _get_cached_index(
-        self, scope: str, builder_fn: Callable[[], List[Tuple[str, str]]]
+        self,
+        cache_key: Tuple[str, str],
+        builder_fn: Callable[[], List[Tuple[str, str]]],
     ) -> List[Tuple[str, str]]:
         """Retourne l'index en cache (< 5 s) ou le recalcule."""
-        cache_key: Tuple[str, str] = (scope, self.project_real)
         now: float = time.monotonic()
         with self._CACHE_LOCK:
             cached = self._INDEX_CACHE.get(cache_key)
@@ -98,42 +99,46 @@ class RequestedFilesResolver:
                     return proj_files
             return self._walk_root(self.workspace_real)
 
-        return self._get_cached_index("primary", _scan)
+        return self._get_cached_index(("primary", self.project_real), _scan)
+    def _collect_workspace_files(self) -> List[Tuple[str, str]]:
+        """Indexe le workspace global avec cache partagé (5 s)."""
+        return self._get_cached_index(
+            ("workspace", self.workspace_real),
+            lambda: self._walk_root(self.workspace_real),
+        )
 
-    def _collect_sibling_files(self) -> List[Tuple[str, str]]:
-        """Indexe les autres projets du workspace en repli (cache 5 s)."""
-
-        def _scan_siblings() -> List[Tuple[str, str]]:
-            """Parcourt les répertoires projets frères du workspace."""
-            if (
-                self.project_real == self.workspace_real
-                or not os.path.isdir(self.workspace_real)
-            ):
-                return []
-            collected: List[Tuple[str, str]] = []
-            for entry in sorted(os.listdir(self.workspace_real)):
-                if entry in IGNORED_DIRS or entry.startswith("."):
-                    continue
-                cand_root: str = os.path.realpath(
-                    os.path.join(self.workspace_real, entry)
-                )
-                if cand_root == self.project_real or not os.path.isdir(cand_root):
-                    continue
-                if self._is_within_roots(cand_root, [self.workspace_real]):
-                    collected.extend(self._walk_root(cand_root))
-            return collected
-
-        return self._get_cached_index("siblings", _scan_siblings)
+    def _ensure_resolved_roots_in_pool(
+        self,
+        resolved_files: List[Tuple[str, str]],
+        pool: List[Tuple[str, str]],
+    ) -> List[Tuple[str, str]]:
+        """Garantit que les projets des fichiers résolus sont dans le pool."""
+        indexed_tops: Set[str] = {
+            rel_p.split("/")[0].lower() for rel_p, _ in pool if "/" in rel_p
+        }
+        missing_root: bool = False
+        for rel_p, _ in resolved_files:
+            top: str = rel_p.split("/")[0].lower() if "/" in rel_p else ""
+            if top and top not in indexed_tops:
+                missing_root = True
+                break
+        if not missing_root:
+            return pool
+        return self._collect_workspace_files()
 
     def _find_related_tests(
         self,
         resolved_files: List[Tuple[str, str]],
         pool: List[Tuple[str, str]],
     ) -> List[Tuple[str, str]]:
-        """Détecte les fichiers de tests associés dans tout le pool."""
+        """Détecte les fichiers de tests associés dans les projets résolus."""
         already_rel: Set[str] = {rel_p for rel_p, _ in resolved_files}
         stems: Set[str] = set()
+        allowed_roots: Set[str] = set()
         for rel_p, _ in resolved_files:
+            top: str = rel_p.split("/")[0].lower() if "/" in rel_p else ""
+            if top:
+                allowed_roots.add(top)
             base_name: str = os.path.basename(rel_p)
             stem: str = os.path.splitext(base_name)[0]
             is_test: bool = bool(TEST_FILE_RE.search(base_name))
@@ -141,9 +146,13 @@ class RequestedFilesResolver:
                 stems.add(stem)
         if not stems:
             return []
+        search_pool = self._ensure_resolved_roots_in_pool(resolved_files, pool)
         seen: Set[str] = set()
         matched: List[Tuple[str, str]] = []
-        for rel_p, abs_p in pool:
+        for rel_p, abs_p in search_pool:
+            rel_top: str = rel_p.split("/")[0].lower() if "/" in rel_p else ""
+            if allowed_roots and rel_top and rel_top not in allowed_roots:
+                continue
             if (
                 rel_p not in already_rel
                 and rel_p not in seen
@@ -153,15 +162,14 @@ class RequestedFilesResolver:
                 seen.add(rel_p)
                 matched.append((rel_p, abs_p))
         return matched
-
     def _resolve_candidates_map(
         self,
         candidates: List[str],
         indexed: List[Tuple[str, str]],
         proj_prefix: str,
     ) -> Tuple[List[Tuple[str, str]], List[str], List[Tuple[str, str]]]:
-        """Apparie chaque candidat sur le projet puis les frères."""
-        sibling_indexed: Optional[List[Tuple[str, str]]] = None
+        """Apparie chaque candidat sur le projet puis le workspace."""
+        ws_indexed: Optional[List[Tuple[str, str]]] = None
         resolved_map: Dict[str, str] = {}
         missing: List[str] = []
         for cand in candidates:
@@ -171,17 +179,19 @@ class RequestedFilesResolver:
                 proj_prefix, self._is_within_roots,
             )
             if not matches:
-                if sibling_indexed is None:
-                    sibling_indexed = self._collect_sibling_files()
+                if ws_indexed is None:
+                    ws_indexed = self._collect_workspace_files()
                 matches = match_single_candidate(
-                    self.workspace_real, raw_str, sibling_indexed,
+                    self.workspace_real, raw_str, ws_indexed,
                     "", self._is_within_roots,
                 )
             if not matches:
                 missing.append(raw_str)
             for rel_p, abs_p in matches:
                 resolved_map[rel_p] = abs_p
-        full_pool = list(indexed) + (sibling_indexed or [])
+        full_pool: List[Tuple[str, str]] = (
+            ws_indexed if ws_indexed is not None else indexed
+        )
         return list(resolved_map.items()), missing, full_pool
 
     def _partition_resolved(

@@ -1,7 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Utilisateur_A
 
-import type { BaseReply, ExtensionMessage, WatcherActionReply } from "../shared/messages";
+import type {
+  BaseReply,
+  ExtensionMessage,
+  WatcherActionReply,
+} from "../shared/messages";
 import type { WatcherState } from "../shared/storage";
 import { getStorage, setStorage } from "../shared/storage";
 import type { NativeHostClient } from "./native_host";
@@ -20,18 +24,27 @@ export interface RouterServiceTarget {
   HOST_LOOPBACK: string;
   activePort: number;
   BASE_URL: string;
+  setAlive?(alive: boolean): void;
   nativeHelper: NativeHostClient | null;
   getApiToken(): Promise<string>;
   getActiveProject(explicitProject?: string | null): Promise<string>;
   appendProjectQuery(endpoint: string, project: string): string;
   ensureWatcherReady(autoStart?: boolean): Promise<WatcherActionReply>;
-  checkStatus(forceBroadcast?: boolean, explicitProject?: string | null, softRefresh?: boolean): Promise<WatcherState>;
+  checkStatus(
+    forceBroadcast?: boolean,
+    explicitProject?: string | null,
+    skipPortProbe?: boolean
+  ): Promise<WatcherState>;
   broadcastStateToTabs(state: WatcherState): Promise<void>;
-  startWatcher(targetDir?: string, extraArgs?: string, timeoutSec?: number): Promise<WatcherActionReply>;
+  startWatcher(
+    targetDir?: string,
+    extraArgs?: string,
+    timeoutSec?: number
+  ): Promise<WatcherActionReply>;
   stopWatcher(): Promise<WatcherActionReply>;
 }
 
-/** Routeur HTTP authentifié avec resynchronisation de jeton sur HTTP 401. */
+/** Routeur HTTP authentifié avec resynchronisation sur HTTP 401. */
 export class MessageRouter {
   readonly svc: RouterServiceTarget;
   bgLog: LocalActivityEntry[] = [];
@@ -40,24 +53,43 @@ export class MessageRouter {
     this.svc = service;
   }
 
-  /** Ajoute un événement de diagnostic interne en mémoire (max 80 entrées). */
+  /** Ajoute un événement de diagnostic interne (max 80 entrées). */
   pushLocalEvent(tag: string, message: string): void {
     const now = new Date().toTimeString().slice(0, 8);
     const cleanTag = String(tag || "EXT");
     const cleanMsg = String(message || "").trim();
-    this.bgLog.unshift({ ts: now, source: "extension", tag: cleanTag, message: cleanMsg, line: `${now} [${cleanTag}] ${cleanMsg}`.trim() });
+    const line = `${now} [${cleanTag}] ${cleanMsg}`.trim();
+    this.bgLog.unshift({
+      ts: now,
+      source: "extension",
+      tag: cleanTag,
+      message: cleanMsg,
+      line,
+    });
     if (this.bgLog.length > 80) this.bgLog.length = 80;
   }
-
-  /** Exécute fetch avec délai maximal sans laisser d'exception non gérée. */
-  async safeFetch(url: string, options: RequestInit, timeoutMs: number): Promise<Response> {
+  /** Exécute fetch avec délai maximal sans exception non gérée. */
+  async safeFetch(
+    url: string,
+    options: RequestInit,
+    timeoutMs: number
+  ): Promise<Response> {
     const ctrl = new AbortController();
-    const timer = setTimeout(() => ctrl.abort(), timeoutMs);
+    const timer = setTimeout(() => {
+      ctrl.abort(new DOMException("Timeout HTTP", "TimeoutError"));
+    }, timeoutMs);
     try {
       return await fetch(url, { ...options, signal: ctrl.signal });
     } finally {
       clearTimeout(timer);
     }
+  }
+
+  /** Indique si l'erreur résulte d'une annulation ou d'un timeout. */
+  isAbortLikeError(err: unknown): boolean {
+    if (!err || typeof err !== "object") return false;
+    const name = String((err as { name?: string }).name || "");
+    return name === "AbortError" || name === "TimeoutError";
   }
 
   /** Resynchronise le jeton API depuis l'hôte natif sur décalage. */
@@ -73,45 +105,68 @@ export class MessageRouter {
     return freshToken;
   }
 
-  /** Relaye une requête HTTP en rafraîchissant le jeton sur HTTP 401. */
-  async fetchWithTokenFallback(url: string, options: RequestInit, apiToken: string, timeoutMs = 15000): Promise<Response> {
+  /** Relaye une requête HTTP en rafraîchissant le jeton sur 401. */
+  async fetchWithTokenFallback(
+    url: string,
+    options: RequestInit,
+    apiToken: string,
+    timeoutMs = 15000
+  ): Promise<Response> {
+    const baseHeaders = options?.headers as Record<string, string>;
     const auth: Record<string, string> = apiToken ? { "X-Watcher-Token": apiToken } : {};
-    const res = await this.safeFetch(url, { ...options, headers: { ...(options?.headers as Record<string, string>), ...auth } }, timeoutMs);
+    const res = await this.safeFetch(url, { ...options, headers: { ...baseHeaders, ...auth } }, timeoutMs);
     if (res.status !== 401) return res;
     const nextToken = await this.resyncApiToken(apiToken);
     if (nextToken === null || nextToken === apiToken) return res;
     const retryAuth: Record<string, string> = nextToken ? { "X-Watcher-Token": nextToken } : {};
-    return this.safeFetch(url, { ...options, headers: { ...(options?.headers as Record<string, string>), ...retryAuth } }, timeoutMs);
+    return this.safeFetch(url, { ...options, headers: { ...baseHeaders, ...retryAuth } }, timeoutMs);
   }
+
   /** Exécute une requête POST JSON authentifiée après wakeup. */
-  async postJson(endpoint: string, bodyObj: Record<string, unknown>, timeoutMs = 15000, errFallback = "Erreur serveur."): Promise<WatcherActionReply> {
+  async postJson(
+    endpoint: string,
+    bodyObj: Record<string, unknown>,
+    timeoutMs = 15000,
+    errFallback = "Erreur serveur."
+  ): Promise<WatcherActionReply> {
     const ready = await this.svc.ensureWatcherReady(true);
     if (!ready?.ok) return { ok: false, error: ready?.error || errFallback };
     try {
       const tok = await this.svc.getApiToken();
       const opts: RequestInit = { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(bodyObj) };
       const res = await this.fetchWithTokenFallback(`${this.svc.BASE_URL}${endpoint}`, opts, tok, timeoutMs);
+      this.svc.setAlive?.(res.ok);
       const data = await res.json();
       return res.ok ? data : { ok: false, error: data.error || errFallback };
     } catch (err) {
-      const msg = err instanceof Error ? err.message : errFallback;
-      this.pushLocalEvent("HTTP_ERR", `${endpoint} : ${msg}`);
+      const isAbort = this.isAbortLikeError(err);
+      if (!isAbort) this.svc.setAlive?.(false);
+      const msg = isAbort ? "Délai dépassé." : (err instanceof Error ? err.message : errFallback);
+      if (!isAbort) this.pushLocalEvent("HTTP_ERR", `${endpoint} : ${msg}`);
       return { ok: false, error: msg };
     }
   }
-
   /** Exécute une requête GET JSON authentifiée. */
-  async getJson(endpoint: string, timeoutMs = 10000, errFallback = "Erreur lecture.", wakeUp = true): Promise<WatcherActionReply> {
+  async getJson(
+    endpoint: string,
+    timeoutMs = 10000,
+    errFallback = "Erreur lecture.",
+    wakeUp = true
+  ): Promise<WatcherActionReply> {
     const ready = wakeUp ? await this.svc.ensureWatcherReady(true) : { ok: true };
     if (!ready?.ok) return { ok: false, error: ready?.error || errFallback };
     try {
       const tok = await this.svc.getApiToken();
       const res = await this.fetchWithTokenFallback(`${this.svc.BASE_URL}${endpoint}`, { cache: "no-store" }, tok, timeoutMs);
+      if (wakeUp) this.svc.setAlive?.(res.ok);
+      else if (!res.ok) this.svc.setAlive?.(false);
       const data = await res.json();
       return res.ok ? data : { ok: false, error: data.error || errFallback };
     } catch (err) {
-      const msg = err instanceof Error ? err.message : errFallback;
-      if (wakeUp) this.pushLocalEvent("HTTP_ERR", `${endpoint} : ${msg}`);
+      const isAbort = this.isAbortLikeError(err);
+      if (!isAbort) this.svc.setAlive?.(false);
+      const msg = isAbort ? "Délai dépassé." : (err instanceof Error ? err.message : errFallback);
+      if (wakeUp && !isAbort) this.pushLocalEvent("HTTP_ERR", `${endpoint} : ${msg}`);
       return { ok: false, error: msg };
     }
   }
@@ -136,6 +191,7 @@ export class MessageRouter {
     this.dispatch(message).then(sendResponse);
     return true;
   }
+
   /** Exécute la logique asynchrone correspondant au type du message. */
   async dispatch(msg: ExtensionMessage): Promise<WatcherActionReply> {
     const enc = encodeURIComponent;
@@ -143,7 +199,8 @@ export class MessageRouter {
     const proj = rawProj.trim() || null;
     if (msg.type === "WAKEUP_WATCHER") {
       const res = await this.svc.ensureWatcherReady(msg.autoStart !== false);
-      return { ...res, state: res.ok ? await this.svc.checkStatus(true, proj) : null };
+      const nextState = res.ok ? (res.state?.running ? res.state : await this.svc.checkStatus(true, proj, true)) : null;
+      return { ...res, state: nextState };
     }
     if (msg.type === "SET_EXTENSION_ENABLED") {
       const enabled = msg.enabled !== false;
@@ -165,6 +222,10 @@ export class MessageRouter {
     if (msg.type === "START_WATCHER") { this.pushLocalEvent("START", "Réveil du service demandé"); return this.svc.startWatcher(msg.targetDir || ".", msg.extraArgs, 0); }
     if (msg.type === "STOP_WATCHER") { this.pushLocalEvent("STOP", "Arrêt du service demandé"); return this.svc.stopWatcher(); }
     if (msg.type === "LOG_LOCAL_EVENT") { this.pushLocalEvent(msg.category || "ERR", msg.message || ""); return { ok: true }; }
+    return this.dispatchSystemOrProject(msg, proj, enc);
+  }
+  /** Délègue les routes système et métier projet. */
+  async dispatchSystemOrProject(msg: ExtensionMessage, proj: string | null, enc: (v: string) => string): Promise<WatcherActionReply> {
     if (msg.type === "GET_ACTIVITY_LOG") {
       if (msg.clear) { this.bgLog = []; await this.getJson("/activity-log?clear=1", 5000, "Erreur lecture.", false).catch(() => {}); return { ok: true, entries: [] }; }
       const res = await this.getJson(msg.systemOnly ? "/activity-log?system_only=1" : "/activity-log", 5000, "Erreur lecture.", false);
@@ -179,6 +240,7 @@ export class MessageRouter {
       await setStorage({ savedTestRunner: String(msg.testRunner || "").trim(), savedExtraArgs: String(msg.extraArgs || "").trim(), watcherPort: portVal, activeWatcherPort: portVal, ...(cleanRoot ? { savedRootDir: rootValue, customRootDir: rootValue } : {}) });
       this.svc.activePort = portVal;
       this.svc.BASE_URL = `http://${this.svc.HOST_LOOPBACK}:${portVal}`;
+      this.svc.setAlive?.(false);
       return { ok: true, state: await this.svc.checkStatus(true) };
     }
     if (msg.type === "LIST_WORKSPACE_PROJECTS") return this.getWithProject("/workspace-projects", proj);
@@ -191,12 +253,6 @@ export class MessageRouter {
       if (res?.ok) await this.svc.checkStatus(true, proj);
       return res;
     }
-    return this.dispatchProjectAction(msg, proj);
-  }
-
-  /** Délègue les routes métier projet (Fichiers, TODO, Export, Git, Tests). */
-  async dispatchProjectAction(msg: ExtensionMessage, proj: string | null): Promise<WatcherActionReply> {
-    const enc = encodeURIComponent;
     if (msg.type === "RESOLVE_REQUESTED_FILES") return this.postWithProject("/resolve-requested-files", { paths: msg.paths || [], include_tests: Boolean(msg.includeTests) }, 20000, "Erreur récupération fichiers.", proj);
     if (msg.type === "GET_PROMPT_TEMPLATES") return this.getWithProject("/prompt-templates", proj);
     if (msg.type === "GET_FILE_PREV_DIFF") return this.getJson(`/diff-file-prev?file=${enc(msg.file || "")}`, 5000);

@@ -10,7 +10,7 @@ const { createDomEnvironment } = require("./helpers/dom_stub");
 
 const EXTENSION_DIR = path.resolve(__dirname, "..");
 
-test("ChromeAI supporte deepseek.com et les lots <= 22k", () => {
+test("ChromeAI supporte deepseek.com et les lots <= 22k", async () => {
   const { document, body, createElement } = createDomEnvironment();
   const dsRoot = ["deepseek", "com"].join(".");
   const dsHost = "chat." + dsRoot;
@@ -60,7 +60,10 @@ test("ChromeAI supporte deepseek.com et les lots <= 22k", () => {
     setInterval: () => 1,
     clearInterval() {},
     chrome: {
-      runtime: { id: "ext-ds", lastError: null, onMessage: { addListener() {} }, sendMessage() {} },
+      runtime: {
+        id: "ext-ds", lastError: null,
+        onMessage: { addListener() {} }, sendMessage() {}
+      },
       tabs: { query: async (q) => { queriedTabUrls.push(...(q.url || [])); return []; } },
       scripting: {},
       storage: {
@@ -74,7 +77,6 @@ test("ChromeAI supporte deepseek.com et les lots <= 22k", () => {
     }
   };
   vm.createContext(sandbox);
-
   runModuleInContext(path.join(EXTENSION_DIR, "src/content/index.ts"), sandbox);
   const { ChatInjector } = runModuleInContext(
     path.join(EXTENSION_DIR, "src/content/composer/chat_injector.ts"),
@@ -113,12 +115,16 @@ test("ChromeAI supporte deepseek.com et les lots <= 22k", () => {
   assert.equal(chunks.length, 3);
   assert.equal(chunks.at(0).filename, "tools_export_part1_of_3.txt");
 
-  const p1 = menu.buildExportPrompt("full", chunks.at(0).filename, 1, chunks.at(0).tokens, [], chunks.at(0));
-  const p3 = menu.buildExportPrompt("full", chunks.at(2).filename, 1, chunks.at(2).tokens, [], chunks.at(2));
+  const p1 = menu.buildExportPrompt(
+    "full", chunks.at(0).filename, 1, chunks.at(0).tokens, [], chunks.at(0)
+  );
+  const p3 = menu.buildExportPrompt(
+    "full", chunks.at(2).filename, 1, chunks.at(2).tokens, [], chunks.at(2)
+  );
   assert.ok(p1.includes("Lot 1/3 reçu"));
   assert.ok(p3.includes("100 % du projet"));
 
   const helper = new NativeHostClient("com.watch_clipboard.host", "C:\\git");
-  helper.reinjectContentScripts();
+  await helper.reinjectContentScripts();
   assert.ok(queriedTabUrls.some((u) => u.includes(dsRoot)));
 });

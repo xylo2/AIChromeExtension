@@ -12,8 +12,11 @@ export interface StatusServiceTarget {
   DEFAULT_TEST_RUNNER: string;
   activePort: number;
   BASE_URL: string;
+  lastAliveAt?: number;
+  setAlive?(alive: boolean): void;
   lastKnownSignature: string;
   isChecking: boolean;
+  activeCheckPromise?: Promise<WatcherState> | null;
   isStopping: boolean;
   ensureReadyPromise: Promise<WatcherActionReply> | null;
   getApiToken(): Promise<string>;
@@ -22,11 +25,13 @@ export interface StatusServiceTarget {
   updateBadge(isRunning: boolean): void;
   broadcastStateToTabs(state: WatcherState): Promise<void>;
   startWatcher(targetDir?: string, extraArgs?: string, timeoutSec?: number): Promise<WatcherActionReply>;
-  checkStatus(forceBroadcast?: boolean, explicitProject?: string | null, softRefresh?: boolean): Promise<WatcherState>;
+  checkStatus(forceBroadcast?: boolean, explicitProject?: string | null, skipPortProbe?: boolean): Promise<WatcherState>;
 }
 
 /** Construction d'état /status, résolution de port (base..base+5) et réveil à la demande. */
 export class StatusPoller {
+  static readonly ALIVE_CACHE_MS = 2500;
+
   /** Déduit la racine du workspace depuis le chemin cible actif. */
   static extractWorkspaceRoot(fullPath: string | null, runnerPath = ""): string | null {
     if (!fullPath || typeof fullPath !== "string") return null;
@@ -113,8 +118,11 @@ export class StatusPoller {
   static async probeWakeupPort(svc: StatusServiceTarget, port: number, token: string): Promise<"ok" | "free" | "conflict"> {
     const baseUrl = `http://${svc.HOST_LOOPBACK}:${port}`;
     try {
-      const res = await svc.fetchWithTokenFallback(`${baseUrl}/wakeup`, { signal: AbortSignal.timeout(1500), cache: "no-store" }, token);
-      if (!res) return "free";
+      const headers: Record<string, string> = { Connection: "close" };
+      if (token) headers["X-Watcher-Token"] = token;
+      const signal = typeof AbortSignal !== "undefined" && typeof AbortSignal.timeout === "function" ? AbortSignal.timeout(450) : undefined;
+      const res = await fetch(`${baseUrl}/wakeup`, { signal, cache: "no-store", headers });
+      if (!res || res.status === 503) return "free";
       if (res.status === 401) return "ok";
       if (!res.ok) return "conflict";
       const data = await res.json().catch(() => null);
@@ -126,85 +134,97 @@ export class StatusPoller {
       return "free";
     }
   }
-
-  /** Trouve le port occupé par watch_clipboard ou le premier port libre (base..base+5). */
+  /** Trouve en parallèle le port occupé ou le premier libre (base..base+5). */
   static async resolveAvailablePort(svc: StatusServiceTarget, token = ""): Promise<{ port: number; state: "running" | "free" | "conflict" }> {
     const saved = await getStorage(["watcherPort"]);
     const rawBase = Number(saved.watcherPort);
     const basePort = Number.isInteger(rawBase) && rawBase >= 1024 && rawBase <= 65530 ? rawBase : Number(svc.DEFAULT_PORT || 18765);
-    let firstFreePort: number | null = null;
-    for (let offset = 0; offset < 6; offset += 1) {
-      const candPort = basePort + offset;
-      const verdict = await StatusPoller.probeWakeupPort(svc, candPort, token);
-      if (verdict === "ok") {
-        svc.activePort = candPort;
-        svc.BASE_URL = `http://${svc.HOST_LOOPBACK}:${candPort}`;
-        await setStorage({ activeWatcherPort: candPort });
-        return { port: candPort, state: "running" };
-      }
-      if (verdict === "free" && firstFreePort === null) firstFreePort = candPort;
-    }
-    const chosen = firstFreePort ?? basePort;
+    const ports = [0, 1, 2, 3, 4, 5].map((off) => basePort + off);
+    const verdicts = await Promise.all(ports.map((p) => StatusPoller.probeWakeupPort(svc, p, token)));
+    const runIdx = verdicts.indexOf("ok");
+    const freeIdx = verdicts.indexOf("free");
+    const chosen = runIdx >= 0 ? ports[runIdx] : (freeIdx >= 0 ? ports[freeIdx] : basePort);
+    const state = runIdx >= 0 ? "running" : (freeIdx >= 0 ? "free" : "conflict");
     svc.activePort = chosen;
     svc.BASE_URL = `http://${svc.HOST_LOOPBACK}:${chosen}`;
     await setStorage({ activeWatcherPort: chosen });
-    return { port: chosen, state: firstFreePort !== null ? "free" : "conflict" };
+    return { port: chosen, state };
   }
 
   /** Garantit que watch_clipboard est réveillé avant une action ou au focus. */
   static async ensureWatcherReady(svc: StatusServiceTarget, autoStart = true): Promise<WatcherActionReply> {
     if (svc.isStopping) return { ok: false, error: "Arrêt du service en cours." };
+    const aliveAt = Number(svc.lastAliveAt || 0);
+    if (aliveAt > 0 && (Date.now() - aliveAt) < StatusPoller.ALIVE_CACHE_MS && svc.activePort > 0) {
+      return { ok: true, port: svc.activePort, wokeUp: false };
+    }
     if (svc.ensureReadyPromise) return svc.ensureReadyPromise;
-    svc.ensureReadyPromise = (async (): Promise<WatcherActionReply> => {
-      const token = await svc.getApiToken();
-      const probed = await StatusPoller.resolveAvailablePort(svc, token);
-      if (probed.state === "running") return { ok: true, port: probed.port, wokeUp: false };
-      if (probed.state === "conflict") return { ok: false, error: `Aucun port libre détecté autour de ${probed.port}.` };
-      if (!autoStart) return { ok: false, port: probed.port, error: "Service en veille." };
-      const cfg = await getStorage(["customRootDir", "savedRootDir", "savedExtraArgs"]);
-      const targetDir = (cfg.customRootDir || cfg.savedRootDir || ".").trim() || ".";
-      const baseExtra = (cfg.savedExtraArgs || "").trim();
-      const extraArgs = baseExtra.includes("--port") ? baseExtra : `${baseExtra} --port ${probed.port}`.trim();
-      const started = await svc.startWatcher(targetDir, extraArgs, 0);
-      if (!started?.ok) {
-        return { ok: false, port: probed.port, error: started?.error || "Impossible de réveiller watch_clipboard.", missingHost: Boolean(started?.missingHost), installCommand: started?.installCommand || "" };
-      }
-      return { ok: true, port: probed.port, wokeUp: true };
-    })().finally(() => { svc.ensureReadyPromise = null; });
+    svc.ensureReadyPromise = StatusPoller.runEnsureWatcherFlow(svc, autoStart).finally(() => {
+      svc.ensureReadyPromise = null;
+    });
     return svc.ensureReadyPromise;
   }
 
-  /** Vérifie ponctuellement /status et synchronise le stockage et les onglets. */
-  static async checkStatus(svc: StatusServiceTarget, forceBroadcast = false, explicitProject: string | null = null): Promise<WatcherState> {
-    if (svc.isChecking && explicitProject === null) {
-      const saved = await getStorage(["watchClipboardState"]);
-      return saved.watchClipboardState || { running: false, targetDir: null, activeProject: "" };
+  /** Exécute la sonde de port et démarre le démon si nécessaire. */
+  static async runEnsureWatcherFlow(svc: StatusServiceTarget, autoStart: boolean): Promise<WatcherActionReply> {
+    const token = await svc.getApiToken();
+    const probed = await StatusPoller.resolveAvailablePort(svc, token);
+    if (probed.state === "running") {
+      svc.setAlive?.(true);
+      return { ok: true, port: probed.port, wokeUp: false };
     }
-    if (explicitProject === null) svc.isChecking = true;
-    try {
-      const prefs = await getStorage(["savedTestRunner", "watcherApiToken", "activeWorkspaceProject", "gmcExtensionEnabled"]);
-      const runner = (prefs.savedTestRunner || "").trim();
-      const project = typeof explicitProject === "string" ? explicitProject.trim() : (prefs.activeWorkspaceProject || "").trim();
-      const state = StatusPoller.createDefaultState(project, runner, svc.DEFAULT_TEST_RUNNER);
-      const token = prefs.watcherApiToken || "";
-      await StatusPoller.resolveAvailablePort(svc, token);
-      await svc.fetchRemoteStatus(state, runner, project, token);
-      state.extensionEnabled = prefs.gmcExtensionEnabled !== false;
-      state.port = svc.activePort || svc.DEFAULT_PORT || 18765;
-      if (forceBroadcast) svc.lastKnownSignature = "";
-      if (explicitProject === null) {
-        await setStorage({ watchClipboardState: state });
-        svc.updateBadge(state.running);
-        const sig = JSON.stringify([state.running, state.targetDir, state.activeProject, state.pid, state.hasRunTestsClip, state.hasExporter, state.hasBuildPackage, state.hasGit, state.hasTodo, state.hasSyntaxError, state.hasPathError, state.hasHeaderError, state.lastEvent, state.recentEvents, state.eventTimestamps, state.prevFiles, state.lockedFiles, state.stagedFiles, state.processedSeq]);
-        if (svc.lastKnownSignature !== sig) {
-          svc.lastKnownSignature = sig;
-          await svc.broadcastStateToTabs(state);
-        }
+    if (probed.state === "conflict") return { ok: false, error: `Aucun port libre détecté autour de ${probed.port}.` };
+    if (!autoStart) return { ok: false, port: probed.port, error: "Service en veille." };
+    const cfg = await getStorage(["customRootDir", "savedRootDir", "savedExtraArgs"]);
+    const targetDir = (cfg.customRootDir || cfg.savedRootDir || ".").trim() || ".";
+    const baseExtra = (cfg.savedExtraArgs || "").trim();
+    const extraArgs = baseExtra.includes("--port") ? baseExtra : `${baseExtra} --port ${probed.port}`.trim();
+    const started = await svc.startWatcher(targetDir, extraArgs, 0);
+    if (!started?.ok) {
+      svc.setAlive?.(false);
+      return { ok: false, port: probed.port, error: started?.error || "Impossible de réveiller watch_clipboard.", missingHost: Boolean(started?.missingHost), installCommand: started?.installCommand || "" };
+    }
+    svc.setAlive?.(true);
+    return { ok: true, port: probed.port, wokeUp: true, state: started.state };
+  }
+  /** Exécute la lecture distante de /status et diffuse les changements. */
+  static async runStatusCheck(svc: StatusServiceTarget, forceBroadcast: boolean, explicitProject: string | null, skipPortProbe: boolean): Promise<WatcherState> {
+    const prefs = await getStorage(["savedTestRunner", "watcherApiToken", "activeWorkspaceProject", "gmcExtensionEnabled"]);
+    const runner = (prefs.savedTestRunner || "").trim();
+    const project = typeof explicitProject === "string" ? explicitProject.trim() : (prefs.activeWorkspaceProject || "").trim();
+    const state = StatusPoller.createDefaultState(project, runner, svc.DEFAULT_TEST_RUNNER);
+    const token = prefs.watcherApiToken || "";
+    if (!skipPortProbe) await StatusPoller.resolveAvailablePort(svc, token);
+    await svc.fetchRemoteStatus(state, runner, project, token);
+    state.extensionEnabled = prefs.gmcExtensionEnabled !== false;
+    state.port = svc.activePort || svc.DEFAULT_PORT || 18765;
+    if (forceBroadcast) svc.lastKnownSignature = "";
+    if (explicitProject === null) {
+      await setStorage({ watchClipboardState: state });
+      svc.updateBadge(state.running);
+      const sig = JSON.stringify([state.running, state.targetDir, state.activeProject, state.pid, state.hasRunTestsClip, state.hasExporter, state.hasBuildPackage, state.hasGit, state.hasTodo, state.hasSyntaxError, state.hasPathError, state.hasHeaderError, state.lastEvent, state.recentEvents, state.eventTimestamps, state.prevFiles, state.lockedFiles, state.stagedFiles, state.processedSeq]);
+      if (svc.lastKnownSignature !== sig) {
+        svc.lastKnownSignature = sig;
+        await svc.broadcastStateToTabs(state);
       }
-      return state;
-    } finally {
-      if (explicitProject === null) svc.isChecking = false;
     }
+    return state;
+  }
+
+  /** Vérifie ponctuellement /status en mutualisant les appels concurrents. */
+  static checkStatus(svc: StatusServiceTarget, forceBroadcast = false, explicitProject: string | null = null, skipPortProbe = false): Promise<WatcherState> {
+    if (explicitProject === null && svc.activeCheckPromise && !forceBroadcast) {
+      return svc.activeCheckPromise;
+    }
+    const run = StatusPoller.runStatusCheck(svc, forceBroadcast, explicitProject, skipPortProbe);
+    if (explicitProject !== null) return run;
+    svc.isChecking = true;
+    const tracked = run.finally(() => {
+      svc.isChecking = false;
+      if (svc.activeCheckPromise === tracked) svc.activeCheckPromise = null;
+    });
+    svc.activeCheckPromise = tracked;
+    return tracked;
   }
 
   /** Attend que le watcher atteigne l'état attendu. */
