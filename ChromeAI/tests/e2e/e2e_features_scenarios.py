@@ -7,7 +7,6 @@ import time
 from typing import Any, Dict
 import urllib.request
 
-
 def _reset_real_assembler_state(state: Dict[str, Any]) -> None:
     """Envoie un fichier valide au serveur réel pour remettre l'état à [OK]."""
     state["has_syntax_error"] = False
@@ -25,7 +24,6 @@ def _reset_real_assembler_state(state: Dict[str, Any]) -> None:
     opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
     with opener.open(req, timeout=5.0) as resp:
         resp.read()
-
 
 def _inject_single_part(page: Any, header: str, body: str) -> None:
     """Injecte un bloc FILE_PART dans main et clique sur Copier & purger."""
@@ -66,6 +64,7 @@ def _inject_single_part(page: Any, header: str, body: str) -> None:
         }""",
         timeout=6000,
     )
+
 def assert_tests_blocked_while_pending_file(
     page: Any, state: Dict[str, Any]
 ) -> None:
@@ -90,6 +89,16 @@ def assert_tests_blocked_while_pending_file(
     if page.locator(".gmc-tests-btn").is_disabled():
         raise AssertionError("Bouton tests resté désactivé après [COMPLET].")
 
+def _drain_composer_and_queue(page: Any) -> None:
+    """Annule la file d'attente et vide le champ de saisie."""
+    page.evaluate(
+        """() => {
+            document.querySelectorAll('.gmc-queue-cancel').forEach((b) => b.click());
+            document.querySelectorAll('.gmc-prompt-queue-pill').forEach((el) => el.remove());
+            const inp = document.querySelector('#chat-input');
+            if (inp) inp.value = '';
+        }"""
+    )
 
 def assert_fix_off_and_alt_s_shortcut(
     page: Any, state: Dict[str, Any]
@@ -101,32 +110,37 @@ def assert_fix_off_and_alt_s_shortcut(
         fix_btn.click()
     if "Fix OFF" not in (fix_btn.text_content() or ""):
         raise AssertionError("Bascule ⚡ Fix OFF non appliquée.")
-    page.evaluate(
-        """() => {
-        document.querySelectorAll('.gmc-queue-cancel').forEach((b) => b.click());
-        document.querySelectorAll('.gmc-prompt-queue-pill').forEach((el) => el.remove());
-    }"""
-    )
     page.wait_for_timeout(300)
+    _drain_composer_and_queue(page)
     chat_inp = page.locator("#chat-input")
-    chat_inp.fill("")
     state["has_syntax_error"] = True
     state["last_event"] = "[SYNTAXE] tools/e2e_fix_off.py (ligne 1)"
     state["recent_events"] = [state["last_event"]]
     page.evaluate("() => window.dispatchEvent(new Event('focus'))")
-    page.wait_for_timeout(450)
+    page.wait_for_function(
+        "() => (document.querySelector('.gmc-global-event-pill')?.textContent || '').includes('[SYNTAXE]')",
+        timeout=5000,
+    )
     if (chat_inp.input_value() or "").strip() != "":
         raise AssertionError("Auto-fix déclenché malgré ⚡ Fix OFF.")
     state["has_syntax_error"] = False
     state["last_event"] = None
     state["recent_events"] = []
+    page.evaluate("() => window.dispatchEvent(new Event('focus'))")
+    page.wait_for_function(
+        "() => !(document.querySelector('.gmc-global-event-pill')?.textContent || '').includes('[SYNTAXE]')",
+        timeout=5000,
+    )
     fix_btn.click()
+    page.wait_for_timeout(150)
+    _drain_composer_and_queue(page)
     page.keyboard.press("Alt+s")
     page.wait_for_function(
         "() => (document.querySelector('#chat-input')?.value || '').includes('Continue')",
         timeout=5000,
     )
-    chat_inp.fill("")
+    _drain_composer_and_queue(page)
+
 def assert_consignes_menu_inserts_without_submit(page: Any) -> None:
     """Scénario 26 : menu Consignes insère le texte dans le champ sans envoyer."""
     cons_btn = page.locator(".gmc-composer-consignes")
@@ -142,7 +156,6 @@ def assert_consignes_menu_inserts_without_submit(page: Any) -> None:
         timeout=5000,
     )
     page.locator("#chat-input").fill("")
-
 
 def assert_status_stability_and_immediate_block_reject(
     page: Any, state: Dict[str, Any]
@@ -194,7 +207,6 @@ def assert_status_stability_and_immediate_block_reject(
     )
     if purged_attr == "true":
         raise AssertionError("Un bloc rejeté [BLOQUÉ] ne doit pas être purgé du DOM.")
-
 
 def assert_extended_e2e_features(page: Any, state: Dict[str, Any]) -> None:
     """Exécute les scénarios E2E 24 à 28."""

@@ -4,6 +4,7 @@
 
 import json
 from pathlib import Path
+import shutil
 from typing import Any, Callable, Dict, List
 import unittest
 import urllib.request
@@ -13,14 +14,16 @@ from e2e_features_scenarios import assert_extended_e2e_features
 from e2e_popup_scenarios import assert_popup_errors_and_controls
 from e2e_regression_scenarios import assert_reinject_and_multitab
 from e2e_tests_scenarios import assert_test_runner_cli_and_rerun
-from e2e_ui_and_stop_scenarios import _install_stop_spy_in_sw, assert_ui_anchors_and_hard_stop
+from e2e_ui_and_stop_scenarios import (
+    _install_stop_spy_in_sw,
+    assert_ui_anchors_and_hard_stop,
+)
 
 FAILURE_SCREENSHOT: Path = (
     Path(__file__).resolve().parents[3]
     / ".watch_clipboard"
     / "e2e_last_failure.png"
 )
-
 
 def _collect_dom_diagnostics(page: Any, console_errors: List[str]) -> str:
     """Capture une capture d'écran et résume l'état réel du DOM et de la console."""
@@ -50,12 +53,21 @@ def _collect_dom_diagnostics(page: Any, console_errors: List[str]) -> str:
         f"\n  • {shot_info}"
     )
 def _post_reset_payload(state: Dict[str, Any]) -> None:
-    """Envoie un bloc valide au StatusServer réel pour remettre l'état à [OK]."""
+    """Purge le cache partiel, l'historique mémoire et remet [OK]."""
+    ws_dir = state.get("workspace_dir")
+    if ws_dir:
+        cache_dir = Path(ws_dir) / ".watch_clipboard"
+        if cache_dir.is_dir():
+            shutil.rmtree(cache_dir, ignore_errors=True)
     asm = state.get("assembler")
     if asm is not None:
-        asm.last_path_error = None
-        asm.last_syntax_error = None
-        asm.last_header_error = None
+        with asm._lock:
+            asm.recent_events.clear()
+            asm.event_timestamps.clear()
+            asm.last_event = None
+            asm.last_path_error = None
+            asm.last_syntax_error = None
+            asm.last_header_error = None
     real_port = state.get("real_port")
     if not real_port:
         return
@@ -71,7 +83,6 @@ def _post_reset_payload(state: Dict[str, Any]) -> None:
     opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
     with opener.open(req, timeout=5.0) as resp:
         resp.read()
-
 
 def _clear_composer_and_queue(page: Any, install_trace: bool = False) -> None:
     """Vide le champ de saisie, purge la file et pose une trace si demandé."""
@@ -118,9 +129,11 @@ def reset_e2e_environment(page: Any, state: Dict[str, Any], ctx: Any = None) -> 
     page.locator(".gmc-floating-bar").wait_for(state="visible", timeout=8000)
     page.locator(".gmc-git-btn").wait_for(state="visible", timeout=8000)
     page.evaluate("() => window.dispatchEvent(new Event('focus'))")
-    page.wait_for_timeout(350)
+    page.wait_for_function(
+        "() => (document.querySelector('.gmc-global-event-pill')?.textContent || '').includes('[OK]')",
+        timeout=6000,
+    )
     _clear_composer_and_queue(page, True)
-
 
 def _seed_assembler_event(page: Any, state: Dict[str, Any]) -> None:
     """Envoie un fragment [ATTENTE] au serveur réel et force refreshState."""
@@ -168,7 +181,6 @@ def assert_blocks_spill_and_file_req(page: Any, state: Dict[str, Any]) -> None:
             "Bouton '📎 Joindre' cliqué sans appel POST /resolve-requested-files."
         )
 
-
 def assert_cycle_and_dom_purge(page: Any, state: Dict[str, Any]) -> None:
     """Scénario 4 : Cycle ON, copie/purge DOM et insertion Continue."""
     page.locator(".gmc-auto-test-btn").click()
@@ -215,7 +227,6 @@ def assert_history_and_git_panels(page: Any, state: Dict[str, Any]) -> None:
     if not any("validation navigateur Chromium" in m for m in state["git_commits"]):
         raise AssertionError("Message de commit non transmis via POST /git-commit.")
 
-
 def assert_full_git_commit_and_push_workflow(
     page: Any, state: Dict[str, Any]
 ) -> None:
@@ -259,7 +270,6 @@ def assert_full_git_commit_and_push_workflow(
     ci_btn.wait_for(state="visible", timeout=5000)
     if not state["git_pushes"]:
         raise AssertionError("Requête POST /git-push non exécutée.")
-
 
 def assert_todo_export_and_queue(page: Any, state: Dict[str, Any]) -> None:
     """Scénarios 8-11 : TODO.md, Export skeleton et protection de brouillon."""
@@ -371,7 +381,6 @@ class ChromeAiE2ETestCase(unittest.TestCase):
             lambda: assert_ui_anchors_and_hard_stop(self.ctx, self.page, self.state),
         )
 
-
 def run_all_e2e_assertions(ctx: Any, page: Any, state: Dict[str, Any]) -> None:
     """Exécute la suite unittest isolée des 35 scénarios E2E Chromium."""
     console_errors: List[str] = []
@@ -395,5 +404,5 @@ def run_all_e2e_assertions(ctx: Any, page: Any, state: Dict[str, Any]) -> None:
     result = unittest.TestResult()
     suite.run(result)
     if result.failures or result.errors:
-        _, trace = (result.failures + result.errors)[0]
-        raise AssertionError(trace)
+        all_traces = [trace for _, trace in (result.failures + result.errors)]
+        raise AssertionError("\n\n".join(all_traces))

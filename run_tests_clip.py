@@ -13,15 +13,13 @@ TOOLS_ROOT: str = os.path.dirname(os.path.abspath(__file__))
 if TOOLS_ROOT not in sys.path:
     sys.path.insert(0, TOOLS_ROOT)
 
-try:
-    from tests_runner import run_cli
-except ModuleNotFoundError:
-    sibling_src: str = os.path.abspath(
-        os.path.join(TOOLS_ROOT, "..", "TestsRunner", "src")
-    )
-    if os.path.isdir(sibling_src) and sibling_src not in sys.path:
-        sys.path.insert(0, sibling_src)
-    from tests_runner import run_cli
+sibling_src: str = os.path.abspath(
+    os.path.join(TOOLS_ROOT, "..", "TestsRunner", "src")
+)
+if os.path.isdir(sibling_src) and sibling_src not in sys.path:
+    sys.path.insert(0, sibling_src)
+
+from tests_runner import run_cli  # noqa: E402
 
 def main() -> int:
     """Délègue l'exécution (Python, Node.js, E2E et log) à tests_runner."""

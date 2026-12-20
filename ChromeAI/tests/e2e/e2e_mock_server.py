@@ -116,6 +116,7 @@ def _send_cors_json(
     handler.send_header("Access-Control-Allow-Origin", "*")
     handler.end_headers()
     handler.wfile.write(data)
+
 def _proxy_to_real_server(
     handler: BaseHTTPRequestHandler, state: Dict[str, Any], method: str, raw_body: bytes = b""
 ) -> Dict[str, Any]:
@@ -144,7 +145,6 @@ def _build_test_stream_payload(state: Dict[str, Any]) -> Dict[str, Any]:
         "offset": len(out), "chunk": out, "output": out,
         "uncovered": "Couverture totale : 100.0%",
     }
-
 def _handle_stub_get(handler: BaseHTTPRequestHandler, path: str) -> bool:
     """Traite les routes GET statiques de stub (TODO, Export, Git, Erreur)."""
     if path.startswith("/prompt-templates"):
@@ -166,6 +166,7 @@ def _handle_stub_get(handler: BaseHTTPRequestHandler, path: str) -> bool:
         _send_cors_json(handler, {"ok": True, "syntax_error": {"file": "tools/bad.py", "line": 2, "message": "SyntaxError", "snippet": "> 2: def x(:"}})
         return True
     return False
+
 def _handle_wakeup_or_status(handler: BaseHTTPRequestHandler, state: Dict[str, Any]) -> bool:
     """Traite GET /wakeup et GET /status pour le serveur E2E."""
     p = handler.path

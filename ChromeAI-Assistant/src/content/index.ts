@@ -5,7 +5,10 @@ import { AssistantBlockGrouper } from "./block_grouper";
 import { AssistantQuickBar } from "./quick_bar";
 
 /** Indique si une mutation DOM provient uniquement de l'UI de l'extension. */
-function isInternalMutation(records: MutationRecord[]): boolean {
+function isInternalMutation(records?: MutationRecord[]): boolean {
+  if (!Array.isArray(records) || records.length === 0) {
+    return false;
+  }
   const isOwn = (n: Node | null): boolean => {
     const el = n as Element | null;
     if (!el || el.nodeType !== 1) {
@@ -17,8 +20,8 @@ function isInternalMutation(records: MutationRecord[]): boolean {
 
   return records.every((rec) => {
     const nodes = [
-      ...Array.from(rec.addedNodes),
-      ...Array.from(rec.removedNodes),
+      ...Array.from(rec.addedNodes || []),
+      ...Array.from(rec.removedNodes || []),
     ];
     return nodes.length > 0 && nodes.every(isOwn);
   });
@@ -36,35 +39,38 @@ function isInternalMutation(records: MutationRecord[]): boolean {
   let enabled = true;
   let debounceTimer: ReturnType<typeof setTimeout> | null = null;
 
-  const run = () => {
+  const run = (forceSettle = false) => {
     if (!enabled) {
       return;
     }
-    grouper.scan(false);
+    grouper.scan(forceSettle);
     quickBar.mount();
   };
 
-  const syncState = (nextEnabled: boolean) => {
+  const syncState = (nextEnabled: boolean, forceSettle = false) => {
+    if (enabled === nextEnabled && !forceSettle) {
+      return;
+    }
     enabled = nextEnabled;
     if (debounceTimer) {
       clearTimeout(debounceTimer);
+      debounceTimer = null;
     }
     if (enabled) {
-      grouper.scan(true);
-      quickBar.mount();
+      run(forceSettle);
     } else {
       grouper.restoreAll();
       quickBar.unmount();
     }
   };
 
-  run();
+  run(false);
   chrome.storage?.local?.get(["gmcAssistantEnabled"], (r) => {
-    syncState(r?.gmcAssistantEnabled !== false);
+    syncState(r?.gmcAssistantEnabled !== false, false);
   });
   chrome.storage?.onChanged?.addListener((changes) => {
     if (changes?.gmcAssistantEnabled) {
-      syncState(changes.gmcAssistantEnabled.newValue !== false);
+      syncState(changes.gmcAssistantEnabled.newValue !== false, true);
     }
   });
 
@@ -72,10 +78,16 @@ function isInternalMutation(records: MutationRecord[]): boolean {
     if (!enabled || isInternalMutation(records)) {
       return;
     }
+    if (!debounceTimer) {
+      run(false);
+    }
     if (debounceTimer) {
       clearTimeout(debounceTimer);
     }
-    debounceTimer = setTimeout(run, 80);
+    debounceTimer = setTimeout(() => {
+      debounceTimer = null;
+      run(false);
+    }, 80);
   });
   observer.observe(document.body, { childList: true, subtree: true });
 })();

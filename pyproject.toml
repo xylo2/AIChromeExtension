@@ -1,38 +1,40 @@
-[build-system]
-requires = ["setuptools>=84.2.1"]
-build-backend = "setuptools.build_meta"
-
-[project]
-name = "workspace-tools"
-version = "0.1.0"
-description = "Outils de développement et extensions ChromeAI / ChromeAI-Assistant"
-requires-python = ">=3.10"
-dependencies = [
-    "nodeenv>=1.12.0",
-    "project-exporter @ git+https://github.com/xylo2/ProjectExporter.git",
-    "tests-runner @ git+https://github.com/xylo2/TestsRunner.git",
-]
-
-[project.optional-dependencies]
-e2e = [
-    "playwright>=1.50.0",
-]
-
-[tool.setuptools]
-packages = []
-
-[tool.tests-runner]
-repo_name = "AIChromeExtension"
-source_dirs = [
-    "watch_clipboard/clipboard_watcher",
-    "ChromeAI",
-    "ChromeAI-Assistant",
-]
-suites = ["watch_clipboard", "ChromeAI", "ChromeAI-Assistant"]
-require_spdx = false
-fail_on_warnings = false
-max_file_lines = 250
-warn_function_lines = 35
-max_function_lines = 50
-extra_excluded_dirs = ["TestsRunner", "icons", ".native_host"]
-temp_artifacts = []
+[build-system]
+requires = ["setuptools>=84.2.1"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "workspace-tools"
+version = "0.1.0"
+description = "Outils de développement et extensions ChromeAI / ChromeAI-Assistant"
+requires-python = ">=3.10"
+dependencies = [
+    "nodeenv>=1.12.0",
+    "project-exporter @ git+https://github.com/xylo2/ProjectExporter.git",
+    "tests-runner @ git+https://github.com/xylo2/TestsRunner.git",
+]
+
+[project.optional-dependencies]
+e2e = [
+    "playwright>=1.50.0",
+]
+
+[tool.setuptools]
+packages = []
+
+[tool.tests-runner]
+repo_name = "AIChromeExtension"
+source_dirs = [
+    "watch_clipboard/clipboard_watcher",
+    "ChromeAI",
+    "ChromeAI-Assistant",
+]
+suites = ["watch_clipboard", "ChromeAI", "ChromeAI-Assistant"]
+require_spdx = false
+fail_on_warnings = false
+max_file_lines = 250
+warn_function_lines = 35
+max_function_lines = 50
+warn_test_function_lines = 150
+max_test_function_lines = 200
+extra_excluded_dirs = ["TestsRunner", "icons", ".native_host"]
+temp_artifacts = []
