@@ -1,14 +1,15 @@
-# Génération procédurale des icônes PNG (16x16, 48x48, 128x128) de l'extension ChromeAI.
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright (C) 2026 Utilisateur_A
+"""Génération procédurale des icônes PNG de l'extension ChromeAI."""
 
 import math
 import os
 import struct
-import zlib
 from typing import Callable, Tuple
+import zlib
 
 RGBA = Tuple[int, int, int, int]
 DrawFn = Callable[[int, int, int], RGBA]
-
 
 def _make_png(size: int, draw_fn: DrawFn) -> bytes:
     """Encode une image carrée RGBA en flux binaire PNG valide."""
@@ -27,11 +28,11 @@ def _make_png(size: int, draw_fn: DrawFn) -> bytes:
         return struct.pack(">I", len(data)) + tag + data + struct.pack(">I", crc)
 
     ihdr: bytes = struct.pack(">IIBBBBB", size, size, 8, 6, 0, 0, 0)
-    return b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", ihdr) + chunk(b"IDAT", zlib.compress(raw, 9)) + chunk(b"IEND", b"")
-
+    idat: bytes = chunk(b"IDAT", zlib.compress(raw, 9))
+    return b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", ihdr) + idat + chunk(b"IEND", b"")
 
 def _rounded_alpha(x: int, y: int, size: int, radius: float) -> int:
-    """Calcule la transparence anti-crénelée des coins arrondis de l'icône."""
+    """Calcule la transparence des coins arrondis de l'icône."""
     cx: float = min(max(x + 0.5, radius), size - radius)
     cy: float = min(max(y + 0.5, radius), size - radius)
     dist: float = math.hypot((x + 0.5) - cx, (y + 0.5) - cy)
@@ -40,7 +41,6 @@ def _rounded_alpha(x: int, y: int, size: int, radius: float) -> int:
     if dist >= radius + 0.5:
         return 0
     return int(255 * (radius + 0.5 - dist))
-
 
 def _draw_chrome_ai(x: int, y: int, size: int) -> RGBA:
     """Calcule la couleur RGBA du pixel (x, y) représentant le logo </>."""
@@ -55,10 +55,10 @@ def _draw_chrome_ai(x: int, y: int, size: int) -> RGBA:
         r, g, b = 56, 189, 248
     if 0.57 <= nx <= 0.81 and abs(abs(ny - 0.5) - (nx - 0.57) * 0.95) < 0.058:
         r, g, b = 16, 185, 129
-    if 0.43 <= nx <= 0.57 and 0.27 <= ny <= 0.73 and abs((nx - 0.5) + (ny - 0.5) * 0.28) < 0.035:
+    slash_ok = abs((nx - 0.5) + (ny - 0.5) * 0.28) < 0.035
+    if 0.43 <= nx <= 0.57 and 0.27 <= ny <= 0.73 and slash_ok:
         r, g, b = 250, 204, 21
     return (r, g, b, alpha)
-
 
 def generate_all_icons(tools_dir: str) -> None:
     """Génère les fichiers PNG 16, 48 et 128 pixels dans ChromeAI/icons."""
@@ -69,7 +69,7 @@ def generate_all_icons(tools_dir: str) -> None:
         with open(out_path, "wb") as f_out:
             f_out.write(_make_png(sz, _draw_chrome_ai))
 
-
 if __name__ == "__main__":
-    base_tools: str = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+    here = os.path.abspath(__file__)
+    base_tools: str = os.path.dirname(os.path.dirname(os.path.dirname(here)))
     generate_all_icons(base_tools)

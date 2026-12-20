@@ -37,6 +37,7 @@ def _install_exit_diagnostics() -> None:
     atexit.register(_log_exit_diagnostic, "atexit déclenché")
 
     def _on_signal(signum: int, _frame: object) -> None:
+        """Journalise la réception d'un signal système avant arrêt."""
         _log_exit_diagnostic(f"Signal reçu : {signum}")
         raise KeyboardInterrupt()
 

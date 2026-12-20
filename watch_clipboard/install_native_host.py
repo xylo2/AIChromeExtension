@@ -1,75 +1,119 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Copyright (C) 2026 Utilisateur_A
-# Installeur de l'hôte Native Messaging pour les navigateurs Chromium.
+"""Installeur de l'hôte Native Messaging pour les navigateurs Chromium."""
 
 import glob
 import json
 import os
+from pathlib import Path
 import platform
 import shutil
 import stat
 import sys
-from pathlib import Path
 from typing import Any, Dict, Optional
 
 _WATCH_ROOT: str = str(Path(__file__).resolve().parent)
 if _WATCH_ROOT not in sys.path:
     sys.path.insert(0, _WATCH_ROOT)
 
-from clipboard_watcher.host_registry import register_unix_host, register_windows_host  # noqa: E402
-
+from clipboard_watcher.host_registry import (  # noqa: E402
+    register_unix_host,
+    register_windows_host,
+)
 
 class NativeHostInstaller:
-    """Génère le lanceur natif stdio, le manifeste JSON et enregistre l'hôte."""
+    """Génère le lanceur natif stdio, le manifeste JSON et l'enregistre."""
 
     HOST_NAME: str = "com.watch_clipboard.host"
 
     def __init__(self, extension_id: str) -> None:
-        """Initialise les chemins de l'hôte natif pour l'ID d'extension fourni."""
+        """Initialise les chemins de l'hôte natif pour l'ID d'extension."""
         self.extension_id: str = extension_id.strip()
         self.project_dir: Path = Path(__file__).resolve().parent
         self.native_dir: Path = self.project_dir / ".native_host"
-        self.host_script: Path = self.project_dir / "clipboard_watcher" / "native_host.py"
+        self.host_script: Path = (
+            self.project_dir / "clipboard_watcher" / "native_host.py"
+        )
 
     @staticmethod
     def _is_windowsapps_path(exe_path: str) -> bool:
-        """Détecte les alias Python du Microsoft Store incompatibles avec stdio."""
+        """Détecte les alias Python du Microsoft Store incompatibles stdio."""
         norm_slashes: str = str(exe_path or "").replace("\\", "/").lower()
         return "microsoft/windowsapps" in norm_slashes
 
     @classmethod
-    def find_real_windows_python(cls, current_exe: str, project_dir: Optional[Path] = None) -> str:
-        """Résout un exécutable python.exe réel en évitant les alias WindowsApps."""
-        if project_dir is not None:
-            base_p: str = str(project_dir)
-            for venv_dir in (base_p, os.path.dirname(base_p), os.path.dirname(os.path.dirname(base_p))):
-                venv_py: str = os.path.join(venv_dir, ".venv", "Scripts", "python.exe")
-                if os.path.isfile(venv_py):
-                    return os.path.realpath(venv_py)
+    def _find_venv_python(cls, project_dir: Optional[Path]) -> str:
+        """Cherche un python.exe dans un environnement virtuel parent."""
+        if project_dir is None:
+            return ""
+        base_p: str = str(project_dir)
+        parents = (
+            base_p,
+            os.path.dirname(base_p),
+            os.path.dirname(os.path.dirname(base_p)),
+        )
+        for venv_dir in parents:
+            venv_py: str = os.path.join(
+                venv_dir, ".venv", "Scripts", "python.exe"
+            )
+            if os.path.isfile(venv_py):
+                return os.path.realpath(venv_py)
+        return ""
+
+    @classmethod
+    def find_real_windows_python(
+        cls, current_exe: str, project_dir: Optional[Path] = None
+    ) -> str:
+        """Résout un exécutable python.exe réel hors WindowsApps."""
+        venv_hit = cls._find_venv_python(project_dir)
+        if venv_hit:
+            return venv_hit
         base_exe: str = getattr(sys, "_base_executable", "") or ""
-        for raw in ([base_exe, current_exe] if base_exe else [current_exe]):
+        candidates = [base_exe, current_exe] if base_exe else [current_exe]
+        for raw in candidates:
             if not raw:
                 continue
             resolved: str = os.path.normpath(raw)
             if os.path.basename(resolved).lower() == "pythonw.exe":
-                resolved = os.path.join(os.path.dirname(resolved), "python.exe")
-            if not cls._is_windowsapps_path(resolved) and os.path.isfile(resolved):
+                resolved = os.path.join(
+                    os.path.dirname(resolved), "python.exe"
+                )
+            if not cls._is_windowsapps_path(resolved) and os.path.isfile(
+                resolved
+            ):
                 return resolved
         for entry in os.environ.get("PATH", "").split(os.pathsep):
             clean_dir: str = entry.strip().strip('"')
             cand_py: str = os.path.join(clean_dir, "python.exe")
-            if clean_dir and "windowsapps" not in clean_dir.lower() and os.path.isfile(cand_py):
+            valid_dir = clean_dir and "windowsapps" not in clean_dir.lower()
+            if valid_dir and os.path.isfile(cand_py):
                 return cand_py
-        local_app, prog_files = os.environ.get("LOCALAPPDATA", ""), os.environ.get("ProgramFiles", r"C:\Program Files")
-        for pat in (os.path.join(local_app, "Programs", "Python", "Python*", "python.exe"), os.path.join(prog_files, "Python*", "python.exe"), r"C:\Python*\python.exe"):
+        local_app = os.environ.get("LOCALAPPDATA", "")
+        prog_files = os.environ.get("ProgramFiles", r"C:\Program Files")
+        patterns = (
+            os.path.join(
+                local_app, "Programs", "Python", "Python*", "python.exe"
+            ),
+            os.path.join(prog_files, "Python*", "python.exe"),
+            r"C:\Python*\python.exe",
+        )
+        for pat in patterns:
             for match in sorted(glob.glob(pat), reverse=True):
                 if os.path.isfile(match):
                     return match
-        return shutil.which("python.exe") or shutil.which("python") or str(current_exe)
+        return (
+            shutil.which("python.exe")
+            or shutil.which("python")
+            or str(current_exe)
+        )
 
     def _resolve_console_python(self) -> str:
-        """Retourne le chemin vers l'interpréteur Python console adapté au système."""
-        return self.find_real_windows_python(sys.executable, project_dir=self.project_dir) if os.name == "nt" else str(Path(sys.executable))
+        """Retourne l'interpréteur Python console adapté au système."""
+        if os.name == "nt":
+            return self.find_real_windows_python(
+                sys.executable, project_dir=self.project_dir
+            )
+        return str(Path(sys.executable))
 
     def _create_wrapper(self) -> Path:
         """Génère le script lanceur (.bat ou .sh) définissant PYTHONPATH."""
@@ -85,17 +129,25 @@ class NativeHostInstaller:
                 if self._is_windowsapps_path(py_exe)
                 else f'"{py_exe}" -B -u "{host_py}" %*'
             )
-            wrapper_path.write_text(
-                f'@echo off\r\nset "PYTHONPATH={pkg_root}"\r\nset "PYTHONUNBUFFERED=1"\r\n{cmd_line}\r\n',
-                encoding="utf-8",
+            content = (
+                f'@echo off\r\nset "PYTHONPATH={pkg_root}"\r\n'
+                f'set "PYTHONUNBUFFERED=1"\r\n{cmd_line}\r\n'
             )
+            wrapper_path.write_text(content, encoding="utf-8")
             return wrapper_path
         wrapper_path = self.native_dir / "watch_clipboard_host.sh"
-        wrapper_path.write_text(
-            f'#!/usr/bin/env bash\nexport PYTHONPATH="{pkg_root}"\nexport PYTHONUNBUFFERED=1\nexec "{py_exe}" -B -u "{host_py}" "$@"\n',
-            encoding="utf-8",
+        sh_content = (
+            f'#!/usr/bin/env bash\nexport PYTHONPATH="{pkg_root}"\n'
+            f'export PYTHONUNBUFFERED=1\nexec "{py_exe}" -B -u "{host_py}" "$@"\n'
         )
-        wrapper_path.chmod(wrapper_path.stat().st_mode | stat.S_IXUSR | stat.S_IXGRP | stat.S_IXOTH)
+        wrapper_path.write_text(sh_content, encoding="utf-8")
+        mode = (
+            wrapper_path.stat().st_mode
+            | stat.S_IXUSR
+            | stat.S_IXGRP
+            | stat.S_IXOTH
+        )
+        wrapper_path.chmod(mode)
         return wrapper_path
 
     def _write_manifest(self, wrapper_path: Path) -> Path:
@@ -120,14 +172,16 @@ class NativeHostInstaller:
         register_unix_host(self.HOST_NAME, manifest_path, system)
 
     def install(self) -> None:
-        """Exécute la création du lanceur, du manifeste et l'enregistrement système."""
+        """Exécute la création du lanceur, du manifeste et l'enregistrement."""
         if not self.host_script.is_file():
             print(f"[ERREUR] Script hôte introuvable : {self.host_script}")
             sys.exit(1)
         manifest_path: Path = self._write_manifest(self._create_wrapper())
         system: str = platform.system()
-        self._install_windows(manifest_path) if system == "Windows" else self._install_unix(manifest_path, system)
-
+        if system == "Windows":
+            self._install_windows(manifest_path)
+        else:
+            self._install_unix(manifest_path, system)
 
 def main() -> None:
     """Point d'entrée CLI récupérant l'identifiant d'extension Chrome."""
@@ -138,7 +192,6 @@ def main() -> None:
         print("Usage : python install_native_host.py <ID_EXTENSION_CHROME>")
         sys.exit(1)
     NativeHostInstaller(extension_id=ext_id).install()
-
 
 if __name__ == "__main__":
     main()

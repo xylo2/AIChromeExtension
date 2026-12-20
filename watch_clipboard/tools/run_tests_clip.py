@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Copyright (C) 2026 Utilisateur_A
-"""Lanceur de tests unifie (watch_clipboard + export + ChromeAI) deleguant a tests_runner."""
+"""Lanceur de tests unifié déléguant à tests_runner."""
 
 import os
 import sys
@@ -20,11 +20,9 @@ except ModuleNotFoundError:
         sys.path.insert(0, _SIBLING_SRC)
     from tests_runner.runner import run_cli
 
-
 def main() -> int:
     """Exécute le lanceur de tests sur la racine du dépôt tools."""
     return run_cli(project_root=TOOLS_ROOT, argv=sys.argv[1:])
-
 
 if __name__ == "__main__":
     sys.exit(main())

@@ -1,5 +1,32 @@
 # Journal des réorientations et écarts de l'IA
 
+## 2026-12-20 13:07 (durée : 18 min)
+- IA : Gemini | Web
+- Projet : tools
+- Échanges : 13 dont 7 fragments livrés ok et 6 ko ou non fonctionnels
+- Tokens : ~145 000
+- Tests : ko -> ko (E2E Chromium KO 1/1 : NameError sur l'import manquant après ajout de la sécurité anti-blocage ; qualité 0 erreur)
+- Accompli : Ajout du service worker minimal pour l'identification E2E de ChromeAI-Assistant, correction de la position de la barre rapide sur page courte et ajout des diagnostics console dans le lanceur E2E.
+- RAF session : Rétablir l'import manquant dans le lanceur E2E, remplacer l'arrêt brutal de sécurité par une fermeture propre du navigateur et valider le scénario E2E complet.
+- Écarts :
+  - [défaut produit] (x4) Oubli de fragments de fichiers lors de l'envoi, fermeture de bloc Markdown défaillante, altération d'URLs dans le manifeste et import manquant lors du découpage d'un script.
+  - [dérive / oubli de contexte] (x3) Explications trop techniques au lieu d'un langage métier simple et oubli de l'indicateur de progression en début de retour de tests (5 allers-retours sur le test E2E).
+
+
+## 2026-12-20 11:55 (durée : 51 min)
+- IA : Gemini | Web
+- Projet : tools
+- Échanges : 38 dont 16 fragments livrés ok et 6 ko ou non fonctionnels
+- Tokens : ~285 000
+- Tests : nc -> ko (qualité 0 erreur ; Node.js ChromeAI-Assistant 2/2 OK ; E2E Chromium KO 1/1 : Timeout 5000ms sur la visibilité du bouton des consignes)
+- Accompli : Création de l'extension autonome ChromeAI-Assistant (regroupement et repliage des blocs par tour sans watch_clipboard, streaming, bascule ON/OFF, barre rapide avec consignes .md dynamiques et file d'attente), ajout des tests Node.js et structure E2E Chromium par extension, et mise à zéro des erreurs qualité.
+- RAF session : Corriger l'affichage du bouton des consignes en E2E Chromium et intégrer l'exécution E2E conditionnelle par extension directement dans TestsRunner.
+- Écarts :
+  - [défaut produit] (x5) Troncature d'URLs GitHub, encodage UTF-8 du tiret cadratin sous PowerShell, capture prématurée au streaming, sélecteur de tour incomplet et montage silencieux de la barre rapide en E2E.
+  - [contrôle à revoir] (x4) Livraison partielle à l'aveugle omettant des méthodes centrales, contournement du lanceur cassant la numérotation et le résumé des tests, erreur de chemin relatif sous PowerShell et encodage console UTF-8 manquant en E2E (4 allers-retours sur la chaîne de tests).
+  - [dérive / oubli de contexte] (x4) Explication initiale trop technique sur les consignes, proposition d'une commande manuelle au lieu d'un bloc assemblable, confusion sur le renommage légitime du badge CI et omission initiale de cette modification dans le journal.
+
+
 ## 2026-12-19 22:15 (durée : 27 min)
 - IA : Google AI | Web
 - Projet : AnonVault

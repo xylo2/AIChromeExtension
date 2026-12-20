@@ -23,11 +23,9 @@ except ModuleNotFoundError:
         sys.path.insert(0, sibling_src)
     from tests_runner import run_cli
 
-
 def main() -> int:
     """Délègue l'exécution (Python, Node.js, E2E et log) à tests_runner."""
     return run_cli(project_root=TOOLS_ROOT, argv=sys.argv[1:])
-
 
 if __name__ == "__main__":
     sys.exit(main())
