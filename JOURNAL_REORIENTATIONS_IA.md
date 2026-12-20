@@ -1,5 +1,20 @@
 # Journal des réorientations et écarts de l'IA
 
+## 2026-12-20 23:23 (durée : 58 min)
+- IA : Gemini | Web
+- Projet : tools (ChromeAI-Assistant & ChromeAI)
+- Échanges : 24 dont 20 fragments livrés ok et 4 ko ou non fonctionnels
+- Tokens : ~53 000
+- Tests : ko -> ok (184/184 tests exécutés, 0 erreur qualité : syntaxe Python/Node ok, typecheck TS ok, build TS ok, E2E ok)
+- Accompli : Alignement horizontal des boutons rapides à droite du + sur Google AI Mode sans bloquer la frappe, masquage des cadres vides et du texte débordé après regroupement, injection à chaud dans les onglets ouverts et isolation de l'état E2E.
+- RAF session : Corriger la duplication persistante de la carte de regroupement et les marqueurs de fin résiduels, restreindre les permissions d'hôtes du manifeste et mener une passe de comparaison entre les deux extensions sur la gestion des blocs et les boutons du compositeur.
+- Écarts :
+  - [dérive / oubli de contexte] (x2) Livraison de blocs avec un répertoire racine erroné après expiration des pièces jointes et envoi d'un extrait partiel au lieu d'un fichier complet.
+  - [défaut produit] (x5) Ajustement de la géométrie du compositeur et du masquage/déduplication des blocs regroupés ayant nécessité 5 allers-retours avant stabilisation partielle.
+  - [contrôle à revoir] (x2) Test d'intégration initial trop permissif sur la mise en page réelle et réponse non vérifiée sur le traitement du texte débordant après la balise de fin.
+  - [bloc trop long] (x1) Bloc Markdown contenant des triples accents graves internes tronqué prématurément avant découpage en parties.
+
+
 ## 2026-12-20 22:39 (durée : 40 min)
 - IA : Google | Web
 - Projet : tools

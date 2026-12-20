@@ -52,12 +52,12 @@ export class ComposerQuickButtonsManager implements ComposerUiTarget {
     const viewH = window.innerHeight || 0;
     return rect.height > 0 && (viewH === 0 || rect.top >= viewH * 0.45);
   }
-
   /** Localise le conteneur global du compositeur et son bouton + éventuel. */
   findFullComposerBox(
     inputEl: HTMLElement
   ): { box: HTMLElement; plusBtn: HTMLElement | null } | null {
-    let box = inputEl.parentElement;
+    const richHost = inputEl.closest?.("rich-textarea") as HTMLElement | null;
+    let box = (richHost || inputEl).parentElement;
     let fallbackBox: { box: HTMLElement; plusBtn: HTMLElement | null } | null = null;
     const stopTags = ["BODY", "HTML", "MAIN", "ARTICLE"];
     const turnSel = "[data-scope-id='turn'], [data-aim-turn], .ds-message, .ds-markdown";

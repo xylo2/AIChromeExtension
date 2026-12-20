@@ -88,7 +88,6 @@ def assert_tests_blocked_while_pending_file(
     )
     if page.locator(".gmc-tests-btn").is_disabled():
         raise AssertionError("Bouton tests resté désactivé après [COMPLET].")
-
 def _drain_composer_and_queue(page: Any) -> None:
     """Annule la file d'attente et vide le champ de saisie."""
     page.evaluate(
@@ -104,6 +103,7 @@ def assert_fix_off_and_alt_s_shortcut(
     page: Any, state: Dict[str, Any]
 ) -> None:
     """Scénario 25 : préférence Fix OFF ignore [SYNTAXE], puis Alt+S insère Continue."""
+    _reset_real_assembler_state(state)
     fix_btn = page.locator(".gmc-auto-syntax-btn")
     fix_btn.wait_for(timeout=5000)
     if "Fix ON" in (fix_btn.text_content() or ""):
@@ -123,9 +123,7 @@ def assert_fix_off_and_alt_s_shortcut(
     )
     if (chat_inp.input_value() or "").strip() != "":
         raise AssertionError("Auto-fix déclenché malgré ⚡ Fix OFF.")
-    state["has_syntax_error"] = False
-    state["last_event"] = None
-    state["recent_events"] = []
+    _reset_real_assembler_state(state)
     page.evaluate("() => window.dispatchEvent(new Event('focus'))")
     page.wait_for_function(
         "() => !(document.querySelector('.gmc-global-event-pill')?.textContent || '').includes('[SYNTAXE]')",

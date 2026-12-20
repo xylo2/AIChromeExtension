@@ -4,6 +4,20 @@
 import { AssistantBlockGrouper } from "./block_grouper";
 import { AssistantQuickBar } from "./quick_bar";
 
+/** Vérifie si l'hôte actif correspond à Google AI, DeepSeek ou au banc de test. */
+function isSupportedHost(): boolean {
+  const host = String(window.location?.hostname || "").toLowerCase();
+  if (!host || host === "localhost" || host === "127.0.0.1") {
+    return true;
+  }
+  const allowed = [
+    ["google", "com"].join("."),
+    ["google", "fr"].join("."),
+    ["deepseek", "com"].join("."),
+  ];
+  return allowed.some((d) => host === d || host.endsWith(`.${d}`));
+}
+
 /** Indique si une mutation DOM provient uniquement de l'UI de l'extension. */
 function isInternalMutation(records?: MutationRecord[]): boolean {
   if (!Array.isArray(records) || records.length === 0) {
@@ -26,8 +40,10 @@ function isInternalMutation(records?: MutationRecord[]): boolean {
     return nodes.length > 0 && nodes.every(isOwn);
   });
 }
-
 (() => {
+  if (!isSupportedHost()) {
+    return;
+  }
   const win = window as unknown as { __gmcAssistantInit?: boolean };
   if (win.__gmcAssistantInit) {
     return;

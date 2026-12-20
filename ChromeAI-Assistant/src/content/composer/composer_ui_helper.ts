@@ -45,7 +45,9 @@ export class ComposerUiHelper {
     if (!inRect || inRect.height <= 0) return true;
     if (typeof btn?.getBoundingClientRect !== "function") return true;
     const r = btn.getBoundingClientRect();
-    return r.height === 0 || r.bottom >= inRect.top - 4 || r.top >= inRect.top - 12;
+    return r.height === 0
+      || r.bottom >= inRect.top - 4
+      || r.top >= inRect.top - 12;
   }
 
   /** Localise le bouton d'ajout/trombone du compositeur. */
@@ -55,7 +57,9 @@ export class ComposerUiHelper {
     tokenPillEl: Element | null = null
   ): HTMLElement | null {
     const candidates = ComposerUiHelper.getNativeComposerButtons(box, tokenPillEl);
-    const plusKw = ["ajouter", "importer", "plus", "upload", "attach", "fichier"];
+    const plusKw = [
+      "ajouter", "importer", "plus", "upload", "attach", "fichier", "add", "outil",
+    ];
     const labeled = candidates.find((btn) => {
       if (!ComposerUiHelper.isButtonAtOrBelowInput(btn, inputEl)) return false;
       const meta = [
@@ -73,6 +77,7 @@ export class ComposerUiHelper {
     );
     return bottomIcons.length >= 2 ? (bottomIcons[0] || null) : null;
   }
+
   /** Localise le bouton micro ou envoi natif à droite du compositeur. */
   static findComposerMicButton(
     box: ParentNode | null,
@@ -103,10 +108,8 @@ export class ComposerUiHelper {
     level = "pass"
   ): void {
     const tintCls = [
-      "gmc-composer-tinted",
-      "gmc-composer-budget-green",
-      "gmc-composer-budget-orange",
-      "gmc-composer-budget-red",
+      "gmc-composer-tinted", "gmc-composer-budget-green",
+      "gmc-composer-budget-orange", "gmc-composer-budget-red",
     ];
     if (mgr.tintedComposerEl && mgr.tintedComposerEl !== composerBox) {
       mgr.tintedComposerEl.classList?.remove(...tintCls);
@@ -114,11 +117,8 @@ export class ComposerUiHelper {
     if (!composerBox?.classList) return;
     composerBox.classList.add("gmc-composer-tinted");
     composerBox.classList.remove(...tintCls.slice(1));
-    const chosen = level === "fail"
-      ? "gmc-composer-budget-red"
-      : level === "warn"
-        ? "gmc-composer-budget-orange"
-        : "gmc-composer-budget-green";
+    const chosen = level === "fail" ? "gmc-composer-budget-red"
+      : level === "warn" ? "gmc-composer-budget-orange" : "gmc-composer-budget-green";
     composerBox.classList.add(chosen);
     mgr.tintedComposerEl = composerBox;
   }
@@ -134,67 +134,63 @@ export class ComposerUiHelper {
     if (pillEl.style) pillEl.style.display = "inline-flex";
     pillEl.classList?.remove("gmc-budget-inline-right");
     const rightBtn = ComposerUiHelper.findComposerMicButton(
-      composerBox,
-      plusBtn,
-      mgr.tokenPillEl
+      composerBox, plusBtn, mgr.tokenPillEl
     );
     const otherBtns = ComposerUiHelper.getNativeComposerButtons(
-      composerBox,
-      mgr.tokenPillEl
+      composerBox, mgr.tokenPillEl
     ).filter((b) => b !== plusBtn && !b.contains?.(plusBtn) && b !== pillEl);
-    const rightTarget = rightBtn
-      || (otherBtns.length >= 1 ? (otherBtns.at(-1) || null) : null);
+    const rightTarget = rightBtn || (otherBtns.at(-1) || null);
     if (rightTarget?.parentElement) {
       let anchor: HTMLElement = rightTarget;
-      while (
-        anchor.parentElement
-        && anchor.parentElement !== composerBox
-        && anchor.parentElement.children.length <= 1
-      ) {
+      while (anchor.parentElement && anchor.parentElement !== composerBox
+        && anchor.parentElement.children.length <= 1) {
         anchor = anchor.parentElement;
       }
-      const needsInsert = anchor.parentElement
-        && (pillEl.parentElement !== anchor.parentElement
-          || pillEl.nextSibling !== anchor);
-      if (needsInsert) anchor.parentElement.insertBefore(pillEl, anchor);
+      if (anchor.parentElement && (pillEl.parentElement !== anchor.parentElement
+        || pillEl.nextSibling !== anchor)) {
+        anchor.parentElement.insertBefore(pillEl, anchor);
+      }
       return;
     }
     pillEl.classList?.add("gmc-budget-inline-right");
     if (pillEl.parentElement !== mgr.groupEl) mgr.groupEl.appendChild(pillEl);
   }
 
-  /** Insère le groupe de boutons rapides à droite du + ou sous le champ. */
+  /** Insère le groupe de boutons rapides à droite du + dans la barre de pied. */
   static insertQuickGroupNearPlus(
     groupEl: HTMLElement,
     box: HTMLElement,
     plusBtn: HTMLElement | null,
     inputEl: Element | null
   ): void {
-    if (!plusBtn) {
-      const targetBox = inputEl?.parentElement || box;
-      if (targetBox && groupEl.parentElement !== targetBox) {
-        groupEl.classList.add("gmc-composer-below");
-        targetBox.appendChild(groupEl);
+    if (plusBtn) {
+      let anchor: HTMLElement = plusBtn;
+      while (anchor.parentElement && anchor.parentElement !== box
+        && !anchor.parentElement.contains(inputEl)) {
+        const gp = anchor.parentElement.parentElement;
+        const gpCs = gp && typeof window?.getComputedStyle === "function"
+          ? window.getComputedStyle(gp)
+          : null;
+        if (gpCs?.display === "grid") break;
+        anchor = anchor.parentElement;
       }
-      return;
+      const row = anchor.parentElement;
+      if (row && !row.contains(inputEl)) {
+        row.style.display = "flex";
+        row.style.flexDirection = "row";
+        row.style.alignItems = "center";
+        row.style.width = "auto";
+        row.style.maxWidth = "100%";
+        if (groupEl.parentElement !== row || anchor.nextSibling !== groupEl) {
+          groupEl.classList.remove("gmc-composer-below");
+          row.insertBefore(groupEl, anchor.nextSibling);
+        }
+        return;
+      }
     }
-    let anchor: HTMLElement = plusBtn;
-    while (
-      anchor.parentElement
-      && anchor.parentElement !== box
-      && !anchor.parentElement.contains(inputEl)
-    ) {
-      const isBtn = anchor.tagName === "BUTTON"
-        || anchor.getAttribute?.("role") === "button";
-      if (!(isBtn || anchor.parentElement.children.length <= 2)) break;
-      anchor = anchor.parentElement;
-    }
-    const row = anchor.parentElement;
-    const needInline = row
-      && (groupEl.parentElement !== row || anchor.nextSibling !== groupEl);
-    if (needInline) {
-      groupEl.classList.remove("gmc-composer-below");
-      row.insertBefore(groupEl, anchor.nextSibling);
+    if (box && groupEl.parentElement !== box) {
+      groupEl.classList.add("gmc-composer-below");
+      box.appendChild(groupEl);
     }
   }
 }

@@ -6,6 +6,7 @@ import { SpillDetector } from "./parser/spill_detector";
 
 export interface BlockEntry {
   pre: HTMLPreElement;
+  wrapper: Element | null;
   header: string;
   code: string;
   collapsed: boolean;
@@ -44,10 +45,45 @@ export class AssistantBlockGrouper {
     return el.closest(sel) || el.closest("main, article") || document.body;
   }
 
-  /** Synchronise le repliage du <pre> partagé et de tous ses boutons. */
+  /** Sépare le code jusqu'au dernier END_FILE du texte avalé qui suit. */
+  private splitTrailingProse(raw: string): { cleanCode: string; trailing: string } {
+    const lines = raw.split("\n");
+    let lastEndIdx = -1;
+    for (let i = 0; i < lines.length; i++) {
+      if (this.spill.END_FILE_REGEX.test(String(lines[i] || "").trim())) {
+        lastEndIdx = i;
+      }
+    }
+    if (lastEndIdx < 0 || lastEndIdx === lines.length - 1) {
+      return { cleanCode: raw, trailing: "" };
+    }
+    const cleanCode = lines.slice(0, lastEndIdx + 1).join("\n");
+    const trailing = lines
+      .slice(lastEndIdx + 1)
+      .join("\n")
+      .replace(/<\/?FollowUp>/gi, "")
+      .trim();
+    return { cleanCode, trailing };
+  }
+
+  /** Réaffiche le texte extrait après END_FILE à sa place sous le bloc. */
+  private renderTrailingProse(pre: HTMLPreElement, wrapper: Element | null, text: string): void {
+    if (!text) return;
+    const anchor = wrapper || pre;
+    if (!anchor.parentNode) return;
+    const box = document.createElement("div");
+    box.className = "gmc-assistant-trailing";
+    box.style.margin = "8px 0";
+    box.style.whiteSpace = "pre-wrap";
+    box.textContent = text;
+    anchor.parentNode.insertBefore(box, anchor.nextSibling);
+  }
+  /** Synchronise le repliage du conteneur natif et de tous ses boutons. */
   private setPreCollapsed(pre: HTMLPreElement, collapsed: boolean): void {
     pre.classList.toggle("gmc-assistant-collapsed", collapsed);
-    for (const item of this.preEntries.get(pre) || []) {
+    const items = this.preEntries.get(pre) || [];
+    for (const item of items) {
+      item.wrapper?.classList.toggle("gmc-assistant-collapsed", collapsed);
       item.collapsed = collapsed;
       item.toggleBtn.textContent = collapsed ? "Afficher" : "Masquer";
     }
@@ -69,6 +105,7 @@ export class AssistantBlockGrouper {
     });
     return btn;
   }
+
   /** Construit une ligne de carte avec Afficher/Masquer et Copier brut. */
   private buildRow(entry: Omit<BlockEntry, "toggleBtn">): HTMLDivElement {
     const row = document.createElement("div");
@@ -107,67 +144,77 @@ export class AssistantBlockGrouper {
       card = document.createElement("div");
       card.className = "gmc-assistant-card";
       this.turnCards.set(turn, card);
-      entry.pre.parentNode?.insertBefore(card, entry.pre);
+      const anchor = entry.wrapper && turn.contains(entry.wrapper) ? entry.wrapper : entry.pre;
+      anchor.parentNode?.insertBefore(card, anchor);
     }
     card.appendChild(this.buildRow(entry));
   }
 
-  /** Masque les nœuds débordés et la balise END_FILE isolée éventuelle. */
+  /** Masque les nœuds débordés et les balises END_FILE feuilles résiduelles. */
   private hideSpilledNodes(pre: HTMLPreElement, nodes: Element[]): void {
-    nodes.forEach((n) => n.classList.add("gmc-assistant-hidden"));
-    const tail = this.spill.findEdgeSibling(nodes.at(-1) || pre, "next");
-    if (tail && this.spill.END_TAG_REGEX.test(String(tail.textContent || "").trim())) {
-      tail.classList.add("gmc-assistant-hidden");
+    nodes.forEach((n) => {
+      if (!n.querySelector(".gmc-assistant-card, pre")) {
+        n.classList.add("gmc-assistant-hidden");
+      }
+    });
+    const turn = this.findTurn(pre);
+    let seenFirstEnd = false;
+    for (const el of Array.from(turn.querySelectorAll("p, span, div"))) {
+      if (el.children.length > 0 || el.closest(".gmc-assistant-card, pre")) continue;
+      if (this.spill.END_TAG_REGEX.test(String(el.textContent || "").trim())) {
+        if (seenFirstEnd) el.classList.add("gmc-assistant-hidden");
+        seenFirstEnd = true;
+      }
     }
+  }
+
+  /** Localise le cadre natif immédiat d'un <pre> sans englober d'autres blocs. */
+  private resolveSafeWrapper(pre: HTMLPreElement): Element | null {
+    const raw = this.spill.findCodeBlockWrapper(pre);
+    if (!raw || raw.querySelectorAll("pre").length !== 1) return null;
+    if (raw.querySelector(".gmc-assistant-card")) return null;
+    return raw;
   }
 
   /** Parcourt le DOM et regroupe les blocs complets (ou stabilisés). */
   scan(forceSettle = false): void {
     let hasPending = false;
     for (const pre of Array.from(document.querySelectorAll("pre"))) {
-      if (this.finalized.has(pre)) {
-        continue;
-      }
+      if (this.finalized.has(pre)) continue;
       const raw = this.spill.extractRawCode(pre);
-      if (!this.extractHeader(raw)) {
-        continue;
-      }
+      if (!this.extractHeader(raw)) continue;
       const sp = this.spill.collect(pre);
       if (!forceSettle && !this.isCompleteBlock(raw, sp.afterText)) {
         hasPending = true;
         continue;
       }
       this.finalized.add(pre);
+      const wrapper = this.resolveSafeWrapper(pre);
+      const { cleanCode, trailing } = this.splitTrailingProse(raw);
+      const safeAfter = trailing ? "" : sp.afterText;
       this.hideSpilledNodes(pre, sp.nodes);
       pre.classList.add("gmc-assistant-collapsed");
+      wrapper?.classList.add("gmc-assistant-collapsed");
+      this.renderTrailingProse(pre, wrapper, trailing);
 
-      const segments = this.spill.splitMergedBlocks(raw);
+      const segments = this.spill.splitMergedBlocks(cleanCode);
       segments.forEach((seg, idx) => {
         const prefix = idx === 0 ? sp.beforeText : "";
-        const suffix = idx === segments.length - 1 ? sp.afterText : "";
+        const suffix = idx === segments.length - 1 ? safeAfter : "";
         const code = [prefix, seg.code, suffix].filter(Boolean).join("\n");
-        this.attachEntryToTurn({ pre, header: seg.headerName, code, collapsed: true });
+        this.attachEntryToTurn({ pre, wrapper, header: seg.headerName, code, collapsed: true });
       });
     }
-    if (this.settleTimer) {
-      clearTimeout(this.settleTimer);
-    }
-    if (hasPending) {
-      this.settleTimer = setTimeout(() => this.scan(true), 1200);
-    }
+    if (this.settleTimer) clearTimeout(this.settleTimer);
+    if (hasPending) this.settleTimer = setTimeout(() => this.scan(true), 1200);
   }
 
   /** Restaure le DOM natif et réinitialise le cache lors du passage sur OFF. */
   restoreAll(): void {
-    if (this.settleTimer) {
-      clearTimeout(this.settleTimer);
-    }
-    document.querySelectorAll(".gmc-assistant-card").forEach((c) => c.remove());
-    document.querySelectorAll(".gmc-assistant-collapsed").forEach((el) => {
-      el.classList.remove("gmc-assistant-collapsed");
-    });
-    document.querySelectorAll(".gmc-assistant-hidden").forEach((el) => {
-      el.classList.remove("gmc-assistant-hidden");
+    if (this.settleTimer) clearTimeout(this.settleTimer);
+    document.querySelectorAll(".gmc-assistant-card, .gmc-assistant-trailing").forEach((c) => c.remove());
+    document.querySelectorAll(".gmc-assistant-collapsed, .gmc-assistant-hidden").forEach((el) => {
+      el.classList.remove("gmc-assistant-collapsed", "gmc-assistant-hidden");
     });
     this.finalized = new WeakSet<HTMLPreElement>();
     this.turnCards = new WeakMap<Element, HTMLDivElement>();
