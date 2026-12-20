@@ -1,9 +1,17 @@
-# TODO — `tools` (ChromeAI & watch_clipboard)
+# TODO — `tools` (ChromeAI, ChromeAI-Assistant & watch_clipboard)
 
 > **Règle impérative** : avant toute implémentation, soumettre **une seule micro-décision à la fois** (options nommées A, B, C… + option recommandée) à validation utilisateur.
 
 Pour chaque tâche de ce fichier, ajouter la ligne de commande à utiliser pour faire un export optimal à destination d'une nouvelle session.
 
+## Priorité 0 — Refonte architecturale (2 extensions Chrome dans le même onglet)
+- [ ] **0.1 [SCISSION EN 2 EXTENSIONS CHROME DANS LE MÊME ONGLET (`ChromeAI` & `ChromeAI-Assistant`)]** *(Export : `export tools\ChromeAI-Assistant;export tools\ChromeAI -s docs/TODO_REFONTE_ARCHITECTURE.md manifest.json`)* (*Option B validée — `ChromeAI` historique non installée pour l'instant*) :
+  - **0. Règle d'exécution par scripts PowerShell (gain de blocs)** : privilégier systématiquement un script PowerShell unique (`Move-Item`, `Copy-Item`, remplacements regex d'imports) pour déplacer/réorganiser des lots de fichiers ou effectuer toute opération scriptable, plutôt que de livrer des dizaines de blocs `FILE` individuels.
+  - **1. Extension 2 `tools/ChromeAI-Assistant` (100 % autonome, ZÉRO watcher / Native Messaging)** :
+    - **Jalon 1 (en cours)** : repliage et regroupement des blocs de code par tour (`Afficher / Masquer` + `📋 Copier` brut), stabilisation streaming (`=== END_FILE ===`), masquage des cartes natives redondantes, bascule ON/OFF à chaud et couverture de tests Node.js + intégration `pyproject.toml` / `test_tools.ps1`.
+    - **Jalon 2 (à suivre)** : migrer progressivement l'assistant de discussion dans la page Google AI / DeepSeek (`Oui`, `Continue`, `Consignes`, `Excuse`, file d'attente anti-écrasement de brouillon, budget tokens, aperçu SVG et cycle automatique) avec un `manifest.json` minimal (`storage` uniquement).
+  - **2. Extension 1 `tools/ChromeAI` (différé — à traiter plus tard après stabilisation de `ChromeAI-Assistant`)** :
+    - Alléger `ChromeAI` en Passerelle Code & PC seule connectée à `watch_clipboard` : greffer son bouton **« Copier & purger »** directement sur les cartes `.gmc-assistant-card` de `ChromeAI-Assistant` (sans recréer de cartes concurrentes), conserver `file_request_detector`, Git, Tests, Export, TODO, Historique d'assemblage et coordonner l'insertion via `CustomEvent("gmc-chat-insert")`.
 ## Priorité 1 — Qualité code & fiabilité immédiate
 - [ ] **3.110 [LENTEUR EXTRÊME EXTENSION & TIMEOUTS `/resolve-requested-files`]** *(Export : `export tools\ChromeAI -s src/content/runtime/content_lifecycle.ts src/content/ui/floating_bar_ui.ts tests/e2e/e2e_popup_scenarios.py tests/e2e/e2e_ui_and_stop_scenarios.py;export tools\watch_clipboard -s clipboard_watcher/file_request_resolver.py`)* :
   - **1. Validation E2E `_assert_popup_stop_and_start_cycle`** : recompiler `dist/background.js` (`npm --prefix tools\ChromeAI run build`) et valider le scénario E2E d'arrêt/réveil popup (`35/35`).
@@ -18,12 +26,6 @@ Pour chaque tâche de ce fichier, ajouter la ligne de commande à utiliser pour 
   - **1. Vérification `manifest.json` & rechargement extension** : vérifier que `matches` dans `ChromeAI/manifest.json` contient bien les domaines Google/DeepSeek intacts, recharger l'extension dans `chrome://extensions` et valider la stabilité des boutons rapides (`Oui`, `Continue`, `Consignes`, `Excuse`) et de la barre `📎 Joindre`.
   - **2. Synchronisation pastille d'état en mode console PowerShell** (`src/content/runtime/content_bootstrap.ts`, `src/background/status_poller.ts`) : rafraîchir automatiquement la pastille d'événement (`REFRESH_STATUS`) lors d'une copie/assemblage détecté par le watcher même sans Native Messaging.
   - **3. Tests unitaires Node.js dédiés (zéro flakiness)** (`tests/extension_file_request.test.js`, `tests/extension_composer.test.js`, `tests/extension_todo_panel.test.js`) : non-clignotement `.gmc-file-req-bar`, ancrage boutons rapides avec `Retirer`, attente `dropFileVerified()` dans `TodoPanelManager.sendToAi()`.
-- [ ] **3.107 [QUALITÉ CODE CHROMEAI — ERREURS STATIQUES]** *(Export : `export tools\ChromeAI -m tests`)* (`ChromeAI/tests/*.test.js`) :
-  - Découper les 11 blocs `test(...)` dépassant 90 lignes dans `ChromeAI/tests/*.test.js` (`extension_automation.test.js`, `extension_budget_guided.test.js`, `extension_composer_attacher.test.js`, `extension_cross_project_file_request.test.js`, `extension_cycle_google_ai.test.js`, `extension_deepseek.test.js`, `extension_event_history.test.js`, `extension_popup_folders.test.js`, `extension_test_args_menu.test.js`).
-- [ ] **3.97 [EXPORT VERROUILLÉ, PERSISTANCE DES LOTS & E2E CHROMIUM — OPTION A VALIDÉE]** *(Export : `export tools\ChromeAI -s src/content/runtime/content_events.ts src/content/export/export_menu.ts src/content/export/export_chunk_sender.ts`)* :
-  - Désactiver immédiatement `els.exportBtn` (`⏳ Dossiers...`) au clic dans `openExportMenu()` et persister `pendingChunks` et `lastAckedPart` dans `chrome.storage.local` par conversation/onglet avec scénario E2E Chromium dédié.
-- [ ] **3.76 [PERTE DU RAPPORT DE TESTS KO AU 1ER MESSAGE SPA]** *(Export : `export tools\ChromeAI -s src/content/tests/test_actions.ts src/content/tests/test_panel.ts src/content/composer/chat_injector.ts`)* :
-  - Persister le dernier rapport d'échec dans `chrome.storage.local` et rouvrir/réinjecter `📋 Sortie tests` après la redirection SPA initiale (`/search` -> fil de discussion).
 ## Priorité 2 — Outillage quotidien, CI & hygiène du code
 - [ ] **2.5 [AUDIT DE PERTINENCE, DIAGNOSTIC D'ÉCHECS & RAPATRIEMENT E2E -> NODE.JS]** *(Export : `export tools\ChromeAI -m tests -s ChromeAI/tests watch_clipboard/tests`)* :
   - **Pertinence métier** : supprimer/fusionner les tests tautologiques ou doublures internes sans valeur réelle.

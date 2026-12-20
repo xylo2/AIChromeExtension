@@ -1,5 +1,125 @@
 # Journal des réorientations et écarts de l'IA
 
+## 2026-12-19 22:15 (durée : 27 min)
+- IA : Google AI | Web
+- Projet : AnonVault
+- Échanges : 9 dont 14 fragments livrés ok et 3 ko ou non fonctionnels
+- Tokens : ~295 000
+- Tests : nc -> ok (209/209 tests Python passés, audit qualité global : 1196 lignes > 88 car. préexistantes)
+- Accompli : Réorganisation du TODO par criticité, enregistrement de la persistance de navigation entre étapes et suppression du doublon de l'écran des messageries (Étape 4) avec aperçu au double-clic et sur Entrée (Étapes 1 et 4).
+- RAF session : aucun
+- Écarts :
+  - [défaut produit] (x2) Le premier correctif du tableau des messageries et la gestion du double-clic près de la case à cocher à l'Étape 1 ont nécessité 3 allers-retours avant de faire passer tous les tests au vert.
+  - [code tassé] (x2) Deux premières livraisons du composant des messageries dépassaient encore la limite de 88 caractères sur plusieurs lignes.
+  - [dérive / oubli de contexte] (x1) Utilisation de termes techniques internes lors de l'explication d'une option au lieu d'un langage exclusivement métier.
+
+
+## 2026-12-19 11:19 (durée : 11 min)
+- IA : Gemini | Web
+- Projet : AudioTranscriber, ProjectExporter
+- Échanges : 8 dont 3 fragments livrés ok et 0 ko ou non fonctionnels
+- Tokens : ~9 500 tokens
+- Tests : ko -> nc
+- Accompli : Diagnostic et correction de l'URL de dépendance CI (`TestsRunner.git`) dans `AudioTranscriber` avec audit du `git diff`. Rédaction de `TODO.md` dans `ProjectExporter` pour l'extraction et la configuration des URLs en en-tête d'export.
+- RAF session : relancer la CI sur `AudioTranscriber` après push ; implémenter la gestion des URLs dans `ProjectExporter`.
+- Écarts :
+  - [dérive / oubli de contexte] (x1) Utilisation du langage `markdown` au lieu de `text` sur le bloc d'un fichier `.md`, contrairement aux consignes de transport du projet.
+
+
+## 2026-12-19 11:00 (durée : 16 min)
+- IA : Google | Web
+- Projet : ProjectExporter
+- Échanges : 13 dont 3 fragments livrés ok et 3 ko ou non fonctionnels
+- Tokens : ~14 500
+- Tests : ko -> ok (14/14 tests Python unitaires et CI Ubuntu/Windows 3.12 & 3.13 ok)
+- Accompli : Résolution du timeout réseau CI en clonant localement l'outil de test via GitHub Actions, modernisation de la déclaration de licence et ajout du fichier de licence à la racine.
+- RAF session : commiter et pousser le fichier de licence ajouté en fin de session.
+- Écarts :
+  - [dérive / oubli de contexte] (x1) Reconstruction de fichiers complets à l'aveugle sans avoir reçu le contenu des fichiers du dépôt cible.
+  - [défaut produit] (x2) Troncature automatique des adresses Web complètes dans les blocs de code générés par l'interface Web, l'utilisateur ayant dû en signaler l'origine pour éviter de nouveaux échecs.
+  - [contrôle à revoir] (x1) Omission de l'installation préalable de l'outil de build requis pour l'installation sans isolation en CI (3 allers-retours).
+  - [bloc trop long] (x1) Tentative d'émission du texte complet d'une licence standard, interrompue par l'utilisateur qui a copié manuellement le fichier pour éviter un nouveau blocage.
+
+
+## 2026-12-18 23:21(durée : 31 min)
+- IA : Google | Web | Gemini
+- Projet : shared, github
+- Échanges : 18 dont 6 fragments livrés ok et 1 ko ou non fonctionnels
+- Tokens : ~145 000
+- Tests : nc -> nc
+- Accompli : Bilan chiffré de l'écosystème et mise à jour du README de profil GitHub, enrichissement de l'export Git PowerShell (-All, -CommitDetail methods/full), nettoyage des scripts Python redondants et correction de l'autocomplétion Tab.
+- RAF session : Reporter manuellement les ajouts validés dans `shared/INSTRUCTIONS_IA.md` (langage métier, anti-rustines, pertinence des tests, alerte saturation et préfixe racine).
+- Écarts :
+  - [plantage IA] (x3) Trois interruptions consécutives du flux de génération lors des tentatives d'export direct du fichier d'instructions IA (filtre de sécurité sur les méta-consignes).
+  - [défaut produit] (x1) Inclusion de triples backticks littéraux à l'intérieur d'un guide Markdown ayant fermé prématurément le bloc d'assemblage presse-papiers.
+
+
+## 2026-12-18 23:16 (durée : 5 min)
+- IA : Gemini | Web
+- Projet : shared
+- Échanges : 12 dont 4 fragments livrés ok et 0 ko ou non fonctionnels
+- Tokens : ~18 500
+- Tests : nc -> nc
+- Accompli : Ajout de l'export de l'historique des commits Git (`-Commits` et `-Limit` / `-n`) dans le script d'export PowerShell existant et mise à jour de son guide d'utilisation.
+- RAF session : aucun
+- Écarts :
+  - [dérive / oubli de contexte] (x3) Proposition d'un script Python et d'un lanceur `.bat` isolés avant intégration dans le script PowerShell existant, oubli du découpage en fragments `FILE_PART` lors de la livraison complète, et omission de la balise `FILE` sur la documentation.
+  - [décision non validée] (x1) Conservation initiale d'un nom de commande en `camelCase` (`getGitCommits`) non conforme aux usages CLI sans demander validation préalable.
+
+
+## 2026-12-18 21:56 (durée : 71 min ; durée optimale estimée : ~10 min)
+- IA : Google AI Mode | Web
+- Projet : tools
+- Échanges : 25 dont 20 fragments livrés ok et 5 ko ou non fonctionnels
+- Tokens : ~155 000 tok
+- Tests : nc -> ko (108/108 Python ok, 29/29 ChromeAI JS ok, 29/34 LocalDashboard JS ok, E2E bloqué sur .gmc-floating-bar OFF)
+- Accompli : Rédaction du plan de refonte Priorité 0 en 2 extensions Chrome dans le même onglet (TODO.md et TODO_REFONTE_ARCHITECTURE.md) et création du raccourci PowerShell test-tools.
+- RAF session : Exécuter la commande de rollback ciblée sur tools/ (104 fichiers rollbackés, 34 blocs code/scripts générés pour rien) puis implémenter la scission en 2 extensions Chrome dans le même onglet.
+- Écarts :
+  - [décision non validée] (x1) Proposition architecturale ambiguë (tableau de bord local dans un 2e onglet au lieu d'une 2e extension dans le même onglet) sans expliciter la perte d'injection directe dans le chat, entraînant 60 min perdues et le rollback de 104 fichiers (34 blocs code/scripts générés pour rien) ; axe d'amélioration : systématiquement décrire l'impact parcours utilisateur concret avant toute refonte.
+  - [bloc trop long] (x4) Débordements lors de la génération de scripts et fichiers de test nécessitant un redécoupage en plusieurs parties.
+  - [contrôle à revoir] (x3) Chemins relatifs et imports cassés lors du déplacement des tests et helpers (6 allers-retours) et pastille d'état restée à OFF bloquant les scénarios E2E.
+
+
+
+## 2026-12-18 21:34 (durée : 20 min)
+- IA : Google AI Mode | Web
+- Projet : ProjectExporter
+- Échanges : 15 dont 12 fragments livrés ok et 3 ko ou non fonctionnels
+- Tokens : ~115 000 tok
+- Tests : ok -> ok (14/14 ok, 0 erreur, 0 avertissement)
+- Accompli : Extraction de ProjectTreeWalker en une passe, support skeleton TypeScript/JSX, exclusion des archives d'export sous --no-gitignore, ajout des tests extras/skeleton et unification de la documentation.
+- RAF session : aucun
+- Écarts :
+  - [défaut produit] (x2) Duplication d'en-tête SPDX lors de l'assemblage d'un fichier découpé et usage d'une expression lambda non nommée.
+  - [contrôle à revoir] (x1) Nouveau test unitaire en échec initial à cause de la ré-inclusion d'un fichier de sortie temporaire avant isolation dans un sous-dossier exclu.
+
+
+## session_start: 2026-12-17 23:43
+duration_min: 20
+ia: Gemini | Web
+projet: AnonVault
+echanges: 10 dont 5 fragments livrés ok et 2 ko ou non fonctionnels
+tokens: ~132000
+tests: ko -> ok (1/209 KO corrigé -> 209/209 OK ; 1251 -> 1228 erreurs qualité statique)
+accompli: Correction du test KO sur l'aperçu rapide au double-clic / Entrée aux étapes 1 et 4 (blocage Tcl sous Windows et rétablissement des liaisons manquantes) et purge des fichiers journaux temporaires non suivis.
+raf: Supprimer la barre de navigation dupliquée dans l'écran des chats, aligner les fichiers modifiés sur la limite de 88 caractères par ligne, relancer la suite complète puis valider le commit.
+ecarts:
+- [défaut produit] (x1) Doublon de méthode dans l'écran des pièces ayant masqué les liaisons clavier/souris de l'aperçu rapide, et barre de navigation dupliquée détectée lors de l'audit du diff.
+- [contrôle à revoir] (x1) Correction d'un test unitaire ayant nécessité 3 allers-retours en raison du rejet natif de l'événement synthétique double-clic par Tcl sous Windows.
+
+## 2026-12-17 23:24 (durée : 13 min)
+- IA : Google AI Mode | Web
+- Projet : tools
+- Échanges : 10 dont 4 fragments livrés ok et 2 ko ou non fonctionnels
+- Tokens : ~46 500
+- Tests : ko -> ok (181/181 ok : Python ok, Node ok, E2E ok)
+- Accompli : Ajout de `npm ci` avec cache et du build `ChromeAI` dans `.github/workflows/ci.yml` pour restaurer `esbuild` en CI, et stabilisation du lancement E2E Chromium sous Linux (`dbus-run-session`, `--headless=new`, `--disable-gpu`).
+- RAF session : Cocher la tâche prioritaire CI dans `TODO_REFONTE_ARCHITECTURE.md` et vérifier l'exécution sur GitHub Actions après push.
+- Écarts :
+  - [dérive / oubli de contexte] (x2) Chemins de destination générés sans préfixe de projet racine du workspace, provoquant le blocage de l'assemblage presse-papiers avant réémission corrigée.
+
+
 ## 2026-12-17 23:18 (durée : 32 min)
 - IA : Google | Web | Gemini
 - Projet : ChromeAI
