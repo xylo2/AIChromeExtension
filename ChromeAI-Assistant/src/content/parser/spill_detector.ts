@@ -7,7 +7,7 @@ import { SpillTextHeuristics } from "./spill_heuristics";
 export interface SpillCollectResult {
   beforeText: string;
   afterText: string;
-  nodes: Element[];
+  nodes: Array<Element>;
 }
 
 /** Segment issu du découpage d'un <pre> contenant plusieurs balises FILE. */
@@ -55,6 +55,7 @@ export class SpillDetector {
       "ruby", "rb", "php", "swift", "kotlin", "r", "lua", "perl", "dockerfile"
     ]);
   }
+
   /** Retourne la première ligne non vide du bloc. */
   findFirstNonEmptyLine(rawText: string | null | undefined): string {
     return this.heuristics.findFirstNonEmptyLine(rawText);
@@ -99,25 +100,26 @@ export class SpillDetector {
   }
 
   /** Scinde un <pre> fusionnant plusieurs balises FILE / DELETE_FILE. */
-  splitMergedBlocks(rawText: string): MergedBlockSegment[] {
+  splitMergedBlocks(rawText: string): Array<MergedBlockSegment> {
     const lines = this.heuristics.normalizeText(rawText).split("\n");
-    const segments: MergedBlockSegment[] = [];
+    const segments: Array<MergedBlockSegment> = new Array();
     let curHeader = "";
     let curDelete = false;
-    let curLines: string[] = [];
+    let curLines: Array<string> = new Array();
     const flush = () => {
       if (!curHeader) return;
       segments.push({ headerName: curHeader, isDeleteBlock: curDelete, code: curLines.join("\n") });
       curHeader = "";
       curDelete = false;
-      curLines = [];
+      curLines = new Array();
     };
     for (const ln of lines) {
       const trimmed = ln.trim();
       const m = trimmed.match(this.FILE_TAG_REGEX);
-      if (m && m[1]) {
+      const header = m?.at(1);
+      if (header) {
         flush();
-        curHeader = m[1];
+        curHeader = header;
         curDelete = this.DELETE_FILE_REGEX.test(trimmed);
         curLines.push(ln);
       } else if (curHeader) {
@@ -127,23 +129,30 @@ export class SpillDetector {
     flush();
     return segments;
   }
-  /** Convertit un nœud HTML débordé (H1-H6, UL, OL, BLOCKQUOTE) en Markdown. */
+  /** Convertit un nœud HTML débordé (H1-H6, UL, OL, BLOCKQUOTE, PRE) en Markdown. */
   serializeSpilledNode(node: Element): string {
-    const tag = String(node?.tagName || "").toUpperCase();
+    const tag = String(node?.tagName ?? "").toUpperCase();
+    const bt = String.fromCharCode(96);
+    const preEl = tag === "PRE" ? node : node.querySelector?.("pre");
+    if (preEl) {
+      const inner = this.extractRawCode(preEl).replace(/\n+$/, "");
+      const fence = this.heuristics.TRIPLE_BACKTICK;
+      return fence + "\n" + inner + "\n" + fence;
+    }
     const inlineText = (el: Element): string => {
-      if (!el?.childNodes?.length) return String(el?.textContent || "");
+      if (!el?.childNodes?.length) return String(el?.textContent ?? "");
       return Array.from(el.childNodes).map((c) => {
         const cEl = c as Element;
-        if (cEl.tagName === "CODE") return `\`${String(cEl.textContent || "").trim()}\``;
-        return String(c.textContent || "");
+        if (cEl.tagName === "CODE") return bt + String(cEl.textContent ?? "").trim() + bt;
+        return String(c.textContent ?? "");
       }).join("");
     };
-    if (/^H[1-6]$/.test(tag)) return `${"#".repeat(Number(tag[1]))} ${inlineText(node).trim()}`;
-    if (tag === "BLOCKQUOTE") return `> ${inlineText(node).trim()}`;
+    if (/^H[1-6]$/.test(tag)) return "#".repeat(Number(tag.slice(1))) + " " + inlineText(node).trim();
+    if (tag === "BLOCKQUOTE") return "> " + inlineText(node).trim();
     if (tag === "UL" || tag === "OL") {
-      const items = Array.from(node.children || []).filter((c) => c.tagName === "LI");
+      const items = Array.from(node.children ?? new Array()).filter((c) => c.tagName === "LI");
       if (items.length > 0) {
-        return items.map((li, i) => `${tag === "OL" ? `${i + 1}.` : "-"} ${inlineText(li).trim()}`).join("\n");
+        return items.map((li, i) => (tag === "OL" ? String(i + 1) + "." : "-") + " " + inlineText(li).trim()).join("\n");
       }
     }
     return this.heuristics.normalizeText(inlineText(node)).trim();
@@ -153,12 +162,12 @@ export class SpillDetector {
   isExtensionUiNode(el: Element | null): boolean {
     if (!el || el.nodeType !== 1) return false;
     const uiSel = ".gmc-placeholder, .gmc-floating-bar, .gmc-git-panel, .gmc-file-req-bar";
-    return Boolean(el.matches?.(uiSel) || el.closest?.(uiSel));
+    return Boolean(el.matches?.(uiSel) ?? el.closest?.(uiSel));
   }
 
   /** Vérifie si un texte correspond uniquement à un bouton UI ou nom de langage. */
   isUiOrLangNoise(rawText: string | null | undefined): boolean {
-    const clean = String(rawText || "").trim().toLowerCase();
+    const clean = String(rawText ?? "").trim().toLowerCase();
     return !clean || this.NOISE_WORDS.has(clean) || this.LANG_TAGS.has(clean)
       || /^(?:copier|copy|purger|purge)\b/i.test(clean);
   }
@@ -170,7 +179,7 @@ export class SpillDetector {
       const sib = dir === "prev" ? cur.previousSibling : cur.nextSibling;
       if (sib) {
         const el = sib as Element;
-        const txt = String(el.textContent || "").trim();
+        const txt = String(el.textContent ?? "").trim();
         if ((sib.nodeType === 1 && this.isExtensionUiNode(el)) || !txt || this.isUiOrLangNoise(txt)) {
           cur = el;
           continue;
@@ -186,9 +195,11 @@ export class SpillDetector {
 
   /** Collecte les nœuds Markdown débordés avant et après un bloc <pre>. */
   collect(preEl: Element | null): SpillCollectResult {
-    const empty: SpillCollectResult = { beforeText: "", afterText: "", nodes: [] };
+    const empty: SpillCollectResult = { beforeText: "", afterText: "", nodes: new Array() };
     if (!preEl) return empty;
-    const nodes: Element[] = [], beforeLines: string[] = [], afterLines: string[] = [];
+    const nodes: Array<Element> = new Array();
+    const beforeLines: Array<string> = new Array();
+    const afterLines: Array<string> = new Array();
     const rawPre = this.extractRawCode(preEl);
     if (!this.FILE_TAG_REGEX.test(this.findFirstNonEmptyLine(rawPre))) {
       let prev = this.findEdgeSibling(preEl, "prev");
@@ -201,18 +212,22 @@ export class SpillDetector {
         prev = this.findEdgeSibling(prev, "prev");
       }
     }
+    const isMarkdown = this.heuristics.isMarkdownBlockHeader(rawPre);
     const nonEmptyPreLines = rawPre.split("\n").map((l) => l.trim()).filter(Boolean);
     const endsWithMarker = nonEmptyPreLines.length > 0 && this.END_TAG_REGEX.test(nonEmptyPreLines.at(-1)!);
     if (!endsWithMarker) {
       let next = this.findEdgeSibling(preEl, "next");
-      const pending: Array<{ txt: string; el: Element; isEnd: boolean; isCode: boolean }> = [];
+      const pending: Array<{ txt: string; el: Element; isEnd: boolean; isCode: boolean }> = new Array();
       let foundEnd = false;
-      while (next && !next.querySelector?.("pre") && next.tagName !== "PRE") {
+      while (next) {
+        const hasPre = next.tagName === "PRE" || Boolean(next.querySelector?.("pre"));
+        if (hasPre && !isMarkdown) break;
         const rawTxt = this.serializeSpilledNode(next);
         if (!rawTxt || this.FILE_TAG_REGEX.test(rawTxt)) break;
         const { hasEnd, beforeEnd } = this.heuristics.splitTrailingEndMarker(rawTxt);
         const isPureEnd = this.END_TAG_REGEX.test(rawTxt.trim());
-        const isCode = this.heuristics.looksLikeSpilledCode(next.textContent || rawTxt);
+        const isCode = this.heuristics.looksLikeSpilledCode(next.textContent ?? rawTxt)
+          || (isMarkdown && this.heuristics.looksLikeMarkdownContinuation(next, rawTxt));
         pending.push({ txt: isPureEnd ? rawTxt.trim() : beforeEnd, el: next, isEnd: isPureEnd, isCode });
         if (isPureEnd || hasEnd) { foundEnd = true; break; }
         next = this.findEdgeSibling(next, "next");
@@ -220,7 +235,7 @@ export class SpillDetector {
       for (const entry of pending) {
         if (!foundEnd && !entry.isCode) break;
         if (entry.txt) afterLines.push(entry.txt);
-        if (!entry.isEnd && entry.el.nodeType === 1) nodes.push(entry.el);
+        if (entry.el.nodeType === 1) nodes.push(entry.el);
       }
     }
     return { beforeText: beforeLines.join("\n"), afterText: afterLines.join("\n"), nodes };

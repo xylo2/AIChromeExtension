@@ -1,6 +1,11 @@
-# Spécifications fonctionnelles — `tools` (`watch_clipboard` & `ChromeAI`)
+# Spécifications fonctionnelles — `tools` (`ChromeAI-Assistant`, `watch_clipboard` & future extension PC)
 
-## 1. Démon d'assemblage & API locale (`watch_clipboard`)
+## 1. Architecture générale & état des extensions
+- **Abandon de `ChromeAI`** : l'extension historique `ChromeAI/` est instable et **n'est plus utilisée**. Elle n'est ni maintenue ni purgée, et sert uniquement de référence documentaire pendant la transition.
+- **Extension 1 — `ChromeAI-Assistant` (active, 100 % autonome)** : extension légère fonctionnant directement dans l'onglet Google AI Mode ou DeepSeek **sans aucun lien avec `watch_clipboard`**. Elle prend en charge l'ergonomie de conversation (repliage et regroupement des blocs de code, boutons rapides `Oui`, `Continue`, `Consignes`, `Excuse`, file d'attente anti-écrasement de brouillon, et prochainement compteur de contexte et aperçu SVG).
+- **Extension 2 — Nouvelle extension PC dédiée (à créer proprement)** : une nouvelle extension construite à neuf viendra brancher dans le même onglet uniquement les actions liées au service local `watch_clipboard` (copie/purge vers le disque, fichiers demandés par l'IA, panneaux Git, Tests, Export et TODO), sans mélanger ses boutons avec ceux de `ChromeAI-Assistant`.
+
+## 2. Démon d'assemblage & API locale (`watch_clipboard`)
 - **Surveillance du presse-papiers** : détection des blocs encadrés par `=== FILE: chemin ===`, `=== FILE_PART: chemin | k/N ===` et `=== DELETE_FILE: chemin ===` suivis de `=== END_FILE ===`, avec restauration du contenu texte précédent.
 - **Validation & garde-fous à l'écriture** :
   - Contrôle syntaxique immédiat (`.py`, `.json`, `.js`), détection des troncatures (`[TRUNC]`), vérification des en-têtes (`[ENTÊTE CASSÉ]`) et restriction stricte aux répertoires racines existants du workspace (`[BLOQUÉ]`).
@@ -9,14 +14,10 @@
   - Authentification par jeton de session (`X-Watcher-Token`) transmis via Native Messaging (`com.watch_clipboard.host`).
   - Exécution concurrente par projet : `LiveTestManager` (`test_runner_api.py`) et `PackageBuildRunner` (`build_api.py`) indexent leurs états de streaming par projet (`_states[project]`) pour permettre le lancement simultané sur plusieurs projets distincts.
   - Résolution des fichiers demandés : `file_request_resolver.py` résout les chemins complets, les noms courts uniques (avec repli automatique sur un cache global workspace de `5 s` invalidé sur événement `FileAssembler`, restriction des tests associés aux projets effectivement résolus et détection de `suggested_project`), puis génère des lots autonomes (`<= 22k` tokens par lot).
-- **Architecture réveil à la demande (`GET /wakeup`), sondage parallèle & extinction sur inactivité (`3.106`, `3.107`, `3.110`)** :
-  - `watch_clipboard` fonctionne en instance unique (`InstanceLock`) sans surveillance des processus navigateurs et s'arrête automatiquement après `idle_shutdown_sec = 1800` (30 min sans requête HTTP ni changement presse-papiers).
-  - Côté extension, `StatusPoller.resolveAvailablePort` sonde en parallèle (`Promise.all`, timeout `450 ms`) la plage `base..base+5` (`18765..18770`) ; un cache court de disponibilité (`lastAliveAt` / `setAlive`, `2,5 s`, invalidé sur erreur réseau ou arrêt) et la mutualisation `activeCheckPromise` évitent les rafales de sondes lors des actions consécutives ou des changements de focus multi-onglets.
-  - L'extension `ChromeAI` n'exécute aucun polling permanent en arrière-plan : elle affiche la barre d'outils sur les domaines IA reconnus lorsque l'interrupteur maître est activé, réveille silencieusement le service au focus d'un onglet IA (`ContentLifecycleHelper`, déduplication *leading-edge* `150 ms` sur `visibilitychange` / `focus`) et avant chaque action active (`ensureWatcherReady`), tandis que la lecture passive du journal (`GET /activity-log`) n'entraîne aucun redémarrage après un arrêt explicite.
-  - Dans la popup : interrupteur maître **« Extension activée / désactivée »**, réglage du port par défaut (`18765`) et deux boutons explicites **« ▶ Réveiller le service »** et **« ■ Arrêter le service »**.
-- **Suite E2E Chromium (`run_e2e_chromium.py`)** : validation automatisée des 35 scénarios navigateur dans Chromium réel (`--e2e`), avec maintien du proxy loopback sur l'ensemble de la plage `18765..18770` même après recyclage du Service Worker Manifest V3.
+- **Cycle de vie à la demande (`GET /wakeup`) & extinction sur inactivité** :
+  - `watch_clipboard` fonctionne en instance unique (`InstanceLock`) sans surveillance des processus navigateurs et s'arrête automatiquement après `idle_shutdown_sec = 1800` (30 min sans requête HTTP ni changement presse-papiers), avec bascule séquentielle de port `18765..18770`.
+- **Suite E2E Chromium (`run_e2e_chromium.py`)** : validation automatisée des scénarios navigateur de `ChromeAI-Assistant` et de la passerelle locale dans Chromium réel (`--e2e`).
 
-## 2. Barre flottante, popins et workflow Git (`ChromeAI`)
-- **Compression & purge DOM** : repliage des blocs de code longs en cartes compactes, récupération du code débordé hors `<pre>` (`SpillDetector`), aperçu SVG sécurisé au survol et purge DOM après acquittement HTTP direct (`PROCESS_CLIPBOARD_DIRECT`) ou presse-papiers.
-- **Popins déplaçables et redimensionnables** : *Suivi d'assemblage* (verrouillage manuel `🔒/🔓` avec mise en attente `.staged`), *TODO.md* à onglets, *Exporter* (découpage auto en lots `<= 22k` tokens sur DeepSeek / `<= 180k` sur Google AI), *Modifications Git* (`Diff seul` vs `Diff -> Docs & Commit`, insertion dans `JOURNAL_REORIENTATIONS_IA.md` et `git push`) et *Tests CLI*.
-- **Cycle automatique (`Cycle ON`)** : enchaînement borné (`<= 12` tours, budget `< 75 %`) des livraisons (`Continue`), lancement des tests unitaires et relance ciblée des tests KO.
+## 3. Fonctionnalités de `ChromeAI-Assistant`
+- **Repliage & regroupement des blocs** : repliage automatique des blocs `=== FILE: ===` et `=== FILE_PART: ===` en cartes compactes par tour de conversation, copie brute en un clic et récupération du texte débordé après `=== END_FILE ===`.
+- **Aide à la conversation** : boutons rapides (`Oui`, `Continue`, menu déroulant `Consignes` chargé depuis `prompts/*.md`, `Excuse`) ancrés près du champ de saisie sans bloquer la frappe, protection contre l'écrasement de brouillon et activation/désactivation instantanée depuis la popup.

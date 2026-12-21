@@ -18,14 +18,31 @@ export class AssistantBlockGrouper {
   private readonly spill = new SpillDetector();
   private finalized = new WeakSet<HTMLPreElement>();
   private turnCards = new WeakMap<Element, HTMLDivElement>();
-  private preEntries = new Map<HTMLPreElement, BlockEntry[]>();
+  private preEntries = new Map<HTMLPreElement, Array<BlockEntry>>();
   private settleTimer: ReturnType<typeof setTimeout> | null = null;
 
   /** Extrait l'en-tête FILE / FILE_PART / DELETE_FILE d'un bloc <pre>. */
   private extractHeader(raw: string): string | null {
     const first = this.spill.findFirstNonEmptyLine(raw);
     const m = first.match(this.spill.FILE_TAG_REGEX);
-    return m && m[1] ? m[1].trim() : null;
+    const header = m?.at(1);
+    return header ? header.trim() : null;
+  }
+
+  /** Indique si le bloc est masqué par la page (clones cachés Google AI). */
+  private isHiddenInPage(el: Element | null): boolean {
+    let cur: Element | null = el;
+    while (cur && cur !== document.body) {
+      if (cur.getAttribute?.("aria-hidden") === "true" || cur.hasAttribute?.("hidden")) {
+        return true;
+      }
+      if (typeof window?.getComputedStyle === "function") {
+        const st = window.getComputedStyle(cur);
+        if (st.display === "none" || st.visibility === "hidden") return true;
+      }
+      cur = cur.parentElement;
+    }
+    return false;
   }
 
   /** Indique si le bloc a atteint === END_FILE === ou est une suppression. */
@@ -36,13 +53,19 @@ export class AssistantBlockGrouper {
     }
     const lastLine = raw.split("\n").at(-1)?.trim() || "";
     return this.spill.END_FILE_REGEX.test(lastLine)
-      || /===\s*END_FILE\s*===/.test(`${raw}\n${afterText}`);
+      || /===\s*END_FILE\s*===/.test([raw, afterText].join("\n"));
   }
 
-  /** Localise le conteneur du tour parent sur Google AI ou DeepSeek. */
+  /** Localise le conteneur racine le plus haut du tour parent. */
   private findTurn(el: Element): Element {
-    const sel = `${resolveSiteAdapter().turnSelector}, .mZJni, model-response, .ds-markdown`;
-    return el.closest(sel) || el.closest("main, article") || document.body;
+    const sel = resolveSiteAdapter().turnSelector + ", .mZJni, model-response, .ds-message, .ds-markdown";
+    let cur: Element | null = el;
+    let outermost: Element | null = null;
+    while (cur && cur !== document.body) {
+      if (cur.matches?.(sel)) outermost = cur;
+      cur = cur.parentElement;
+    }
+    return outermost || el.closest("main, article") || document.body;
   }
 
   /** Sépare le code jusqu'au dernier END_FILE du texte avalé qui suit. */
@@ -50,7 +73,7 @@ export class AssistantBlockGrouper {
     const lines = raw.split("\n");
     let lastEndIdx = -1;
     for (let i = 0; i < lines.length; i++) {
-      if (this.spill.END_FILE_REGEX.test(String(lines[i] || "").trim())) {
+      if (this.spill.END_FILE_REGEX.test(String(lines.at(i) || "").trim())) {
         lastEndIdx = i;
       }
     }
@@ -81,7 +104,7 @@ export class AssistantBlockGrouper {
   /** Synchronise le repliage du conteneur natif et de tous ses boutons. */
   private setPreCollapsed(pre: HTMLPreElement, collapsed: boolean): void {
     pre.classList.toggle("gmc-assistant-collapsed", collapsed);
-    const items = this.preEntries.get(pre) || [];
+    const items = this.preEntries.get(pre) || new Array();
     for (const item of items) {
       item.wrapper?.classList.toggle("gmc-assistant-collapsed", collapsed);
       item.collapsed = collapsed;
@@ -113,7 +136,7 @@ export class AssistantBlockGrouper {
 
     const lines = entry.code.split("\n").length;
     const lbl = document.createElement("span");
-    lbl.textContent = `📄 ${entry.header} (${lines} lignes)`;
+    lbl.textContent = "📄 " + entry.header + " (" + String(lines) + " lignes)";
 
     const toggleBtn = document.createElement("button");
     toggleBtn.type = "button";
@@ -126,7 +149,7 @@ export class AssistantBlockGrouper {
       this.setPreCollapsed(fullEntry.pre, !fullEntry.collapsed);
     });
 
-    const list = this.preEntries.get(fullEntry.pre) || [];
+    const list = this.preEntries.get(fullEntry.pre) || new Array();
     list.push(fullEntry);
     this.preEntries.set(fullEntry.pre, list);
 
@@ -150,20 +173,21 @@ export class AssistantBlockGrouper {
     card.appendChild(this.buildRow(entry));
   }
 
-  /** Masque les nœuds débordés et les balises END_FILE feuilles résiduelles. */
-  private hideSpilledNodes(pre: HTMLPreElement, nodes: Element[]): void {
+  /** Masque les nœuds débordés et toutes les balises END_FILE feuilles résiduelles. */
+  private hideSpilledNodes(pre: HTMLPreElement, nodes: Array<Element>): void {
     nodes.forEach((n) => {
       if (!n.querySelector(".gmc-assistant-card, pre")) {
         n.classList.add("gmc-assistant-hidden");
       }
+      n.querySelectorAll("pre").forEach((innerPre) => {
+        this.finalized.add(innerPre as HTMLPreElement);
+      });
     });
     const turn = this.findTurn(pre);
-    let seenFirstEnd = false;
     for (const el of Array.from(turn.querySelectorAll("p, span, div"))) {
       if (el.children.length > 0 || el.closest(".gmc-assistant-card, pre")) continue;
       if (this.spill.END_TAG_REGEX.test(String(el.textContent || "").trim())) {
-        if (seenFirstEnd) el.classList.add("gmc-assistant-hidden");
-        seenFirstEnd = true;
+        el.classList.add("gmc-assistant-hidden");
       }
     }
   }
@@ -180,7 +204,7 @@ export class AssistantBlockGrouper {
   scan(forceSettle = false): void {
     let hasPending = false;
     for (const pre of Array.from(document.querySelectorAll("pre"))) {
-      if (this.finalized.has(pre)) continue;
+      if (this.finalized.has(pre) || this.isHiddenInPage(pre)) continue;
       const raw = this.spill.extractRawCode(pre);
       if (!this.extractHeader(raw)) continue;
       const sp = this.spill.collect(pre);
@@ -218,6 +242,6 @@ export class AssistantBlockGrouper {
     });
     this.finalized = new WeakSet<HTMLPreElement>();
     this.turnCards = new WeakMap<Element, HTMLDivElement>();
-    this.preEntries = new Map<HTMLPreElement, BlockEntry[]>();
+    this.preEntries = new Map<HTMLPreElement, Array<BlockEntry>>();
   }
 }

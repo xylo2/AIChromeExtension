@@ -14,8 +14,10 @@
     "tabs"
   ],
   "host_permissions": [
-    "https://*/*",
-    "http://*/*"
+    "*://*.google.com/*",
+    "*://*.google.fr/*",
+    "*://deepseek.com/*",
+    "*://*.deepseek.com/*"
   ],
   "background": {
     "service_worker": "background.js"
