@@ -1,15 +1,15 @@
 # Journal des réorientations et écarts de l'IA
 
-## 2026-12-21 15:13 (durée : 26 min)
+## 2026-12-21 15:13 (durée : 44 min)
 - IA : Google AI Mode | Web
 - Projet : tools (ChromeAI-Assistant)
-- Échanges : 15 dont 22 fragments livrés ok et 6 ko ou non fonctionnels
-- Tokens : ~180 000 (estimation IA, contre 1.5 M tok estimés dans l'extension ChromeAI-Assistant)
+- Échanges : 27 dont 26 fragments livrés ok et 6 ko ou non fonctionnels
+- Tokens : ~420 000  (estimation IA, contre 1.39 M tok estimés dans l'extension ChromeAI-Assistant)
 - Tests : nc -> ok (114/114 tests exécutés : Python watch_clipboard ok, TypeScript & build ChromeAI-Assistant ok, Node.js 5/5 ok, E2E Chromium ok ; 0 erreur qualité)
-- Accompli : Fiabilisation de ChromeAI-Assistant (repliage immédiat et mise à jour en direct des blocs, détection des en-têtes décalés et blocs coupés avec alertes rouge/orange et bouton Corriger en 1 clic, arrêt net à la désactivation et suppression de la boucle SVG) et mise à jour de la documentation.
+- Accompli : Fiabilisation de ChromeAI-Assistant (repliage immédiat, alertes rouge/orange et bouton Corriger en 1 clic, arrêt net à la désactivation, suppression de la boucle SVG), audit architectural complet et mise à jour des spécifications et du TODO.
 - RAF session : aucun
 - Écarts :
-  - [dérive / oubli de contexte] (x2) Explication initiale trop technique et supposition sur l'origine d'un comportement de l'exportateur avant vérification.
+  - [dérive / oubli de contexte] (x3) Explication initiale trop technique, supposition avant vérification et proposition d'archivage de la base de référence alors qu'elle doit être conservée jusqu'à finalisation des deux extensions.
   - [défaut produit] (x3) Minuteur d'attente bloquant le repliage des blocs coupés, boucle d'observation sur les blocs SVG autonomes et désynchronisation initiale des tests unitaires et navigateur (4 allers-retours).
 
 
