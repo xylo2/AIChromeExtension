@@ -22,7 +22,7 @@ export interface TokenBadgeState {
   title: string;
 }
 
-/** Suivi monotone de la consommation de contexte par conversation. */
+/** Suivi fidèle de la consommation de contexte par discussion. */
 export class TokenBudgetManager implements BudgetStorageTarget {
   readonly STORAGE_KEY = "gmcTokenBudgetsByConv";
   readonly PENDING_EXPORT_KEY = "gmcPendingExportTokens";
@@ -36,12 +36,13 @@ export class TokenBudgetManager implements BudgetStorageTarget {
   lastDomScanAt = 0;
   cachedDomTokens = 0;
   readonly storageHelper: TokenBudgetStorageHelper;
+  private blockLengthsByKey = new Map<string, number>();
   state: TokenBudgetState = {
     promptTokens: 0,
     purgedTokens: 0,
     turnCount: 0,
-    purgedBlockIds: [],
-    manualAttachmentIds: [],
+    purgedBlockIds: new Array<string>(),
+    manualAttachmentIds: new Array<string>(),
     updatedAt: Date.now(),
   };
 
@@ -51,7 +52,6 @@ export class TokenBudgetManager implements BudgetStorageTarget {
       this.PENDING_EXPORT_KEY
     );
   }
-
   /** Résout dynamiquement l'adaptateur de plateforme pour l'hôte actif. */
   getSiteAdapter() {
     const host = typeof window !== "undefined"
@@ -59,6 +59,7 @@ export class TokenBudgetManager implements BudgetStorageTarget {
       : "";
     return resolveSiteAdapter(host);
   }
+
   /** Indique si la page active est hébergée sur DeepSeek (contexte 128k). */
   isDeepSeekContext(): boolean {
     return this.getSiteAdapter().id === "deepseek";
@@ -69,17 +70,19 @@ export class TokenBudgetManager implements BudgetStorageTarget {
     return this.getSiteAdapter().maxContextTokens;
   }
 
-  /** Extrait un identifiant stable pour la conversation courante. */
+  /** Extrait un identifiant isolé pour chaque discussion active. */
   getConversationKey(): string {
     if (typeof window === "undefined" || !window.location) return "default";
     const href = String(window.location.href || "");
     const dsRoot = ["deepseek", "com"].join(".");
-    const dsRe = new RegExp(`chat\\.${dsRoot.replace(".", "\\.")}/a/chat/s/([^/?#]+)`, "i");
-    const mDs = href.match(dsRe);
+    const dsHost = `chat\\.${dsRoot.replace(".", "\\.")}`;
+    const mDs = href.match(new RegExp(`${dsHost}/a/chat/s/([^/?#]+)`, "i"));
     if (mDs) return `deepseek:${mDs[1]}`;
-    const mId = href.match(/[?&#](?:t|thread|cid|id)=([^&#]+)/i);
-    if (mId) return `conv:${mId[1]}`;
-    const path = String(window.location.pathname || "/").replace(/\/+$/, "") || "/";
+    const idParams = "t|thread|cid|id|ved|ei|gs_lcrp|q";
+    const mId = href.match(new RegExp(`[?&#](?:${idParams})=([^&#]+)`, "i"));
+    if (mId) return `conv:${window.location.host}:${mId[1]}`;
+    const rawPath = String(window.location.pathname || "/");
+    const path = rawPath.replace(/\/+$/, "") || "/";
     if (path !== "/" && path !== "/search") {
       return `path:${window.location.host}${path}`;
     }
@@ -91,14 +94,13 @@ export class TokenBudgetManager implements BudgetStorageTarget {
     const clean = String(text || "");
     return clean ? Math.max(1, Math.ceil(clean.length / this.CHARS_PER_TOKEN)) : 0;
   }
-
   /** Compte le nombre de messages visibles dans le fil de discussion. */
   getConversationTurnCount(): number {
     if (typeof document?.querySelectorAll !== "function") return 0;
     return document.querySelectorAll(this.getSiteAdapter().turnSelector).length;
   }
 
-  /** Estime les tokens des messages présents dans le DOM (throttlé). */
+  /** Estime les tokens du texte affiché hors blocs déjà comptabilisés. */
   estimateConversationDomTokens(force = false): number {
     if (typeof document?.querySelectorAll !== "function") return 0;
     const now = Date.now();
@@ -112,14 +114,24 @@ export class TokenBudgetManager implements BudgetStorageTarget {
       this.cachedDomTokens = 0;
       return 0;
     }
+    const skipSel = "pre, .gmc-assistant-card, .gmc-composer-quick-group";
     let totalChars = 0;
     for (const node of Array.from(nodes)) {
-      totalChars += String(node.textContent || "").length;
+      let text = String(node.textContent || "");
+      const ignoredList = Array.from(node.querySelectorAll?.(skipSel) || new Array());
+      for (const ignored of ignoredList) {
+        const sub = String(ignored.textContent || "");
+        if (sub && text.includes(sub)) {
+          text = text.replace(sub, " ");
+        }
+      }
+      totalChars += text.trim().length;
     }
     this.cachedDomTokens = totalChars > 0 ? Math.ceil(totalChars / 4) : 0;
     return this.cachedDomTokens;
   }
-  /** Retourne le total estimé de tokens consommés dans la conversation. */
+
+  /** Retourne le total estimé de tokens sans double comptage. */
   getTotalTokens(): number {
     const effectiveTurns = Math.max(
       this.state.turnCount,
@@ -127,14 +139,15 @@ export class TokenBudgetManager implements BudgetStorageTarget {
     );
     const tracked = this.state.promptTokens
       + this.state.purgedTokens
-      + effectiveTurns * 420;
-    const dynamic = Math.max(tracked, this.estimateConversationDomTokens());
-    return dynamic > 0 ? this.BASE_SYSTEM_OVERHEAD + dynamic : 0;
+      + effectiveTurns * 320;
+    const domProse = this.estimateConversationDomTokens();
+    const extraProse = Math.max(0, domProse - this.state.promptTokens);
+    const total = tracked + extraProse;
+    return total > 0 ? this.BASE_SYSTEM_OVERHEAD + total : 0;
   }
-
-  /** Retourne l'estimation DOM directe ou le total cumulé. */
+  /** Retourne l'estimation totale de la conversation. */
   getTotalEstimatedTokens(): number {
-    return this.estimateConversationDomTokens() || this.getTotalTokens();
+    return this.getTotalTokens();
   }
 
   /** Retourne le ratio d'utilisation du contexte entre 0 et 1+. */
@@ -147,32 +160,17 @@ export class TokenBudgetManager implements BudgetStorageTarget {
     return this.getUsageRatio() >= this.WARN_RATIO ? "skeleton" : "full";
   }
 
-  /** Indique si un export volumineux nécessite une confirmation. */
-  shouldConfirmHeavyExport(estimatedTokens: number): boolean {
-    const est = Number(estimatedTokens || 0);
-    const maxTok = this.getMaxContextTokens();
-    if (est <= 0 || maxTok <= 0 || est < maxTok * 0.1) return false;
-    return (this.getTotalTokens() + est) / maxTok >= this.DANGER_RATIO;
-  }
-
   /** Formate un compteur de tokens lisible (ex: 42.5k, 1.0M). */
   formatCompactNumber(n: number): string {
-    if (n >= 1000000) return `${(n / 1000000).toFixed(2).replace(/\.00$/, "")}M`;
-    if (n >= 1000) return `${(n / 1000).toFixed(1).replace(/\.0$/, "")}k`;
+    if (n >= 1000000) {
+      return `${(n / 1000000).toFixed(2).replace(/\.00$/, "")}M`;
+    }
+    if (n >= 1000) {
+      return `${(n / 1000).toFixed(1).replace(/\.0$/, "")}k`;
+    }
     return String(Math.round(n));
   }
 
-  /** Construit l'info-bulle détaillée de la pastille de budget. */
-  formatTooltip(usedStr: string, maxStr: string, pct: number): string {
-    const promptStr = this.formatCompactNumber(this.state.promptTokens);
-    const purgedStr = this.formatCompactNumber(this.state.purgedTokens);
-    return [
-      `Contexte estimé : ~${usedStr} / ${maxStr} tok (${pct}%)`,
-      `• Prompts / exports : ~${promptStr}`,
-      `• Réponses / blocs : ~${purgedStr}`,
-      "Cliquer pour demander à l'IA si cette estimation est correcte.",
-    ].join("\n");
-  }
   /** Produit l'état visuel de la pastille de budget. */
   formatBadgeState(): TokenBadgeState {
     const maxTok = this.getMaxContextTokens();
@@ -181,39 +179,43 @@ export class TokenBudgetManager implements BudgetStorageTarget {
     const pct = Math.min(999, Math.round(ratio * 100));
     const usedStr = this.formatCompactNumber(total);
     const maxStr = this.formatCompactNumber(maxTok);
-    const detail = this.formatTooltip(usedStr, maxStr, pct);
+    const promptStr = this.formatCompactNumber(this.state.promptTokens);
+    const purgedStr = this.formatCompactNumber(this.state.purgedTokens);
+    const detail = [
+      `Contexte estimé : ~${usedStr} / ${maxStr} tok (${pct}%)`,
+      `• Prompts / exports : ~${promptStr}`,
+      `• Réponses / blocs : ~${purgedStr}`,
+      "Cliquer pour demander à l'IA si cette estimation est correcte.",
+    ].join("\n");
     if (ratio >= this.DANGER_RATIO) {
       return {
         level: "fail",
         label: `🔴 ~${usedStr} / ${maxStr} tok (${pct}%)`,
-        title: `${detail}\n⚠️ Seuil critique atteint : ouvre un Nouveau chat !`,
+        title: detail,
       };
     }
     if (ratio >= this.WARN_RATIO) {
       return {
         level: "warn",
         label: `🟠 ~${usedStr} / ${maxStr} tok (${pct}%)`,
-        title: `${detail}\n⚠️ Contexte élevé : pense à ouvrir un Nouveau chat bientôt.`,
+        title: detail,
       };
     }
-    return { level: "pass", label: `📊 ~${usedStr} / ${maxStr} tok`, title: detail };
+    return {
+      level: "pass",
+      label: `📊 ~${usedStr} / ${maxStr} tok`,
+      title: detail,
+    };
   }
-
   /** Construit le message envoyé à l'IA pour vérifier l'estimation. */
   buildVerificationPrompt(): string {
-    const maxTok = this.getMaxContextTokens();
-    const total = this.getTotalTokens();
+    const maxStr = this.formatCompactNumber(this.getMaxContextTokens());
+    const totStr = this.formatCompactNumber(this.getTotalTokens());
     const pct = Math.min(999, Math.round(this.getUsageRatio() * 100));
-    const totStr = this.formatCompactNumber(total);
-    const maxStr = this.formatCompactNumber(maxTok);
-    const pStr = this.formatCompactNumber(this.state.promptTokens);
-    const rStr = this.formatCompactNumber(this.state.purgedTokens);
-    return "Vérification de la jauge de contexte de notre discussion : "
-      + `mon extension estime actuellement la consommation à **~${totStr} / `
-      + `${maxStr} tokens (${pct}%)** (dont ~${pStr} pour mes prompts/exports `
-      + `et ~${rStr} pour tes réponses/blocs de code).\n`
-      + "Peux-tu me confirmer si cette estimation te semble cohérente "
-      + "avec la taille réelle de notre contexte actuel ?";
+    return `Vérification de la jauge : estimation actuelle **~${totStr} / `
+      + `${maxStr} tokens (${pct}%)**. `
+      + "Cette estimation te semble-t-elle cohérente avec la taille "
+      + "réelle de notre discussion ?";
   }
 
   /** Synchronise l'état de la conversation depuis chrome.storage.local. */
@@ -225,7 +227,8 @@ export class TokenBudgetManager implements BudgetStorageTarget {
   persist(obsoleteKeyToDelete = ""): void {
     this.storageHelper.persist(this, obsoleteKeyToDelete);
   }
-  /** Enregistre un envoi utilisateur (prompt, export, diff ou rapport). */
+
+  /** Enregistre un envoi utilisateur (prompt, export ou pièce jointe). */
   recordPayload(text: string): void {
     const est = this.estimateTokens(text);
     if (est > 0) {
@@ -238,56 +241,46 @@ export class TokenBudgetManager implements BudgetStorageTarget {
   /** Enregistre une pièce jointe ajoutée manuellement (dédupliquée). */
   recordManualAttachment(attachId: string, byteSize = 0): void {
     const key = String(attachId || "").trim();
-    if (!key) return;
-    if (!Array.isArray(this.state.manualAttachmentIds)) {
-      this.state.manualAttachmentIds = [];
-    }
-    if (this.state.manualAttachmentIds.includes(key)) return;
+    if (!key || this.state.manualAttachmentIds.includes(key)) return;
     this.state.manualAttachmentIds.push(key);
-    const added = byteSize > 0
+    this.state.promptTokens += byteSize > 0
       ? Math.max(1, Math.ceil(Number(byteSize) / this.CHARS_PER_TOKEN))
       : 450;
-    this.state.promptTokens += added;
     this.persist();
   }
 
-  /** Enregistre un export juste avant l'ouverture d'un nouveau chat. */
-  recordPendingFreshExport(text: string): void {
-    const est = this.estimateTokens(text);
-    if (est > 0 && chrome?.storage?.local?.set) {
-      chrome.storage.local.set({
-        [this.PENDING_EXPORT_KEY]: { tokens: est, ts: Date.now() },
-      });
+  /** Met à jour un bloc par clé unique sans cumuler les tailles intermédiaires. */
+  recordPurgedBlock(blockKey: string, charLength: number): void {
+    const key = String(blockKey || "").trim();
+    const nextEst = Math.max(
+      1,
+      Math.ceil(Number(charLength || 0) / this.CHARS_PER_TOKEN)
+    );
+    if (!key || nextEst <= 0) return;
+    const prevEst = this.blockLengthsByKey.get(key) || 0;
+    if (nextEst === prevEst) return;
+    this.blockLengthsByKey.set(key, nextEst);
+    this.state.purgedTokens = Math.max(
+      0,
+      this.state.purgedTokens - prevEst + nextEst
+    );
+    if (!this.state.purgedBlockIds.includes(key)) {
+      this.state.purgedBlockIds.push(key);
     }
-  }
-
-  /** Enregistre la taille d'un bloc de réponse purgé (dédupliqué). */
-  recordPurgedBlock(blockId: string, charLength: number): void {
-    const est = Math.max(1, Math.ceil(Number(charLength || 0) / this.CHARS_PER_TOKEN));
-    if (est <= 0 || (blockId && this.state.purgedBlockIds.includes(blockId))) {
-      return;
-    }
-    if (blockId) this.state.purgedBlockIds.push(blockId);
-    this.state.purgedTokens += est;
     this.persist();
   }
 
   /** Réinitialise explicitement le compteur de la conversation active. */
   reset(): void {
+    this.blockLengthsByKey.clear();
     this.state = {
       promptTokens: 0,
       purgedTokens: 0,
       turnCount: 0,
-      purgedBlockIds: [],
-      manualAttachmentIds: [],
+      purgedBlockIds: new Array<string>(),
+      manualAttachmentIds: new Array<string>(),
       updatedAt: Date.now(),
     };
-    if (!chrome?.storage?.local?.get) return;
-    const key = this.currentKey || this.getConversationKey();
-    chrome.storage.local.get(this.STORAGE_KEY, (res) => {
-      const existing = (res?.[this.STORAGE_KEY] as Record<string, TokenBudgetState>) || {};
-      const nextMap = { ...existing, [key]: this.state };
-      chrome.storage.local.set({ [this.STORAGE_KEY]: nextMap });
-    });
+    this.persist();
   }
 }

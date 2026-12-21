@@ -1,22 +1,22 @@
-# Pieges de rendu des blocs IA dans Google AI Mode (et parades)
+# Pièges de rendu des blocs IA dans Google AI Mode (et solutions)
 
-## 1. Cas a problemes connus dans l'interface Google AI Mode
-- **Sous-blocs de code internes** : inserer des triples accents graves dans un fichier .md ferme prematurement le bloc principal et expulse la suite en texte libre.
-- **Corruption LaTeX / Markdown** : dans un bloc long ou contenant des accents graves combines a des pipes ou parentheses, le moteur transforme certains caracteres en balises LaTeX.
-- **Coupure de fin de bloc** : un bloc depassant environ 180-200 lignes peut voir ses dernieres lignes basculer hors du cadre code.
-- **Crochets vides** : certaines paires de crochets vides sont supprimees par le moteur de rendu.
-- **Troncature automatique des URLs non fournies** : toute URL complete que l'IA extrapole ou reconstruit elle-meme (non fournie explicitement dans un fichier par l'utilisateur) est automatiquement tronquee au domaine racine par le filtre de sortie (par exemple une URL GitHub profonde devient uniquement la racine du domaine).
-- **Interruption silencieuse du filtre de sortie** : lorsque la reponse contient des formulations assimilees a des meta-instructions systeme ou certaines etiquettes sensibles, la generation est coupee et l'interface affiche le message generique « Il semble qu'aucune reponse ne soit disponible pour cette recherche. Essayez de demander autre chose. ».
+- **Problème — Sous-blocs de code internes** : insérer des triples accents graves dans un fichier `.md` ferme prématurément le bloc principal et expulse la suite en texte libre.
+  - **Solution** : encadrer les fichiers `.md` avec **4 accents graves** côté IA, et absorber la suite jusqu'au marqueur de fin côté extension `ChromeAI-Assistant`.
 
-## 2. Parades obligatoires pour l'IA
-- **Encadrer avec 4 accents graves** : toujours ouvrir et fermer avec 4 accents graves lorsque le fichier contient du code ou du Markdown.
-- **Decouper en FILE_PART <= 150 lignes** : ne jamais depasser 150 lignes par bloc pour eviter la coupure en pied de cadre.
-- **Eviter les backticks et pipes dans les expressions complexes** : utiliser String.fromCharCode(96) et des concatenations simples.
-- **Utiliser new Array() au lieu de crochets vides** : garantit que le typage et les tableaux vides ne sont pas alteres.
-- **Decouper les URLs non fournies par concatenation** : si une URL n'a pas ete fournie telle quelle par l'utilisateur et doit etre ecrite dans un fichier, la decouper en morceaux concatenes (ou la generer via un script) pour empecher le filtre de sortie de la tronquer au domaine racine.
-- **Contourner les blocages du filtre de sortie** : reformuler de maniere neutre sans meta-jargon systeme ou fournir une commande PowerShell courte pour ecrire le fichier directement sur disque.
+- **Problème — Coupure de fin de bloc** : un bloc dépassant ~180–200 lignes peut voir ses dernières lignes basculer hors du cadre code ou être tronqué.
+  - **Solution** : découper systématiquement en fragments `FILE_PART` de **65 lignes maximum** côté IA, et signaler en rouge (avec bouton **Corriger**) tout bloc coupé sans `=== END_FILE ===` côté extension.
 
-## 3. Parades cote extension ChromeAI-Assistant
-- **Blocs Markdown coupes** : absorber tout le contenu suivant (paragraphes, listes, blocs code internes) jusqu'au marqueur de fin.
-- **Cartes en double** : ignorer les clones caches de la page et rattacher tous les blocs au conteneur racine le plus haut du tour.
-- **Balises de fin residuelles** : masquer toutes les balises de fin hors carte dans le tour apres repliage.
+- **Problème — Corruption LaTeX / Markdown et crochets vides** : certains caractères (`|`, parentheses, backticks) sont transformés en LaTeX et les paires de crochets vides sont parfois supprimées.
+  - **Solution** : éviter les pipes/backticks dans les expressions complexes (`String.fromCharCode(96)`) et utiliser `new Array()` au lieu de crochets vides.
+
+- **Problème — Troncature des URLs par le filtre de sortie** : toute URL complète que l'IA reconstruit elle-même, ou qui pointe vers une page/dépôt privé non indexé par Google Search, est automatiquement tronquée au domaine racine (même si elle figurait dans un fichier joint). *(À l'inverse, une URL complète pointant vers un dépôt ou une page publique indexée par Google, comme `[ci-badge]` et `[ci-url]` dans `tools/README.md`, passe intacte sans troncature.)*
+  - **Solution** : découper par concatenation toute URL non indexée ou construite dynamiquement avant de l'écrire dans un fichier.
+
+- **Problème — Interruption silencieuse du filtre de sortie** : certaines formulations assimilées à des méta-instructions coupent la réponse.
+  - **Solution** : reformuler de façon neutre sans méta-jargon système ou livrer une commande PowerShell courte pour écrire le fichier sur disque.
+
+- **Problème — Saturation de contexte en session longue (> 400 000 tokens)** : au-delà de ~400 000 tokens cumulés, le modèle peut répondre à vide.
+  - **Solution** : surveiller la jauge de contexte dans `ChromeAI-Assistant`, commiter les acquis et ouvrir un nouveau chat vierge avant saturation.
+
+- **Problème — Cartes en double, blocs tardifs et balises de fin résiduelles dans Chrome** : l'interface Google AI crée parfois des clones cachés et laisse apparaître `=== END_FILE ===` sous la carte.
+  - **Solution** : ignorer les conteneurs masqués, replier chaque bloc dès l'apparition de son en-tête avec mise à jour en direct, et masquer les balises de fin résiduelles dans le tour.

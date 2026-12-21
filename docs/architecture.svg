@@ -1,0 +1,46 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 820 430" width="820" height="430">
+  <rect width="820" height="430" rx="14" fill="#0f172a"/>
+  <text x="410" y="34" fill="#f8fafc" font-family="Segoe UI, Arial, sans-serif" font-size="18" font-weight="700" text-anchor="middle">Architecture cible — 2 extensions isolées &amp; service local</text>
+
+  <!-- Onglet navigateur -->
+  <rect x="30" y="54" width="760" height="206" rx="12" fill="#1e293b" stroke="#475569" stroke-width="1.5"/>
+  <text x="50" y="80" fill="#94a3b8" font-family="Segoe UI, Arial, sans-serif" font-size="13" font-weight="700">🌐 Onglet Google AI Mode / DeepSeek</text>
+
+  <!-- Extension 1 : ChromeAI-Assistant -->
+  <rect x="50" y="96" width="350" height="146" rx="10" fill="#172554" stroke="#38bdf8" stroke-width="2"/>
+  <text x="66" y="120" fill="#bae6fd" font-family="Segoe UI, Arial, sans-serif" font-size="14" font-weight="700">1. ChromeAI-Assistant (Active • Autonome)</text>
+  <text x="66" y="140" fill="#38bdf8" font-family="Consolas, monospace" font-size="11.5">Préfixes réservés : .gmc-* / window.__gmc*</text>
+  <text x="66" y="162" fill="#e2e8f0" font-family="Segoe UI, Arial, sans-serif" font-size="12">• Repliage &amp; regroupement immédiat des blocs</text>
+  <text x="66" y="182" fill="#e2e8f0" font-family="Segoe UI, Arial, sans-serif" font-size="12">• Alertes blocs coupés &amp; bouton Corriger</text>
+  <text x="66" y="202" fill="#e2e8f0" font-family="Segoe UI, Arial, sans-serif" font-size="12">• Aperçu SVG, jauge de contexte &amp; file d'attente</text>
+  <text x="66" y="222" fill="#e2e8f0" font-family="Segoe UI, Arial, sans-serif" font-size="12">• Boutons rapides (Oui, Continue, Consignes)</text>
+
+  <!-- Extension 2 : Future extension PC -->
+  <rect x="420" y="96" width="350" height="146" rx="10" fill="#14532d" stroke="#22c55e" stroke-width="2"/>
+  <text x="436" y="120" fill="#bbf7d0" font-family="Segoe UI, Arial, sans-serif" font-size="14" font-weight="700">2. Future extension PC (À créer proprement)</text>
+  <text x="436" y="140" fill="#4ade80" font-family="Consolas, monospace" font-size="11.5">Préfixes isolés : .wc-* / window.__wc*</text>
+  <text x="436" y="162" fill="#e2e8f0" font-family="Segoe UI, Arial, sans-serif" font-size="12">• Assemblage disque via watch_clipboard</text>
+  <text x="436" y="182" fill="#e2e8f0" font-family="Segoe UI, Arial, sans-serif" font-size="12">• Fichiers demandés par l'IA &amp; popin TODO</text>
+  <text x="436" y="202" fill="#e2e8f0" font-family="Segoe UI, Arial, sans-serif" font-size="12">• Lancement des tests, build &amp; export projet</text>
+  <text x="436" y="222" fill="#e2e8f0" font-family="Segoe UI, Arial, sans-serif" font-size="12">• Workflow Git (status, diff, commit, push)</text>
+
+  <!-- Flèche liaison locale -->
+  <line x1="595" y1="242" x2="595" y2="292" stroke="#22c55e" stroke-width="2.5"/>
+  <polygon points="595,300 589,288 601,288" fill="#22c55e"/>
+  <text x="608" y="276" fill="#86efac" font-family="Segoe UI, Arial, sans-serif" font-size="11.5" font-weight="600">HTTP local / Native Messaging</text>
+
+  <!-- Référence gelée ChromeAI/ -->
+  <rect x="30" y="302" width="340" height="104" rx="10" fill="#1e1b18" stroke="#f59e0b" stroke-width="1.5" stroke-dasharray="6,4"/>
+  <text x="48" y="328" fill="#fde68a" font-family="Segoe UI, Arial, sans-serif" font-size="13.5" font-weight="700">📦 ChromeAI/ (Base de référence gelée)</text>
+  <text x="48" y="350" fill="#fcd34d" font-family="Segoe UI, Arial, sans-serif" font-size="12">• Extension historique non utilisée et non purgée</text>
+  <text x="48" y="370" fill="#fcd34d" font-family="Segoe UI, Arial, sans-serif" font-size="12">• Conservée intacte pour la création de</text>
+  <text x="58" y="388" fill="#fcd34d" font-family="Segoe UI, Arial, sans-serif" font-size="12">la 2e extension PC dédiée</text>
+
+  <!-- Service local Python watch_clipboard -->
+  <rect x="400" y="302" width="390" height="104" rx="10" fill="#1e293b" stroke="#38bdf8" stroke-width="2"/>
+  <text x="418" y="328" fill="#f8fafc" font-family="Segoe UI, Arial, sans-serif" font-size="13.5" font-weight="700">🐍 Service local watch_clipboard (127.0.0.1:18765)</text>
+  <text x="418" y="350" fill="#cbd5e1" font-family="Segoe UI, Arial, sans-serif" font-size="12">• Écriture atomique, garde-fou workspace &amp; syntaxe</text>
+  <text x="418" y="370" fill="#cbd5e1" font-family="Segoe UI, Arial, sans-serif" font-size="12">• Sauvegarde .prev, diff coloré &amp; restauration</text>
+  <text x="418" y="390" fill="#cbd5e1" font-family="Segoe UI, Arial, sans-serif" font-size="12">• API locale authentifiée &amp; extinction après 30 min</text>
+</svg>

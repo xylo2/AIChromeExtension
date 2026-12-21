@@ -28,6 +28,8 @@ export class AssistantBlockGrouper {
   private preSignatures = new Map<HTMLPreElement, string>();
   private preRows = new Map<HTMLPreElement, Array<HTMLDivElement>>();
   private turnCards = new WeakMap<Element, HTMLDivElement>();
+  private turnIds = new WeakMap<Element, number>();
+  private nextTurnSeq = 1;
   private preEntries = new Map<HTMLPreElement, Array<BlockEntry>>();
   private hiddenBySpill = new WeakSet<HTMLPreElement>();
 
@@ -39,6 +41,16 @@ export class AssistantBlockGrouper {
     this.onRequestFix = onRequestFix;
   }
 
+  /** Attribue un identifiant numérique stable au conteneur du tour. */
+  private getTurnNumericId(turn: Element): number {
+    let id = this.turnIds.get(turn);
+    if (!id) {
+      id = this.nextTurnSeq++;
+      this.turnIds.set(turn, id);
+    }
+    return id;
+  }
+
   /** Extrait l'en-tête FILE et indique si une ligne parasite le précède. */
   private parseHeaderInfo(raw: string): {
     header: string;
@@ -48,7 +60,6 @@ export class AssistantBlockGrouper {
     if (!info) return null;
     return { header: info.headerName, hasLeadingNoise: info.hasLeadingNoise };
   }
-
   /** Indique si le bloc est un clone réellement masqué (display/visibility/hidden). */
   private isHiddenInPage(el: Element | null): boolean {
     let cur: Element | null = el;
@@ -62,6 +73,7 @@ export class AssistantBlockGrouper {
     }
     return false;
   }
+
   /** Indique si le bloc a atteint === END_FILE === ou est une suppression. */
   private isCompleteBlock(raw: string, afterText: string): boolean {
     const hdr = this.parseHeaderInfo(raw)?.header || "";
@@ -106,7 +118,6 @@ export class AssistantBlockGrouper {
       .trim();
     return { cleanCode, trailing };
   }
-
   /** Réaffiche le texte extrait après END_FILE à sa place sous le bloc. */
   private renderTrailingProse(
     pre: HTMLPreElement,
@@ -127,6 +138,7 @@ export class AssistantBlockGrouper {
     box.textContent = text;
     anchor.parentNode.insertBefore(box, anchor.nextSibling);
   }
+
   /** Synchronise le repliage sans déclencher de boucle d'observation. */
   private setPreCollapsed(pre: HTMLPreElement, collapsed: boolean): void {
     const entries = this.preEntries.get(pre) || new Array();
@@ -170,7 +182,6 @@ export class AssistantBlockGrouper {
     });
     return btn;
   }
-
   /** Crée le bouton de copie avec confirmation visuelle temporaire. */
   private createCopyButton(code: string): HTMLButtonElement {
     const btn = document.createElement("button");
@@ -201,6 +212,7 @@ export class AssistantBlockGrouper {
     }
     return `${hasSvg ? "🖼️" : "📄"} ${entry.header}${svgTag} (${lines} lignes)`;
   }
+
   /** Construit une ligne de carte avec alerte, bouton Corriger et SVG. */
   private buildRow(entry: Omit<BlockEntry, "toggleBtn">): HTMLDivElement {
     const row = document.createElement("div");
@@ -237,7 +249,6 @@ export class AssistantBlockGrouper {
     row.append(lbl, actions);
     return row;
   }
-
   /** Actualise la couleur globale de la carte d'un tour. */
   private refreshCardStatus(card: HTMLDivElement): void {
     const hasSpill = Boolean(card.querySelector(".gmc-row-spilled"));
@@ -305,6 +316,7 @@ export class AssistantBlockGrouper {
       this.preRows.set(pre, new Array());
       this.preEntries.set(pre, new Array());
 
+      const turnId = this.getTurnNumericId(this.findTurn(pre));
       const complete = this.isCompleteBlock(raw, sp.afterText);
       const wrapper = this.resolveSafeWrapper(pre);
       const { cleanCode, trailing } = this.splitTrailingProse(raw);
@@ -331,7 +343,7 @@ export class AssistantBlockGrouper {
               : "";
         const lineCount = code.split("\n").length;
         const isOversized = !issueReason && lineCount > this.MAX_SAFE_LINES;
-        this.budget?.recordPurgedBlock(seg.headerName + "|" + String(code.length), code.length);
+        this.budget?.recordPurgedBlock(`turn_${turnId}:${seg.headerName}`, code.length);
         const row = this.attachEntryToTurn({
           pre, wrapper, header: seg.headerName, code, collapsed: !wasExpanded,
           hasIssue: Boolean(issueReason), issueReason, isOversized,
@@ -353,6 +365,8 @@ export class AssistantBlockGrouper {
     this.preSignatures = new Map();
     this.preRows = new Map();
     this.turnCards = new WeakMap();
+    this.turnIds = new WeakMap();
+    this.nextTurnSeq = 1;
     this.preEntries = new Map();
     this.hiddenBySpill = new WeakSet();
   }

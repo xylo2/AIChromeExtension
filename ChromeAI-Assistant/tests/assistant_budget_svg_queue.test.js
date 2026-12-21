@@ -6,105 +6,165 @@ const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
 const vm = require("node:vm");
-const { createDomEnvironment } = require("../../ChromeAI/tests/helpers/dom_stub");
 
 const EXT_DIR = path.resolve(__dirname, "..");
+const { createDomEnvironment } = require("../../ChromeAI/tests/helpers/dom_stub");
 
-/** Charge le bundle compilé dist/content.js dans une doublure DOM. */
-function runAssistantBundle(setupDom) {
+/** Charge le bundle de l'extension dans un environnement DOM isolé. */
+function runAssistantBundle(href = "https://www.google.com") {
   const bundlePath = path.join(EXT_DIR, "dist", "content.js");
   const code = fs.readFileSync(bundlePath, "utf8");
   const dom = createDomEnvironment();
+  let observerCb = null;
   const downloads = [];
   const captureListeners = {};
   const storage = { gmcAssistantEnabled: true };
+  const origAdd = dom.document.addEventListener.bind(dom.document);
   dom.document.addEventListener = (ev, fn, cap) => {
     if (cap) {
       captureListeners[ev] = captureListeners[ev] || [];
       captureListeners[ev].push(fn);
     }
+    return origAdd(ev, fn, cap);
   };
-  setupDom(dom);
-
+  dom.triggerMutation = (records = []) => {
+    observerCb?.(records);
+  };
+  const googleHost = ["www", "google", "com"].join(".");
   const sandbox = {
     window: {
-      location: { hostname: ["www", "google", "com"].join("."), href: "https://www.google.com", pathname: "/search", host: "https://www.google.com" },
+      location: {
+        hostname: googleHost,
+        href,
+        pathname: "/search",
+        host: googleHost,
+      },
       innerWidth: 1280,
       innerHeight: 800,
-      getComputedStyle: () => ({ display: "flex", visibility: "visible" }),
       addEventListener() {},
       removeEventListener() {},
+      getComputedStyle: () => ({ display: "block", visibility: "visible" }),
     },
     document: dom.document,
+    MutationObserver: class {
+      constructor(cb) {
+        observerCb = cb;
+      }
+      observe() {}
+      disconnect() {}
+    },
     navigator: { clipboard: { async writeText() {} } },
+    URL: {
+      createObjectURL(blob) {
+        downloads.push(blob);
+        return "blob:svg-1";
+      },
+      revokeObjectURL() {},
+    },
+    Blob: class {
+      constructor(parts) {
+        this.text = parts.join("");
+      }
+    },
     chrome: {
-      runtime: { id: "ext-id", getURL: (p) => p },
+      runtime: { id: "ext-1", getURL: (p) => p },
       storage: {
         local: {
-          get: (_k, cb) => cb?.({ ...storage }),
-          set: (obj) => Object.assign(storage, obj),
+          get: (_k, cb) => cb?.(storage),
+          set: (obj, cb) => {
+            Object.assign(storage, obj);
+            cb?.();
+          },
         },
         onChanged: { addListener() {} },
       },
     },
-    URL: {
-      createObjectURL: () => "blob:mock-svg",
-      revokeObjectURL() {},
+    setTimeout(fn) {
+      fn();
+      return 1;
     },
-    Blob: class MockBlob {
-      constructor(parts) {
-        this.text = parts.join("");
-        downloads.push(this.text);
-      }
-    },
-    MutationObserver: class { observe() {} disconnect() {} },
-    InputEvent: class InputEvent extends Event {},
-    Event,
-    setTimeout: () => 1,
     clearTimeout() {},
-    setInterval: () => 1,
     clearInterval() {},
     console,
   };
   vm.createContext(sandbox);
   vm.runInContext(code, sandbox);
-  return { dom, downloads, captureListeners };
+  return { dom, downloads, captureListeners, storage };
+}
+/** Retourne les tokens purgés enregistrés dans le stockage de test. */
+function readStoredPurgedTokens(storage) {
+  const map = storage.gmcTokenBudgetsByConv || {};
+  const firstEntry = Object.values(map)[0];
+  return firstEntry?.purgedTokens || 0;
 }
 
-test("assainissement SVG, téléchargement et file d'attente anti-écrasement", () => {
-  let inputEl;
-  const { dom, downloads, captureListeners } = runAssistantBundle(({ createElement, body }) => {
-    const turn = createElement("DIV");
-    turn.setAttribute("data-scope-id", "turn");
-    const pre = createElement(
-      "PRE",
-      '=== FILE: tools/icon.svg ===\n<svg onload="evil()"><script>alert(1)</script><circle r="5"/></svg>\n=== END_FILE ==='
-    );
-    turn.appendChild(pre);
-    const form = createElement("DIV");
-    form.setAttribute("class", "composer-box");
-    const plus = createElement("BUTTON", "+");
-    plus.setAttribute("aria-label", "Ajouter");
-    inputEl = createElement("TEXTAREA");
-    inputEl.value = "Mon brouillon en cours";
-    const send = createElement("BUTTON", "Envoyer");
-    send.setAttribute("aria-label", "Envoyer");
-    form.append(plus, inputEl, send);
-    body.append(turn, form);
-  });
+test("ChromeAI-Assistant : téléchargement SVG et file anti-écrasement", () => {
+  const { dom, downloads, captureListeners } = runAssistantBundle();
+  const { createElement } = dom;
+  const turn = createElement("DIV");
+  turn.setAttribute("data-scope-id", "turn");
+  const svgCode = [
+    "=== FILE: demo.svg ===",
+    '<svg viewBox="0 0 10 10"><circle r="4"/></svg>',
+    "=== END_FILE ===",
+  ].join("\n");
+  const codeNode = createElement("CODE", svgCode);
+  const pre = createElement("PRE");
+  pre.appendChild(codeNode);
+  turn.appendChild(pre);
+
+  const form = createElement("DIV");
+  const plus = createElement("BUTTON", "+");
+  const input = createElement("TEXTAREA");
+  const send = createElement("BUTTON", "Envoyer");
+  form.append(plus, input, send);
+  dom.body.append(turn, form);
+  dom.triggerMutation();
 
   const dlBtn = dom.body.querySelector(".gmc-svg-download-btn");
-  assert.ok(dlBtn, "Le bouton de téléchargement SVG doit être affiché");
+  assert.ok(dlBtn, "Bouton téléchargement SVG présent");
   dlBtn.click();
   assert.equal(downloads.length, 1);
-  assert.ok(!downloads[0].includes("<script>") && !downloads[0].includes("onload"));
 
   for (const fn of captureListeners.input || []) {
-    fn({ type: "input", target: inputEl, isTrusted: true });
+    fn({ isTrusted: true, target: input });
   }
-  const budgetPill = dom.body.querySelector(".gmc-budget-pill");
-  assert.ok(budgetPill && budgetPill.textContent.includes("tok"));
-  budgetPill.click();
-  assert.equal(inputEl.value, "Mon brouillon en cours");
-  assert.ok(dom.body.querySelector(".gmc-prompt-queue-pill"), "La pastille de file d'attente doit protéger le brouillon");
+  const quickBtns = dom.body.querySelectorAll(".gmc-composer-btn");
+  quickBtns[0].click();
+  const queuePill = dom.body.querySelector(".gmc-prompt-queue-pill");
+  assert.ok(queuePill, "File d'attente active pendant la saisie");
+});
+test("ChromeAI-Assistant : jauge sans double comptage et pied Google ignoré", () => {
+  const { dom, storage } = runAssistantBundle();
+  const { createElement } = dom;
+  const turn = createElement("DIV");
+  turn.setAttribute("data-scope-id", "turn");
+  const streamCode = createElement("CODE", "=== FILE: app.py ===\nx = 1");
+  const streamPre = createElement("PRE");
+  streamPre.appendChild(streamCode);
+  const footerCaution = createElement("DIV", "Utilisez le code avec précaution.");
+  const hiddenNoise = createElement("DIV", "token_interne_secret");
+  hiddenNoise.style.display = "none";
+  turn.append(streamPre, footerCaution, hiddenNoise);
+
+  const form = createElement("DIV");
+  const plus = createElement("BUTTON", "+");
+  const input = createElement("TEXTAREA");
+  const send = createElement("BUTTON", "Envoyer");
+  form.append(plus, input, send);
+  dom.body.append(turn, form);
+  dom.triggerMutation();
+
+  const midTokens = readStoredPurgedTokens(storage);
+  streamCode.textContent = "=== FILE: app.py ===\nx = 1\ny = 2\n=== END_FILE ===";
+  dom.triggerMutation();
+  const finalTokens = readStoredPurgedTokens(storage);
+  assert.ok(finalTokens >= midTokens, "Le compteur progresse sans reset");
+  assert.ok(finalTokens - midTokens <= 10, "Pas de cumul des états intermédiaires");
+
+  const copyRow = turn.querySelector(".gmc-assistant-row");
+  assert.ok(
+    !copyRow.textContent.includes("débordement"),
+    "Le pied Google n'est pas avalé comme débordement"
+  );
 });

@@ -1,5 +1,19 @@
 # Journal des réorientations et écarts de l'IA
 
+## 2026-12-21 16:05 (durée : 19 min)
+- IA : Google AI Mode | Web
+- Projet : tools (ChromeAI-Assistant)
+- Échanges : 15 dont 21 fragments livrés ok et 6 ko ou non fonctionnels
+- Tokens : ~245 000
+- Tests : nc -> ok (115/115 tests exécutés : Python watch_clipboard ok, TypeScript & build ChromeAI-Assistant ok, Node.js 6/6 ok, E2E Chromium ok ; 0 erreur qualité)
+- Accompli : Intégration du diagramme SVG d'architecture dans README.md, documentation des préfixes réservés, suppression du double comptage de la jauge de tokens, arrêt du détecteur de débordement sur le pied de réponse Google et ajout des tâches issues de l'audit dans TODO.md.
+- RAF session : aucun
+- Écarts :
+  - [dérive / oubli de contexte] (x3) Demande inutile d'export déjà présent, suppression temporaire de deux sections de README.md et oubli initial du format problème/solution dans le guide des pièges Chrome.
+  - [code tassé] (x1) Compactage d'instructions sur une seule ligne lors d'une première livraison de code et de test avant aération sous 88 caractères.
+  - [défaut produit] (x2) Échappements parasites lors d'un découpage et 3 allers-retours pour stabiliser le bac à sable DOM d'un test unitaire.
+
+
 ## 2026-12-21 15:13 (durée : 44 min)
 - IA : Google AI Mode | Web
 - Projet : tools (ChromeAI-Assistant)

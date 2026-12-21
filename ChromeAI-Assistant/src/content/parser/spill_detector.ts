@@ -105,6 +105,7 @@ export class SpillDetector {
       : el.querySelector?.("code") || el;
     return this.heuristics.normalizeText(codeNode.textContent || "");
   }
+
   /** Remonte le DOM pour localiser la carte conteneur d'un bloc <pre>. */
   findCodeBlockWrapper(el: Element | null): Element | null {
     if (!el) return null;
@@ -130,7 +131,6 @@ export class SpillDetector {
     }
     return wrapper;
   }
-
   /** Scinde un <pre> fusionnant plusieurs balises FILE / DELETE_FILE. */
   splitMergedBlocks(rawText: string): Array<MergedBlockSegment> {
     const lines = this.heuristics.normalizeText(rawText).split("\n");
@@ -165,6 +165,7 @@ export class SpillDetector {
     flush();
     return segments;
   }
+
   /** Convertit un nœud HTML débordé (H1-H6, UL, OL, BLOCKQUOTE, PRE) en Markdown. */
   serializeSpilledNode(node: Element): string {
     const tag = String(node?.tagName ?? "").toUpperCase();
@@ -210,15 +211,44 @@ export class SpillDetector {
     return !clean || this.NOISE_WORDS.has(clean) || this.LANG_TAGS.has(clean)
       || /^(?:copier|copy|purger|purge)\b/i.test(clean);
   }
+  /** Détecte le pied de réponse Google, boutons d'action ou nœuds masqués. */
+  isHostUiOrHiddenNode(el: Element | null): boolean {
+    if (!el || el.nodeType !== 1) return false;
+    const htmlEl = el as HTMLElement;
+    const isHiddenAttr = htmlEl.hasAttribute?.("hidden")
+      || htmlEl.getAttribute?.("aria-hidden") === "true";
+    if (isHiddenAttr) return true;
+    const inlineDisplay = String(htmlEl.style?.display || "").toLowerCase();
+    const inlineVis = String(htmlEl.style?.visibility || "").toLowerCase();
+    if (inlineDisplay === "none" || inlineVis === "hidden") return true;
+    if (typeof window?.getComputedStyle === "function") {
+      try {
+        const st = window.getComputedStyle(htmlEl);
+        if (st.display === "none" || st.visibility === "hidden") return true;
+      } catch {}
+    }
+    const tag = String(htmlEl.tagName || "").toUpperCase();
+    const uiTags = ["BUTTON", "SCRIPT", "STYLE", "TEMPLATE", "SVG", "NAV", "FOOTER"];
+    if (uiTags.includes(tag)) return true;
+    const role = String(htmlEl.getAttribute?.("role") || "").toLowerCase();
+    if (["button", "toolbar", "menu", "menuitem"].includes(role)) return true;
+    if (htmlEl.querySelector?.("button, [role='button'], [aria-hidden='true'], [hidden]")) {
+      return true;
+    }
+    const txt = String(htmlEl.textContent || "").trim();
+    const cautionRe = /(?:Utilisez le code avec pr[eé]caution|Use code with caution|En savoir plus|Learn more)/i;
+    return cautionRe.test(txt);
+  }
 
   /** Remonte vers le frère non vide adjacent dans la direction donnée. */
   findEdgeSibling(startEl: Element | null, dir: "prev" | "next"): Element | null {
     let cur = startEl;
-    const turnSel = ".mZJni, model-response, .ds-markdown";
+    const turnSel = ".mZJni, model-response, message-content, .ds-markdown, [data-scope-id='turn']";
     while (cur) {
       const sib = dir === "prev" ? cur.previousSibling : cur.nextSibling;
       if (sib) {
         const el = sib as Element;
+        if (sib.nodeType === 1 && this.isHostUiOrHiddenNode(el)) return null;
         const txt = String(el.textContent ?? "").trim();
         if ((sib.nodeType === 1 && this.isExtensionUiNode(el)) || !txt || this.isUiOrLangNoise(txt)) {
           cur = el;
@@ -244,6 +274,7 @@ export class SpillDetector {
     if (!this.extractLeadingFileHeader(rawPre)) {
       let prev = this.findEdgeSibling(preEl, "prev");
       while (prev && !prev.querySelector?.("pre") && prev.tagName !== "PRE") {
+        if (this.isHostUiOrHiddenNode(prev)) break;
         const txt = this.serializeSpilledNode(prev);
         if (!txt || this.END_TAG_REGEX.test(txt)) break;
         beforeLines.unshift(txt);
@@ -260,6 +291,7 @@ export class SpillDetector {
       const pending: Array<{ txt: string; el: Element; isEnd: boolean; isCode: boolean }> = new Array();
       let foundEnd = false;
       while (next) {
+        if (this.isHostUiOrHiddenNode(next)) break;
         const innerPre = next.tagName === "PRE" ? next : next.querySelector?.("pre");
         if (innerPre) {
           if (!isMarkdown || this.extractLeadingFileHeader(this.extractRawCode(innerPre))) break;
