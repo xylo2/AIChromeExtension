@@ -63,12 +63,28 @@ def _assert_grouping_and_quick_bar(page: Any) -> None:
     val = page.locator("#chat-input").input_value()
     if "FILE_PART" not in val:
         raise AssertionError("Contenu de la consigne 01 non inséré dans le champ.")
+def _assert_disabled_blocks_quick_bar_remount(page: Any) -> None:
+    """Vérifie qu'une mutation DOM tardive ne réaffiche pas les boutons rapides."""
+    page.evaluate(
+        "() => { const d = document.createElement('div');"
+        " d.textContent = 'mise à jour'; document.body.appendChild(d); }"
+    )
+    page.wait_for_timeout(200)
+    quick_cnt = page.locator(".gmc-composer-quick-group").count()
+    menu_cnt = page.locator(".gmc-consignes-menu").count()
+    if quick_cnt != 0 or menu_cnt != 0:
+        raise AssertionError(
+            "Boutons rapides ou menu consignes réapparus alors que "
+            f"l'extension est désactivée (group={quick_cnt}, menu={menu_cnt})."
+        )
 
 
 def _assert_popup_toggle_sync(ctx: Any, page: Any, ext_id: str) -> None:
     """Vérifie la désactivation/réactivation à chaud depuis la vraie popup MV3."""
     if not ext_id:
         raise AssertionError("Identifiant d'extension MV3 introuvable.")
+    page.locator(".gmc-composer-consignes").click()
+    page.locator(".gmc-consignes-menu").wait_for(state="visible", timeout=5000)
     print("[E2E][TRACE] 4. Ouverture popup.html...", flush=True)
     popup = ctx.new_page()
     try:
@@ -84,14 +100,16 @@ def _assert_popup_toggle_sync(ctx: Any, page: Any, ext_id: str) -> None:
             ".includes('désactivée')",
             timeout=5000,
         )
-        print("[E2E][TRACE] 6. Vérification retrait carte...", flush=True)
+        print("[E2E][TRACE] 6. Vérification retrait carte et boutons...", flush=True)
         page.locator(".gmc-assistant-card").wait_for(state="detached", timeout=5000)
-        if page.locator(".gmc-composer-quick-group").count() != 0:
-            raise AssertionError("Barre rapide encore présente après désactivation.")
+        _assert_disabled_blocks_quick_bar_remount(page)
 
         print("[E2E][TRACE] 7. Clic réactivation popup...", flush=True)
         btn.click()
         page.locator(".gmc-assistant-card").wait_for(state="visible", timeout=5000)
+        page.locator(".gmc-composer-quick-group").wait_for(
+            state="visible", timeout=5000
+        )
     finally:
         print("[E2E][TRACE] 8. Fermeture popup.html...", flush=True)
         popup.close()

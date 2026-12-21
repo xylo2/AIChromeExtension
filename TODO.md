@@ -3,14 +3,9 @@
 > **Export complet avec documentation partagée** : `export tools -s TODO.md --include-shared -o tools_todo_shared.txt`
 > **Règle impérative** : avant toute implémentation, soumettre **une seule micro-décision à la fois** (options nommées A, B, C… + option recommandée) à validation utilisateur.
 
-Pour chaque tâche de ce fichier, ajouter la ligne de commande à utiliser pour faire un export optimal à destination d'une nouvelle session.
-
 ## Priorité 0 — Refonte architecturale & stabilisation E2E
 - [x] **0.1 [CORRECTION KO E2E `ChromeAI-Assistant` & NETTOYAGE RUSTINES `run_e2e_chromium.py`]** *(Validé — E2E Chromium `ChromeAI-Assistant` + `ChromeAI` 35 scénarios OK, code mort retiré de `ChromeAI-Assistant`)*
-- [ ] **0.1b [DIAGNOSTIC E2E ENRICHI DANS `TestsRunner` (`<stem>.summary.log`)]** *(Export : `export TestsRunner -s src/tests_runner/e2e_runner.py src/tests_runner/diagnostic_compact.py src/tests_runner/console_tee.py docs/TESTS_RUNNER_INTERFACE.md;export tools -s run_e2e_chromium.py`)* :
-  - Enrichir `TestsRunner` et `run_e2e_chromium.py` pour que `<stem>.summary.log` remonte systématiquement la stacktrace complète d'échec E2E, les erreurs JS navigateur (`pageerror`, `console.error`) et un extrait DOM ciblé sans avoir à relancer manuellement.
-- [ ] **0.2 [HOOKS E2E CONDITIONNELS PAR SUITE DANS `TestsRunner`]** *(Export : `export TestsRunner -s src/tests_runner/stage_tracker.py src/tests_runner/e2e_runner.py src/tests_runner/runner.py src/tests_runner/config_loader.py docs/TESTS_RUNNER_INTERFACE.md;export tools -s pyproject.toml run_e2e_chromium.py run_tests_clip.py`)* :
-  - Permettre de déclarer des hooks E2E par suite dans `pyproject.toml` afin que `TestsRunner` exécute l'E2E de `ChromeAI-Assistant` dès que ses tests Node sont OK, et l'E2E de `ChromeAI` dès que Python + Node `ChromeAI` sont OK, en conservant la numérotation `[idx/total]` et le résumé unifié dans `tools_tests.log`.
+- 0.2 déplacé dans le todo de TestsRunner
 - [ ] **0.3 [FACTORISATION `tools/shared_extension/` (ADAPTERS, PARSER, COMPOSER)]** *(Export : `export tools\ChromeAI-Assistant -s build.mjs tsconfig.json src/content/;export tools\ChromeAI -s build.mjs tsconfig.json src/content/adapters/ src/content/parser/spill_detector.ts src/content/parser/spill_heuristics.ts src/content/composer/`)* :
   - Privilégier un script PowerShell unique pour déplacer les briques communes (`adapters/`, `parser/spill_*`, `composer_ui_helper.ts`) dans `tools/shared_extension/` et mettre à jour les imports dans `ChromeAI` et `ChromeAI-Assistant`.
 - [ ] **0.3b [AUDIT COMPARATIF `ChromeAI` vs `ChromeAI-Assistant` — BLOCS, DOUBLONS & BARRE COMPOSITEUR]** *(Export : `export tools\ChromeAI-Assistant -s manifest.json background.js src/content/index.ts src/content/block_grouper.ts src/content/composer/;export tools\ChromeAI -s manifest.json src/content/blocks/ src/content/composer/`)* :
@@ -24,6 +19,7 @@ Pour chaque tâche de ce fichier, ajouter la ligne de commande à utiliser pour 
   - Migrer le compteur de budget tokens et l'aperçu/téléchargement SVG dans `ChromeAI-Assistant` (100 % autonome sans `watch_clipboard`).
 - [ ] **0.5 [ALLÈGEMENT `ChromeAI` — GREFFE « COPIER & PURGER » (DIFFÉRÉ)]** *(Export : `export tools\ChromeAI -s docs/TODO_REFONTE_ARCHITECTURE.md manifest.json src/content/index.ts src/content/blocks/`)* :
   - Greffer uniquement le bouton **« Copier & purger »** sur `.gmc-assistant-card` et coordonner l'insertion via `CustomEvent("gmc-chat-insert")`.
+
 ## Priorité 1 — Qualité code & fiabilité immédiate
 - [ ] **3.110 [LENTEUR EXTRÊME EXTENSION & TIMEOUTS `/resolve-requested-files`]** *(Export : `export tools\ChromeAI -s src/content/runtime/content_lifecycle.ts src/content/ui/floating_bar_ui.ts tests/e2e/e2e_popup_scenarios.py tests/e2e/e2e_ui_and_stop_scenarios.py;export tools\watch_clipboard -s clipboard_watcher/file_request_resolver.py`)* :
   - **1. Validation E2E `_assert_popup_stop_and_start_cycle`** : recompiler `dist/background.js` (`npm --prefix tools\ChromeAI run build`) et valider le scénario E2E d'arrêt/réveil popup (`35/35`).
@@ -38,6 +34,7 @@ Pour chaque tâche de ce fichier, ajouter la ligne de commande à utiliser pour 
   - **1. Vérification `manifest.json` & rechargement extension** : vérifier que `matches` dans `ChromeAI/manifest.json` contient bien les domaines Google/DeepSeek intacts, recharger l'extension dans `chrome://extensions` et valider la stabilité des boutons rapides (`Oui`, `Continue`, `Consignes`, `Excuse`) et de la barre `📎 Joindre`.
   - **2. Synchronisation pastille d'état en mode console PowerShell** (`src/content/runtime/content_bootstrap.ts`, `src/background/status_poller.ts`) : rafraîchir automatiquement la pastille d'événement (`REFRESH_STATUS`) lors d'une copie/assemblage détecté par le watcher même sans Native Messaging.
   - **3. Tests unitaires Node.js dédiés (zéro flakiness)** (`tests/extension_file_request.test.js`, `tests/extension_composer.test.js`, `tests/extension_todo_panel.test.js`) : non-clignotement `.gmc-file-req-bar`, ancrage boutons rapides avec `Retirer`, attente `dropFileVerified()` dans `TodoPanelManager.sendToAi()`.
+
 ## Priorité 2 — Outillage quotidien, CI & hygiène du code
 - [ ] **2.5 [AUDIT DE PERTINENCE, DIAGNOSTIC D'ÉCHECS & RAPATRIEMENT E2E -> NODE.JS]** *(Export : `export tools\ChromeAI -m tests -s ChromeAI/tests watch_clipboard/tests`)* :
   - **Pertinence métier** : supprimer/fusionner les tests tautologiques ou doublures internes sans valeur réelle.

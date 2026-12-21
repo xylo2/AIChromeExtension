@@ -44,7 +44,10 @@ function isInternalMutation(records?: MutationRecord[]): boolean {
   if (!isSupportedHost()) {
     return;
   }
-  const win = window as unknown as { __gmcAssistantInit?: boolean };
+  const win = window as unknown as {
+    __gmcAssistantInit?: boolean;
+    __gmcAssistantObserver?: MutationObserver;
+  };
   if (win.__gmcAssistantInit) {
     return;
   }
@@ -73,7 +76,8 @@ function isInternalMutation(records?: MutationRecord[]): boolean {
       debounceTimer = null;
     }
     if (enabled) {
-      run(forceSettle);
+      quickBar.enable();
+      grouper.scan(forceSettle);
     } else {
       grouper.restoreAll();
       quickBar.unmount();
@@ -90,6 +94,9 @@ function isInternalMutation(records?: MutationRecord[]): boolean {
     }
   });
 
+  if (win.__gmcAssistantObserver) {
+    win.__gmcAssistantObserver.disconnect();
+  }
   const observer = new MutationObserver((records) => {
     if (!enabled || isInternalMutation(records)) {
       return;
@@ -105,5 +112,6 @@ function isInternalMutation(records?: MutationRecord[]): boolean {
       run(false);
     }, 80);
   });
+  win.__gmcAssistantObserver = observer;
   observer.observe(document.body, { childList: true, subtree: true });
 })();

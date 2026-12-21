@@ -29,7 +29,10 @@ export interface RouterServiceTarget {
   nativeHelper: NativeHostClient | null;
   tabProjects?: TabProjectStore;
   getApiToken(): Promise<string>;
-  getActiveProject(explicitProject?: string | null, tabId?: number | null): Promise<string>;
+  getActiveProject(
+    explicitProject?: string | null,
+    tabId?: number | null
+  ): Promise<string>;
   appendProjectQuery(endpoint: string, project: string): string;
   ensureWatcherReady(autoStart?: boolean): Promise<WatcherActionReply>;
   checkStatus(
@@ -106,7 +109,6 @@ export class MessageRouter {
     await setStorage({ watcherApiToken: freshToken });
     return freshToken;
   }
-
   /** Relaye une requête HTTP en rafraîchissant le jeton sur 401. */
   async fetchWithTokenFallback(
     url: string,
@@ -116,13 +118,24 @@ export class MessageRouter {
   ): Promise<Response> {
     const baseHeaders = options?.headers as Record<string, string>;
     const auth: Record<string, string> = apiToken ? { "X-Watcher-Token": apiToken } : {};
-    const res = await this.safeFetch(url, { ...options, headers: { ...baseHeaders, ...auth } }, timeoutMs);
+    const res = await this.safeFetch(
+      url,
+      { ...options, headers: { ...baseHeaders, ...auth } },
+      timeoutMs
+    );
     if (res.status !== 401) return res;
     const nextToken = await this.resyncApiToken(apiToken);
     if (nextToken === null || nextToken === apiToken) return res;
-    const retryAuth: Record<string, string> = nextToken ? { "X-Watcher-Token": nextToken } : {};
-    return this.safeFetch(url, { ...options, headers: { ...baseHeaders, ...retryAuth } }, timeoutMs);
+    const retryAuth: Record<string, string> = nextToken
+      ? { "X-Watcher-Token": nextToken }
+      : {};
+    return this.safeFetch(
+      url,
+      { ...options, headers: { ...baseHeaders, ...retryAuth } },
+      timeoutMs
+    );
   }
+
   /** Exécute une requête POST JSON authentifiée après wakeup. */
   async postJson(
     endpoint: string,
@@ -134,20 +147,30 @@ export class MessageRouter {
     if (!ready?.ok) return { ok: false, error: ready?.error || errFallback };
     try {
       const tok = await this.svc.getApiToken();
-      const opts: RequestInit = { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(bodyObj) };
-      const res = await this.fetchWithTokenFallback(`${this.svc.BASE_URL}${endpoint}`, opts, tok, timeoutMs);
+      const opts: RequestInit = {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(bodyObj),
+      };
+      const res = await this.fetchWithTokenFallback(
+        `${this.svc.BASE_URL}${endpoint}`,
+        opts,
+        tok,
+        timeoutMs
+      );
       this.svc.setAlive?.(res.ok);
       const data = await res.json();
       return res.ok ? data : { ok: false, error: data.error || errFallback };
     } catch (err) {
       const isAbort = this.isAbortLikeError(err);
       if (!isAbort) this.svc.setAlive?.(false);
-      const msg = isAbort ? "Délai dépassé." : (err instanceof Error ? err.message : errFallback);
+      const msg = isAbort
+        ? "Délai dépassé."
+        : (err instanceof Error ? err.message : errFallback);
       if (!isAbort) this.pushLocalEvent("HTTP_ERR", `${endpoint} : ${msg}`);
       return { ok: false, error: msg };
     }
   }
-
   /** Exécute une requête GET JSON authentifiée. */
   async getJson(
     endpoint: string,
@@ -159,7 +182,12 @@ export class MessageRouter {
     if (!ready?.ok) return { ok: false, error: ready?.error || errFallback };
     try {
       const tok = await this.svc.getApiToken();
-      const res = await this.fetchWithTokenFallback(`${this.svc.BASE_URL}${endpoint}`, { cache: "no-store" }, tok, timeoutMs);
+      const res = await this.fetchWithTokenFallback(
+        `${this.svc.BASE_URL}${endpoint}`,
+        { cache: "no-store" },
+        tok,
+        timeoutMs
+      );
       if (wakeUp) this.svc.setAlive?.(res.ok);
       else if (!res.ok) this.svc.setAlive?.(false);
       const data = await res.json();
@@ -167,7 +195,9 @@ export class MessageRouter {
     } catch (err) {
       const isAbort = this.isAbortLikeError(err);
       if (!isAbort) this.svc.setAlive?.(false);
-      const msg = isAbort ? "Délai dépassé." : (err instanceof Error ? err.message : errFallback);
+      const msg = isAbort
+        ? "Délai dépassé."
+        : (err instanceof Error ? err.message : errFallback);
       if (wakeUp && !isAbort) this.pushLocalEvent("HTTP_ERR", `${endpoint} : ${msg}`);
       return { ok: false, error: msg };
     }
@@ -196,7 +226,12 @@ export class MessageRouter {
     const proj = await this.svc.getActiveProject(explicitProject, tabId);
     const merged = { ...bodyObj };
     if (proj && !merged.project) merged.project = proj;
-    return this.postJson(this.svc.appendProjectQuery(endpoint, proj), merged, timeoutMs, errFallback);
+    return this.postJson(
+      this.svc.appendProjectQuery(endpoint, proj),
+      merged,
+      timeoutMs,
+      errFallback
+    );
   }
   /** Route un message entrant vers le gestionnaire approprié. */
   handleMessage(
@@ -215,10 +250,18 @@ export class MessageRouter {
     const hasExplicit = "project" in msg && typeof msg.project === "string";
     const explicitProj = hasExplicit ? String(msg.project || "").trim() : null;
     if (msg.type === "WAKEUP_WATCHER") {
-      if (tabId !== null && explicitProj !== null) await this.svc.tabProjects?.setTabProject(tabId, explicitProj);
+      if (tabId !== null && explicitProj !== null) {
+        await this.svc.tabProjects?.setTabProject(tabId, explicitProj);
+      }
       const effProj = await this.svc.getActiveProject(explicitProj, tabId);
       const res = await this.svc.ensureWatcherReady(msg.autoStart !== false);
-      const nextState = res.ok ? (res.state?.running ? res.state : await this.svc.checkStatus(true, effProj, true)) : null;
+      const nextState = res.ok
+        ? (res.state?.running ? res.state : await this.svc.checkStatus(true, effProj, true))
+        : null;
+      if (nextState) {
+        const cfg = await getStorage(["gmcExtensionEnabled"]);
+        nextState.extensionEnabled = cfg.gmcExtensionEnabled !== false;
+      }
       return { ...res, state: nextState };
     }
     if (msg.type === "SET_EXTENSION_ENABLED") {
@@ -228,7 +271,8 @@ export class MessageRouter {
       if (enabled) this.svc.ensureWatcherReady(true).catch(() => {});
       const state = await this.svc.checkStatus(true, effProj);
       if (state) state.extensionEnabled = enabled;
-      await this.svc.broadcastStateToTabs(state || { running: false, targetDir: null, activeProject: "", extensionEnabled: enabled });
+      const cold = { running: false, targetDir: null, activeProject: "", extensionEnabled: enabled };
+      await this.svc.broadcastStateToTabs(state || cold);
       return { ok: true, enabled, state };
     }
     if (msg.type === "GET_STATUS") {
@@ -236,9 +280,14 @@ export class MessageRouter {
       return { ok: true, ...(await this.svc.checkStatus(false, effProj)) };
     }
     if (msg.type === "REFRESH_STATUS") {
-      if (tabId !== null && explicitProj !== null) await this.svc.tabProjects?.setTabProject(tabId, explicitProj);
-      const effProj = tabId !== null ? await this.svc.getActiveProject(explicitProj, tabId) : explicitProj;
-      return { ok: true, ...(await this.svc.checkStatus(msg.forceBroadcast !== false, effProj, Boolean(msg.softRefresh))) };
+      if (tabId !== null && explicitProj !== null) {
+        await this.svc.tabProjects?.setTabProject(tabId, explicitProj);
+      }
+      const effProj = tabId !== null
+        ? await this.svc.getActiveProject(explicitProj, tabId)
+        : explicitProj;
+      const force = msg.forceBroadcast !== false;
+      return { ok: true, ...(await this.svc.checkStatus(force, effProj, Boolean(msg.softRefresh))) };
     }
     if (msg.type === "SET_ACTIVE_PROJECT" || msg.type === "SET_PROJECT") {
       const p = String(msg.project || "").trim();
@@ -247,25 +296,53 @@ export class MessageRouter {
       const state = await this.svc.checkStatus(true, p);
       return { ok: true, activeProject: state?.activeProject || p, state };
     }
-    if (msg.type === "START_WATCHER") { this.pushLocalEvent("START", "Réveil du service demandé"); return this.svc.startWatcher(msg.targetDir || ".", msg.extraArgs, 0); }
-    if (msg.type === "STOP_WATCHER") { this.pushLocalEvent("STOP", "Arrêt du service demandé"); return this.svc.stopWatcher(); }
-    if (msg.type === "LOG_LOCAL_EVENT") { this.pushLocalEvent(msg.category || "ERR", msg.message || ""); return { ok: true }; }
+    if (msg.type === "START_WATCHER") {
+      this.pushLocalEvent("START", "Réveil du service demandé");
+      return this.svc.startWatcher(msg.targetDir || ".", msg.extraArgs, 0);
+    }
+    if (msg.type === "STOP_WATCHER") {
+      this.pushLocalEvent("STOP", "Arrêt du service demandé");
+      return this.svc.stopWatcher();
+    }
+    if (msg.type === "LOG_LOCAL_EVENT") {
+      this.pushLocalEvent(msg.category || "ERR", msg.message || "");
+      return { ok: true };
+    }
     return this.dispatchSystemOrProject(msg, explicitProj, enc, tabId);
   }
   /** Délègue les routes système et métier projet. */
-  async dispatchSystemOrProject(msg: ExtensionMessage, proj: string | null, enc: (v: string) => string, tabId: number | null = null): Promise<WatcherActionReply> {
+  async dispatchSystemOrProject(
+    msg: ExtensionMessage,
+    proj: string | null,
+    enc: (v: string) => string,
+    tabId: number | null = null
+  ): Promise<WatcherActionReply> {
     if (msg.type === "GET_ACTIVITY_LOG") {
-      if (msg.clear) { this.bgLog = []; await this.getJson("/activity-log?clear=1", 5000, "Erreur lecture.", false).catch(() => {}); return { ok: true, entries: [] }; }
-      const res = await this.getJson(msg.systemOnly ? "/activity-log?system_only=1" : "/activity-log", 5000, "Erreur lecture.", false);
+      if (msg.clear) {
+        this.bgLog = [];
+        await this.getJson("/activity-log?clear=1", 5000, "Erreur lecture.", false).catch(() => {});
+        return { ok: true, entries: [] };
+      }
+      const url = msg.systemOnly ? "/activity-log?system_only=1" : "/activity-log";
+      const res = await this.getJson(url, 5000, "Erreur lecture.", false);
       const srv = Array.isArray(res.entries) ? (res.entries as LocalActivityEntry[]) : [];
-      return { ok: true, entries: [...srv, ...this.bgLog].sort((a, b) => String(a.ts).localeCompare(String(b.ts))).slice(-100) };
+      const merged = [...srv, ...this.bgLog]
+        .sort((a, b) => String(a.ts).localeCompare(String(b.ts)))
+        .slice(-100);
+      return { ok: true, entries: merged };
     }
     if (msg.type === "SAVE_DIAG_CONFIG") {
       const cleanRoot = String(msg.savedRootDir || msg.rootDir || "").trim();
       const rootValue = cleanRoot === "." ? "" : cleanRoot;
       const rawPort = Number(msg.watcherPort);
       const portVal = Number.isInteger(rawPort) && rawPort >= 1024 && rawPort <= 65530 ? rawPort : 18765;
-      await setStorage({ savedTestRunner: String(msg.testRunner || "").trim(), savedExtraArgs: String(msg.extraArgs || "").trim(), watcherPort: portVal, activeWatcherPort: portVal, ...(cleanRoot ? { savedRootDir: rootValue, customRootDir: rootValue } : {}) });
+      await setStorage({
+        savedTestRunner: String(msg.testRunner || "").trim(),
+        savedExtraArgs: String(msg.extraArgs || "").trim(),
+        watcherPort: portVal,
+        activeWatcherPort: portVal,
+        ...(cleanRoot ? { savedRootDir: rootValue, customRootDir: rootValue } : {}),
+      });
       this.svc.activePort = portVal;
       this.svc.BASE_URL = `http://${this.svc.HOST_LOOPBACK}:${portVal}`;
       this.svc.setAlive?.(false);
@@ -281,7 +358,10 @@ export class MessageRouter {
       if (res?.ok) await this.svc.checkStatus(true, await this.svc.getActiveProject(proj, tabId));
       return res;
     }
-    if (msg.type === "RESOLVE_REQUESTED_FILES") return this.postWithProject("/resolve-requested-files", { paths: msg.paths || [], include_tests: Boolean(msg.includeTests) }, 20000, "Erreur récupération fichiers.", proj, tabId);
+    if (msg.type === "RESOLVE_REQUESTED_FILES") {
+      const body = { paths: msg.paths || [], include_tests: Boolean(msg.includeTests) };
+      return this.postWithProject("/resolve-requested-files", body, 20000, "Erreur récupération fichiers.", proj, tabId);
+    }
     if (msg.type === "GET_PROMPT_TEMPLATES") return this.getWithProject("/prompt-templates", proj, 10000, tabId);
     if (msg.type === "GET_FILE_PREV_DIFF") return this.getJson(`/diff-file-prev?file=${enc(msg.file || "")}`, 5000);
     if (msg.type === "RESTORE_FILE_PREV") return this.postJson("/restore-file-prev", { file: msg.file || "" }, 8000, "Restauration KO.");
@@ -300,8 +380,15 @@ export class MessageRouter {
       const q = [sub.length && `subpaths=${enc(sub.join(","))}`, Array.isArray(msg.extras) && `extras=${enc(msg.extras.join(","))}`].filter(Boolean);
       return this.getWithProject(`/export-preview${q.length ? `?${q.join("&")}` : ""}`, proj, 10000, tabId);
     }
-    if (msg.type === "EXPORT_PROJECT") return this.postWithProject("/export-project", { mode: msg.mode || "full", subpaths: msg.subpaths || [], ...(Array.isArray(msg.extras) ? { extras: msg.extras } : {}) }, 65000, "Erreur export.", proj, tabId);
-    if (msg.type === "GET_TEST_RUNNER_ARGS") { const s = await getStorage(["savedTestRunner"]); const r = String(s.savedTestRunner || "").trim(); return this.getWithProject(`/test-runner-args${r ? `?test_runner=${enc(r)}` : ""}`, proj, 10000, tabId); }
+    if (msg.type === "EXPORT_PROJECT") {
+      const body = { mode: msg.mode || "full", subpaths: msg.subpaths || [], ...(Array.isArray(msg.extras) ? { extras: msg.extras } : {}) };
+      return this.postWithProject("/export-project", body, 65000, "Erreur export.", proj, tabId);
+    }
+    if (msg.type === "GET_TEST_RUNNER_ARGS") {
+      const s = await getStorage(["savedTestRunner"]);
+      const r = String(s.savedTestRunner || "").trim();
+      return this.getWithProject(`/test-runner-args${r ? `?test_runner=${enc(r)}` : ""}`, proj, 10000, tabId);
+    }
     if (msg.type === "GIT_STATUS") return this.getWithProject("/git-status", proj, 10000, tabId);
     if (msg.type === "GIT_DIFF_SELECTED") return this.postWithProject("/git-diff", { files: msg.files || [] }, 25000, "Erreur diff.", proj, tabId);
     if (msg.type === "GIT_COMMIT_CONTEXT") return this.postWithProject("/git-commit-context", { files: msg.files || [] }, 25000, "Erreur contexte commit.", proj, tabId);
@@ -312,7 +399,8 @@ export class MessageRouter {
     if (msg.type === "RUN_PROJECT_TESTS" || msg.type === "START_PROJECT_TESTS") {
       const s = await getStorage(["savedTestRunner", "savedExtraArgs"]);
       const body = { project: await this.svc.getActiveProject(proj, tabId), test_runner: String(s.savedTestRunner || "").trim(), extra_args: msg.extraArgs || [], failed_tests: msg.failedTests || [], saved_extra_args: String(s.savedExtraArgs || "").trim() };
-      return this.postWithProject(msg.type === "START_PROJECT_TESTS" ? "/run-tests-start" : "/run-tests", body, msg.type === "START_PROJECT_TESTS" ? 15000 : 120000, "Échec exécution tests.", proj, tabId);
+      const ep = msg.type === "START_PROJECT_TESTS" ? "/run-tests-start" : "/run-tests";
+      return this.postWithProject(ep, body, msg.type === "START_PROJECT_TESTS" ? 15000 : 120000, "Échec exécution tests.", proj, tabId);
     }
     if (msg.type === "GIT_PUSH") return this.postWithProject("/git-push", { remote: msg.remote || "origin", branch: msg.branch || "HEAD" }, 65000, "Erreur git push.", proj, tabId);
     if (msg.type === "JOURNAL_ENTRY") return this.postWithProject("/journal-entry", { entry: msg.entry || "" }, 15000, "Erreur insertion journal.", proj, tabId);

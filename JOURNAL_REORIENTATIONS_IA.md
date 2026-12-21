@@ -1,5 +1,19 @@
 # Journal des réorientations et écarts de l'IA
 
+## 2026-12-21 09:40 (durée : 16 min)
+- IA : Google | Web
+- Projet : tools (ChromeAI-Assistant & ChromeAI)
+- Échanges : 17 dont 15 fragments livrés ok et 6 ko ou non fonctionnels
+- Tokens : ~190 000
+- Tests : ko -> ok (184/184 tests exécutés, 0 erreur qualité : syntaxe Python/Node ok, typecheck TS ok, build TS ok, E2E Chromium ok)
+- Accompli : Ajout de l'installation/build de ChromeAI-Assistant et de la dépendance de job en CI GitHub, masquage verrouillé des boutons rapides à la désactivation (avec scénario E2E), synchronisation de l'état d'activation au réveil et annotation des commandes d'export dans TODO.md.
+- RAF session : aucun
+- Écarts :
+  - [bloc trop long] (x1) Dépassement du plafond de 65 lignes sur le dernier fragment lors de la première réécriture d'un module.
+  - [dérive / oubli de contexte] (x4) Proposition initiale incluant le périmètre voisin, demande de fichier sans la commande d'export, omission initiale de la durée puis non-respect du gabarit officiel du journal malgré les consignes fournies.
+  - [défaut produit] (x1) Omission de la clôture de bloc Markdown ayant enfermé le message de suivi dans le bloc de journal.
+
+
 ## 2026-12-20 23:23 (durée : 58 min)
 - IA : Gemini | Web
 - Projet : tools (ChromeAI-Assistant & ChromeAI)
@@ -13,6 +27,9 @@
   - [défaut produit] (x5) Ajustement de la géométrie du compositeur et du masquage/déduplication des blocs regroupés ayant nécessité 5 allers-retours avant stabilisation partielle.
   - [contrôle à revoir] (x2) Test d'intégration initial trop permissif sur la mise en page réelle et réponse non vérifiée sur le traitement du texte débordant après la balise de fin.
   - [bloc trop long] (x1) Bloc Markdown contenant des triples accents graves internes tronqué prématurément avant découpage en parties.
+Informations fournies par l'IA : Sur le Mode IA de Google, l'option Envoyer des commentaires (Send feedback) ne se trouve pas dans ce menu des paramètres en bas à gauche (icône engrenage), mais à deux autres endroits :
+1. Directement sous la réponse : clique sur l'icône Pouce vers le bas (👎) ou sur le menu Plus (⋮) situé juste sous le message de l'IA pour ouvrir le formulaire de retour sur la réponse.
+2. En bas de page (pied de page Recherche) : sur la page d'accueil du Mode IA (ou tout en bas de la fenêtre de recherche), un lien Envoyer des commentaires est affiché à côté de Confidentialité et Conditions.
 
 
 ## 2026-12-20 22:39 (durée : 40 min)

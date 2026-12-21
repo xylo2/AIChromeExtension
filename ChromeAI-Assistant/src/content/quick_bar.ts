@@ -11,6 +11,7 @@ export class AssistantQuickBar {
   readonly composer = new ComposerQuickButtonsManager(this.chat);
   readonly consignes = new ConsignesMdLoader();
   private mounted = false;
+  private enabled = true;
 
   /** Crée un bouton rapide stylisé. */
   private makeBtn(
@@ -59,13 +60,26 @@ export class AssistantQuickBar {
 
   /** Monte ou met à jour la barre rapide dans le compositeur. */
   mount(): void {
+    if (!this.enabled) {
+      return;
+    }
     this.setupButtons();
     this.composer.mount();
   }
 
-  /** Retire la barre rapide et le menu lorsque l'extension passe sur OFF. */
+  /** Réactive et affiche immédiatement les boutons rapides dans la page. */
+  enable(): void {
+    this.enabled = true;
+    this.mount();
+  }
+
+  /** Verrouille et retire tous les boutons rapides lors de la désactivation. */
   unmount(): void {
+    this.enabled = false;
     this.consignes.closeMenu();
     this.composer.groupEl.remove();
+    document
+      .querySelectorAll(".gmc-composer-quick-group, .gmc-consignes-menu")
+      .forEach((el) => el.remove());
   }
 }
