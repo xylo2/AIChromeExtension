@@ -25,10 +25,9 @@ packages = []
 repo_name = "AIChromeExtension"
 source_dirs = [
     "watch_clipboard/clipboard_watcher",
-    "ChromeAI",
     "ChromeAI-Assistant",
 ]
-suites = ["watch_clipboard", "ChromeAI", "ChromeAI-Assistant"]
+suites = ["watch_clipboard", "ChromeAI-Assistant"]
 require_spdx = false
 fail_on_warnings = false
 max_file_lines = 250

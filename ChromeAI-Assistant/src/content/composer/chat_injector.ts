@@ -3,11 +3,18 @@
 
 import type { SiteAdapter } from "../adapters/index";
 import { resolveSiteAdapter } from "../adapters/index";
+import type { PromptQueueInjectorTarget, QueuedPromptEntry } from "./prompt_queue_ui";
+import { PromptQueueHelper } from "./prompt_queue_ui";
 
-/** Injection et envoi de prompts dans le champ actif Google AI ou DeepSeek. */
-export class ChatInjector {
+/** Injection et envoi de prompts avec protection du brouillon actif. */
+export class ChatInjector implements PromptQueueInjectorTarget {
+  readonly promptQueue: PromptQueueHelper;
   private cachedInputEl: HTMLElement | null = null;
   private cachedInputAt = 0;
+
+  constructor() {
+    this.promptQueue = new PromptQueueHelper(this);
+  }
 
   /** Résout l'adaptateur de plateforme IA pour l'hôte actif. */
   getSiteAdapter(): SiteAdapter {
@@ -19,13 +26,9 @@ export class ChatInjector {
 
   /** Vérifie qu'un élément DOM est connecté et visible à l'écran. */
   isElementVisible(el: HTMLElement | null): boolean {
-    if (!el || !el.isConnected) {
-      return false;
-    }
+    if (!el || !el.isConnected) return false;
     const rect = el.getBoundingClientRect();
-    if (rect.width === 0 || rect.height === 0) {
-      return false;
-    }
+    if (rect.width === 0 || rect.height === 0) return false;
     const style = window.getComputedStyle(el);
     return style.display !== "none" && style.visibility !== "hidden";
   }
@@ -44,6 +47,20 @@ export class ChatInjector {
   /** Indique si un nœud appartient à un tour passé de l'historique. */
   isInsideHistoryTurn(el: Element | null): boolean {
     return Boolean(el?.closest?.(this.getSiteAdapter().historyTurnSelector));
+  }
+
+  /** Localise le conteneur du compositeur entourant le champ de saisie. */
+  findComposerContainer(inputEl: HTMLElement | null): HTMLElement {
+    let box: HTMLElement | null = inputEl ? inputEl.parentElement : document.body;
+    const stopTags = ["BODY", "HTML", "MAIN", "ARTICLE"];
+    const turnSel = this.getSiteAdapter().turnSelector;
+    for (let depth = 0; depth < 7 && box?.parentElement; depth++) {
+      const parent = box.parentElement;
+      const tag = String(parent.tagName || "").toUpperCase();
+      if (stopTags.includes(tag) || parent.querySelector?.(turnSel)) break;
+      box = parent;
+    }
+    return box || document.body;
   }
 
   /** Localise la zone de saisie active avec cache court anti-CPU. */
@@ -85,21 +102,44 @@ export class ChatInjector {
     this.cachedInputAt = now;
     return fallback;
   }
+
+  /** Lit le contenu brut ou nettoyé d'un champ de saisie. */
+  getRawInputText(inputEl: HTMLElement | null): string {
+    if (!inputEl) return "";
+    return inputEl.tagName === "TEXTAREA"
+      ? String((inputEl as HTMLTextAreaElement).value || "")
+      : String(inputEl.textContent || "");
+  }
+
+  getInputText(inputEl: HTMLElement | null): string {
+    return this.getRawInputText(inputEl).trim();
+  }
+
+  /** Remplace intégralement le texte du champ actif. */
+  setRawInputText(inputEl: HTMLElement | null, text: string): void {
+    if (!inputEl) return;
+    const val = String(text || "");
+    if (inputEl.tagName === "TEXTAREA") {
+      const area = inputEl as HTMLTextAreaElement;
+      area.value = val;
+      area.selectionStart = area.selectionEnd = val.length;
+      area.dispatchEvent(new Event("input", { bubbles: true }));
+      return;
+    }
+    inputEl.textContent = val;
+    const ev = typeof InputEvent === "function"
+      ? new InputEvent("input", { bubbles: true, inputType: "insertText", data: val })
+      : new Event("input", { bubbles: true });
+    inputEl.dispatchEvent(ev);
+  }
+
   /** Vérifie si un bouton correspond au déclencheur d'envoi du chat. */
   private isSubmitButton(btn: HTMLElement | null): boolean {
     const el = btn as (HTMLElement & { disabled?: boolean }) | null;
-    if (!el || String(el.className || "").includes("gmc-")) {
-      return false;
-    }
-    if (this.isInsideHistoryTurn(el) || !this.isElementVisible(el)) {
-      return false;
-    }
-    if (el.disabled || el.getAttribute("aria-disabled") === "true") {
-      return false;
-    }
-    if (el.getAttribute("type") === "submit") {
-      return true;
-    }
+    if (!el || String(el.className || "").includes("gmc-")) return false;
+    if (this.isInsideHistoryTurn(el) || !this.isElementVisible(el)) return false;
+    if (el.disabled || el.getAttribute("aria-disabled") === "true") return false;
+    if (el.getAttribute("type") === "submit") return true;
     const meta = [
       el.getAttribute("aria-label") || "",
       el.getAttribute("title") || "",
@@ -114,9 +154,7 @@ export class ChatInjector {
     let box: HTMLElement | null = inputEl ? inputEl.parentElement : document.body;
     for (let depth = 0; depth < 8 && box; depth++) {
       for (const btn of this.queryDeepAll("button, [role='button']", box)) {
-        if (this.isSubmitButton(btn)) {
-          return btn;
-        }
+        if (this.isSubmitButton(btn)) return btn;
       }
       box = box.parentElement;
     }
@@ -125,18 +163,13 @@ export class ChatInjector {
 
   /** Donne le focus au champ sans provoquer de défilement parasite. */
   focusWithoutScroll(el: HTMLElement | null): void {
-    if (!el || typeof el.focus !== "function") {
-      return;
-    }
-    try {
-      el.focus({ preventScroll: true });
-    } catch {
-      el.focus();
-    }
+    if (!el || typeof el.focus !== "function") return;
+    try { el.focus({ preventScroll: true }); } catch { el.focus(); }
   }
 
   /** Écrit le texte dans un textarea ou un bloc contenteditable. */
   private appendToInput(inputEl: HTMLElement, text: string): void {
+    const prevTypingAt = this.promptQueue.lastUserTypingAt;
     if (inputEl.tagName === "TEXTAREA") {
       const area = inputEl as HTMLTextAreaElement;
       const prefix = area.value.trim() ? "\n\n" : "";
@@ -144,35 +177,50 @@ export class ChatInjector {
       area.value = area.value.slice(0, pos) + prefix + text + area.value.slice(pos);
       area.selectionStart = area.selectionEnd = area.value.length;
       area.dispatchEvent(new Event("input", { bubbles: true }));
+      this.promptQueue.lastUserTypingAt = prevTypingAt;
       return;
     }
     const prefix = (inputEl.textContent || "").trim() ? "\n\n" : "";
     const payload = prefix + text;
     const ok = document.execCommand && document.execCommand("insertText", false, payload);
-    if (!ok) {
-      inputEl.textContent = (inputEl.textContent || "") + payload;
-    }
+    if (!ok) inputEl.textContent = (inputEl.textContent || "") + payload;
     inputEl.dispatchEvent(
       new InputEvent("input", { bubbles: true, inputType: "insertText", data: payload })
     );
+    this.promptQueue.lastUserTypingAt = prevTypingAt;
   }
 
-  /** Insère un prompt dans le champ actif et le soumet si demandé. */
-  insertPrompt(promptText: string, autoSubmit = false): boolean {
+  /** Insère directement un prompt sans passer par la file d'attente. */
+  insertPromptImmediate(
+    promptText: string,
+    autoSubmit: QueuedPromptEntry["autoSubmit"] = false
+  ): boolean {
     const inputEl = this.findChatInputElement();
-    if (!inputEl || !promptText) {
-      return false;
-    }
+    if (!inputEl || !promptText) return false;
     this.focusWithoutScroll(inputEl);
     this.appendToInput(inputEl, promptText);
     if (autoSubmit) {
       setTimeout(() => {
         const submitBtn = this.findSubmitButton(inputEl);
-        if (submitBtn) {
-          submitBtn.click();
-        }
+        if (submitBtn) submitBtn.click();
       }, 250);
     }
     return true;
+  }
+
+  /** Insère un prompt ou le met en file si une saisie clavier est active. */
+  insertPrompt(
+    promptText: string,
+    autoSubmit: QueuedPromptEntry["autoSubmit"] = false
+  ): boolean {
+    const inputEl = this.findChatInputElement();
+    if (!inputEl || !promptText) return false;
+    const hasRecentTyping = this.promptQueue.lastUserTypingAt > 0
+      && Date.now() - this.promptQueue.lastUserTypingAt
+        < this.promptQueue.TYPING_COOLDOWN_MS;
+    if (autoSubmit && hasRecentTyping) {
+      return this.promptQueue.enqueue({ promptText, autoSubmit });
+    }
+    return this.insertPromptImmediate(promptText, autoSubmit);
   }
 }

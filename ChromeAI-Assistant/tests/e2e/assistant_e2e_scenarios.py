@@ -41,6 +41,11 @@ def _assert_grouping_and_quick_bar(page: Any) -> None:
     if rows.count() != 2:
         raise AssertionError(f"2 lignes regroupées attendues, obtenu : {rows.count()}")
 
+    budget_pill = page.locator(".gmc-budget-pill")
+    budget_pill.wait_for(state="visible", timeout=5000)
+    if "tok" not in (budget_pill.text_content() or ""):
+        raise AssertionError("La jauge de contexte doit afficher le compteur de tokens.")
+
     first_pre = page.locator("pre").first
     if first_pre.is_visible():
         raise AssertionError("Le bloc <pre> replié doit être masqué par styles.css.")
@@ -63,6 +68,33 @@ def _assert_grouping_and_quick_bar(page: Any) -> None:
     val = page.locator("#chat-input").input_value()
     if "FILE_PART" not in val:
         raise AssertionError("Contenu de la consigne 01 non inséré dans le champ.")
+def _assert_svg_hover_preview(page: Any) -> None:
+    """Injecte un bloc SVG et vérifie son bouton de téléchargement et son aperçu."""
+    print("[E2E][TRACE] 3b. Vérification aperçu SVG...", flush=True)
+    page.evaluate(
+        """() => {
+            const main = document.querySelector('main');
+            const turn = document.createElement('div');
+            turn.className = 'mZJni';
+            const pre = document.createElement('pre');
+            pre.textContent = [
+                '=== FILE: tools/demo_icon.svg ===',
+                '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/></svg>',
+                '=== END_FILE ===',
+            ].join('\\n');
+            turn.appendChild(pre);
+            main.appendChild(turn);
+        }"""
+    )
+    svg_row = page.locator(".gmc-assistant-row", has_text="demo_icon.svg")
+    svg_row.wait_for(state="visible", timeout=5000)
+    if svg_row.locator(".gmc-svg-download-btn").count() != 1:
+        raise AssertionError("Bouton de téléchargement .svg manquant sur la carte.")
+    svg_row.hover()
+    tooltip = page.locator(".gmc-svg-preview-tooltip")
+    tooltip.wait_for(state="visible", timeout=5000)
+
+
 def _assert_disabled_blocks_quick_bar_remount(page: Any) -> None:
     """Vérifie qu'une mutation DOM tardive ne réaffiche pas les boutons rapides."""
     page.evaluate(
@@ -72,10 +104,11 @@ def _assert_disabled_blocks_quick_bar_remount(page: Any) -> None:
     page.wait_for_timeout(200)
     quick_cnt = page.locator(".gmc-composer-quick-group").count()
     menu_cnt = page.locator(".gmc-consignes-menu").count()
-    if quick_cnt != 0 or menu_cnt != 0:
+    budget_cnt = page.locator(".gmc-budget-pill").count()
+    if quick_cnt != 0 or menu_cnt != 0 or budget_cnt != 0:
         raise AssertionError(
-            "Boutons rapides ou menu consignes réapparus alors que "
-            f"l'extension est désactivée (group={quick_cnt}, menu={menu_cnt})."
+            "Éléments rapides réapparus alors que l'extension est désactivée "
+            f"(group={quick_cnt}, menu={menu_cnt}, budget={budget_cnt})."
         )
 
 
@@ -101,15 +134,20 @@ def _assert_popup_toggle_sync(ctx: Any, page: Any, ext_id: str) -> None:
             timeout=5000,
         )
         print("[E2E][TRACE] 6. Vérification retrait carte et boutons...", flush=True)
-        page.locator(".gmc-assistant-card").wait_for(state="detached", timeout=5000)
+        page.locator(".gmc-assistant-card").first.wait_for(
+            state="detached", timeout=5000
+        )
         _assert_disabled_blocks_quick_bar_remount(page)
 
         print("[E2E][TRACE] 7. Clic réactivation popup...", flush=True)
         btn.click()
-        page.locator(".gmc-assistant-card").wait_for(state="visible", timeout=5000)
+        page.locator(".gmc-assistant-card").first.wait_for(
+            state="visible", timeout=5000
+        )
         page.locator(".gmc-composer-quick-group").wait_for(
             state="visible", timeout=5000
         )
+        page.locator(".gmc-budget-pill").wait_for(state="visible", timeout=5000)
     finally:
         print("[E2E][TRACE] 8. Fermeture popup.html...", flush=True)
         popup.close()
@@ -122,4 +160,5 @@ def run_assistant_e2e_assertions(ctx: Any, page: Any, ext_id: str) -> None:
         "?.addEventListener('submit', (e) => e.preventDefault())"
     )
     _assert_grouping_and_quick_bar(page)
+    _assert_svg_hover_preview(page)
     _assert_popup_toggle_sync(ctx, page, ext_id)

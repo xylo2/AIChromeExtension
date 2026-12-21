@@ -40,6 +40,7 @@ function isInternalMutation(records?: MutationRecord[]): boolean {
     return nodes.length > 0 && nodes.every(isOwn);
   });
 }
+
 (() => {
   if (!isSupportedHost()) {
     return;
@@ -53,8 +54,8 @@ function isInternalMutation(records?: MutationRecord[]): boolean {
   }
   win.__gmcAssistantInit = true;
 
-  const grouper = new AssistantBlockGrouper();
   const quickBar = new AssistantQuickBar();
+  const grouper = new AssistantBlockGrouper(quickBar.budget);
   let enabled = true;
   let debounceTimer: ReturnType<typeof setTimeout> | null = null;
 

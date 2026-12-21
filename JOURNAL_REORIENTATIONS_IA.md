@@ -1,5 +1,30 @@
 # Journal des réorientations et écarts de l'IA
 
+## 2026-12-21 12:31 (durée : 31 min)
+- IA : Google AI Mode | Web
+- Projet : tools
+- Échanges : 22 dont 14 fragments livrés ok et 6 ko ou non fonctionnels
+- Tokens : ~76 000
+- Tests : ok -> ok (113/113 tests exécutés, 0 erreur qualité ; E2E Chromium ok)
+- Accompli : Intégration de la jauge de contexte, de l'aperçu/téléchargement SVG et de la file d'attente anti-écrasement dans `ChromeAI-Assistant` (tâche 0.4), exclusion de `ChromeAI` des tests et mise à jour de `TODO.md` et `blocs_chrome.md`.
+- RAF session : aucun
+- Écarts :
+  - [bloc trop long] (x2) Dépassement du seuil de 180-200 lignes provoquant une coupure de fin de bloc.
+   - [dérive / oubli de contexte] (x6) Oubli d'une tâche critique dans `TODO.md` (création d'une nouvelle extension dédiée aux fonctions avancées non migrées), oubli d'un fichier copié avant test, 3 allers-retours pour stabiliser un test unitaire et 3 interruptions du filtre de sortie.
+
+## 2026-12-21 11:17 (durée : 27 min)
+- IA : Google AI Mode | Web
+- Projet : tools
+- Échanges : 13 dont 12 fragments livrés ok et 6 ko ou non fonctionnels
+- Tokens : ~48 000
+- Tests : nc -> ok (184/184 tests exécutés, 0 erreur qualité ; E2E Chromium ok)
+- Accompli : Documentation mise à jour sur l'abandon de `ChromeAI` et création de `blocs_chrome.md`. Fiabilisation complète du regroupement de blocs et restriction des permissions dans `ChromeAI-Assistant` (tâche 0.3 validée).
+- RAF session : aucun
+- Écarts :
+  - [bloc trop long] (x4) Blocs trop longs ou contenant des triples accents graves et caractères transformés en LaTeX par le moteur de rendu, provoquant une coupure et un débordement hors cadre (4 allers-retours pour stabiliser la compilation et le test navigateur).
+  - [dérive / oubli de contexte] (x3) Jargon technique au lieu de langage métier (x2) et demande d'action manuelle inutile avant les tests.
+
+
 ## 2026-12-21 09:40 (durée : 16 min)
 - IA : Google | Web
 - Projet : tools (ChromeAI-Assistant & ChromeAI)

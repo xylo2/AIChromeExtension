@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Utilisateur_A
 
+import type { TokenBadgeState } from "../budget/token_budget";
 import type { ComposerUiTarget } from "./composer_ui_helper";
 import { ComposerUiHelper } from "./composer_ui_helper";
 
@@ -9,12 +10,20 @@ export interface ComposerChatTarget {
   findChatInputElement(): HTMLElement | null;
 }
 
-/** Positionnement du groupe de boutons rapides dans le compositeur. */
+/** Contrat minimal du gestionnaire de budget pour la pastille tokens. */
+export interface ComposerBudgetTarget {
+  formatBadgeState(): TokenBadgeState;
+  recordManualAttachment?(attachId: string, byteSize?: number): void;
+}
+
+/** Positionnement des boutons rapides, de la pastille tokens et teinte du champ. */
 export class ComposerQuickButtonsManager implements ComposerUiTarget {
   readonly chat: ComposerChatTarget;
-  readonly tintedComposerEl: HTMLElement | null = null;
-  readonly tokenPillEl: HTMLElement = document.createElement("span");
+  readonly budget: ComposerBudgetTarget | null;
+  tintedComposerEl: HTMLElement | null = null;
+  manualFileListenerBound = false;
   readonly groupEl: HTMLDivElement;
+  readonly tokenPillEl: HTMLButtonElement;
 
   private readonly EXCUSES = [
     "Ça marchait pourtant sur ma branche avant le rebase quantique.",
@@ -25,16 +34,67 @@ export class ComposerQuickButtonsManager implements ComposerUiTarget {
     "Chez moi ça compile, le problème vient de la gravité locale.",
   ];
 
-  constructor(chatInjector: ComposerChatTarget) {
+  constructor(
+    chatInjector: ComposerChatTarget,
+    tokenBudget: ComposerBudgetTarget | null = null
+  ) {
     this.chat = chatInjector;
+    this.budget = tokenBudget;
     this.groupEl = document.createElement("div");
     this.groupEl.className = "gmc-composer-quick-group";
+    this.tokenPillEl = document.createElement("button");
+    this.tokenPillEl.type = "button";
+    this.tokenPillEl.className = "gmc-budget-pill";
+    this.tokenPillEl.textContent = "📊 0 / 1M tok";
   }
 
   /** Tire aléatoirement une excuse humoristique de développeur. */
   pickExcuse(): string {
     const idx = Math.floor(Math.random() * this.EXCUSES.length);
     return this.EXCUSES[idx] || this.EXCUSES[0]!;
+  }
+
+  /** Met à jour le texte, la couleur et l'infobulle de tokenPillEl. */
+  syncTokenPillDisplay(explicitLevel: string | null = null): string {
+    const fallback: TokenBadgeState = {
+      level: "pass",
+      label: "📊 0 / 1M tok",
+      title: "",
+    };
+    const info = this.budget ? this.budget.formatBadgeState() : fallback;
+    const lvl = explicitLevel || info.level || "pass";
+    this.tokenPillEl.textContent = info.label;
+    if (info.title) this.tokenPillEl.title = info.title;
+    this.tokenPillEl.classList?.remove(
+      "state-pass",
+      "state-warn",
+      "state-fail",
+      "state-running"
+    );
+    this.tokenPillEl.classList?.add("state-" + lvl);
+    return lvl;
+  }
+
+  /** Compte les fichiers joints manuellement dans le compositeur. */
+  trackManualAttachments(): void {
+    const noDoc = !this.budget
+      || typeof document === "undefined"
+      || this.manualFileListenerBound
+      || typeof document.addEventListener !== "function";
+    if (noDoc) return;
+    this.manualFileListenerBound = true;
+    document.addEventListener("change", (ev) => {
+      const inp = ev?.target as HTMLInputElement | null;
+      const isFile = inp?.tagName === "INPUT"
+        && inp.type === "file"
+        && Boolean(inp.files?.length);
+      if (!isFile || !inp.files) return;
+      for (const f of Array.from(inp.files)) {
+        const key = `input:${f?.name || "file"}:${f?.size || 0}`;
+        this.budget?.recordManualAttachment?.(key, Number(f?.size || 0));
+      }
+      this.syncTokenPillDisplay();
+    }, true);
   }
 
   /** Vérifie que le champ appartient au compositeur principal du chat. */
@@ -52,6 +112,7 @@ export class ComposerQuickButtonsManager implements ComposerUiTarget {
     const viewH = window.innerHeight || 0;
     return rect.height > 0 && (viewH === 0 || rect.top >= viewH * 0.45);
   }
+
   /** Localise le conteneur global du compositeur et son bouton + éventuel. */
   findFullComposerBox(
     inputEl: HTMLElement
@@ -78,7 +139,7 @@ export class ComposerQuickButtonsManager implements ComposerUiTarget {
     return fallbackBox;
   }
 
-  /** Monte le groupe de boutons rapides à droite du bouton + ou sous le champ. */
+  /** Monte le groupe rapide, teinte le champ et place la pastille de tokens. */
   mount(): void {
     document.querySelectorAll(".gmc-composer-quick-group").forEach((el) => {
       if (el !== this.groupEl) el.remove?.();
@@ -90,6 +151,17 @@ export class ComposerQuickButtonsManager implements ComposerUiTarget {
     const found = this.findFullComposerBox(inputEl);
     if (found) {
       this.groupEl.style.display = "inline-flex";
+      if (this.budget) {
+        this.trackManualAttachments();
+        const lvl = this.syncTokenPillDisplay();
+        ComposerUiHelper.applyComposerTint(this, found.box, lvl);
+        ComposerUiHelper.mountBudgetPillNearMic(
+          this,
+          found.box,
+          this.tokenPillEl,
+          found.plusBtn
+        );
+      }
       ComposerUiHelper.insertQuickGroupNearPlus(
         this.groupEl,
         found.box,
