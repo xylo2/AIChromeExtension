@@ -1,10 +1,38 @@
 # Journal des réorientations et écarts de l'IA
 
+## 2026-12-21 23:05 (durée : 31 min)
+- IA : Google AI Mode | Web
+- Projet : tools (ChromeAI-Assistant)
+- Échanges : 15 dont 29 fragments livrés ok et 6 ko ou non fonctionnels
+- Tokens : ~185 000 (estimation IA, contre 129.7 k tok estimés dans l'extension ChromeAI-Assistant)
+- Tests : ko -> ok (117/117 tests exécutés : Python watch_clipboard ok, TypeScript & build ChromeAI-Assistant ok, Node.js 8/8 ok, E2E Chromium ok ; 0 erreur qualité)
+- Accompli : Validation des marqueurs `=== END_FILE ===` hors des cadres de code sans fausse alerte rouge ni débordement artificiel, persistance verte recliquable du bouton `✅ Copié` (`📋 Recopié !` à partir du 2e clic), et mise à jour de `TODO.md` après audit architectural.
+- RAF session : aucun
+- Écarts :
+  - [bloc trop long] (x1) Dépassement du plafond de 65 lignes sur le dernier fragment lors de la première réécriture de `block_grouper.ts`.
+  - [défaut produit] (x2) Faux positif de débordement déclenché par la présence de `=== END_FILE ===` juste après un bloc et affichage initial de `Recopié` dès le premier clic avant correction.
+  - [dérive / oubli de contexte] (x2) Demande d'export sur un mauvais dossier cible et supposition initiale sur le rôle de la copie automatique dans `ChromeAI-Assistant`.
+
+
+## 2026-12-21 22:57 (durée : 34 min)
+- IA : Google AI Mode | Web
+- Projet : AnonVault / ContactsNormalizer
+- Échanges : 13 dont 22 fragments livrés ok et 4 ko ou non fonctionnels
+- Tokens : ~125 000 (estimation IA, contre 423.1 k tok estimés dans l'extension ChromeAI-Assistant)
+- Tests : ko -> ok (AnonVault : 208/208 ok ; ContactsNormalizer : 16/16 ok)
+- Accompli : Validation et commits du Sous-lot A (délégations contacts vers ContactsNormalizer), correction de 2 échecs CI Linux et des 16 warnings fork(), et correctifs associés dans ContactsNormalizer.
+- RAF session : aucun
+- Écarts :
+  - [bloc trop long] (x3) Livraison initiale de fichiers complets dépassant 65 lignes ayant provoqué des coupures ou un rejet d'assemblage par watch_clipboard.
+  - [défaut produit] (x2) Signature de méthode statique sans décorateur provoquant une erreur de paramètres et régression initiale sur la casse des particules de noms (2 allers-retours).
+  - [contrôle à revoir] (x1) Propositions de commandes de tests incluant l'audit de style global au lieu de cibler uniquement les tests unitaires, générant 293 faux positifs préexistants.
+
+
 ## 2026-12-21 16:05 (durée : 29 min)
 - IA : Google AI Mode | Web
 - Projet : tools (ChromeAI-Assistant)
 - Échanges : 20 dont 27 fragments livrés ok et 9 ko ou non fonctionnels
-- Tokens : ~310 000
+- Tokens : ~310 000 (estimation IA, contre 132.9 k tok estimés dans l'extension ChromeAI-Assistant)
 - Tests : nc -> ok (116/116 tests exécutés : Python watch_clipboard ok, TypeScript & build ChromeAI-Assistant ok, Node.js 7/7 ok, E2E Chromium ok ; 0 erreur qualité)
 - Accompli : Intégration du diagramme SVG d'architecture dans README.md, documentation des préfixes réservés, correction de la jauge de tokens, filtrage du pied de réponse Google, réinjection à chaud sans F5 et mise à jour de TODO.md.
 - RAF session : aucun

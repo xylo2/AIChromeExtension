@@ -87,6 +87,7 @@ function buildAssistantSandbox(opts = {}) {
   };
   return { ...dom, triggerMutation, setEnabled, timers, runScript };
 }
+
 test("ChromeAI-Assistant : streaming progressif, blocs fusionnés et bascule OFF à chaud", () => {
   const copied = [];
   const env = buildAssistantSandbox({ copied });
@@ -126,7 +127,6 @@ test("ChromeAI-Assistant : streaming progressif, blocs fusionnés et bascule OFF
   env.setEnabled(true);
   assert.equal(env.body.querySelectorAll(".gmc-assistant-card").length, 1);
 });
-
 test("ChromeAI-Assistant : bloc coupé sans END_FILE, en-tête décalé et bouton Corriger", () => {
   let submitted = 0;
   const env = buildAssistantSandbox();
@@ -178,4 +178,38 @@ test("ChromeAI-Assistant : réinjection à chaud remplace l'instance sans doublo
   env.runScript();
   assert.equal(env.body.querySelectorAll(".gmc-assistant-card").length, 1);
   assert.equal(env.body.querySelectorAll(".gmc-composer-quick-group").length, 1);
+});
+test("ChromeAI-Assistant : END_FILE hors des blocs et bouton Copié persistant recliquable", async () => {
+  const copied = [];
+  const env = buildAssistantSandbox({ copied });
+  const turn = env.createElement("DIV");
+  turn.setAttribute("data-scope-id", "turn");
+  const pre1 = env.createElement("PRE", "=== FILE_PART: mod.py | 3/4 ===\ndef f():\n    return 1");
+  const pre2 = env.createElement("PRE", "=== FILE_PART: mod.py | 4/4 ===\ndef g():\n    return 2");
+  const end1 = env.createElement("P", "=== END_FILE ===");
+  const end2 = env.createElement("P", "=== END_FILE ===");
+  turn.append(pre1, pre2, end1, end2);
+  env.body.appendChild(turn);
+  env.triggerMutation();
+  env.timers.splice(0).forEach((fn) => fn());
+
+  const card = env.body.querySelector(".gmc-assistant-card");
+  assert.ok(!card.classList.contains("gmc-spilled"), "Aucune fausse alerte rouge");
+  assert.equal(card.querySelectorAll(".gmc-assistant-fix-btn").length, 0);
+  assert.ok(end1.classList.contains("gmc-assistant-hidden"));
+  assert.ok(end2.classList.contains("gmc-assistant-hidden"));
+
+  const copyBtn = card.querySelectorAll("button").find((b) => b.textContent.includes("Copier"));
+  copyBtn.click();
+  await new Promise((r) => setImmediate(r));
+  assert.equal(copied.length, 1);
+  assert.ok(copyBtn.classList.contains("gmc-copied-btn"));
+  assert.equal(copyBtn.textContent, "✅ Copié");
+
+  copyBtn.click();
+  await new Promise((r) => setImmediate(r));
+  assert.equal(copied.length, 2, "Le bouton reste recliquable après le premier clic");
+  assert.equal(copyBtn.textContent, "📋 Recopié !");
+  env.timers.splice(0).forEach((fn) => fn());
+  assert.equal(copyBtn.textContent, "✅ Copié");
 });

@@ -13,6 +13,12 @@
   padding: 2px 9px; border-radius: 6px; border: 1px solid #64748b; white-space: nowrap;
   background: #0f172a; color: #f8fafc; font-size: 11px; font-weight: 600; cursor: pointer;
 }
+.gmc-assistant-btn.gmc-copied-btn {
+  background: rgba(20, 83, 45, 0.9); border-color: #22c55e; color: #86efac;
+}
+.gmc-assistant-btn.gmc-copied-btn:hover {
+  background: rgba(22, 101, 52, 0.95);
+}
 .gmc-assistant-fix-btn {
   background: #991b1b; border-color: #ef4444; color: #fef2f2;
 }

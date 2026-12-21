@@ -32,6 +32,7 @@ export class AssistantBlockGrouper {
   private nextTurnSeq = 1;
   private preEntries = new Map<HTMLPreElement, Array<BlockEntry>>();
   private hiddenBySpill = new WeakSet<HTMLPreElement>();
+  private copiedHeaders = new Set<string>();
 
   constructor(
     budget: TokenBudgetManager | null = null,
@@ -74,16 +75,25 @@ export class AssistantBlockGrouper {
     return false;
   }
 
-  /** Indique si le bloc a atteint === END_FILE === ou est une suppression. */
-  private isCompleteBlock(raw: string, afterText: string): boolean {
+  /** Indique si le bloc est fermé par END_FILE (dans le bloc, après ou au niveau du tour). */
+  private isCompleteBlock(pre: HTMLPreElement, raw: string, afterText: string): boolean {
     const hdr = this.parseHeaderInfo(raw)?.header || "";
     const first = this.spill.findFirstNonEmptyLine(raw);
     if (this.spill.DELETE_FILE_REGEX.test(first) || hdr.startsWith("DELETE_FILE")) {
       return true;
     }
-    const lastLine = raw.split("\n").at(-1)?.trim() || "";
-    return this.spill.END_FILE_REGEX.test(lastLine)
-      || /===\s*END_FILE\s*===/.test([raw, afterText].join("\n"));
+    const localBlob = [raw, afterText].join("\n");
+    if (/===\s*END_(?:FILE|PART)\s*===/.test(localBlob)) {
+      return true;
+    }
+    const turn = this.findTurn(pre);
+    const turnTxt = String(turn.textContent || "");
+    const endMatches = turnTxt.match(/===\s*END_(?:FILE|PART)\s*===/g) || new Array();
+    if (endMatches.length === 0) {
+      return false;
+    }
+    const openMatches = turnTxt.match(/===\s*(?:FILE(?:_PART)?|DELETE_FILE):/g) || new Array();
+    return endMatches.length >= Math.max(1, openMatches.length);
   }
 
   /** Localise le conteneur racine le plus haut du tour parent. */
@@ -182,17 +192,30 @@ export class AssistantBlockGrouper {
     });
     return btn;
   }
-  /** Crée le bouton de copie avec confirmation visuelle temporaire. */
-  private createCopyButton(code: string): HTMLButtonElement {
+  /** Crée le bouton de copie restant vert après usage et recliquable. */
+  private createCopyButton(copyKey: string, code: string): HTMLButtonElement {
     const btn = document.createElement("button");
     btn.type = "button";
     btn.className = "gmc-assistant-btn";
-    btn.textContent = "📋 Copier";
+    btn.title = "Copier ce bloc dans le presse-papiers";
+    if (this.copiedHeaders.has(copyKey)) {
+      btn.textContent = "✅ Copié";
+      btn.classList.add("gmc-copied-btn");
+    } else {
+      btn.textContent = "📋 Copier";
+    }
     btn.addEventListener("click", async (e) => {
       e?.stopPropagation?.();
+      const wasAlreadyCopied = this.copiedHeaders.has(copyKey);
       await navigator.clipboard?.writeText?.(code);
-      btn.textContent = "✅ Copié";
-      setTimeout(() => { btn.textContent = "📋 Copier"; }, 1200);
+      this.copiedHeaders.add(copyKey);
+      btn.classList.add("gmc-copied-btn");
+      if (wasAlreadyCopied) {
+        btn.textContent = "📋 Recopié !";
+        setTimeout(() => { btn.textContent = "✅ Copié"; }, 700);
+      } else {
+        btn.textContent = "✅ Copié";
+      }
     });
     return btn;
   }
@@ -214,7 +237,10 @@ export class AssistantBlockGrouper {
   }
 
   /** Construit une ligne de carte avec alerte, bouton Corriger et SVG. */
-  private buildRow(entry: Omit<BlockEntry, "toggleBtn">): HTMLDivElement {
+  private buildRow(
+    entry: Omit<BlockEntry, "toggleBtn">,
+    copyKey: string
+  ): HTMLDivElement {
     const row = document.createElement("div");
     row.className = "gmc-assistant-row";
     if (entry.hasIssue) row.classList.add("gmc-row-spilled");
@@ -245,7 +271,7 @@ export class AssistantBlockGrouper {
     if (hasSvg) {
       this.svg.attachSvgControls(row, fullEntry.pre, actions, fullEntry.code, fullEntry.header);
     }
-    actions.appendChild(this.createCopyButton(fullEntry.code));
+    actions.appendChild(this.createCopyButton(copyKey, fullEntry.code));
     row.append(lbl, actions);
     return row;
   }
@@ -258,7 +284,10 @@ export class AssistantBlockGrouper {
   }
 
   /** Rattache ou remplace la ligne d'un bloc dans la carte unique du tour. */
-  private attachEntryToTurn(entry: Omit<BlockEntry, "toggleBtn">): HTMLDivElement {
+  private attachEntryToTurn(
+    entry: Omit<BlockEntry, "toggleBtn">,
+    copyKey: string
+  ): HTMLDivElement {
     const turn = this.findTurn(entry.pre);
     let card = this.turnCards.get(turn);
     if (!card || !card.isConnected) {
@@ -268,13 +297,13 @@ export class AssistantBlockGrouper {
       const anchor = entry.wrapper && turn.contains(entry.wrapper) ? entry.wrapper : entry.pre;
       anchor.parentNode?.insertBefore(card, anchor);
     }
-    const row = this.buildRow(entry);
+    const row = this.buildRow(entry, copyKey);
     card.appendChild(row);
     this.refreshCardStatus(card);
     return row;
   }
 
-  /** Masque les nœuds débordés et toutes les balises END_FILE feuilles résiduelles. */
+  /** Masque les nœuds débordés et toutes les balises END_FILE résiduelles du tour. */
   private hideSpilledNodes(pre: HTMLPreElement, nodes: Array<Element>): void {
     nodes.forEach((n) => {
       if (!n.querySelector(".gmc-assistant-card, pre")) n.classList.add("gmc-assistant-hidden");
@@ -282,8 +311,9 @@ export class AssistantBlockGrouper {
     });
     const turn = this.findTurn(pre);
     for (const el of Array.from(turn.querySelectorAll("p, span, div"))) {
-      if (el.children.length > 0 || el.closest(".gmc-assistant-card, pre")) continue;
-      if (this.spill.END_TAG_REGEX.test(String(el.textContent || "").trim())) {
+      if (el.closest(".gmc-assistant-card, pre")) continue;
+      const lines = String(el.textContent || "").split("\n").map((l) => l.trim()).filter(Boolean);
+      if (lines.length > 0 && lines.every((l) => this.spill.END_TAG_REGEX.test(l))) {
         el.classList.add("gmc-assistant-hidden");
       }
     }
@@ -298,6 +328,13 @@ export class AssistantBlockGrouper {
     return raw;
   }
 
+  /** Indique si la collecte comporte de vraies lignes de code débordées (hors END_FILE). */
+  private hasRealCodeSpill(nodes: Array<Element>): boolean {
+    return nodes.some((n) => {
+      const lines = String(n.textContent || "").split("\n").map((l) => l.trim()).filter(Boolean);
+      return lines.some((l) => !this.spill.END_TAG_REGEX.test(l));
+    });
+  }
   /** Parcourt le DOM, replie immédiatement et actualise les blocs en direct. */
   scan(forceSettle = false): void {
     void forceSettle;
@@ -307,7 +344,9 @@ export class AssistantBlockGrouper {
       const hdrInfo = this.parseHeaderInfo(raw);
       if (!hdrInfo) continue;
       const sp = this.spill.collect(pre);
-      const sig = `${raw}\x00${sp.beforeText}\x00${sp.afterText}`;
+      const turnTxt = String(this.findTurn(pre).textContent || "");
+      const turnEnds = (turnTxt.match(/===\s*END_(?:FILE|PART)\s*===/g) || new Array()).length;
+      const sig = `${raw}\x00${sp.beforeText}\x00${sp.afterText}\x00${turnEnds}`;
       if (this.preSignatures.get(pre) === sig) continue;
       this.preSignatures.set(pre, sig);
 
@@ -317,7 +356,7 @@ export class AssistantBlockGrouper {
       this.preEntries.set(pre, new Array());
 
       const turnId = this.getTurnNumericId(this.findTurn(pre));
-      const complete = this.isCompleteBlock(raw, sp.afterText);
+      const complete = this.isCompleteBlock(pre, raw, sp.afterText);
       const wrapper = this.resolveSafeWrapper(pre);
       const { cleanCode, trailing } = this.splitTrailingProse(raw);
       const safeAfter = trailing ? "" : sp.afterText;
@@ -327,7 +366,7 @@ export class AssistantBlockGrouper {
       this.renderTrailingProse(pre, wrapper, trailing);
 
       const segments = this.spill.splitMergedBlocks(cleanCode);
-      const hasSpill = sp.nodes.length > 0;
+      const hasSpill = this.hasRealCodeSpill(sp.nodes);
       const createdRows: Array<HTMLDivElement> = new Array();
       segments.forEach((seg, idx) => {
         const prefix = idx === 0 ? sp.beforeText : "";
@@ -343,11 +382,15 @@ export class AssistantBlockGrouper {
               : "";
         const lineCount = code.split("\n").length;
         const isOversized = !issueReason && lineCount > this.MAX_SAFE_LINES;
-        this.budget?.recordPurgedBlock(`turn_${turnId}:${seg.headerName}`, code.length);
-        const row = this.attachEntryToTurn({
-          pre, wrapper, header: seg.headerName, code, collapsed: !wasExpanded,
-          hasIssue: Boolean(issueReason), issueReason, isOversized,
-        });
+        const copyKey = `turn_${turnId}:${seg.headerName}`;
+        this.budget?.recordPurgedBlock(copyKey, code.length);
+        const row = this.attachEntryToTurn(
+          {
+            pre, wrapper, header: seg.headerName, code, collapsed: !wasExpanded,
+            hasIssue: Boolean(issueReason), issueReason, isOversized,
+          },
+          copyKey
+        );
         createdRows.push(row);
       });
       this.preRows.set(pre, createdRows);
@@ -369,5 +412,6 @@ export class AssistantBlockGrouper {
     this.nextTurnSeq = 1;
     this.preEntries = new Map();
     this.hiddenBySpill = new WeakSet();
+    this.copiedHeaders.clear();
   }
 }
