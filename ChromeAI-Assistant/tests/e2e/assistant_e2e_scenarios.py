@@ -54,7 +54,6 @@ def _assert_grouping_and_quick_bar(page: Any) -> None:
     rows.first.locator("button").first.click()
     if not first_pre.is_visible():
         raise AssertionError("Le bloc <pre> doit s'afficher après clic sur Afficher.")
-
     print("[E2E][TRACE] 3. Ouverture menu Consignes...", flush=True)
     cons_btn = page.locator(".gmc-composer-consignes")
     cons_btn.wait_for(state="visible", timeout=5000)
@@ -68,6 +67,8 @@ def _assert_grouping_and_quick_bar(page: Any) -> None:
     val = page.locator("#chat-input").input_value()
     if "FILE_PART" not in val:
         raise AssertionError("Contenu de la consigne 01 non inséré dans le champ.")
+
+
 def _assert_svg_hover_preview(page: Any) -> None:
     """Injecte un bloc SVG et vérifie son bouton de téléchargement et son aperçu."""
     print("[E2E][TRACE] 3b. Vérification aperçu SVG...", flush=True)
@@ -95,6 +96,34 @@ def _assert_svg_hover_preview(page: Any) -> None:
     tooltip.wait_for(state="visible", timeout=5000)
 
 
+def _assert_broken_block_alert_and_fix(page: Any) -> None:
+    """Vérifie l'alerte rouge et le bouton Corriger sur un bloc coupé ou décalé."""
+    print("[E2E][TRACE] 3c. Vérification bloc coupé et bouton Corriger...", flush=True)
+    page.evaluate(
+        """() => {
+            const inp = document.querySelector('#chat-input');
+            if (inp) inp.value = '';
+            const main = document.querySelector('main');
+            const turn = document.createElement('div');
+            turn.className = 'mZJni';
+            const pre = document.createElement('pre');
+            pre.textContent = [
+                'markdown',
+                '=== FILE: docs/BROKEN_DOC.md ===',
+                '# Titre tronqué sans marqueur de fin',
+            ].join('\\n');
+            turn.appendChild(pre);
+            main.appendChild(turn);
+        }"""
+    )
+    broken_row = page.locator(".gmc-assistant-row.gmc-row-spilled", has_text="BROKEN_DOC.md")
+    broken_row.wait_for(state="visible", timeout=7000)
+    fix_btn = broken_row.locator(".gmc-assistant-fix-btn")
+    fix_btn.wait_for(state="visible", timeout=5000)
+    fix_btn.click()
+    val = page.locator("#chat-input").input_value()
+    if "BROKEN_DOC.md" not in val or "FILE_PART" not in val:
+        raise AssertionError("Le bouton Corriger doit pré-remplir la demande de correction.")
 def _assert_disabled_blocks_quick_bar_remount(page: Any) -> None:
     """Vérifie qu'une mutation DOM tardive ne réaffiche pas les boutons rapides."""
     page.evaluate(
@@ -161,4 +190,5 @@ def run_assistant_e2e_assertions(ctx: Any, page: Any, ext_id: str) -> None:
     )
     _assert_grouping_and_quick_bar(page)
     _assert_svg_hover_preview(page)
+    _assert_broken_block_alert_and_fix(page)
     _assert_popup_toggle_sync(ctx, page, ext_id)

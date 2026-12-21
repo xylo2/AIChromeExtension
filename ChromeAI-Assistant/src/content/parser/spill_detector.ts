@@ -44,7 +44,7 @@ export class SpillDetector {
       "télécharger", "download", "purger", "purge", "envoyer", "send",
       "apercu", "aperçu", "preview", "afficher", "masquer",
       "code", "extrait", "snippet", "exécuter", "run",
-      "copier & purger", "copier et purger", "copier le reste"
+      "copier & purger", "copier et purger", "copier le reste",
     ]);
     this.LANG_TAGS = new Set([
       "python", "py", "javascript", "js", "typescript", "ts", "tsx", "jsx",
@@ -52,13 +52,39 @@ export class SpillDetector {
       "powershell", "ps1", "cmd", "bat", "sql", "yaml", "yml", "toml",
       "ini", "xml", "markdown", "md", "text", "plaintext", "txt",
       "diff", "git", "c", "cpp", "csharp", "cs", "java", "go", "rust", "rs",
-      "ruby", "rb", "php", "swift", "kotlin", "r", "lua", "perl", "dockerfile"
+      "ruby", "rb", "php", "swift", "kotlin", "r", "lua", "perl", "dockerfile",
     ]);
   }
-
   /** Retourne la première ligne non vide du bloc. */
   findFirstNonEmptyLine(rawText: string | null | undefined): string {
     return this.heuristics.findFirstNonEmptyLine(rawText);
+  }
+
+  /** Extrait l'en-tête FILE même précédé d'une étiquette de langage parasite. */
+  extractLeadingFileHeader(rawText: string | null | undefined): {
+    headerName: string;
+    hasLeadingNoise: boolean;
+  } | null {
+    const lines = this.heuristics.normalizeText(rawText).split("\n");
+    let sawNoise = false;
+    let checked = 0;
+    for (const rawLine of lines) {
+      const trimmed = rawLine.trim();
+      if (!trimmed) continue;
+      checked += 1;
+      const m = trimmed.match(this.FILE_TAG_REGEX);
+      const header = m?.at(1);
+      if (header) {
+        return { headerName: header.trim(), hasLeadingNoise: sawNoise };
+      }
+      const noFence = trimmed.replace(new RegExp(String.fromCharCode(96), "g"), "").trim();
+      if (checked <= 2 && this.isUiOrLangNoise(noFence)) {
+        sawNoise = true;
+        continue;
+      }
+      break;
+    }
+    return null;
   }
 
   /** Indique si la ligne est une balise FILE, DELETE_FILE ou END_FILE. */
@@ -79,19 +105,25 @@ export class SpillDetector {
       : el.querySelector?.("code") || el;
     return this.heuristics.normalizeText(codeNode.textContent || "");
   }
-
   /** Remonte le DOM pour localiser la carte conteneur d'un bloc <pre>. */
   findCodeBlockWrapper(el: Element | null): Element | null {
     if (!el) return null;
-    const direct = el.closest?.(".aiModeUiCodeBlock__Container, .BpxUDf, .md-code-block, .ds-markdown-code-block");
+    const directSel = [
+      ".aiModeUiCodeBlock__Container",
+      ".BpxUDf",
+      ".md-code-block",
+      ".ds-markdown-code-block",
+    ].join(", ");
+    const direct = el.closest?.(directSel);
     if (direct) return direct;
     let curr: Element | null = el;
     let wrapper: Element | null = null;
+    const turnSel = ".mZJni, model-response, .ds-markdown, [data-scope-id='turn']";
     for (let depth = 0; depth < 8 && curr?.parentElement; depth += 1) {
       const parent = curr.parentElement;
       const tag = String(parent.tagName || "").toUpperCase();
       if (["BODY", "HTML", "MAIN", "ARTICLE"].includes(tag)) break;
-      if (parent.matches?.(".mZJni, model-response, .ds-markdown, [data-scope-id='turn']")) break;
+      if (parent.matches?.(turnSel)) break;
       if (parent.querySelectorAll?.("pre").length > 1) break;
       wrapper = parent;
       curr = parent;
@@ -108,7 +140,11 @@ export class SpillDetector {
     let curLines: Array<string> = new Array();
     const flush = () => {
       if (!curHeader) return;
-      segments.push({ headerName: curHeader, isDeleteBlock: curDelete, code: curLines.join("\n") });
+      segments.push({
+        headerName: curHeader,
+        isDeleteBlock: curDelete,
+        code: curLines.join("\n"),
+      });
       curHeader = "";
       curDelete = false;
       curLines = new Array();
@@ -152,7 +188,10 @@ export class SpillDetector {
     if (tag === "UL" || tag === "OL") {
       const items = Array.from(node.children ?? new Array()).filter((c) => c.tagName === "LI");
       if (items.length > 0) {
-        return items.map((li, i) => (tag === "OL" ? String(i + 1) + "." : "-") + " " + inlineText(li).trim()).join("\n");
+        return items.map((li, i) => {
+          const pfx = tag === "OL" ? String(i + 1) + "." : "-";
+          return pfx + " " + inlineText(li).trim();
+        }).join("\n");
       }
     }
     return this.heuristics.normalizeText(inlineText(node)).trim();
@@ -175,6 +214,7 @@ export class SpillDetector {
   /** Remonte vers le frère non vide adjacent dans la direction donnée. */
   findEdgeSibling(startEl: Element | null, dir: "prev" | "next"): Element | null {
     let cur = startEl;
+    const turnSel = ".mZJni, model-response, .ds-markdown";
     while (cur) {
       const sib = dir === "prev" ? cur.previousSibling : cur.nextSibling;
       if (sib) {
@@ -187,7 +227,7 @@ export class SpillDetector {
         return el;
       }
       const parent = cur.parentElement;
-      if (!parent || parent.tagName === "BODY" || parent.matches?.(".mZJni, model-response, .ds-markdown")) break;
+      if (!parent || parent.tagName === "BODY" || parent.matches?.(turnSel)) break;
       cur = parent;
     }
     return null;
@@ -201,7 +241,7 @@ export class SpillDetector {
     const beforeLines: Array<string> = new Array();
     const afterLines: Array<string> = new Array();
     const rawPre = this.extractRawCode(preEl);
-    if (!this.FILE_TAG_REGEX.test(this.findFirstNonEmptyLine(rawPre))) {
+    if (!this.extractLeadingFileHeader(rawPre)) {
       let prev = this.findEdgeSibling(preEl, "prev");
       while (prev && !prev.querySelector?.("pre") && prev.tagName !== "PRE") {
         const txt = this.serializeSpilledNode(prev);
@@ -220,8 +260,10 @@ export class SpillDetector {
       const pending: Array<{ txt: string; el: Element; isEnd: boolean; isCode: boolean }> = new Array();
       let foundEnd = false;
       while (next) {
-        const hasPre = next.tagName === "PRE" || Boolean(next.querySelector?.("pre"));
-        if (hasPre && !isMarkdown) break;
+        const innerPre = next.tagName === "PRE" ? next : next.querySelector?.("pre");
+        if (innerPre) {
+          if (!isMarkdown || this.extractLeadingFileHeader(this.extractRawCode(innerPre))) break;
+        }
         const rawTxt = this.serializeSpilledNode(next);
         if (!rawTxt || this.FILE_TAG_REGEX.test(rawTxt)) break;
         const { hasEnd, beforeEnd } = this.heuristics.splitTrailingEndMarker(rawTxt);

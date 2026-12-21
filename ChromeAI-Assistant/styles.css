@@ -3,12 +3,20 @@
   background: #1e293b; color: #f1f5f9; border: 1px solid #475569; border-radius: 8px;
   font-family: 'Google Sans', Roboto, Arial, sans-serif; font-size: 12px;
 }
+.gmc-assistant-card.gmc-spilled { background: #450a0a; border-color: #ef4444; }
+.gmc-assistant-card.gmc-oversized { background: #451a03; border-color: #f59e0b; }
 .gmc-assistant-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.gmc-assistant-row.gmc-row-spilled { color: #fecaca; font-weight: 600; }
+.gmc-assistant-row.gmc-row-oversized { color: #fde68a; font-weight: 600; }
 .gmc-assistant-btn, .gmc-composer-btn {
   display: inline-flex; align-items: center; justify-content: center;
   padding: 2px 9px; border-radius: 6px; border: 1px solid #64748b; white-space: nowrap;
   background: #0f172a; color: #f8fafc; font-size: 11px; font-weight: 600; cursor: pointer;
 }
+.gmc-assistant-fix-btn {
+  background: #991b1b; border-color: #ef4444; color: #fef2f2;
+}
+.gmc-assistant-fix-btn:hover { background: #b91c1c; }
 .gmc-composer-quick-group {
   display: inline-flex; flex-direction: row; flex-wrap: nowrap; align-items: center;
   gap: 4px; margin-left: 6px; width: auto; flex-shrink: 0; position: relative; z-index: 10;

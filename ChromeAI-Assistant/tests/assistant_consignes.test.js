@@ -45,13 +45,13 @@ test("ChromeAI-Assistant : consignes dynamiques, insertion prompt, fermeture men
       runtime: { getURL: (p) => `chrome-extension://ext-id/${p}` },
       storage: {
         local: { get: (_k, cb) => cb({ gmcAssistantEnabled: true }) },
-        onChanged: { addListener(fn) { storageChangeCb = fn; } }
-      }
+        onChanged: { addListener(fn) { storageChangeCb = fn; } },
+      },
     },
     setTimeout(fn) { fn(); return 1; },
     clearTimeout() {},
     setInterval: () => 1,
-    clearInterval() {}
+    clearInterval() {},
   };
   vm.createContext(sandbox);
 
@@ -60,7 +60,7 @@ test("ChromeAI-Assistant : consignes dynamiques, insertion prompt, fermeture men
   const consBtn = body.querySelector(".gmc-composer-consignes");
   consBtn.click();
   await new Promise((r) => setImmediate(r));
-  assert.equal(body.querySelectorAll(".gmc-consignes-item").length, 5);
+  assert.equal(body.querySelectorAll(".gmc-consignes-item").length, 6);
 
   docClicks.forEach((fn) => fn({ target: body }));
   assert.equal(body.querySelector(".gmc-consignes-menu"), null, "Clic extérieur referme le menu");

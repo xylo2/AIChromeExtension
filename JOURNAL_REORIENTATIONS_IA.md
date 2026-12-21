@@ -1,5 +1,65 @@
 # Journal des réorientations et écarts de l'IA
 
+## 2026-12-21 15:13 (durée : 26 min)
+- IA : Google AI Mode | Web
+- Projet : tools (ChromeAI-Assistant)
+- Échanges : 15 dont 22 fragments livrés ok et 6 ko ou non fonctionnels
+- Tokens : ~180 000
+- Tests : nc -> ok (114/114 tests exécutés : Python watch_clipboard ok, TypeScript & build ChromeAI-Assistant ok, Node.js 5/5 ok, E2E Chromium ok ; 0 erreur qualité)
+- Accompli : Fiabilisation de ChromeAI-Assistant (repliage immédiat et mise à jour en direct des blocs, détection des en-têtes décalés et blocs coupés avec alertes rouge/orange et bouton Corriger en 1 clic, arrêt net à la désactivation et suppression de la boucle SVG) et mise à jour de la documentation.
+- RAF session : aucun
+- Écarts :
+  - [dérive / oubli de contexte] (x2) Explication initiale trop technique et supposition sur l'origine d'un comportement de l'exportateur avant vérification.
+  - [défaut produit] (x3) Minuteur d'attente bloquant le repliage des blocs coupés, boucle d'observation sur les blocs SVG autonomes et désynchronisation initiale des tests unitaires et navigateur (4 allers-retours).
+
+
+## 2026-12-21 15:12 (durée : ~65 min)
+- IA : Google AI Mode | Web
+- Projet : ContactsNormalizer
+- Échanges : 22 dont 24 fragments livrés ok et 9 ko ou non fonctionnels
+- Tokens : ~165k
+- Tests : ko -> ok (16 tests exécutés, 0 erreur qualité)
+- Accompli : Finalisation des lots 3 et 4 (modularisation sous 250 lignes, unification de la lecture CSV/vCard, marquage explicite des splits, découplage des tests et mise à jour des documentations).
+- RAF session : lot 5 suite à l'analyse de qualité avec du recul par l'ia
+- Écarts :
+  - [plantage IA] (x4) Interruptions silencieuses de génération nécessitant des relances utilisateur.
+  - [bloc trop long] (x2) Coupure ou troncature de blocs dépassant la limite de rendu en interface Web.
+  - [défaut produit] (x5) Placement de balise hors bloc, triple backticks internes dans un Markdown, oubli de saut de ligne, troncature d'URLs profondes et réécriture avec encodage BOM/mojibake.
+  - [code tassé] (x1) Condensation de syntaxe sur une ligne pour respecter le plafond de taille au lieu d'extraire un module dédié.
+  - [décision non validée] (x2) Proposition d'ajouter des fichiers de log dans `.gitignore` et des alias rétrocompatibles inutiles.
+  - [dérive / oubli de contexte] (x1) Instanciation d'une configuration avant l'écriture de son fichier d'exclusion dans un test.
+
+
+## 2026-12-21 14:12 (durée : 31 min)
+- IA : Google AI Mode | Web
+- Projet : ContactsNormalizer
+- Échanges : 22 dont 39 fragments livrés ok et 6 ko ou non fonctionnels
+- Tokens : ~145 000 tok  (estimation IA, contre 439.1 k tok estimés dans l'extension ChromeAI-Assistant)
+- Tests : ko (1/13) -> ko (2/14)
+- Accompli : Réalisation du bilan architectural, découpage des fichiers historiques, unification des particules nobiliaires et pliage des lignes > 88 caractères.
+- RAF session : Corriger les 2 derniers tests KO et réduire les 3 dépassements de taille introduits sur l'export riche (`clean_records_builder.py`, `clean_exporter.py`, `vcard_reader.py`).
+- Écarts :
+  - [dérive / oubli de contexte] (x3) Réécriture à l'aveugle sans avoir relu les contrats exacts des tests (5 allers-retours sur `test_clean_exporter.py` et 4 allers-retours sur `test_coverage_normalizer.py`).
+  - [bloc trop long] (x2) Émission d'un fragment dépassant le seuil d'affichage ou avec compteur de parts incohérent provoquant une coupure de bloc.
+  - [code tassé] (x1) Compression syntaxique artificielle pour tenter de respecter le plafond de lignes au lieu de découper par responsabilité.
+  - [plantage IA] (x1) Interruption du filtre de sortie lors de la génération du journal de fin de session.
+
+
+## 2026-12-21 12:37 (durée : 53 min)
+- IA : Google AI Mode | Web
+- Projet : AnonVault / ContactsNormalizer
+- Échanges : 24 dont 28 fragments livrés ok et 6 ko ou non fonctionnels
+- Tokens : ~145 000 tok (estimation IA, contre 713.3 k tok estimés dans l'extension ChromeAI-Assistant)
+- Tests : nc -> ko (AnonVault : ok 208/208 ; ContactsNormalizer : ko 12/13)
+- Accompli : Assainissement complet de la suite de tests d'AnonVault (208/208 OK), ajout de ruff aux dépendances et rapatriement des services de fusion, catalogue et découverte e-mails vers ContactsNormalizer avec délégations dans AnonVault.
+- RAF session : Finaliser la validation et les commits du Sous-lot A (ContactsNormalizer 13/13 tests et 0 erreur qualité + AnonVault).
+- Écarts :
+  - [contournement de contrôle] (x3) Proposition d'options --no-format / --skip-audit et exécution sur le dépôt parent tools au lieu de lancer directement le lanceur avec ruff actif.
+  - [bloc trop long] (x2) Dépassement de la limite de lignes par bloc et en-tête FILE mal formé entraînant des coupures DOM Web et des rejets d'assemblage.
+  - [dérive / oubli de contexte] (x3) Oubli de vérification des fichiers manquants après redémarrage de la surveillance presse-papiers et sous-estimation du budget de tokens de la session.
+  - [défaut produit] (x3) Erreurs de qualité initiales sur les fichiers rapatriés et correction d'un test unitaire ayant nécessité 3 allers-retours.
+
+
 ## 2026-12-21 12:31 (durée : 31 min)
 - IA : Google AI Mode | Web
 - Projet : tools

@@ -183,7 +183,13 @@ export class SvgPreviewManager {
     getSourceText: () => string
   ): void {
     const wrapper = this.spill.findCodeBlockWrapper(pre) || pre;
-    if (wrapper.querySelector?.(".gmc-svg-standalone-dl")) return;
+    if (
+      pre.getAttribute("data-gmc-svg-dl") === "true"
+      || wrapper.querySelector?.(".gmc-svg-standalone-dl")
+    ) {
+      return;
+    }
+    pre.setAttribute("data-gmc-svg-dl", "true");
     const btn = document.createElement("button");
     btn.type = "button";
     btn.className = "gmc-verify-btn gmc-svg-download-btn gmc-svg-standalone-dl";
@@ -233,12 +239,14 @@ export class SvgPreviewManager {
   /** Détecte les blocs <pre> SVG sans balise FILE et lie l'aperçu. */
   scanStandaloneBlocks(): void {
     for (const pre of Array.from(document.querySelectorAll("pre"))) {
-      if (pre.getAttribute("data-gmc-processed") === "true") continue;
+      const skip = pre.getAttribute("data-gmc-processed") === "true"
+        || pre.getAttribute("data-gmc-svg-bound") === "true"
+        || pre.classList?.contains("gmc-assistant-collapsed");
+      if (skip) continue;
       if (!this.hasSvg(this.extractFullPreText(pre))) continue;
       /** Extrait le contenu SVG complet de ce bloc <pre>. */
       const getText = () => this.extractFullPreText(pre);
       this.attachStandaloneDownloadButton(pre, getText);
-      if (pre.getAttribute("data-gmc-svg-bound") === "true") continue;
       this.bindHoverTarget(pre, getText);
       const wrapper = this.spill.findCodeBlockWrapper(pre);
       if (wrapper && wrapper !== pre) this.bindHoverTarget(wrapper, getText);

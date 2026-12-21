@@ -3,5 +3,6 @@
   "02_audit_git_diff.md",
   "03_micro_decision_specs.md",
   "04_audit_tests_pertinence.md",
-  "05_analyse_tests_et_diagnostic.md"
+  "05_analyse_tests_et_diagnostic.md",
+  "06_audit_architecture.md"
 ]

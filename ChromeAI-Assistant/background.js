@@ -28,10 +28,30 @@ async function registerDynamicScripts() {
   } catch {}
 }
 
-/** Réinjecte le script et le CSS dans les onglets IA déjà ouverts. */
-async function injectIntoExistingTabs() {
+/** Nettoie les éléments injectés dans la page lors d'une désactivation. */
+function cleanupPageAssistantDom() {
+  window.__gmcAssistantInit = false;
+  document
+    .querySelectorAll(
+      ".gmc-assistant-card, .gmc-composer-quick-group, .gmc-consignes-menu, " +
+        ".gmc-assistant-trailing, .gmc-budget-pill, .gmc-prompt-queue-pill"
+    )
+    .forEach((el) => el.remove());
+  document
+    .querySelectorAll(".gmc-assistant-collapsed, .gmc-assistant-hidden")
+    .forEach((el) => el.classList.remove("gmc-assistant-collapsed", "gmc-assistant-hidden"));
+}
+/** Réinjecte le script uniquement si activé, ou nettoie les onglets ouverts. */
+async function syncExistingTabs() {
   if (!chrome.tabs?.query || !chrome.scripting) {
     return;
+  }
+  let enabled = true;
+  if (chrome.storage?.local?.get) {
+    const res = await new Promise((resolve) => {
+      chrome.storage.local.get(["gmcAssistantEnabled"], resolve);
+    });
+    enabled = res?.gmcAssistantEnabled !== false;
   }
   const tabs = await chrome.tabs.query({ url: TARGET_PATTERNS });
   for (const tab of tabs) {
@@ -39,20 +59,9 @@ async function injectIntoExistingTabs() {
     try {
       await chrome.scripting.executeScript({
         target: { tabId: tab.id },
-        func: () => {
-          window.__gmcAssistantInit = false;
-          document
-            .querySelectorAll(
-              ".gmc-assistant-card, .gmc-composer-quick-group, .gmc-consignes-menu, .gmc-assistant-trailing"
-            )
-            .forEach((el) => el.remove());
-          document
-            .querySelectorAll(".gmc-assistant-collapsed, .gmc-assistant-hidden")
-            .forEach((el) =>
-              el.classList.remove("gmc-assistant-collapsed", "gmc-assistant-hidden")
-            );
-        },
+        func: cleanupPageAssistantDom,
       });
+      if (!enabled) continue;
       await chrome.scripting.insertCSS({
         target: { tabId: tab.id },
         files: ["styles.css"],
@@ -65,21 +74,20 @@ async function injectIntoExistingTabs() {
   }
 }
 
-/** Initialise l'état par défaut, enregistre les scripts et active sur les onglets ouverts. */
+/** Initialise l'état par défaut, enregistre les scripts et synchronise les onglets. */
 chrome.runtime.onInstalled.addListener(() => {
   chrome.storage?.local?.get(["gmcAssistantEnabled"], (res) => {
     if (res?.gmcAssistantEnabled === undefined) {
       chrome.storage?.local?.set({ gmcAssistantEnabled: true });
     }
+    void registerDynamicScripts();
+    void syncExistingTabs();
   });
-  void registerDynamicScripts();
-  void injectIntoExistingTabs();
 });
 
 chrome.runtime.onStartup?.addListener(() => {
   void registerDynamicScripts();
-  void injectIntoExistingTabs();
+  void syncExistingTabs();
 });
 
-// Déclenche aussi à chaque réactivation (toggle OFF -> ON) ou réveil du service worker.
-void injectIntoExistingTabs();
+void syncExistingTabs();

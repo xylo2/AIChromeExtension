@@ -2,7 +2,7 @@
 
 ## 1. Architecture générale & état des extensions
 - **Abandon de `ChromeAI`** : l'extension historique `ChromeAI/` est instable et **n'est plus utilisée**. Elle n'est ni maintenue ni purgée, et sert uniquement de référence documentaire pendant la transition.
-- **Extension 1 — `ChromeAI-Assistant` (active, 100 % autonome)** : extension légère fonctionnant directement dans l'onglet Google AI Mode ou DeepSeek **sans aucun lien avec `watch_clipboard`**. Elle prend en charge l'ergonomie de conversation (repliage et regroupement des blocs de code, boutons rapides `Oui`, `Continue`, `Consignes`, `Excuse`, file d'attente anti-écrasement de brouillon, et prochainement compteur de contexte et aperçu SVG).
+- **Extension 1 — `ChromeAI-Assistant` (active, 100 % autonome)** : extension légère fonctionnant directement dans l'onglet Google AI Mode ou DeepSeek **sans aucun lien avec `watch_clipboard`**. Elle prend en charge l'ergonomie de conversation (repliage et regroupement immédiat des blocs de code, détection des blocs coupés ou décalés avec bouton **Corriger**, boutons rapides `Oui`, `Continue`, `Consignes`, `Excuse`, file d'attente anti-écrasement de brouillon, compteur de contexte et aperçu SVG).
 - **Extension 2 — Nouvelle extension PC dédiée (à créer proprement)** : une nouvelle extension construite à neuf viendra brancher dans le même onglet uniquement les actions liées au service local `watch_clipboard` (copie/purge vers le disque, fichiers demandés par l'IA, panneaux Git, Tests, Export et TODO), sans mélanger ses boutons avec ceux de `ChromeAI-Assistant`.
 
 ## 2. Démon d'assemblage & API locale (`watch_clipboard`)
@@ -19,5 +19,5 @@
 - **Suite E2E Chromium (`run_e2e_chromium.py`)** : validation automatisée des scénarios navigateur de `ChromeAI-Assistant` et de la passerelle locale dans Chromium réel (`--e2e`).
 
 ## 3. Fonctionnalités de `ChromeAI-Assistant`
-- **Repliage & regroupement des blocs** : repliage automatique des blocs `=== FILE: ===` et `=== FILE_PART: ===` en cartes compactes par tour de conversation, copie brute en un clic et récupération du texte débordé après `=== END_FILE ===`.
-- **Aide à la conversation** : boutons rapides (`Oui`, `Continue`, menu déroulant `Consignes` chargé depuis `prompts/*.md`, `Excuse`) ancrés près du champ de saisie sans bloquer la frappe, protection contre l'écrasement de brouillon et activation/désactivation instantanée depuis la popup.
+- **Repliage immédiat, regroupement & alertes d'anomalies** : repliage dès l'apparition de `=== FILE: ===` ou `=== FILE_PART: ===` en cartes compactes par tour, détection des en-têtes décalés, blocs coupés sans `=== END_FILE ===` ou débordements hors cadre avec surlignage rouge/orange et bouton **Corriger** en un clic, copie brute et réintégration du texte débordé à l'affichage.
+- **Aide à la conversation** : boutons rapides (`Oui`, `Continue`, menu déroulant `Consignes` chargé depuis `prompts/*.md`, `Excuse`) ancrés près du champ de saisie sans bloquer la frappe, protection contre l'écrasement de brouillon, jauge de contexte, aperçu/téléchargement SVG et arrêt net dès la désactivation depuis la popup.
