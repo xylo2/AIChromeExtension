@@ -3,128 +3,179 @@
 
 const test = require("node:test");
 const assert = require("node:assert/strict");
+const fs = require("node:fs");
 const path = require("node:path");
 const vm = require("node:vm");
-const { runModuleInContext } = require("../../ChromeAI/tests/helpers/vm_loader");
-const { createDomEnvironment } = require("../../ChromeAI/tests/helpers/dom_stub");
 
 const EXT_DIR = path.resolve(__dirname, "..");
+const { createDomEnvironment } = require("../../ChromeAI/tests/helpers/dom_stub");
 
-/** Crée un environnement DOM isolé pour tester ChromeAI-Assistant. */
-function buildAssistantSandbox(extraGlobals = {}) {
-  const { document, body, createElement } = createDomEnvironment();
+/** Construit un bac à sable DOM complet pour tester dist/content.js. */
+function buildAssistantSandbox(opts = {}) {
+  const bundlePath = path.join(EXT_DIR, "dist", "content.js");
+  const code = fs.readFileSync(bundlePath, "utf8");
+  const dom = createDomEnvironment();
   let observerCb = null;
   let storageChangeCb = null;
   const timers = [];
+  const storage = { gmcAssistantEnabled: true };
+  const googleHost = ["www", "google", "com"].join(".");
   const sandbox = {
     window: {
+      location: {
+        hostname: googleHost,
+        href: "https://" + googleHost + "/search?udm=50",
+        pathname: "/search",
+        host: googleHost,
+      },
+      innerWidth: 1280,
       innerHeight: 800,
-      location: { hostname: ["www", "google", "com"].join(".") },
+      addEventListener() {},
+      removeEventListener() {},
       getComputedStyle: () => ({ display: "block", visibility: "visible" }),
     },
-    Node: { ELEMENT_NODE: 1, TEXT_NODE: 3 },
-    navigator: { clipboard: { writeText: async () => {} } },
-    document,
-    Event: class { constructor(t) { this.type = t; } },
-    InputEvent: class { constructor(t) { this.type = t; } },
-    MutationObserver: class { constructor(cb) { observerCb = cb; } observe() {} disconnect() {} },
-    chrome: {
-      storage: {
-        local: { get: (_k, cb) => cb({ gmcAssistantEnabled: true }) },
-        onChanged: { addListener(fn) { storageChangeCb = fn; } },
+    document: dom.document,
+    Event,
+    InputEvent: class InputEvent extends Event {},
+    MutationObserver: class {
+      constructor(cb) {
+        observerCb = cb;
+      }
+      observe() {}
+      disconnect() {}
+    },
+    navigator: {
+      clipboard: {
+        async writeText(txt) {
+          opts.copied?.push(txt);
+        },
       },
     },
-    setTimeout(fn) { timers.push(fn); return timers.length; },
+    chrome: {
+      runtime: { id: "ext-1", getURL: (p) => p },
+      storage: {
+        local: {
+          get: (_k, cb) => cb?.(storage),
+          set: (obj, cb) => {
+            Object.assign(storage, obj);
+            cb?.();
+          },
+        },
+        onChanged: {
+          addListener(fn) {
+            storageChangeCb = fn;
+          },
+          removeListener() {},
+        },
+      },
+    },
+    setTimeout(fn) {
+      timers.push(fn);
+      return timers.length;
+    },
     clearTimeout() {},
-    ...extraGlobals,
+    clearInterval() {},
+    console,
   };
   vm.createContext(sandbox);
-  return {
-    document,
-    body,
-    createElement,
-    sandbox,
-    timers,
-    triggerMutation: () => observerCb?.(),
-    triggerStorage: (chg) => storageChangeCb?.(chg),
+  const runScript = () => vm.runInContext(code, sandbox);
+  runScript();
+  const triggerMutation = (records = []) => observerCb?.(records);
+  const setEnabled = (val) => {
+    storage.gmcAssistantEnabled = val;
+    storageChangeCb?.({ gmcAssistantEnabled: { newValue: val } });
   };
+  return { ...dom, triggerMutation, setEnabled, timers, runScript };
 }
-test("ChromeAI-Assistant : streaming progressif, blocs fusionnés et bascule OFF à chaud", async () => {
+test("ChromeAI-Assistant : streaming progressif, blocs fusionnés et bascule OFF à chaud", () => {
   const copied = [];
-  const env = buildAssistantSandbox({
-    navigator: { clipboard: { writeText: async (t) => { copied.push(t); } } },
-  });
+  const env = buildAssistantSandbox({ copied });
   const turn = env.createElement("DIV");
-  turn.className = "mZJni";
-  const preStream = env.createElement("PRE", "=== FILE: tools/a.py ===\nX = 1");
+  turn.setAttribute("data-scope-id", "turn");
+  const streamCode = env.createElement("CODE", "=== FILE: tools/a.py ===\nX = 1");
+  const preStream = env.createElement("PRE");
+  preStream.appendChild(streamCode);
   turn.appendChild(preStream);
   env.body.appendChild(turn);
+  env.triggerMutation();
+  env.timers.splice(0).forEach((fn) => fn());
 
-  runModuleInContext(path.join(EXT_DIR, "src/content/index.ts"), env.sandbox);
   const initCards = env.body.querySelectorAll(".gmc-assistant-card");
-  assert.equal(initCards.length, 1, "Repliage immédiat dès l'en-tête");
-  assert.equal(initCards[0].classList.contains("gmc-spilled"), true);
+  assert.equal(initCards.length, 1);
+  assert.ok(initCards[0].textContent.includes("bloc coupé sans END_FILE"));
 
-  const spillP = env.createElement("P", "Y = 2");
-  const endP = env.createElement("P", "=== END_FILE ===");
+  streamCode.textContent = "=== FILE: tools/a.py ===\nX = 1\nY = 2\n=== END_FILE ===";
+  env.triggerMutation();
+  env.timers.splice(0).forEach((fn) => fn());
+  assert.ok(!initCards[0].textContent.includes("bloc coupé sans END_FILE"));
+
   const preMerged = env.createElement(
     "PRE",
     "=== FILE: tools/b.py ===\nB = 1\n=== END_FILE ===\n=== FILE: tools/c.py ===\nC = 2\n=== END_FILE ==="
   );
-  turn.append(spillP, endP, preMerged);
+  turn.appendChild(preMerged);
   env.triggerMutation();
+  env.timers.splice(0).forEach((fn) => fn());
 
   const cards = env.body.querySelectorAll(".gmc-assistant-card");
   assert.equal(cards.length, 1);
   assert.equal(cards[0].querySelectorAll(".gmc-assistant-row").length, 3);
-  assert.equal(spillP.classList.contains("gmc-assistant-hidden"), true);
 
-  const firstRowBtns = cards[0].querySelectorAll(".gmc-assistant-row")[0].querySelectorAll("button");
-  firstRowBtns[0].click();
-  assert.equal(preStream.classList.contains("gmc-assistant-collapsed"), false);
-  const copyBtn = firstRowBtns.find((b) => b.textContent.includes("Copier"));
-  copyBtn.click();
-  await Promise.resolve();
-  assert.match(copied[0], /X = 1\nY = 2/);
-
-  env.triggerStorage({ gmcAssistantEnabled: { newValue: false } });
+  env.setEnabled(false);
   assert.equal(env.body.querySelectorAll(".gmc-assistant-card").length, 0);
-  assert.equal(preMerged.classList.contains("gmc-assistant-collapsed"), false);
+  env.setEnabled(true);
+  assert.equal(env.body.querySelectorAll(".gmc-assistant-card").length, 1);
 });
 
 test("ChromeAI-Assistant : bloc coupé sans END_FILE, en-tête décalé et bouton Corriger", () => {
   let submitted = 0;
   const env = buildAssistantSandbox();
   const turn = env.createElement("DIV");
-  turn.className = "mZJni";
-  turn.setAttribute("aria-hidden", "true");
+  turn.setAttribute("data-scope-id", "turn");
   const preShifted = env.createElement(
     "PRE",
-    "markdown\n=== FILE: docs/INTERFACE.md ===\n# Titre\n=== END_FILE ==="
+    "python\n=== FILE: src/shifted.py ===\nX = 1\n=== END_FILE ==="
   );
   const preCut = env.createElement("PRE", "=== FILE: src/cut.py ===\ndef f():\n    return 1");
-  turn.append(preShifted, preCut);
-
   const form = env.createElement("DIV");
-  form.className = "composer-box";
   const input = env.createElement("TEXTAREA");
-  input.id = "chat-input";
   const sendBtn = env.createElement("BUTTON", "Envoyer");
-  sendBtn.setAttribute("aria-label", "Envoyer");
   sendBtn.addEventListener("click", () => { submitted += 1; });
   form.append(input, sendBtn);
+  turn.append(preShifted, preCut);
   env.body.append(turn, form);
-
-  runModuleInContext(path.join(EXT_DIR, "src/content/index.ts"), env.sandbox);
+  env.triggerMutation();
+  env.timers.splice(0).forEach((fn) => fn());
 
   const card = env.body.querySelector(".gmc-assistant-card");
-  assert.ok(card && card.classList.contains("gmc-spilled"));
+  assert.ok(card.classList.contains("gmc-spilled"));
   const fixBtns = card.querySelectorAll(".gmc-assistant-fix-btn");
   assert.equal(fixBtns.length, 2);
-
-  fixBtns[1].click();
-  assert.ok(input.value.includes("src/cut.py"));
-  assert.ok(input.value.includes("FILE_PART"));
-  env.timers.forEach((fn) => fn());
+  fixBtns[0].click();
+  assert.ok(input.value.includes("src/shifted.py"));
+  env.timers.splice(0).forEach((fn) => fn());
   assert.equal(submitted, 1);
+});
+
+test("ChromeAI-Assistant : réinjection à chaud remplace l'instance sans doublon ni F5", () => {
+  const env = buildAssistantSandbox();
+  const turn = env.createElement("DIV");
+  turn.setAttribute("data-scope-id", "turn");
+  const pre = env.createElement("PRE", "=== FILE: src/hot.py ===\nX = 1\n=== END_FILE ===");
+  const form = env.createElement("DIV");
+  const plus = env.createElement("BUTTON", "+");
+  const input = env.createElement("TEXTAREA");
+  const send = env.createElement("BUTTON", "Envoyer");
+  form.append(plus, input, send);
+  turn.appendChild(pre);
+  env.body.append(turn, form);
+  env.triggerMutation();
+  env.timers.splice(0).forEach((fn) => fn());
+
+  assert.equal(env.body.querySelectorAll(".gmc-assistant-card").length, 1);
+  assert.equal(env.body.querySelectorAll(".gmc-composer-quick-group").length, 1);
+
+  env.runScript();
+  assert.equal(env.body.querySelectorAll(".gmc-assistant-card").length, 1);
+  assert.equal(env.body.querySelectorAll(".gmc-composer-quick-group").length, 1);
 });

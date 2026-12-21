@@ -45,18 +45,31 @@ function isInternalMutation(records?: MutationRecord[]): boolean {
   });
 }
 
+/** Retourne l'identifiant du runtime Chrome s'il est disponible. */
+function readRuntimeId(): string {
+  try {
+    return typeof chrome !== "undefined" && chrome.runtime?.id
+      ? String(chrome.runtime.id)
+      : "";
+  } catch {
+    return "";
+  }
+}
 (() => {
   if (!isSupportedHost()) {
     return;
   }
   const win = window as unknown as {
-    __gmcAssistantInit?: boolean;
+    __gmcAssistantStop?: (() => void) | null;
     __gmcAssistantObserver?: MutationObserver;
   };
-  if (win.__gmcAssistantInit) {
-    return;
+  if (typeof win.__gmcAssistantStop === "function") {
+    try {
+      win.__gmcAssistantStop();
+    } catch {}
   }
-  win.__gmcAssistantInit = true;
+
+  const initialRuntimeId = readRuntimeId();
   const quickBar = new AssistantQuickBar();
   const requestFix = (promptText: string) => {
     if (quickBar.chat.insertPrompt(promptText, true)) {
@@ -66,10 +79,29 @@ function isInternalMutation(records?: MutationRecord[]): boolean {
   };
   const grouper = new AssistantBlockGrouper(quickBar.budget, requestFix);
   let enabled = true;
+  let disposed = false;
   let debounceTimer: ReturnType<typeof setTimeout> | null = null;
+  let observer: MutationObserver | null = null;
+
+  const dispose = () => {
+    if (disposed) return;
+    disposed = true;
+    if (debounceTimer) clearTimeout(debounceTimer);
+    observer?.disconnect();
+    try {
+      chrome.storage?.onChanged?.removeListener?.(onStorageChanged);
+    } catch {}
+    grouper.restoreAll();
+    quickBar.unmount();
+    if (win.__gmcAssistantStop === dispose) {
+      win.__gmcAssistantStop = null;
+    }
+  };
 
   const run = (forceSettle = false) => {
-    if (!enabled) {
+    if (disposed || !enabled) return;
+    if (initialRuntimeId && !readRuntimeId()) {
+      dispose();
       return;
     }
     grouper.scan(forceSettle);
@@ -77,9 +109,7 @@ function isInternalMutation(records?: MutationRecord[]): boolean {
   };
 
   const syncState = (nextEnabled: boolean, forceSettle = false) => {
-    if (enabled === nextEnabled && !forceSettle) {
-      return;
-    }
+    if (disposed || (enabled === nextEnabled && !forceSettle)) return;
     enabled = nextEnabled;
     if (debounceTimer) {
       clearTimeout(debounceTimer);
@@ -94,29 +124,23 @@ function isInternalMutation(records?: MutationRecord[]): boolean {
     }
   };
 
+  const onStorageChanged = (changes: Record<string, chrome.storage.StorageChange>) => {
+    if (!disposed && changes?.gmcAssistantEnabled) {
+      syncState(changes.gmcAssistantEnabled.newValue !== false, true);
+    }
+  };
+
+  win.__gmcAssistantStop = dispose;
   run(false);
   chrome.storage?.local?.get(["gmcAssistantEnabled"], (r) => {
     syncState(r?.gmcAssistantEnabled !== false, false);
   });
-  chrome.storage?.onChanged?.addListener((changes) => {
-    if (changes?.gmcAssistantEnabled) {
-      syncState(changes.gmcAssistantEnabled.newValue !== false, true);
-    }
-  });
+  chrome.storage?.onChanged?.addListener(onStorageChanged);
 
-  if (win.__gmcAssistantObserver) {
-    win.__gmcAssistantObserver.disconnect();
-  }
-  const observer = new MutationObserver((records) => {
-    if (!enabled || isInternalMutation(records)) {
-      return;
-    }
-    if (!debounceTimer) {
-      run(false);
-    }
-    if (debounceTimer) {
-      clearTimeout(debounceTimer);
-    }
+  observer = new MutationObserver((records) => {
+    if (disposed || !enabled || isInternalMutation(records)) return;
+    if (!debounceTimer) run(false);
+    if (debounceTimer) clearTimeout(debounceTimer);
     debounceTimer = setTimeout(() => {
       debounceTimer = null;
       run(false);
