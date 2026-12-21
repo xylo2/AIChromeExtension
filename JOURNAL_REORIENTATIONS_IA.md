@@ -4,7 +4,7 @@
 - IA : Google AI Mode | Web
 - Projet : tools (ChromeAI-Assistant)
 - Échanges : 15 dont 22 fragments livrés ok et 6 ko ou non fonctionnels
-- Tokens : ~180 000
+- Tokens : ~180 000 (estimation IA, contre 1.5 M tok estimés dans l'extension ChromeAI-Assistant)
 - Tests : nc -> ok (114/114 tests exécutés : Python watch_clipboard ok, TypeScript & build ChromeAI-Assistant ok, Node.js 5/5 ok, E2E Chromium ok ; 0 erreur qualité)
 - Accompli : Fiabilisation de ChromeAI-Assistant (repliage immédiat et mise à jour en direct des blocs, détection des en-têtes décalés et blocs coupés avec alertes rouge/orange et bouton Corriger en 1 clic, arrêt net à la désactivation et suppression de la boucle SVG) et mise à jour de la documentation.
 - RAF session : aucun
