@@ -13,12 +13,13 @@ export interface ComposerUiTarget {
  * d'ancrage de la pastille budget et de teinte visuelle.
  */
 export class ComposerUiHelper {
-  /** Retourne les boutons natifs du compositeur hors suppression vignette. */
+  /** Retourne les boutons natifs du compositeur hors menus surgissants. */
   static getNativeComposerButtons(
     box: ParentNode | null | undefined,
     tokenPillEl: Element | null = null
   ): HTMLElement[] {
     const rmRe = /\b(?:supprimer|retirer|remove|delete|close|fermer)\b/;
+    const menuSel = "[role='menu'], [role='listbox'], [role='dialog']";
     const btns = Array.from(
       box?.querySelectorAll?.<HTMLElement>("button, [role='button']") || []
     );
@@ -26,6 +27,9 @@ export class ComposerUiHelper {
       if (btn === tokenPillEl) return false;
       if (btn.closest?.(".gmc-composer-quick-group")) return false;
       if (String(btn.className || "").includes("gmc-")) return false;
+      if (btn.closest?.(menuSel)) return false;
+      const role = String(btn.getAttribute?.("role") || "").toLowerCase();
+      if (role.startsWith("menuitem") || role === "option") return false;
       const meta = [
         btn.getAttribute?.("aria-label") || "",
         btn.getAttribute?.("title") || "",
@@ -49,7 +53,6 @@ export class ComposerUiHelper {
       || r.bottom >= inRect.top - 4
       || r.top >= inRect.top - 12;
   }
-
   /** Localise le bouton d'ajout/trombone du compositeur. */
   static findComposerAttachButton(
     box: ParentNode | null,
@@ -78,6 +81,23 @@ export class ComposerUiHelper {
     return bottomIcons.length >= 2 ? (bottomIcons[0] || null) : null;
   }
 
+  /** Vérifie qu'un bouton de droite est bien sur la barre inférieure. */
+  static isButtonAlignedWithFooter(
+    btn: Element | null,
+    plusBtn: Element | null
+  ): boolean {
+    if (!plusBtn || typeof plusBtn.getBoundingClientRect !== "function") {
+      return true;
+    }
+    if (!btn || typeof btn.getBoundingClientRect !== "function") {
+      return true;
+    }
+    const pRect = plusBtn.getBoundingClientRect();
+    const bRect = btn.getBoundingClientRect();
+    if (pRect.height <= 0 || bRect.height <= 0) return true;
+    return Math.abs(bRect.top - pRect.top) <= 28;
+  }
+
   /** Localise le bouton micro ou envoi natif à droite du compositeur. */
   static findComposerMicButton(
     box: ParentNode | null,
@@ -87,7 +107,11 @@ export class ComposerUiHelper {
     const candidates = ComposerUiHelper.getNativeComposerButtons(
       box,
       tokenPillEl
-    ).filter((b) => b !== excludedBtn && !b.contains?.(excludedBtn));
+    ).filter(
+      (b) => b !== excludedBtn
+        && !b.contains?.(excludedBtn)
+        && ComposerUiHelper.isButtonAlignedWithFooter(b, excludedBtn)
+    );
     const micRe = /\b(?:micro|microphone|dict[eé]e|voice|vocal|speech|audio)\b/;
     const sendRe = /\b(?:envoyer|send|submit|ask|poser)\b/;
     const matchBy = (re: RegExp) => candidates.find((btn) => {
@@ -100,7 +124,6 @@ export class ComposerUiHelper {
     });
     return matchBy(micRe) || matchBy(sendRe) || null;
   }
-
   /** Applique la teinte progressive sur le conteneur du compositeur. */
   static applyComposerTint(
     mgr: ComposerUiTarget,
@@ -138,7 +161,12 @@ export class ComposerUiHelper {
     );
     const otherBtns = ComposerUiHelper.getNativeComposerButtons(
       composerBox, mgr.tokenPillEl
-    ).filter((b) => b !== plusBtn && !b.contains?.(plusBtn) && b !== pillEl);
+    ).filter(
+      (b) => b !== plusBtn
+        && !b.contains?.(plusBtn)
+        && b !== pillEl
+        && ComposerUiHelper.isButtonAlignedWithFooter(b, plusBtn)
+    );
     const rightTarget = rightBtn || (otherBtns.at(-1) || null);
     if (rightTarget?.parentElement) {
       let anchor: HTMLElement = rightTarget;

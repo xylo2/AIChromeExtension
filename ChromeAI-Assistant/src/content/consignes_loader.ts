@@ -75,9 +75,13 @@ export class ConsignesMdLoader {
     }
     const leftPx = Math.max(8, Math.round(rect.left || 16));
     const viewH = window.innerHeight || 800;
-    const bottomPx = Math.max(48, Math.round(viewH - (rect.top || 600) + 6));
+    const topRef = rect.top > 0 ? rect.top : Math.round(viewH * 0.75);
+    const bottomPx = Math.max(48, Math.round(viewH - topRef + 6));
+    const maxH = Math.max(120, Math.min(320, Math.round(topRef - 16)));
     menu.style.left = `${leftPx}px`;
     menu.style.bottom = `${bottomPx}px`;
+    menu.style.maxHeight = `${maxH}px`;
+    menu.style.overflowY = "auto";
   }
 
   /** Ouvre ou ferme le menu au-dessus du bouton Consignes et insère sans envoyer. */

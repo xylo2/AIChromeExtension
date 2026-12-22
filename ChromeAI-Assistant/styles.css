@@ -16,12 +16,8 @@
 .gmc-assistant-btn.gmc-copied-btn {
   background: rgba(20, 83, 45, 0.9); border-color: #22c55e; color: #86efac;
 }
-.gmc-assistant-btn.gmc-copied-btn:hover {
-  background: rgba(22, 101, 52, 0.95);
-}
-.gmc-assistant-fix-btn {
-  background: #991b1b; border-color: #ef4444; color: #fef2f2;
-}
+.gmc-assistant-btn.gmc-copied-btn:hover { background: rgba(22, 101, 52, 0.95); }
+.gmc-assistant-fix-btn { background: #991b1b; border-color: #ef4444; color: #fef2f2; }
 .gmc-assistant-fix-btn:hover { background: #b91c1c; }
 .gmc-composer-quick-group {
   display: inline-flex; flex-direction: row; flex-wrap: nowrap; align-items: center;
@@ -48,12 +44,13 @@
 }
 .gmc-consignes-menu {
   position: fixed; z-index: 2147483647; display: flex; flex-direction: column; gap: 3px;
-  min-width: 240px; max-width: 340px; padding: 6px; border-radius: 10px;
+  min-width: 240px; max-width: 340px; max-height: min(60vh, 320px); overflow-y: auto;
+  padding: 6px; border-radius: 10px;
   background: #0f172a; color: #f8fafc; border: 1px solid #475569; box-shadow: 0 12px 32px rgba(0,0,0,0.65);
 }
 .gmc-consignes-item {
   width: 100%; text-align: left; padding: 6px 10px; border-radius: 6px; border: none;
-  background: #1e293b; color: #f1f5f9; font-size: 12px; cursor: pointer;
+  background: #1e293b; color: #f1f5f9; font-size: 12px; cursor: pointer; flex-shrink: 0;
 }
 .gmc-consignes-item:hover { background: #334155; }
 .gmc-prompt-queue-pill {
