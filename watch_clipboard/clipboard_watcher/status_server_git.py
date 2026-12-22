@@ -7,6 +7,7 @@ from typing import Dict, List, Optional, Tuple
 from clipboard_watcher.export_api import ProjectExportRunner
 from clipboard_watcher.git_api import GitOperations
 
+
 class StatusGitExportMixin:
     """Méthodes Git et Export extraites de _StatusRequestHandler."""
 
@@ -65,6 +66,4 @@ class StatusGitExportMixin:
 
     def _exporter(self, project: str = "") -> ProjectExportRunner:
         """Instancie l'exécuteur d'export pour le projet actif."""
-        return ProjectExportRunner(
-            self._resolve_project_dir(project), subprocess.run
-        )
+        return ProjectExportRunner(self._resolve_project_dir(project), subprocess.run)

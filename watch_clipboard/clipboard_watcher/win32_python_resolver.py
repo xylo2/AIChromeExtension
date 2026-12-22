@@ -30,6 +30,8 @@ def find_venv_python(project_dir: Optional[str]) -> Optional[str]:
             break
         curr = parent
     return None
+
+
 def search_windows_python_in_env_and_dirs() -> Optional[str]:
     """Recherche python.exe dans PATH et dossiers standards."""
     for entry in os.environ.get("PATH", "").split(os.pathsep):
@@ -75,9 +77,7 @@ def resolve_python_executable(project_dir: Optional[str] = None) -> str:
         resolved: str = os.path.normpath(raw)
         if not is_bare_windowsapps_alias(resolved):
             if os.path.basename(resolved).lower() == "pythonw.exe":
-                console_py: str = os.path.join(
-                    os.path.dirname(resolved), "python.exe"
-                )
+                console_py: str = os.path.join(os.path.dirname(resolved), "python.exe")
                 if os.path.isfile(console_py):
                     return console_py
             if os.path.isfile(resolved):

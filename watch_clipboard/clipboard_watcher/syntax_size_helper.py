@@ -52,9 +52,7 @@ def _measure_with_bounds(
 ) -> Optional[Tuple[int, int, int]]:
     """Retourne (lignes, warn, max) via TestsRunner ou repli local."""
     try:
-        with open(
-            target_path, "r", encoding=encoding, errors="replace"
-        ) as f_in:
+        with open(target_path, "r", encoding=encoding, errors="replace") as f_in:
             source: str = f_in.read()
     except OSError:
         return None
@@ -67,11 +65,7 @@ def _measure_with_bounds(
         )
     parts: List[str] = [seg.lower() for seg in rel_display.split("/")]
     fname: str = parts[-1] if parts else ""
-    if (
-        "tests" in parts
-        or fname.startswith("test_")
-        or fname.endswith(".test.js")
-    ):
+    if "tests" in parts or fname.startswith("test_") or fname.endswith(".test.js"):
         return None
     if os.path.splitext(fname)[1].lower() not in size_exts:
         return None

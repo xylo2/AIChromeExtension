@@ -10,7 +10,10 @@ import sys
 import tempfile
 import threading
 from typing import Any, Dict, List, Optional, Tuple
-from clipboard_watcher.test_process_utils import read_runner_reports, terminate_process_tree
+from clipboard_watcher.test_process_utils import (
+    read_runner_reports,
+    terminate_process_tree,
+)
 
 
 class LiveTestManager:
@@ -19,7 +22,9 @@ class LiveTestManager:
     CLIP_RUNNERS: Tuple[str, ...] = ("run_tests_clip.py", "run_all_tests.py")
     MAX_CACHED_PROJECTS: int = 8
     START_SUITE_RE = re.compile(r"^\[([^\]]+)\]\s+Démarrage\s+\((\d+)\s+test\(s\)\)")
-    UNITTEST_DONE_RE = re.compile(r"^(\S+\s+\([^)]+\))\s+\.\.\.\s+(ok|FAIL|ERROR|skipped)")
+    UNITTEST_DONE_RE = re.compile(
+        r"^(\S+\s+\([^)]+\))\s+\.\.\.\s+(ok|FAIL|ERROR|skipped)"
+    )
     NODE_TEST_DONE_RE = re.compile(r"^[✔✖✗]\s+(.+?)\s*\([0-9.]+m?s\)$")
 
     def __init__(self) -> None:
@@ -31,9 +36,16 @@ class LiveTestManager:
     def _new_state() -> Dict[str, Any]:
         """Construit un dictionnaire d'état vierge pour un projet."""
         return {
-            "running": False, "lines": [], "passed": None, "output": "",
-            "raw_output": "", "uncovered": "", "artifacts": [],
-            "error": "", "proc": None, "stopped": False,
+            "running": False,
+            "lines": [],
+            "passed": None,
+            "output": "",
+            "raw_output": "",
+            "uncovered": "",
+            "artifacts": [],
+            "error": "",
+            "proc": None,
+            "stopped": False,
         }
 
     @staticmethod
@@ -45,7 +57,9 @@ class LiveTestManager:
     def _prune_idle_states(self) -> None:
         """Purge les caches de projets inactifs au-delà de MAX_CACHED_PROJECTS."""
         while len(self._states) > self.MAX_CACHED_PROJECTS:
-            idle_key = next((k for k, st in self._states.items() if not st.get("running")), None)
+            idle_key = next(
+                (k for k, st in self._states.items() if not st.get("running")), None
+            )
             if idle_key is None:
                 break
             del self._states[idle_key]
@@ -62,6 +76,7 @@ class LiveTestManager:
     def _state(self) -> Dict[str, Any]:
         """Expose l'état par défaut ('') pour compatibilité des tests existants."""
         return self._state_for("")
+
     @classmethod
     def compute_progress(cls, lines: List[str]) -> Dict[str, Any]:
         """Calcule l'avancement en temps réel (tests terminés, total et test courant)."""
@@ -92,10 +107,14 @@ class LiveTestManager:
             st: Dict[str, Any] = self._state_for(project)
             lines: List[str] = list(st["lines"])
             return {
-                "ok": True, "running": st["running"],
-                "stopped": bool(st.get("stopped")), "offset": len(lines),
-                "chunk": "".join(lines[offset:]), "progress": self.compute_progress(lines),
-                "passed": st["passed"], "output": st["output"],
+                "ok": True,
+                "running": st["running"],
+                "stopped": bool(st.get("stopped")),
+                "offset": len(lines),
+                "chunk": "".join(lines[offset:]),
+                "progress": self.compute_progress(lines),
+                "passed": st["passed"],
+                "output": st["output"],
                 "raw_output": st.get("raw_output", ""),
                 "uncovered": st["uncovered"],
                 "artifacts": list(st.get("artifacts", [])),
@@ -128,6 +147,7 @@ class LiveTestManager:
             st.update(self._new_state())
             st["running"] = True
             return True
+
     @staticmethod
     def _extract_user_artifact_args(clean_extra: List[str]) -> List[Tuple[str, str]]:
         """Extrait les couples (option, chemin) renseignés pour --report-file / --coverage-file."""
@@ -151,15 +171,24 @@ class LiveTestManager:
         return found
 
     @classmethod
-    def collect_user_artifacts(cls, target_dir: str, clean_extra: List[str]) -> List[Dict[str, str]]:
+    def collect_user_artifacts(
+        cls, target_dir: str, clean_extra: List[str]
+    ) -> List[Dict[str, str]]:
         """Lit le contenu des fichiers --report-file / --coverage-file explicitement demandés."""
         base_real: str = os.path.realpath(target_dir)
         artifacts: List[Dict[str, str]] = []
         seen_paths: set[str] = set()
         for flag, raw_path in cls._extract_user_artifact_args(clean_extra):
-            resolved: str = os.path.realpath(raw_path if os.path.isabs(raw_path) else os.path.join(base_real, raw_path))
+            resolved: str = os.path.realpath(
+                raw_path
+                if os.path.isabs(raw_path)
+                else os.path.join(base_real, raw_path)
+            )
             try:
-                if os.path.commonpath([base_real, resolved]) != base_real or resolved == base_real:
+                if (
+                    os.path.commonpath([base_real, resolved]) != base_real
+                    or resolved == base_real
+                ):
                     continue
             except ValueError:
                 continue
@@ -172,20 +201,33 @@ class LiveTestManager:
             except OSError:
                 continue
             rel_disp: str = os.path.relpath(resolved, base_real).replace("\\", "/")
-            artifacts.append({"flag": flag, "path": rel_disp, "filename": os.path.basename(resolved), "content": content})
+            artifacts.append(
+                {
+                    "flag": flag,
+                    "path": rel_disp,
+                    "filename": os.path.basename(resolved),
+                    "content": content,
+                }
+            )
         return artifacts
 
     @staticmethod
     def _build_runner_cmd(
-        test_script: str, is_clip_runner: bool, report_path: str,
-        coverage_path: str, clean_failed: List[str], clean_extra: List[str],
+        test_script: str,
+        is_clip_runner: bool,
+        report_path: str,
+        coverage_path: str,
+        clean_failed: List[str],
+        clean_extra: List[str],
     ) -> List[str]:
         """Construit la ligne de commande en imposant --no-clipboard depuis le navigateur."""
         cmd: List[str] = [sys.executable, "-u", test_script]
         skip_flags = ("--clipboard", "--with-clipboard")
         filtered_extra: List[str] = [t for t in clean_extra if t not in skip_flags]
         if is_clip_runner:
-            provided: set[str] = {t.split("=", 1)[0] for t in filtered_extra if t.startswith("-")}
+            provided: set[str] = {
+                t.split("=", 1)[0] for t in filtered_extra if t.startswith("-")
+            }
             if "--no-clipboard" not in provided:
                 cmd.append("--no-clipboard")
             if "--report-file" not in provided:
@@ -193,11 +235,15 @@ class LiveTestManager:
             if "--coverage-file" not in provided:
                 cmd.extend(["--coverage-file", coverage_path])
             if clean_failed and "--failed-tests" not in provided:
-                cmd.extend(["--failed-tests", json.dumps(clean_failed, ensure_ascii=False)])
+                cmd.extend(
+                    ["--failed-tests", json.dumps(clean_failed, ensure_ascii=False)]
+                )
         cmd.extend(filtered_extra)
         return cmd
 
-    def _drain_stdout(self, proc: subprocess.Popen[str], live_lines: List[str], project: str = "") -> None:
+    def _drain_stdout(
+        self, proc: subprocess.Popen[str], live_lines: List[str], project: str = ""
+    ) -> None:
         """Lit stdout ligne par ligne via readline() sans tampon de bloc."""
         if proc.stdout is None:
             return
@@ -213,24 +259,43 @@ class LiveTestManager:
                     self._state_for(project)["lines"].append(line)
         except (ValueError, OSError):
             pass
+
     def _run_in_temp_dir(
-        self, test_script: str, target_dir: str,
-        clean_failed: List[str], clean_extra: List[str], project: str = "",
+        self,
+        test_script: str,
+        target_dir: str,
+        clean_failed: List[str],
+        clean_extra: List[str],
+        project: str = "",
     ) -> Tuple[int, str, str]:
         """Exécute le script de tests dans un répertoire temporaire dédié."""
-        env = {**os.environ, "PYTHONUTF8": "1", "PYTHONIOENCODING": "utf-8", "PYTHONUNBUFFERED": "1", "WATCH_CLIPBOARD_SKIP_STOP": "1"}
+        env = {
+            **os.environ,
+            "PYTHONUTF8": "1",
+            "PYTHONIOENCODING": "utf-8",
+            "PYTHONUNBUFFERED": "1",
+            "WATCH_CLIPBOARD_SKIP_STOP": "1",
+        }
         if clean_failed:
-            env["WATCH_CLIPBOARD_FAILED_TESTS"] = json.dumps(clean_failed, ensure_ascii=False)
+            env["WATCH_CLIPBOARD_FAILED_TESTS"] = json.dumps(
+                clean_failed, ensure_ascii=False
+            )
         is_clip: bool = os.path.basename(test_script) in self.CLIP_RUNNERS
         with tempfile.TemporaryDirectory(prefix="watch_clip_tests_") as tmp_dir:
             rep_p = os.path.join(tmp_dir, "compact_report.txt")
             cov_p = os.path.join(tmp_dir, "coverage_report.txt")
-            cmd = self._build_runner_cmd(test_script, is_clip, rep_p, cov_p, clean_failed, clean_extra)
+            cmd = self._build_runner_cmd(
+                test_script, is_clip, rep_p, cov_p, clean_failed, clean_extra
+            )
             kw: Dict[str, Any] = {
-                "cwd": os.path.realpath(target_dir), "env": env,
+                "cwd": os.path.realpath(target_dir),
+                "env": env,
                 "stdin": subprocess.DEVNULL,
-                "stdout": subprocess.PIPE, "stderr": subprocess.STDOUT,
-                "text": True, "encoding": "utf-8", "errors": "replace",
+                "stdout": subprocess.PIPE,
+                "stderr": subprocess.STDOUT,
+                "text": True,
+                "encoding": "utf-8",
+                "errors": "replace",
             }
             if os.name == "nt":
                 kw["creationflags"] = getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0)
@@ -240,7 +305,10 @@ class LiveTestManager:
             with self._lock:
                 self._state_for(project)["proc"] = proc
             timed_out: List[bool] = []
-            timer = threading.Timer(180.0, lambda: (timed_out.append(True), self._terminate_process_tree(proc)))
+            timer = threading.Timer(
+                180.0,
+                lambda: (timed_out.append(True), self._terminate_process_tree(proc)),
+            )
             timer.daemon = True
             timer.start()
             live_lines: List[str] = []
@@ -260,7 +328,9 @@ class LiveTestManager:
                         pass
             if timed_out:
                 raise subprocess.TimeoutExpired(cmd=cmd, timeout=180)
-            clean_out, uncov_out = read_runner_reports(is_clip, live_lines, rep_p, cov_p)
+            clean_out, uncov_out = read_runner_reports(
+                is_clip, live_lines, rep_p, cov_p
+            )
             raw_detail: str = "".join(live_lines).strip()
             artifacts = self.collect_user_artifacts(target_dir, clean_extra)
             with self._lock:
@@ -270,11 +340,16 @@ class LiveTestManager:
             return rc, clean_out, uncov_out
 
     def execute_streaming(
-        self, test_script: str, target_dir: str,
-        failed_tests: Optional[List[str]] = None, extra_args: Optional[List[str]] = None,
+        self,
+        test_script: str,
+        target_dir: str,
+        failed_tests: Optional[List[str]] = None,
+        extra_args: Optional[List[str]] = None,
         project: str = "",
     ) -> Tuple[int, str, str]:
         """Lance le script de tests, collecte la sortie en direct et lit la couverture."""
         clean_failed = [str(x).strip() for x in (failed_tests or []) if str(x).strip()]
         clean_extra = [str(x).strip() for x in (extra_args or []) if str(x).strip()]
-        return self._run_in_temp_dir(test_script, target_dir, clean_failed, clean_extra, project=project)
+        return self._run_in_temp_dir(
+            test_script, target_dir, clean_failed, clean_extra, project=project
+        )

@@ -3,6 +3,7 @@
 # Serveur HTTP local multi-thread exposant statut, wakeup, tests, export et Git.
 
 """Module status_server.py."""
+
 import hmac
 import json
 import os
@@ -44,6 +45,8 @@ class _QuietThreadingHTTPServer(ThreadingHTTPServer):
         ):
             return
         super().handle_error(request, client_address)
+
+
 class _StatusRequestHandler(
     StatusGitExportMixin, StatusHttpMixin, BaseHTTPRequestHandler
 ):
@@ -92,8 +95,7 @@ class _StatusRequestHandler(
             self._drain_unread_body(max_bytes=content_len)
             size_mb: float = content_len / (1024 * 1024)
             err_msg: str = (
-                f"Requête HTTP ignorée : taille excessive "
-                f"({size_mb:.1f} Mo > 15 Mo)."
+                f"Requête HTTP ignorée : taille excessive ({size_mb:.1f} Mo > 15 Mo)."
             )
             GLOBAL_ACTIVITY_LOG.record("ERR", err_msg)
             raise PayloadTooLargeError(err_msg)
@@ -105,6 +107,7 @@ class _StatusRequestHandler(
         except Exception:
             pass
         return {}
+
     def _is_within_allowed_roots(self, candidate: str, roots: List[str]) -> bool:
         """Vérifie qu'un chemin résolu reste à l'intérieur des racines."""
         return is_within_allowed_roots(candidate, roots)
@@ -155,6 +158,8 @@ class _StatusRequestHandler(
             custom_path,
             self._is_within_allowed_roots,
         )
+
+
 class StatusServer:
     """Serveur HTTP léger exécuté dans un thread démon."""
 
@@ -221,7 +226,8 @@ class StatusServer:
             return False
         self.touch_activity()
         self._thread = threading.Thread(
-            target=self._httpd.serve_forever, daemon=True  # type: ignore[union-attr]
+            target=self._httpd.serve_forever,
+            daemon=True,  # type: ignore[union-attr]
         )
         self._thread.start()
         print(f"API de statut active : http://{self.host}:{bound_port}/status")

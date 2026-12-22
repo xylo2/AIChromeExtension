@@ -43,9 +43,7 @@ def _handle_export_project_route(handler: Any) -> None:
     proj = str(body.get("project", "")).strip()
     mode = ProjectExportRunner.normalize_mode(str(body.get("mode", "full")))
     raw_sub = body.get("subpaths")
-    subs: List[str] = (
-        [str(x) for x in raw_sub] if isinstance(raw_sub, list) else []
-    )
+    subs: List[str] = [str(x) for x in raw_sub] if isinstance(raw_sub, list) else []
     raw_ext = body.get("extras")
     extras: Optional[List[str]] = (
         [str(x) for x in raw_ext] if isinstance(raw_ext, list) else None
@@ -63,6 +61,8 @@ def _handle_export_project_route(handler: Any) -> None:
         "mode": mode,
     }
     _reply_result(handler, ok, ok_body, txt, 200, 500)
+
+
 def _handle_post_build_or_export(handler: Any, path: str) -> bool:
     """Traite les routes POST liées au build et à l'export projet."""
     if path == "/build-package":
@@ -100,6 +100,7 @@ def _handle_post_build_or_export(handler: Any, path: str) -> bool:
         return True
     return False
 
+
 def _handle_journal_entry_route(handler: Any) -> bool:
     """Insère une entrée de session dans JOURNAL_REORIENTATIONS_IA.md."""
     body = handler._read_json_body()
@@ -116,14 +117,13 @@ def _handle_journal_entry_route(handler: Any) -> bool:
     _reply_result(handler, ok_j, {"ok": True, **meta_j}, err_j)
     return True
 
+
 def _handle_git_diff_or_context(handler: Any, path: str) -> None:
     """Traite POST /git-diff et POST /git-commit-context."""
     body = handler._read_json_body()
     proj = str(body.get("project", "")).strip()
     raw_files = body.get("files")
-    sel: List[str] = (
-        [str(x) for x in raw_files] if isinstance(raw_files, list) else []
-    )
+    sel: List[str] = [str(x) for x in raw_files] if isinstance(raw_files, list) else []
     if path == "/git-commit-context":
         ok_c, ctx, err_c = handler._git_ops(proj).build_commit_context_bundle(
             sel or None
@@ -149,6 +149,7 @@ def _handle_git_diff_or_context(handler: Any, path: str) -> None:
         "estimated_tokens": ProjectExportRunner.estimate_tokens(diff),
     }
     _reply_result(handler, ok_d, ok_body, err_d)
+
 
 def _handle_post_git(handler: Any, path: str) -> bool:
     """Traite les routes POST Git (diff, contexte, commit, push, journal)."""
@@ -184,6 +185,7 @@ def _handle_post_git(handler: Any, path: str) -> bool:
     if path == "/journal-entry":
         return _handle_journal_entry_route(handler)
     return False
+
 
 def handle_post_request(handler: Any) -> None:
     """Traite les routes HTTP POST du serveur local watch_clipboard."""

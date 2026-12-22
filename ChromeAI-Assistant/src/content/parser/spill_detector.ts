@@ -201,7 +201,8 @@ export class SpillDetector {
   /** Indique si un nœud appartient à l'interface injectée par ChromeAI. */
   isExtensionUiNode(el: Element | null): boolean {
     if (!el || el.nodeType !== 1) return false;
-    const uiSel = ".gmc-placeholder, .gmc-floating-bar, .gmc-git-panel, .gmc-file-req-bar";
+    const uiSel = ".gmc-placeholder, .gmc-floating-bar, .gmc-git-panel," +
+      " .gmc-file-req-bar";
     return Boolean(el.matches?.(uiSel) ?? el.closest?.(uiSel));
   }
 
@@ -232,7 +233,8 @@ export class SpillDetector {
     if (uiTags.includes(tag)) return true;
     const role = String(htmlEl.getAttribute?.("role") || "").toLowerCase();
     if (["button", "toolbar", "menu", "menuitem"].includes(role)) return true;
-    if (htmlEl.querySelector?.("button, [role='button'], [aria-hidden='true'], [hidden]")) {
+    if (htmlEl.querySelector?.("button, [role='button'], [aria-hidden='true']," +
+      " [hidden]")) {
       return true;
     }
     const txt = String(htmlEl.textContent || "").trim();
@@ -243,7 +245,8 @@ export class SpillDetector {
   /** Remonte vers le frère non vide adjacent dans la direction donnée. */
   findEdgeSibling(startEl: Element | null, dir: "prev" | "next"): Element | null {
     let cur = startEl;
-    const turnSel = ".mZJni, model-response, message-content, .ds-markdown, [data-scope-id='turn']";
+    const turnSel = ".mZJni, model-response, message-content, .ds-markdown," +
+      " [data-scope-id='turn']";
     while (cur) {
       const sib = dir === "prev" ? cur.previousSibling : cur.nextSibling;
       if (sib) {

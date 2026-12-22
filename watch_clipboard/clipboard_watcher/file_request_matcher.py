@@ -34,9 +34,7 @@ def extract_explicit_sibling_dir(
     proj_top: str = proj_prefix.split("/")[0] if proj_prefix else ""
     if proj_top and top_dir.lower() == proj_top.lower():
         return None
-    cand_dir: str = os.path.realpath(
-        os.path.join(workspace_real, top_dir)
-    )
+    cand_dir: str = os.path.realpath(os.path.join(workspace_real, top_dir))
     if not os.path.isdir(cand_dir):
         return None
     if not is_within_roots(cand_dir, [workspace_real]):
@@ -57,16 +55,14 @@ def resolve_workspace_direct(
             parts.append(seg)
     if len(parts) < 2 or ".." in parts:
         return []
-    cand_abs: str = os.path.realpath(
-        os.path.join(workspace_real, *parts)
-    )
+    cand_abs: str = os.path.realpath(os.path.join(workspace_real, *parts))
     ok_ws: bool = is_within_roots(cand_abs, [workspace_real])
     if not ok_ws or not os.path.isfile(cand_abs):
         return []
-    norm_rel: str = os.path.relpath(
-        cand_abs, workspace_real
-    ).replace("\\", "/")
+    norm_rel: str = os.path.relpath(cand_abs, workspace_real).replace("\\", "/")
     return [(norm_rel, cand_abs)]
+
+
 def match_single_candidate(
     workspace_real: str,
     raw_cand: str,
@@ -79,9 +75,7 @@ def match_single_candidate(
     clean = clean[2:] if clean.startswith("./") else clean
     if not clean:
         return []
-    cross = resolve_workspace_direct(
-        workspace_real, clean, is_within_roots
-    )
+    cross = resolve_workspace_direct(workspace_real, clean, is_within_roots)
     if cross:
         return cross
     if ".." in clean.split("/"):
@@ -112,18 +106,14 @@ def match_single_candidate(
     return []
 
 
-def test_matches_stems(
-    rel_p: str, abs_p: str, stems: Set[str]
-) -> bool:
+def test_matches_stems(rel_p: str, abs_p: str, stems: Set[str]) -> bool:
     """Vérifie si un fichier de tests cible un module résolu."""
     base_low: str = os.path.basename(rel_p).lower()
     for stem in stems:
         if stem.lower() in base_low:
             return True
     try:
-        with open(
-            abs_p, "r", encoding="utf-8", errors="replace"
-        ) as f_in:
+        with open(abs_p, "r", encoding="utf-8", errors="replace") as f_in:
             head: str = f_in.read(4096)
     except OSError:
         return False

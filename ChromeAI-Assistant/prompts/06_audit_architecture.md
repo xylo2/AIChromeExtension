@@ -1,4 +1,4 @@
-﻿# Audit architecture & qualite
+﻿# 🛡️ Audit architecture & qualite
 Fais un bilan critique de l'architecture du projet :
 1. L'architecture globale est-elle saine et coherente ?
 2. Y a-t-il des incoherences ou duplications entre modules ?

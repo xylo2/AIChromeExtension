@@ -3,6 +3,7 @@
 # Découverte et lecture sécurisée des modèles de prompts et consignes (.md / .txt).
 
 """Module prompt_templates_api.py."""
+
 import os
 from typing import Any, Callable, Dict, List, Optional, Tuple
 
@@ -59,6 +60,8 @@ def _extract_title_and_body(filename: str, raw_content: str) -> Tuple[str, str]:
         if header_title and body:
             return header_title, body
     return default_label, normalized
+
+
 def _load_single_prompt_file(
     cur_dir: str,
     fname: str,
@@ -82,9 +85,7 @@ def _load_single_prompt_file(
     kind: str = forced_kind or (
         "auto" if stem.lower().startswith("auto_") else "manual"
     )
-    key: str = (
-        stem[5:] if kind == "auto" and stem.lower().startswith("auto_") else stem
-    )
+    key: str = stem[5:] if kind == "auto" and stem.lower().startswith("auto_") else stem
     return {
         "id": key,
         "label": label,
@@ -111,9 +112,7 @@ def _scan_prompts_folder(
         if not os.path.isdir(cur_dir):
             continue
         for fname in sorted(os.listdir(cur_dir), key=str.lower):
-            entry = _load_single_prompt_file(
-                cur_dir, fname, forced_kind, source_scope
-            )
+            entry = _load_single_prompt_file(cur_dir, fname, forced_kind, source_scope)
             if entry is not None:
                 templates[str(entry["id"])] = entry
 
@@ -130,11 +129,7 @@ def load_prompt_templates(
         _scan_prompts_folder(ext_dir, "extension", templates)
     proj_real: str = os.path.realpath(project_dir)
     proj_prompts: str = os.path.realpath(os.path.join(proj_real, "prompts"))
-    if is_within_roots_fn(proj_prompts, [proj_real]) and os.path.isdir(
-        proj_prompts
-    ):
-        if not ext_dir or os.path.normcase(proj_prompts) != os.path.normcase(
-            ext_dir
-        ):
+    if is_within_roots_fn(proj_prompts, [proj_real]) and os.path.isdir(proj_prompts):
+        if not ext_dir or os.path.normcase(proj_prompts) != os.path.normcase(ext_dir):
             _scan_prompts_folder(proj_prompts, "project", templates)
     return list(templates.values())

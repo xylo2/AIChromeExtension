@@ -24,15 +24,9 @@ def _build_protection_payload(
 ) -> Dict[str, Any]:
     """Construit la réponse JSON après restauration ou verrouillage."""
     prev_f = (
-        asm.list_recent_prev_files()
-        if hasattr(asm, "list_recent_prev_files")
-        else []
+        asm.list_recent_prev_files() if hasattr(asm, "list_recent_prev_files") else []
     )
-    lock_f = (
-        asm.list_locked_files()
-        if hasattr(asm, "list_locked_files")
-        else []
-    )
+    lock_f = asm.list_locked_files() if hasattr(asm, "list_locked_files") else []
     stg_f = (
         asm.list_recent_staged_files()
         if hasattr(asm, "list_recent_staged_files")
@@ -49,6 +43,8 @@ def _build_protection_payload(
         "locked_files": lock_f,
         "staged_files": stg_f,
     }
+
+
 def handle_restore_or_lock(handler: Any, path: str) -> bool:
     """Gère la restauration .prev et le verrouillage manuel."""
     if path not in ("/restore-file-prev", "/toggle-file-lock"):
@@ -57,19 +53,13 @@ def handle_restore_or_lock(handler: Any, path: str) -> bool:
     subj: str = str(body.get("file", body.get("subject", ""))).strip()
     asm = handler.assembler_ref
     if asm is None or not hasattr(asm, "protection"):
-        handler._send_json(
-            400, {"ok": False, "error": "Assembleur indisponible."}
-        )
+        handler._send_json(400, {"ok": False, "error": "Assembleur indisponible."})
         return True
     if path == "/restore-file-prev":
-        ok_op, msg_op = asm.protection.restore_from_prev(
-            subj, assembler=asm
-        )
+        ok_op, msg_op = asm.protection.restore_from_prev(subj, assembler=asm)
         locked_st: bool = asm.protection.is_locked(subj)
     else:
-        ok_op, locked_st, msg_op = asm.protection.toggle_lock(
-            subj, assembler=asm
-        )
+        ok_op, locked_st, msg_op = asm.protection.toggle_lock(subj, assembler=asm)
     payload = _build_protection_payload(asm, ok_op, locked_st, msg_op)
     handler._send_json(200 if ok_op else 400, payload)
     return True
@@ -80,9 +70,7 @@ def _handle_resolve_requested(handler: Any) -> None:
     body_rq = handler._read_json_body()
     raw_paths = body_rq.get("paths")
     cands: List[str] = (
-        [str(p) for p in raw_paths]
-        if isinstance(raw_paths, list)
-        else []
+        [str(p) for p in raw_paths] if isinstance(raw_paths, list) else []
     )
     proj_rq: str = str(body_rq.get("project", "")).strip()
     inc_tests: bool = bool(body_rq.get("include_tests", False))
@@ -96,6 +84,8 @@ def _handle_resolve_requested(handler: Any) -> None:
         res.get("content", "")
     )
     handler._send_json(200, res)
+
+
 def _handle_process_clipboard(handler: Any) -> None:
     """Assemble directement un texte contenant des balises FILE."""
     raw_text: str = str(handler._read_json_body().get("text", ""))
@@ -168,9 +158,7 @@ def handle_post_file_event(handler: Any, path: str) -> bool:
     asm = handler.assembler_ref
     if asm is not None:
         fn_name = (
-            "reset_event_entry"
-            if path == "/reset-file-event"
-            else "ignore_event_entry"
+            "reset_event_entry" if path == "/reset-file-event" else "ignore_event_entry"
         )
         getattr(asm, fn_name, lambda _s: None)(subject)
     handler._send_json(

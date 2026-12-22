@@ -1,4 +1,5 @@
-# Commandes pip à exécuter : Aucune dépendance externe requise (bibliothèque standard uniquement)
+# Commandes pip à exécuter : Aucune dépendance externe requise (bibliothèque standard
+# uniquement)
 
 """
 Package clipboard_watcher : surveillance du presse-papiers et assemblage de fichiers.

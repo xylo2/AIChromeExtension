@@ -3,6 +3,7 @@
 # Validation et résolution sécurisée des chemins cibles et du cache miroir.
 
 """Module assembler_paths.py."""
+
 import os
 from typing import List
 from clipboard_watcher.project_resolver import validate_workspace_rel_path
@@ -26,9 +27,7 @@ class PathValidator:
         for root in roots:
             root_norm: str = os.path.normcase(os.path.realpath(root))
             try:
-                is_sub: bool = (
-                    os.path.commonpath([root_norm, cand_norm]) == root_norm
-                )
+                is_sub: bool = os.path.commonpath([root_norm, cand_norm]) == root_norm
                 if is_sub and cand_norm != root_norm:
                     return True
             except ValueError:
@@ -40,8 +39,9 @@ class PathValidator:
         base_name: str = os.path.basename(self.base_dir)
         prefix: str = f"{base_name}/"
         if base_name and rel_clean.lower().startswith(prefix.lower()):
-            return rel_clean[len(prefix):] or rel_clean
+            return rel_clean[len(prefix) :] or rel_clean
         return rel_clean
+
     def safe_join(self, root_dir: str, rel_path: str) -> str:
         """Résout un chemin relatif sous root_dir après validation."""
         raw_clean: str = rel_path.strip().replace(chr(92), "/")
@@ -71,7 +71,5 @@ class PathValidator:
         """Résout et valide le chemin du fragment dans le cache miroir."""
         candidate: str = self.safe_join(self.temp_dir, rel_path)
         if os.path.dirname(candidate) == self.base_dir:
-            raise self._error_cls(
-                f"Le cache partiel doit résider dans {self.temp_dir}"
-            )
+            raise self._error_cls(f"Le cache partiel doit résider dans {self.temp_dir}")
         return candidate

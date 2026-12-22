@@ -56,8 +56,13 @@ def execute_git_push(
     if os.name == "nt" and not env.get("HOME") and env.get("USERPROFILE"):
         env["HOME"] = env["USERPROFILE"]
     cmd = [
-        "git", "-c", "safe.directory=*", "push", "-u",
-        clean_remote, target_ref,
+        "git",
+        "-c",
+        "safe.directory=*",
+        "push",
+        "-u",
+        clean_remote,
+        target_ref,
     ]
     p_pu = run_fn(
         cmd,

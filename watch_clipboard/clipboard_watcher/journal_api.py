@@ -12,9 +12,7 @@ ENTRY_RE = re.compile(
     r"===\s*JOURNAL_ENTRY\s*===\s*\n(.*?)\n\s*===\s*END_JOURNAL\s*===",
     re.DOTALL,
 )
-SECTION_RE = re.compile(
-    r"^##\s+(?:Session\s+)?(\d{4}-\d{2}-\d{2}\s+\d{2}:\d{2})\b"
-)
+SECTION_RE = re.compile(r"^##\s+(?:Session\s+)?(\d{4}-\d{2}-\d{2}\s+\d{2}:\d{2})\b")
 _FIELD_ALIASES: Dict[str, str] = {
     "session_start": "session_start",
     "session": "session_start",
@@ -38,9 +36,7 @@ _FIELD_ALIASES: Dict[str, str] = {
 }
 
 
-def _apply_journal_field(
-    data: Dict[str, object], key: str, val: str
-) -> bool:
+def _apply_journal_field(data: Dict[str, object], key: str, val: str) -> bool:
     """Applique une paire clé/valeur dans l'entrée journal."""
     k_low: str = key.strip().lower()
     v_str: str = val.strip()
@@ -54,6 +50,8 @@ def _apply_journal_field(
     if target and v_str:
         data[target] = v_str.strip("`") if target == "projet" else v_str
     return False
+
+
 def parse_journal_entry_block(
     raw_text: str,
 ) -> Tuple[bool, Dict[str, object], str]:
@@ -89,30 +87,24 @@ def parse_journal_entry_block(
             in_ecarts = _apply_journal_field(data, key, val)
     stamp: str = str(data["session_start"]).strip()
     if not re.match(r"^\d{4}-\d{2}-\d{2}\s+\d{2}:\d{2}$", stamp):
-        err_msg: str = (
-            "Horodatage session_start invalide (attendu AAAA-MM-JJ HH:MM)."
-        )
+        err_msg: str = "Horodatage session_start invalide (attendu AAAA-MM-JJ HH:MM)."
         return False, {}, err_msg
     return True, data, ""
 
 
-def compute_duration_label(
-    session_start: str, now: Optional[datetime] = None
-) -> str:
+def compute_duration_label(session_start: str, now: Optional[datetime] = None) -> str:
     """Calcule la durée lisible (~N min) depuis session_start."""
     try:
-        start_dt: datetime = datetime.strptime(
-            session_start, "%Y-%m-%d %H:%M"
-        )
+        start_dt: datetime = datetime.strptime(session_start, "%Y-%m-%d %H:%M")
         ref_dt: datetime = now or datetime.now()
         delta_sec: float = (ref_dt - start_dt).total_seconds()
         mins: int = max(1, int(round(delta_sec / 60.0)))
         return f"~{mins} min"
     except ValueError:
         return ""
-def _build_section_block(
-    entry: Dict[str, object], duration_lbl: str
-) -> List[str]:
+
+
+def _build_section_block(entry: Dict[str, object], duration_lbl: str) -> List[str]:
     """Construit la section Markdown au format JOURNAL_INSTRUCTIONS_IA.md."""
     dur_part: str = f" (durée : {duration_lbl})" if duration_lbl else ""
     lines: List[str] = [f"## {entry['session_start']}{dur_part}"]
@@ -178,9 +170,7 @@ def apply_journal_entry_to_file(
         lines: List[str] = f_in.read().splitlines()
     stamp: str = str(entry["session_start"])
     duration_lbl: str = compute_duration_label(stamp, now=now)
-    lines = _upsert_section(
-        lines, stamp, _build_section_block(entry, duration_lbl)
-    )
+    lines = _upsert_section(lines, stamp, _build_section_block(entry, duration_lbl))
     with open(real_path, "w", encoding="utf-8", newline="\n") as f_out:
         f_out.write("\n".join(lines).rstrip() + "\n")
     ecarts: List[str] = list(entry["ecarts"])  # type: ignore[arg-type]

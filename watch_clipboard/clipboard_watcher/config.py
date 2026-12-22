@@ -23,7 +23,14 @@ class WatcherConfig:
         self.encoding: str = "utf-8"
         self.temp_dir_name: str = ".watch_clipboard"
         self.strip_lang_tags: List[str] = [
-            "toml", "text", "python", "json", "javascript", "css", "html", "ini"
+            "toml",
+            "text",
+            "python",
+            "json",
+            "javascript",
+            "css",
+            "html",
+            "ini",
         ]
         self.server_enabled: bool = True
         self.server_host: str = "127.0.0.1"
@@ -56,6 +63,7 @@ class WatcherConfig:
             fallback=self.browser_close_timeout_sec,
         )
         self.browser_close_timeout_sec = max(0.0, raw_timeout)
+
     def _load(self) -> None:
         """Lit le fichier config.ini s'il existe et met à jour les attributs."""
         if not os.path.isfile(self.config_path):
@@ -63,17 +71,13 @@ class WatcherConfig:
         self._parser.read(self.config_path, encoding="utf-8")
         p = self._parser
         self._load_watcher_section(p)
-        self.max_parts = p.getint(
-            "assembler", "max_parts", fallback=self.max_parts
-        )
+        self.max_parts = p.getint("assembler", "max_parts", fallback=self.max_parts)
         self.encoding = p.get("assembler", "encoding", fallback=self.encoding)
         self.temp_dir_name = p.get(
             "assembler", "temp_dir_name", fallback=self.temp_dir_name
         )
         default_tags = "toml, text, python, json, javascript, css, html, ini"
-        raw_tags: str = p.get(
-            "assembler", "strip_lang_tags", fallback=default_tags
-        )
+        raw_tags: str = p.get("assembler", "strip_lang_tags", fallback=default_tags)
         tags: List[str] = []
         for tag in raw_tags.split(","):
             if tag.strip():
@@ -83,9 +87,7 @@ class WatcherConfig:
             "server", "enabled", fallback=self.server_enabled
         )
         self.server_host = p.get("server", "host", fallback=self.server_host)
-        self.server_port = p.getint(
-            "server", "port", fallback=self.server_port
-        )
+        self.server_port = p.getint("server", "port", fallback=self.server_port)
         raw_runner: str = p.get(
             "server", "test_runner_path", fallback=self.test_runner_path
         ).strip()

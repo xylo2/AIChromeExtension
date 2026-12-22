@@ -3,6 +3,7 @@
 # Exécution synchrone ou en streaming de tools/build_package.py par projet.
 
 """Module build_api.py."""
+
 import os
 import subprocess
 import sys
@@ -50,6 +51,7 @@ class PackageBuildRunner:
             if idle_key is None:
                 break
             del cls._states[idle_key]
+
     @classmethod
     def _state_for(cls, project: str = "") -> Dict[str, Any]:
         """Retourne l'état de build indexé par projet avec purge LRU."""
@@ -86,9 +88,7 @@ class PackageBuildRunner:
         return None
 
     @classmethod
-    def get_stream_snapshot(
-        cls, offset: int, project: str = ""
-    ) -> Dict[str, Any]:
+    def get_stream_snapshot(cls, offset: int, project: str = "") -> Dict[str, Any]:
         """Retourne l'état du build et les nouvelles lignes depuis offset."""
         with cls._lock:
             st: Dict[str, Any] = cls._state_for(project)
@@ -103,6 +103,7 @@ class PackageBuildRunner:
                 "output": st["output"],
                 "error": st["error"],
             }
+
     @classmethod
     def stop_build(cls, project: str = "") -> Tuple[bool, str]:
         """Interrompt l'arbre de processus de build_package.py en cours."""
@@ -125,15 +126,17 @@ class PackageBuildRunner:
             st: Dict[str, Any] = self._state_for(self.project_key)
             if st["running"]:
                 return False, "Une génération de package est déjà en cours.", 409
-            st.update({
-                "running": True,
-                "lines": [],
-                "passed": None,
-                "output": "",
-                "error": "",
-                "proc": None,
-                "stopped": False,
-            })
+            st.update(
+                {
+                    "running": True,
+                    "lines": [],
+                    "passed": None,
+                    "output": "",
+                    "error": "",
+                    "proc": None,
+                    "stopped": False,
+                }
+            )
         thread = threading.Thread(
             target=self._run_worker,
             args=(script_path, self.project_key),
@@ -160,19 +163,16 @@ class PackageBuildRunner:
             "errors": "replace",
         }
         if os.name == "nt":
-            kwargs["creationflags"] = getattr(
-                subprocess, "CREATE_NEW_PROCESS_GROUP", 0
-            )
+            kwargs["creationflags"] = getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0)
         else:
             kwargs["start_new_session"] = True
         return kwargs
+
     def _run_worker(self, script_path: str, project_key: str) -> None:
         """Exécute le sous-processus et alimente le tampon de sortie."""
         kwargs = self._build_worker_popen_kwargs()
         try:
-            proc = subprocess.Popen(
-                [sys.executable, "-u", script_path], **kwargs
-            )
+            proc = subprocess.Popen([sys.executable, "-u", script_path], **kwargs)
             with self._lock:
                 self._state_for(project_key)["proc"] = proc
             live_lines: List[str] = []
@@ -191,23 +191,27 @@ class PackageBuildRunner:
                 err_txt = ""
                 if rc != 0 and not stopped:
                     err_txt = out or f"Échec de build_package.py (code {rc})."
-                st.update({
-                    "running": False,
-                    "proc": None,
-                    "passed": rc == 0 and not stopped,
-                    "output": out or default_ok,
-                    "error": err_txt,
-                })
+                st.update(
+                    {
+                        "running": False,
+                        "proc": None,
+                        "passed": rc == 0 and not stopped,
+                        "output": out or default_ok,
+                        "error": err_txt,
+                    }
+                )
         except Exception as exc:
             with self._lock:
                 st = self._state_for(project_key)
                 stopped = bool(st.get("stopped"))
-                st.update({
-                    "running": False,
-                    "proc": None,
-                    "passed": False,
-                    "error": "" if stopped else str(exc),
-                })
+                st.update(
+                    {
+                        "running": False,
+                        "proc": None,
+                        "passed": False,
+                        "error": "" if stopped else str(exc),
+                    }
+                )
 
     def run_build(self) -> Tuple[bool, str, int]:
         """Exécute build_package.py de façon synchrone."""

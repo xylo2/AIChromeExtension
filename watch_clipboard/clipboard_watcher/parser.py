@@ -3,6 +3,7 @@
 # Analyse syntaxique des balises FILE, FILE_PART, END_FILE et COMMIT_MESSAGE.
 
 """Module parser.py."""
+
 import re
 from typing import List, Optional, Tuple
 
@@ -10,9 +11,7 @@ from typing import List, Optional, Tuple
 class ClipboardBlockParser:
     """Extrait les blocs de fichiers, fragments et messages de commit."""
 
-    FILE_TAG_RE = re.compile(
-        r"^(?:(?:#|//)\s*)?=== FILE:\s*(.+?)\s*===\s*$"
-    )
+    FILE_TAG_RE = re.compile(r"^(?:(?:#|//)\s*)?=== FILE:\s*(.+?)\s*===\s*$")
     FILE_PART_TAG_RE = re.compile(
         r"^(?:(?:#|//)\s*)?=== FILE_PART:\s*(.+?)\s*\|\s*(\d+)\s*/\s*(\d+)\s*===\s*$"
     )
@@ -36,22 +35,20 @@ class ClipboardBlockParser:
         lines = text.splitlines()
         idx = 0
         while idx < len(lines) and (
-            not lines[idx].strip()
-            or cls.FENCE_LINE_RE.match(lines[idx].strip())
+            not lines[idx].strip() or cls.FENCE_LINE_RE.match(lines[idx].strip())
         ):
             idx += 1
-        if idx >= len(lines) or not cls.COMMIT_MSG_RE.match(
-            lines[idx].strip()
-        ):
+        if idx >= len(lines) or not cls.COMMIT_MSG_RE.match(lines[idx].strip()):
             return None
         body: List[str] = []
-        for line in lines[idx + 1:]:
+        for line in lines[idx + 1 :]:
             if cls.END_FILE_RE.match(line.strip()):
                 break
             body.append(line)
         cleaned = cls.strip_fences(body)
         msg = "\n".join(cleaned).strip()
         return msg or None
+
     @classmethod
     def _flush_parsed_block(
         cls,
@@ -85,9 +82,7 @@ class ClipboardBlockParser:
                 matched = m_part or m_file
                 current_path = matched.group(1).strip()  # type: ignore[union-attr]
                 current_part = (
-                    (int(m_part.group(2)), int(m_part.group(3)))
-                    if m_part
-                    else None
+                    (int(m_part.group(2)), int(m_part.group(3))) if m_part else None
                 )
                 current_lines = []
             elif current_path is not None and cls.END_FILE_RE.match(stripped):
@@ -98,7 +93,5 @@ class ClipboardBlockParser:
             elif current_path is not None:
                 current_lines.append(line)
         if current_lines:
-            cls._flush_parsed_block(
-                results, current_path, current_part, current_lines
-            )
+            cls._flush_parsed_block(results, current_path, current_part, current_lines)
         return results

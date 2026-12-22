@@ -6,6 +6,7 @@ import os
 import tempfile
 from typing import Any, Callable, List, Optional, Set, Tuple
 
+
 def atomic_write_text(
     target_path: str,
     content: str,
@@ -20,9 +21,7 @@ def atomic_write_text(
         prefix=f".{base_name}.", suffix=".tmp", dir=parent_dir
     )
     try:
-        with os.fdopen(
-            fd, "w", encoding=encoding, newline=newline
-        ) as f_tmp:
+        with os.fdopen(fd, "w", encoding=encoding, newline=newline) as f_tmp:
             f_tmp.write(content)
             f_tmp.flush()
             os.fsync(f_tmp.fileno())
@@ -34,6 +33,7 @@ def atomic_write_text(
             except OSError:
                 pass
         raise
+
 
 class FileLockManager:
     """Gère le verrouillage manuel 🔒/🔓 et le stockage .staged."""
@@ -86,6 +86,7 @@ class FileLockManager:
             return locked
         except OSError:
             return set()
+
     def save_locked_files(self, locked: Set[str]) -> None:
         """Persiste la liste triée des fichiers verrouillés de façon atomique."""
         valid_items: List[str] = []

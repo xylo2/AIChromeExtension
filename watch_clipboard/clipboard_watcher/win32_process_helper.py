@@ -47,6 +47,8 @@ class _PROCESSENTRY32W(ctypes.Structure):
         ("dwFlags", wintypes.DWORD),
         ("szExeFile", wintypes.WCHAR * 260),
     ]
+
+
 def _read_win32_process_tree() -> Dict[int, Tuple[int, str]]:
     """Capture l'arbre (PID -> (PPID, exe)) sous Windows."""
     k32 = ctypes.windll.kernel32
@@ -90,9 +92,7 @@ def detect_parent_browser_executable(browser_names: Tuple[str, ...]) -> str:
     """Remonte l'arbre des processus parents Win32."""
     if os.name != "nt":
         return ""
-    all_names: Tuple[str, ...] = tuple(
-        dict.fromkeys([*browser_names, *KNOWN_BROWSERS])
-    )
+    all_names: Tuple[str, ...] = tuple(dict.fromkeys([*browser_names, *KNOWN_BROWSERS]))
     try:
         procs: Dict[int, Tuple[int, str]] = _read_win32_process_tree()
         curr_pid, visited = os.getpid(), set()
@@ -105,6 +105,8 @@ def detect_parent_browser_executable(browser_names: Tuple[str, ...]) -> str:
     except Exception:
         pass
     return ""
+
+
 def is_local_port_open(port: int = 18765) -> bool:
     """Vérifie si un serveur écoute sur 127.0.0.1:port."""
     try:
@@ -168,6 +170,8 @@ def kill_stale_watcher_processes(
         )
     except Exception:
         pass
+
+
 def stop_local_watcher_http(port: int, tokens: List[str]) -> None:
     """Envoie POST /shutdown et purge les processus résiduels."""
     if os.environ.get("WATCH_CLIPBOARD_SKIP_STOP") == "1":
@@ -210,9 +214,7 @@ def _confirm_browser_closed(
         """Indique si un navigateur connu tourne encore."""
         if browser_exe and is_running_fn(browser_exe):
             return True
-        return os.name == "nt" and any(
-            is_running_fn(e) for e in KNOWN_BROWSERS
-        )
+        return os.name == "nt" and any(is_running_fn(e) for e in KNOWN_BROWSERS)
 
     if _any_active():
         return False

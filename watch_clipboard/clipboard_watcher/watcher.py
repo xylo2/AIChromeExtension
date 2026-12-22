@@ -3,6 +3,7 @@
 # Surveillance continue du presse-papiers sans pic CPU.
 
 """Module watcher.py."""
+
 import os
 import time
 from typing import Any, Optional
@@ -62,6 +63,7 @@ class ClipboardWatcher:
         if idle_sec >= self.IDLE_BACKOFF_AFTER_SEC:
             return max(base_delay, self.IDLE_MAX_INTERVAL_SEC)
         return base_delay
+
     def _get_win32_sequence_number(self) -> Optional[int]:
         """Délègue la lecture du compteur Win32 au backend."""
         return self._backend.get_win32_sequence_number()
@@ -99,9 +101,7 @@ class ClipboardWatcher:
         self, current: str, last_seen: str, saved_user_clip: str
     ) -> tuple[str, str]:
         """Traite un texte lu et met à jour l'état courant."""
-        return process_clipboard_snapshot(
-            self, current, last_seen, saved_user_clip
-        )
+        return process_clipboard_snapshot(self, current, last_seen, saved_user_clip)
 
     def _poll_once(
         self, last_seen: str, saved_user_clip: str, empty_seq_seen: Optional[int]
@@ -164,8 +164,8 @@ class ClipboardWatcher:
         saved_user_clip = "" if has_initial_tags else initial_last_seen
         empty_seq_seen: Optional[int] = None
         while not self._should_exit_with_browser():
-            last_seen, saved_user_clip, empty_seq_seen, delay = (
-                self._run_poll_step(last_seen, saved_user_clip, empty_seq_seen)
+            last_seen, saved_user_clip, empty_seq_seen, delay = self._run_poll_step(
+                last_seen, saved_user_clip, empty_seq_seen
             )
             time.sleep(delay)
 

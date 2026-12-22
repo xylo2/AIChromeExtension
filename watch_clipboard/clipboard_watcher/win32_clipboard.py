@@ -3,6 +3,7 @@
 # Lecture et écriture native Win32 du presse-papiers sans dépendance Tkinter.
 
 """Module win32_clipboard.py."""
+
 import ctypes
 from ctypes import wintypes
 import os
@@ -11,6 +12,7 @@ from typing import Optional
 
 _CF_UNICODETEXT: int = 13
 _GMEM_MOVEABLE: int = 0x0002
+
 
 def _configure_win32_types() -> tuple[object, object]:
     """Déclare les signatures ctypes de user32 et kernel32."""
@@ -38,6 +40,7 @@ def _configure_win32_types() -> tuple[object, object]:
     kernel32.GlobalFree.restype = wintypes.HGLOBAL
     return user32, kernel32
 
+
 def _open_clipboard_with_retry(user32: object, retries: int = 12) -> bool:
     """Tente d'ouvrir le presse-papiers Win32 avec de courts délais."""
     for attempt in range(retries):
@@ -46,6 +49,8 @@ def _open_clipboard_with_retry(user32: object, retries: int = 12) -> bool:
         if attempt < retries - 1:
             time.sleep(0.02)
     return False
+
+
 def read_win32_clipboard_text(retries: int = 12) -> Optional[str]:
     """Lit le texte Unicode du presse-papiers Windows via Win32."""
     if os.name != "nt":
@@ -76,6 +81,7 @@ def read_win32_clipboard_text(retries: int = 12) -> Optional[str]:
             user32.CloseClipboard()  # type: ignore[attr-defined]
     except Exception:
         return None
+
 
 def write_win32_clipboard_text(text: str, retries: int = 12) -> bool:
     """Écrit une chaîne Unicode dans le presse-papiers Windows via Win32."""

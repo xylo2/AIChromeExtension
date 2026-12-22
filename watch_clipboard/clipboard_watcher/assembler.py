@@ -3,6 +3,7 @@
 # Analyse, validation des chemins, nettoyage, suppression et assemblage.
 
 """Module assembler.py."""
+
 import os
 import re
 import threading
@@ -48,6 +49,7 @@ class FileAssembler:
     MAX_SOURCE_LINES: int = 250
     WARN_SOURCE_LINES: int = 210
     MAX_HEADER_COUNTS: int = 200
+
     def __init__(self, base_dir: str, config: WatcherConfig) -> None:
         "Initialise les répertoires racine et cache miroir."
         self.base_dir: str = os.path.realpath(base_dir)
@@ -111,8 +113,9 @@ class FileAssembler:
         base_name: str = os.path.basename(self.base_dir).strip()
         prefix: str = f"{base_name}/"
         if base_name and clean.lower().startswith(prefix.lower()):
-            return clean[len(prefix):]
+            return clean[len(prefix) :]
         return clean
+
     def resolve_target_path(self, rel_path: str) -> str:
         "Résout et valide le chemin final sous base_dir."
         return self.paths.resolve_target(rel_path)

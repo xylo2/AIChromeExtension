@@ -16,6 +16,7 @@ from clipboard_watcher.part_header_utils import (  # noqa: F401
 from clipboard_watcher.project_resolver import list_workspace_projects
 from clipboard_watcher.syntax_checker import SyntaxChecker
 
+
 def cleanup_excess_parts(temp_base_path: str, start: int, end: int) -> None:
     """Supprime les fragments résiduels et leur métadonnée."""
     for n in range(start, end + 1):
@@ -27,6 +28,7 @@ def cleanup_excess_parts(temp_base_path: str, start: int, end: int) -> None:
         if os.path.exists(meta_path):
             os.remove(meta_path)
 
+
 def purge_file_cache(assembler: Any, rel_display: str) -> None:
     """Supprime les fragments d'un fichier dans .watch_clipboard."""
     try:
@@ -34,6 +36,7 @@ def purge_file_cache(assembler: Any, rel_display: str) -> None:
         cleanup_excess_parts(temp_base, 1, assembler.config.max_parts)
     except (ValueError, OSError):
         pass
+
 
 def push_history_event(assembler: Any, event_text: str) -> None:
     """Conserve le dernier statut des 10 derniers fichiers."""
@@ -59,6 +62,8 @@ def push_history_event(assembler: Any, event_text: str) -> None:
                 stale_keys.append(key)
         for stale in stale_keys:
             del timestamps[stale]
+
+
 def finalize_batch_events(
     assembler: Any,
     updated: int,
@@ -80,9 +85,8 @@ def finalize_batch_events(
     elif len(touched) > 1 and assembler.last_event:
         assembler.last_event = f"{assembler.last_event} (+{len(touched) - 1})"
 
-def reset_assembler_event(
-    assembler: Any, subject: str, ignore: bool = False
-) -> None:
+
+def reset_assembler_event(assembler: Any, subject: str, ignore: bool = False) -> None:
     """Purge le cache, l'historique et les erreurs de subject."""
     clean_sub: str = assembler._extract_event_subject(subject)
     if not clean_sub:
@@ -90,9 +94,7 @@ def reset_assembler_event(
     if ignore:
         assembler.ignored_headers.add(clean_sub.replace("\\", "/").lower())
     purge_file_cache(assembler, clean_sub)
-    if hasattr(assembler, "protection") and hasattr(
-        assembler.protection, "locks"
-    ):
+    if hasattr(assembler, "protection") and hasattr(assembler.protection, "locks"):
         assembler.protection.locks.clear_staged(clean_sub)
     kept_events: List[str] = []
     for ev in assembler.recent_events:
@@ -122,15 +124,16 @@ def reset_assembler_event(
         assembler.recent_events[-1] if assembler.recent_events else None
     )
 
-def _should_purge_previous_parts(
-    old_sig: Optional[str], new_sig: str
-) -> bool:
+
+def _should_purge_previous_parts(old_sig: Optional[str], new_sig: str) -> bool:
     """Purge les fragments existants uniquement si N baisse."""
     if old_sig is None or old_sig == new_sig:
         return False
     if old_sig.isdigit() and new_sig.isdigit():
         return int(new_sig) < int(old_sig)
     return True
+
+
 def _sync_batch_total(
     temp_base_path: str, total_parts: Optional[int], max_parts: int
 ) -> None:
@@ -151,9 +154,8 @@ def _sync_batch_total(
     elif os.path.exists(meta_path):
         os.remove(meta_path)
 
-def assemble_partial_file(
-    assembler: Any, header: str, clean_code: str
-) -> None:
+
+def assemble_partial_file(assembler: Any, header: str, clean_code: str) -> None:
     """Enregistre un fragment de façon atomique et tente l'assemblage complet."""
     rel_raw, info_raw = header.split("|", 1)
     rel_path, part_info = rel_raw.strip(), info_raw.strip()
@@ -169,20 +171,20 @@ def assemble_partial_file(
         os.remove(stray_part)
     _sync_batch_total(temp_base_path, total_parts, assembler.config.max_parts)
     part_file: str = f"{temp_base_path}.part{part_num}"
-    atomic_write_text(
-        part_file, clean_code + "\n", encoding=assembler.config.encoding
-    )
+    atomic_write_text(part_file, clean_code + "\n", encoding=assembler.config.encoding)
     if total_parts:
         cleanup_excess_parts(
             temp_base_path, total_parts + 1, assembler.config.max_parts
         )
-    try_assemble_parts(
-        assembler, target_path, temp_base_path, part_num, total_parts
-    )
+    try_assemble_parts(assembler, target_path, temp_base_path, part_num, total_parts)
+
 
 def try_assemble_parts(
-    assembler: Any, target_path: str, temp_base_path: str,
-    part_num: int, total_parts: Optional[int],
+    assembler: Any,
+    target_path: str,
+    temp_base_path: str,
+    part_num: int,
+    total_parts: Optional[int],
 ) -> None:
     """Vérifie la présence des fragments et écrit le fichier."""
     max_check: int = total_parts if total_parts else assembler.config.max_parts

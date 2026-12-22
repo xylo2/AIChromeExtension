@@ -47,6 +47,8 @@ class TestWakeupAndSequentialPort(unittest.TestCase):
         finally:
             srv.stop()
             blocker.close()
+
+
 class TestIdleShutdown(unittest.TestCase):
     """Vérifie l'extinction automatique après idle_shutdown_sec sans activité."""
 

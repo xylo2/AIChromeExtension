@@ -3,6 +3,7 @@
 # Résolution sécurisée du projet actif et validation des chemins du workspace.
 
 """Module project_resolver.py."""
+
 import os
 from typing import Callable, List, Set
 
@@ -42,6 +43,8 @@ def is_standalone_repo_root(base_dir: str) -> bool:
     except OSError:
         return False
     return len(entries_low.intersection(REPO_SUBMODULES)) >= 2
+
+
 def resolve_project_dir(
     base_dir: str,
     project: str,
@@ -106,6 +109,4 @@ def validate_workspace_rel_path(
             f"Répertoire racine '{parts[0]}' absent du workspace "
             f"(attendus : {allowed_str}) pour '{rel_clean}'"
         )
-    raise error_cls(
-        f"Chemin sans dossier projet racine du workspace : '{rel_clean}'"
-    )
+    raise error_cls(f"Chemin sans dossier projet racine du workspace : '{rel_clean}'")

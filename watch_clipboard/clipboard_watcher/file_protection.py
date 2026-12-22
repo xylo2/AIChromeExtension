@@ -34,9 +34,7 @@ class FileProtectionManager:
         if not clean_rel or clean_rel.startswith("/") or os.path.isabs(clean_rel):
             return None
         target_p: str = os.path.realpath(os.path.join(self.base_dir, clean_rel))
-        prev_p: str = os.path.realpath(
-            os.path.join(self.temp_dir, f"{clean_rel}.prev")
-        )
+        prev_p: str = os.path.realpath(os.path.join(self.temp_dir, f"{clean_rel}.prev"))
         if not self._is_within_allowed_roots(target_p, [self.base_dir]):
             return None
         if not self._is_within_allowed_roots(prev_p, [self.temp_dir]):
@@ -54,6 +52,7 @@ class FileProtectionManager:
     def stage_content(self, rel_path: str, content: str) -> bool:
         """Stocke content dans .watch_clipboard/<chemin>.staged tant que verrouillé."""
         return self.locks.stage_content(rel_path, content)
+
     def load_locked_files(self) -> Set[str]:
         """Retourne l'ensemble des fichiers actuellement verrouillés."""
         return self.locks.load_locked_files()
@@ -109,6 +108,7 @@ class FileProtectionManager:
         os.makedirs(os.path.dirname(prev_p) or ".", exist_ok=True)
         shutil.copy2(target_real, prev_p)
         return True
+
     def delete_with_backup(self, target_path: str, assembler: Any = None) -> bool:
         """Sauvegarde dans .prev et supprime target_path (respecte le verrou 🔒)."""
         target_real: str = os.path.realpath(target_path)

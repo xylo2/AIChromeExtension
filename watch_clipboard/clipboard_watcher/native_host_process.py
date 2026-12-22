@@ -3,6 +3,7 @@
 # Lancement détaché, jeton de session et logs stderr pour native_host.
 
 """Module native_host_process.py."""
+
 from datetime import datetime
 import os
 import shlex
@@ -30,9 +31,7 @@ def save_session_token(token_cache_path: str, api_token: str) -> None:
     clean: str = api_token.strip()
     os.makedirs(os.path.dirname(token_cache_path), exist_ok=True)
     if clean:
-        with open(
-            token_cache_path, "w", encoding="utf-8", newline="\n"
-        ) as f_tok:
+        with open(token_cache_path, "w", encoding="utf-8", newline="\n") as f_tok:
             f_tok.write(clean + "\n")
     elif os.path.isfile(token_cache_path):
         os.remove(token_cache_path)
@@ -47,6 +46,8 @@ def load_session_token(token_cache_path: str) -> str:
     except OSError:
         pass
     return ""
+
+
 def open_stderr_log(
     stderr_log_path: str,
     work_dir: str,
@@ -59,25 +60,19 @@ def open_stderr_log(
         stream = open(stderr_log_path, "a", encoding="utf-8")
         if cmd:
             ts: str = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
-            stream.write(
-                f"\n[{ts}] START cwd={work_dir} cmd={' '.join(cmd)}\n"
-            )
+            stream.write(f"\n[{ts}] START cwd={work_dir} cmd={' '.join(cmd)}\n")
             stream.flush()
         return stream
     except OSError:
         return subprocess.DEVNULL
 
 
-def read_recent_stderr(
-    stderr_log_path: str, max_chars: int = 900
-) -> str:
+def read_recent_stderr(stderr_log_path: str, max_chars: int = 900) -> str:
     """Lit les dernières lignes de watch_clipboard_stderr.log."""
     try:
         if not os.path.isfile(stderr_log_path):
             return ""
-        with open(
-            stderr_log_path, "r", encoding="utf-8", errors="replace"
-        ) as f_err:
+        with open(stderr_log_path, "r", encoding="utf-8", errors="replace") as f_err:
             lines: List[str] = [
                 ln.strip() for ln in f_err.read().splitlines() if ln.strip()
             ]
@@ -89,6 +84,8 @@ def read_recent_stderr(
         return " | ".join(relevant)[-max_chars:]
     except OSError:
         return ""
+
+
 def build_watcher_command(
     script_path: str,
     py_exe: Optional[str] = None,
@@ -141,9 +138,7 @@ def spawn_detached_watcher(
             err_stream.close()
     if exit_code is not None and exit_code != 0:
         stderr_txt: str = read_recent_stderr(stderr_log_path)
-        fallback: str = (
-            f"watch_clipboard arrêté immédiatement (code {exit_code})"
-        )
+        fallback: str = f"watch_clipboard arrêté immédiatement (code {exit_code})"
         err_msg: str = stderr_txt or fallback
         return {
             "ok": False,

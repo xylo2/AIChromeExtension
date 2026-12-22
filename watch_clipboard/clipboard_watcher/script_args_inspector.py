@@ -46,13 +46,9 @@ def _parse_add_argument_call(call: ast.Call) -> Dict[str, Any]:
     for kw in call.keywords:
         if kw.arg:
             kw_map[kw.arg] = kw.value
-    action_val: str = (
-        _extract_const_str(kw_map["action"]) if "action" in kw_map else ""
-    )
+    action_val: str = _extract_const_str(kw_map["action"]) if "action" in kw_map else ""
     is_bool: bool = action_val in BOOL_ACTIONS
-    help_txt: str = (
-        _extract_const_str(kw_map["help"]) if "help" in kw_map else ""
-    )
+    help_txt: str = _extract_const_str(kw_map["help"]) if "help" in kw_map else ""
     default_val: Any = False if is_bool else ""
     if "default" in kw_map and isinstance(kw_map["default"], ast.Constant):
         raw_def = kw_map["default"].value
@@ -72,6 +68,8 @@ def _parse_add_argument_call(call: ast.Call) -> Dict[str, Any]:
         "default": default_val,
         "help": help_txt,
     }
+
+
 def _collect_sys_argv_flags(tree: ast.AST) -> List[Dict[str, Any]]:
     """Détecte les drapeaux testés directement via sys.argv."""
     found: List[Dict[str, Any]] = []
@@ -93,15 +91,17 @@ def _collect_sys_argv_flags(tree: ast.AST) -> List[Dict[str, Any]]:
             comp_txt: str = ast.unparse(comp) if hasattr(ast, "unparse") else ""
             if "argv" in comp_txt:
                 seen.add(left_flag)
-                found.append({
-                    "name": left_flag.lstrip("-").replace("-", "_"),
-                    "flag": left_flag,
-                    "flags": [left_flag],
-                    "kind": "bool",
-                    "positional": False,
-                    "default": bool(MANAGED_DEFAULTS.get(left_flag, False)),
-                    "help": "",
-                })
+                found.append(
+                    {
+                        "name": left_flag.lstrip("-").replace("-", "_"),
+                        "flag": left_flag,
+                        "flags": [left_flag],
+                        "kind": "bool",
+                        "positional": False,
+                        "default": bool(MANAGED_DEFAULTS.get(left_flag, False)),
+                        "help": "",
+                    }
+                )
                 break
     return found
 
@@ -129,6 +129,8 @@ def _collect_options_from_tree(
         if argv_opt["name"] not in seen_names:
             seen_names.add(argv_opt["name"])
             options.append(argv_opt)
+
+
 def _delegates_to_tests_runner(tree: ast.AST) -> bool:
     """Indique si le script importe run_cli ou tests_runner."""
     for node in ast.walk(tree):
@@ -157,9 +159,7 @@ def _resolve_tests_runner_files(script_path: str) -> List[str]:
         pass
     curr: str = os.path.dirname(os.path.abspath(script_path))
     for _ in range(4):
-        sibling_pkg: str = os.path.join(
-            curr, "TestsRunner", "src", "tests_runner"
-        )
+        sibling_pkg: str = os.path.join(curr, "TestsRunner", "src", "tests_runner")
         if os.path.isdir(sibling_pkg):
             pkg_dirs.append(sibling_pkg)
         parent: str = os.path.dirname(curr)
@@ -207,12 +207,8 @@ def inspect_python_script_args(script_path: str) -> List[Dict[str, Any]]:
     if _delegates_to_tests_runner(tree):
         for pkg_file in _resolve_tests_runner_files(real_p):
             try:
-                with open(
-                    pkg_file, "r", encoding="utf-8", errors="replace"
-                ) as f_pkg:
-                    pkg_tree: ast.AST = ast.parse(
-                        f_pkg.read(), filename=pkg_file
-                    )
+                with open(pkg_file, "r", encoding="utf-8", errors="replace") as f_pkg:
+                    pkg_tree: ast.AST = ast.parse(f_pkg.read(), filename=pkg_file)
                 _collect_options_from_tree(pkg_tree, options, seen_names)
             except (OSError, SyntaxError):
                 continue

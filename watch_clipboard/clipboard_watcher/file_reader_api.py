@@ -3,6 +3,7 @@
 # Relecture sécurisée des fichiers cibles ou des fragments mis en cache.
 
 """Module file_reader_api.py."""
+
 import os
 from typing import Any, Callable, List, Tuple
 
@@ -31,10 +32,11 @@ class SavedFileReader:
         base_name: str = os.path.basename(base_real)
         prefix: str = f"{base_name}/"
         if base_name and rel_norm.lower().startswith(prefix.lower()):
-            stripped: str = rel_norm[len(prefix):]
+            stripped: str = rel_norm[len(prefix) :]
             if stripped:
                 return stripped
         return rel_norm
+
     def _resolve_target_and_name(
         self, clean_header: str, base_real: str, temp_real: str
     ) -> Tuple[bool, str, str]:

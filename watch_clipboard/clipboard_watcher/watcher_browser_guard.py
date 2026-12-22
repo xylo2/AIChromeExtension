@@ -3,6 +3,7 @@
 # Extinction sur inactivité et traitement du texte presse-papiers.
 
 """Module watcher_browser_guard.py."""
+
 import os
 import time
 from typing import Any
@@ -41,6 +42,8 @@ def should_exit_on_inactivity(watcher: Any) -> bool:
 def should_exit_with_browser(watcher: Any) -> bool:
     """Délègue à should_exit_on_inactivity (compatibilité ascendante)."""
     return should_exit_on_inactivity(watcher)
+
+
 def process_clipboard_snapshot(
     watcher: Any, current: str, last_seen: str, saved_user_clip: str
 ) -> tuple[str, str]:
@@ -53,8 +56,7 @@ def process_clipboard_snapshot(
         if current != last_seen:
             size_mb: float = len(current) / (1024 * 1024)
             err_msg = (
-                f"Presse-papiers ignoré : taille excessive "
-                f"({size_mb:.1f} Mo > 10 Mo)"
+                f"Presse-papiers ignoré : taille excessive ({size_mb:.1f} Mo > 10 Mo)"
             )
             GLOBAL_ACTIVITY_LOG.record("ERR", err_msg)
             SyntaxChecker._safe_print(f"[ERREUR] {err_msg}")

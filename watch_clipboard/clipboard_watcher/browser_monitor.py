@@ -3,6 +3,7 @@
 # Vérification de l'activité du processus navigateur parent (Windows et Unix).
 
 """Module browser_monitor.py."""
+
 import ctypes
 from ctypes import wintypes
 import os
@@ -54,6 +55,8 @@ def _configure_toolhelp_types(kernel32: object) -> None:
         wintypes.HANDLE
     ]
     kernel32.CloseHandle.restype = wintypes.BOOL  # type: ignore[attr-defined]
+
+
 def any_process_running(process_names: Iterable[str]) -> bool:
     """Vérifie en un instantané si au moins un processus cible est actif."""
     targets_low: set[str] = set()

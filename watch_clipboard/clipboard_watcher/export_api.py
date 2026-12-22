@@ -41,6 +41,7 @@ class ProjectExportRunner:
         """Initialise l'exécuteur d'export pour le répertoire cible."""
         self.target_dir: str = target_dir
         self._run = run_fn
+
     def resolve_exporter_dir(self) -> Optional[str]:
         """Localise le dossier contenant project_exporter."""
         return resolve_exporter_dir(self.target_dir)
@@ -73,15 +74,12 @@ class ProjectExportRunner:
                 parts.append(seg)
         return "/".join(parts) if len(parts) >= 2 and ".." not in parts else ""
 
-    def compute_project_label(
-        self, target_real: str, _exporter_root: str = ""
-    ) -> str:
+    def compute_project_label(self, target_real: str, _exporter_root: str = "") -> str:
         """Calcule le nom court du projet pour nommer l'export."""
         sub: str = self._extract_explicit_subpath()
         return sub or os.path.basename(target_real) or "project"
-    def compute_path_prefix(
-        self, target_real: str, exporter_root: str = ""
-    ) -> str:
+
+    def compute_path_prefix(self, target_real: str, exporter_root: str = "") -> str:
         """Retourne le préfixe projet pour les chemins exportés."""
         explicit: str = self._extract_explicit_subpath()
         if explicit:
@@ -123,6 +121,7 @@ class ProjectExportRunner:
     ) -> Tuple[bool, Dict[str, Dict[str, int]], str]:
         """Exécute la commande de prévisualisation et décode le JSON."""
         return run_preview_cmd(self._run, cmd, target_real, env)
+
     def preview_all_modes(
         self,
         subpaths: Optional[List[str]] = None,
@@ -142,9 +141,13 @@ class ProjectExportRunner:
         if cached and (time.monotonic() - cached[0]) < self.PREVIEW_CACHE_TTL_SEC:
             return True, dict(cached[1]), ""
         cmd = [
-            self._resolve_python_bin(target_real, exporter_root), "-c",
-            self.PREVIEW_SCRIPT, self._resolve_config_file(exporter_root),
-            target_real, json.dumps(clean_sub), json.dumps(clean_ext),
+            self._resolve_python_bin(target_real, exporter_root),
+            "-c",
+            self.PREVIEW_SCRIPT,
+            self._resolve_config_file(exporter_root),
+            target_real,
+            json.dumps(clean_sub),
+            json.dumps(clean_ext),
         ]
         ok, parsed, err = self._run_preview_cmd(
             cmd, target_real, self._build_subprocess_env(exporter_root)
@@ -153,24 +156,31 @@ class ProjectExportRunner:
             self._PREVIEW_CACHE[cache_key] = (time.monotonic(), dict(parsed))
         return ok, parsed, err
 
-    def _parse_export_proc(
-        self, proc: Any, tmp_dir: str
-    ) -> Tuple[bool, str, str, int]:
+    def _parse_export_proc(self, proc: Any, tmp_dir: str) -> Tuple[bool, str, str, int]:
         """Valide la sortie du sous-processus et lit le fichier exporté."""
         return parse_export_proc(proc, tmp_dir)
 
     def _build_export_cmd(
-        self, exporter_root: str, target_real: str, tmp_dir: str,
-        mode: str, clean_sub: List[str], clean_ext: Optional[List[str]],
+        self,
+        exporter_root: str,
+        target_real: str,
+        tmp_dir: str,
+        mode: str,
+        clean_sub: List[str],
+        clean_ext: Optional[List[str]],
     ) -> List[str]:
         """Construit la commande CLI d'exécution de RUN_SCRIPT."""
         return [
-            self._resolve_python_bin(target_real, exporter_root), "-c",
-            self.RUN_SCRIPT, self._resolve_config_file(exporter_root),
-            target_real, tmp_dir,
+            self._resolve_python_bin(target_real, exporter_root),
+            "-c",
+            self.RUN_SCRIPT,
+            self._resolve_config_file(exporter_root),
+            target_real,
+            tmp_dir,
             self.compute_project_label(target_real, exporter_root),
             self.compute_path_prefix(target_real, exporter_root),
-            self.normalize_mode(mode), json.dumps(clean_sub),
+            self.normalize_mode(mode),
+            json.dumps(clean_sub),
             json.dumps(clean_ext),
         ]
 
@@ -192,15 +202,20 @@ class ProjectExportRunner:
         target_real: str = os.path.realpath(self.target_dir)
         env: Dict[str, str] = self._build_subprocess_env(exporter_root)
         try:
-            with tempfile.TemporaryDirectory(
-                prefix="watch_clip_export_"
-            ) as tmp_dir:
+            with tempfile.TemporaryDirectory(prefix="watch_clip_export_") as tmp_dir:
                 cmd = self._build_export_cmd(
                     exporter_root, target_real, tmp_dir, mode, clean_sub, clean_ext
                 )
                 proc = self._run(
-                    cmd, cwd=target_real, env=env, capture_output=True, text=True,
-                    encoding="utf-8", errors="replace", timeout=60, check=False,
+                    cmd,
+                    cwd=target_real,
+                    env=env,
+                    capture_output=True,
+                    text=True,
+                    encoding="utf-8",
+                    errors="replace",
+                    timeout=60,
+                    check=False,
                 )
                 return self._parse_export_proc(proc, tmp_dir)
         except subprocess.TimeoutExpired:

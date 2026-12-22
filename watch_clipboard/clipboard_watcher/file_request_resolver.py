@@ -17,11 +17,25 @@ from clipboard_watcher.file_request_matcher import (
 )
 
 IGNORED_DIRS: Set[str] = {
-    ".git", ".venv", "venv", "env", "__pycache__", "node_modules",
-    ".watch_clipboard", ".watch_clipboard_runtime", ".native_host",
-    "htmlcov", ".pytest_cache", ".mypy_cache", ".ruff_cache",
-    "dist", "build", ".egg-info", "site-packages",
+    ".git",
+    ".venv",
+    "venv",
+    "env",
+    "__pycache__",
+    "node_modules",
+    ".watch_clipboard",
+    ".watch_clipboard_runtime",
+    ".native_host",
+    "htmlcov",
+    ".pytest_cache",
+    ".mypy_cache",
+    ".ruff_cache",
+    "dist",
+    "build",
+    ".egg-info",
+    "site-packages",
 }
+
 
 class RequestedFilesResolver:
     """Résout une liste de chemins relatifs et leurs tests liés."""
@@ -46,6 +60,7 @@ class RequestedFilesResolver:
         """Vide le cache d'indexation après modification disque."""
         with cls._CACHE_LOCK:
             cls._INDEX_CACHE.clear()
+
     def _walk_root(self, scan_root: str) -> List[Tuple[str, str]]:
         """Parcourt un dossier en ignorant les caches et venv."""
         if not os.path.isdir(scan_root):
@@ -53,16 +68,17 @@ class RequestedFilesResolver:
         collected: List[Tuple[str, str]] = []
         for cur_root, dirs, files in os.walk(scan_root):
             dirs[:] = [
-                d for d in sorted(dirs)
+                d
+                for d in sorted(dirs)
                 if d not in IGNORED_DIRS and not d.endswith(".egg-info")
             ]
             for fname in sorted(files):
                 abs_p: str = os.path.realpath(os.path.join(cur_root, fname))
                 if not self._is_within_roots(abs_p, [self.workspace_real]):
                     continue
-                rel_p: str = os.path.relpath(
-                    abs_p, self.workspace_real
-                ).replace("\\", "/")
+                rel_p: str = os.path.relpath(abs_p, self.workspace_real).replace(
+                    "\\", "/"
+                )
                 collected.append((rel_p, abs_p))
         return collected
 
@@ -89,9 +105,7 @@ class RequestedFilesResolver:
             """Parcourt le projet actif ou le workspace complet."""
             in_ws: bool = (
                 self.project_real != self.workspace_real
-                and self._is_within_roots(
-                    self.project_real, [self.workspace_real]
-                )
+                and self._is_within_roots(self.project_real, [self.workspace_real])
             )
             if in_ws:
                 proj_files = self._walk_root(self.project_real)
@@ -100,6 +114,7 @@ class RequestedFilesResolver:
             return self._walk_root(self.workspace_real)
 
         return self._get_cached_index(("primary", self.project_real), _scan)
+
     def _collect_workspace_files(self) -> List[Tuple[str, str]]:
         """Indexe le workspace global avec cache partagé (5 s)."""
         return self._get_cached_index(
@@ -162,6 +177,7 @@ class RequestedFilesResolver:
                 seen.add(rel_p)
                 matched.append((rel_p, abs_p))
         return matched
+
     def _resolve_candidates_map(
         self,
         candidates: List[str],
@@ -175,15 +191,21 @@ class RequestedFilesResolver:
         for cand in candidates:
             raw_str: str = str(cand)
             matches = match_single_candidate(
-                self.workspace_real, raw_str, indexed,
-                proj_prefix, self._is_within_roots,
+                self.workspace_real,
+                raw_str,
+                indexed,
+                proj_prefix,
+                self._is_within_roots,
             )
             if not matches:
                 if ws_indexed is None:
                     ws_indexed = self._collect_workspace_files()
                 matches = match_single_candidate(
-                    self.workspace_real, raw_str, ws_indexed,
-                    "", self._is_within_roots,
+                    self.workspace_real,
+                    raw_str,
+                    ws_indexed,
+                    "",
+                    self._is_within_roots,
                 )
             if not matches:
                 missing.append(raw_str)
@@ -206,9 +228,7 @@ class RequestedFilesResolver:
         found_clean = [r for r, _ in resolved_list if r not in miss_set]
         found_pairs = [p for p in resolved_list if p[0] not in miss_set]
         related_clean = [r for r, _ in related_tests if r not in miss_set]
-        all_missing = list(missing) + [
-            r for r in missing_read if r not in missing
-        ]
+        all_missing = list(missing) + [r for r in missing_read if r not in missing]
         return found_clean, found_pairs, related_clean, all_missing
 
     def resolve_and_bundle(
@@ -218,15 +238,12 @@ class RequestedFilesResolver:
         indexed: List[Tuple[str, str]] = self._collect_all_files()
         is_sub: bool = (
             self.project_real != self.workspace_real
-            and self._is_within_roots(
-                self.project_real, [self.workspace_real]
-            )
+            and self._is_within_roots(self.project_real, [self.workspace_real])
         )
         proj_prefix: str = (
-            os.path.relpath(
-                self.project_real, self.workspace_real
-            ).replace("\\", "/")
-            if is_sub else ""
+            os.path.relpath(self.project_real, self.workspace_real).replace("\\", "/")
+            if is_sub
+            else ""
         )
         resolved_list, missing, full_pool = self._resolve_candidates_map(
             candidates, indexed, proj_prefix
@@ -234,10 +251,8 @@ class RequestedFilesResolver:
         related_tests = self._find_related_tests(resolved_list, full_pool)
         chosen = list(resolved_list) + (related_tests if include_tests else [])
         bundle_txt, valid_rels, missing_read = build_bundle_content(chosen)
-        found_clean, found_pairs, related_clean, all_missing = (
-            self._partition_resolved(
-                resolved_list, related_tests, missing, missing_read
-            )
+        found_clean, found_pairs, related_clean, all_missing = self._partition_resolved(
+            resolved_list, related_tests, missing, missing_read
         )
         return {
             "ok": True,
@@ -245,8 +260,10 @@ class RequestedFilesResolver:
             "related_test_paths": related_clean,
             "missing_paths": all_missing,
             "suggested_project": detect_suggested_project(
-                found_pairs, proj_prefix,
-                self.project_real, self.workspace_real,
+                found_pairs,
+                proj_prefix,
+                self.project_real,
+                self.workspace_real,
             ),
             "file_count": len(valid_rels),
             "content": bundle_txt,

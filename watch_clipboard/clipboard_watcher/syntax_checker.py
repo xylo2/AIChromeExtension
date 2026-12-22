@@ -3,6 +3,7 @@
 # Validation syntaxique automatique, troncature et taille.
 
 """Module syntax_checker.py."""
+
 import json
 import os
 import re
@@ -49,6 +50,7 @@ class SyntaxChecker:
         r"|code\s+existant|tronqu[ée]|etc\.?\s*$)",
         re.IGNORECASE,
     )
+
     @classmethod
     def detect_truncation(
         cls, rel_path: str, source: str
@@ -68,8 +70,7 @@ class SyntaxChecker:
                     "line": idx,
                     "kind": "truncation",
                     "message": (
-                        f"Troncature IA détectée (ligne {idx}) : "
-                        f"{raw_line.strip()}"
+                        f"Troncature IA détectée (ligne {idx}) : {raw_line.strip()}"
                     ),
                     "snippet": cls._extract_context(source, idx),
                 }
@@ -105,6 +106,7 @@ class SyntaxChecker:
             marker: str = ">" if ln_no == error_line else " "
             snippet_lines.append(f"{marker} {ln_no}: {lines[ln_no - 1]}")
         return "\n".join(snippet_lines)
+
     @classmethod
     def count_source_lines(
         cls, target_path: str, rel_display: str, encoding: str = "utf-8"
@@ -123,9 +125,7 @@ class SyntaxChecker:
         encoding: str = "utf-8",
     ) -> Optional[int]:
         """Retourne le nombre de lignes si au-delà de max_lines."""
-        count = cls.count_source_lines(
-            target_path, rel_display, encoding=encoding
-        )
+        count = cls.count_source_lines(target_path, rel_display, encoding=encoding)
         return count if count is not None and count > max_lines else None
 
     @classmethod
@@ -140,9 +140,7 @@ class SyntaxChecker:
         cls, file_path: str, rel_path: str, source: str
     ) -> Optional[Dict[str, object]]:
         """Contrôle la syntaxe JS via node natif ou repli Python."""
-        return check_js_syntax(
-            file_path, rel_path, source, cls._extract_context
-        )
+        return check_js_syntax(file_path, rel_path, source, cls._extract_context)
 
     @classmethod
     def check_file(
@@ -236,6 +234,4 @@ class SyntaxChecker:
             and assembler.last_syntax_error.get("file") == rel_display
         ):
             assembler.last_syntax_error = None
-        cls._record_size_status(
-            assembler, target_path, rel_display, ok_tag, ok_detail
-        )
+        cls._record_size_status(assembler, target_path, rel_display, ok_tag, ok_detail)

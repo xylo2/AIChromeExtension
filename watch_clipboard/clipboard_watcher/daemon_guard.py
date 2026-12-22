@@ -48,9 +48,7 @@ def install_exception_hooks(log_path: str) -> None:
     def _on_sys_exc(exc_type: Any, exc_val: Any, exc_tb: Any) -> None:
         """Journalise les exceptions non capturées du thread principal."""
         if exc_type is not KeyboardInterrupt:
-            tb_txt: str = "".join(
-                traceback.format_exception(exc_type, exc_val, exc_tb)
-            )
+            tb_txt: str = "".join(traceback.format_exception(exc_type, exc_val, exc_tb))
             append_daemon_error(log_path, "UNCAUGHT_EXCEPTION", tb_txt)
         orig_sys_hook(exc_type, exc_val, exc_tb)
 
@@ -69,6 +67,8 @@ def install_exception_hooks(log_path: str) -> None:
             orig_th_hook(args)
 
         threading.excepthook = _on_thread_exc
+
+
 class InstanceLock:
     """Verrou exclusif OS empêchant deux instances du démon sur le même port."""
 

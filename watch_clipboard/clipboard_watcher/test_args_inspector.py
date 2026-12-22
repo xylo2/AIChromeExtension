@@ -25,9 +25,7 @@ def _eval_ast_literal(node: ast.AST, fallback: Any = "") -> Any:
     return fallback
 
 
-def _extract_argparse_option(
-    call: ast.Call, seen_flags: Set[str]
-) -> Dict[str, Any]:
+def _extract_argparse_option(call: ast.Call, seen_flags: Set[str]) -> Dict[str, Any]:
     """Extrait les métadonnées d'un appel parser.add_argument(...)."""
     flags: List[str] = [
         arg.value
@@ -38,25 +36,27 @@ def _extract_argparse_option(
     ]
     if not flags:
         return {}
-    primary_flag: str = next(
-        (f for f in flags if f.startswith("--")), flags[0]
-    )
+    primary_flag: str = next((f for f in flags if f.startswith("--")), flags[0])
     if primary_flag in INTERNAL_TEST_FLAGS or primary_flag in seen_flags:
         return {}
-    kw_map: Dict[str, ast.AST] = {
-        kw.arg: kw.value for kw in call.keywords if kw.arg
-    }
+    kw_map: Dict[str, ast.AST] = {kw.arg: kw.value for kw in call.keywords if kw.arg}
     action: str = str(_eval_ast_literal(kw_map.get("action", ast.Constant("")), ""))
     help_txt: str = str(_eval_ast_literal(kw_map.get("help", ast.Constant("")), ""))
-    default_val: Any = _eval_ast_literal(kw_map.get("default", ast.Constant(None)), None)
+    default_val: Any = _eval_ast_literal(
+        kw_map.get("default", ast.Constant(None)), None
+    )
     is_bool: bool = action in ("store_true", "store_false")
     seen_flags.add(primary_flag)
     return {
         "flag": primary_flag,
         "kind": "bool" if is_bool else "text",
-        "default": (action == "store_false") if is_bool else ("" if default_val is None else str(default_val)),
+        "default": (action == "store_false")
+        if is_bool
+        else ("" if default_val is None else str(default_val)),
         "help": help_txt,
     }
+
+
 def _scan_sys_argv_nodes(
     tree: ast.AST, seen_flags: Set[str], results: List[Dict[str, Any]]
 ) -> None:
@@ -75,11 +75,17 @@ def _scan_sys_argv_nodes(
         if not has_argv:
             continue
         for it in items:
-            if isinstance(it, ast.Constant) and isinstance(it.value, str) and it.value.startswith("--"):
+            if (
+                isinstance(it, ast.Constant)
+                and isinstance(it.value, str)
+                and it.value.startswith("--")
+            ):
                 flag: str = it.value.split("=")[0].strip()
                 if flag and flag not in INTERNAL_TEST_FLAGS and flag not in seen_flags:
                     seen_flags.add(flag)
-                    results.append({"flag": flag, "kind": "bool", "default": False, "help": ""})
+                    results.append(
+                        {"flag": flag, "kind": "bool", "default": False, "help": ""}
+                    )
 
 
 def inspect_test_runner_args(script_path: str) -> List[Dict[str, Any]]:
@@ -95,7 +101,11 @@ def inspect_test_runner_args(script_path: str) -> List[Dict[str, Any]]:
     results: List[Dict[str, Any]] = []
     seen_flags: Set[str] = set()
     for node in ast.walk(tree):
-        if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute) and node.func.attr == "add_argument":
+        if (
+            isinstance(node, ast.Call)
+            and isinstance(node.func, ast.Attribute)
+            and node.func.attr == "add_argument"
+        ):
             opt = _extract_argparse_option(node, seen_flags)
             if opt:
                 results.append(opt)

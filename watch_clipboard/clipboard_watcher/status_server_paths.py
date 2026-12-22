@@ -12,9 +12,7 @@ def is_within_allowed_roots(candidate: str, roots: List[str]) -> bool:
     for root in roots:
         root_norm: str = os.path.normcase(os.path.realpath(root))
         try:
-            is_sub: bool = (
-                os.path.commonpath([root_norm, cand_norm]) == root_norm
-            )
+            is_sub: bool = os.path.commonpath([root_norm, cand_norm]) == root_norm
             if is_sub and cand_norm != root_norm:
                 return True
         except ValueError:
@@ -52,12 +50,8 @@ def resolve_test_runner_path(
         return direct_cand
     if is_custom:
         if extra_roots:
-            parent_cand: str = os.path.realpath(
-                os.path.join(parent_real, rel_path)
-            )
-            if within_fn(parent_cand, allowed_roots) and os.path.isfile(
-                parent_cand
-            ):
+            parent_cand: str = os.path.realpath(os.path.join(parent_real, rel_path))
+            if within_fn(parent_cand, allowed_roots) and os.path.isfile(parent_cand):
                 return parent_cand
         return None
     dirs = [base_real, os.path.join(base_real, "watch_clipboard")] + extra_roots

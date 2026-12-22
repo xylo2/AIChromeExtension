@@ -121,7 +121,8 @@ export class ComposerQuickButtonsManager implements ComposerUiTarget {
     let box = (richHost || inputEl).parentElement;
     let fallbackBox: { box: HTMLElement; plusBtn: HTMLElement | null } | null = null;
     const stopTags = ["BODY", "HTML", "MAIN", "ARTICLE"];
-    const turnSel = "[data-scope-id='turn'], [data-aim-turn], .ds-message, .ds-markdown";
+    const turnSel = "[data-scope-id='turn'], [data-aim-turn], .ds-message," +
+      " .ds-markdown";
 
     for (let depth = 0; depth < 9 && box; depth++) {
       if (stopTags.includes(String(box.tagName || "").toUpperCase())) break;

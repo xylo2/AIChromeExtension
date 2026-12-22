@@ -9,6 +9,7 @@ import sys
 from typing import Any, Dict, List, Optional
 from clipboard_watcher.native_host_process import spawn_detached_watcher
 
+
 def _ensure_binary_stdio() -> None:
     """Force le mode binaire sur stdin/stdout sous Windows (Native Messaging)."""
     if sys.platform != "win32":
@@ -21,6 +22,7 @@ def _ensure_binary_stdio() -> None:
                 msvcrt.setmode(stream.fileno(), os.O_BINARY)
     except Exception:
         pass
+
 
 def read_native_message() -> Optional[Dict[str, Any]]:
     """Lit un message JSON préfixé par uint32 sur sys.stdin.buffer."""
@@ -43,6 +45,7 @@ def read_native_message() -> Optional[Dict[str, Any]]:
     parsed = json.loads(raw_body.decode("utf-8"))
     return parsed if isinstance(parsed, dict) else None
 
+
 def send_native_message(payload: Dict[str, Any]) -> None:
     """Écrit une réponse JSON préfixée par uint32 sur sys.stdout.buffer."""
     _ensure_binary_stdio()
@@ -51,9 +54,8 @@ def send_native_message(payload: Dict[str, Any]) -> None:
     sys.stdout.buffer.write(encoded)
     sys.stdout.buffer.flush()
 
-def start_watcher_from_message(
-    host: Any, message: Dict[str, Any]
-) -> Dict[str, Any]:
+
+def start_watcher_from_message(host: Any, message: Dict[str, Any]) -> Dict[str, Any]:
     """Démarre watch_clipboard.py en processus détaché depuis un message."""
     if not os.path.isfile(host.script_path):
         return {"ok": False, "error": f"Script introuvable : {host.script_path}"}
@@ -92,9 +94,7 @@ def start_watcher_from_message(
         env["WATCH_CLIPBOARD_BROWSER_EXE"] = browser_exe
     nh_mod = sys.modules.get("clipboard_watcher.native_host")
     spawn_fn = getattr(nh_mod, "spawn_detached_watcher", spawn_detached_watcher)
-    res: Dict[str, Any] = spawn_fn(
-        cmd, host.work_dir, env, host.stderr_log_path
-    )
+    res: Dict[str, Any] = spawn_fn(cmd, host.work_dir, env, host.stderr_log_path)
     if res.get("ok"):
         res["api_token"] = api_token
     return res

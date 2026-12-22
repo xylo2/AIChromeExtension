@@ -33,9 +33,7 @@ def handle_test_runner_args(handler: Any, params: dict) -> None:
         custom_runner, project=project
     )
     if not test_script or not os.path.isfile(test_script):
-        handler._send_json(
-            200, {"ok": True, "script": custom_runner, "args": []}
-        )
+        handler._send_json(200, {"ok": True, "script": custom_runner, "args": []})
         return
     args_list = inspect_python_script_args(test_script)
     payload = {
@@ -44,6 +42,8 @@ def handle_test_runner_args(handler: Any, params: dict) -> None:
         "args": args_list,
     }
     handler._send_json(200, payload)
+
+
 def build_assembler_status_fields(asm: Any) -> Dict[str, Any]:
     """Construit la section d'état liée à l'historique et aux verrous."""
     has_prev = asm and hasattr(asm, "list_recent_prev_files")
@@ -57,9 +57,7 @@ def build_assembler_status_fields(asm: Any) -> Dict[str, Any]:
         "locked_files": asm.list_locked_files() if has_lock else [],
         "staged_files": asm.list_recent_staged_files() if has_staged else [],
         "processed_headers": list(getattr(asm, "processed_headers", [])),
-        "processed_header_counts": dict(
-            getattr(asm, "processed_header_counts", {})
-        ),
+        "processed_header_counts": dict(getattr(asm, "processed_header_counts", {})),
         "processed_seq": int(getattr(asm, "processed_seq", 0)),
         "has_syntax_error": bool(getattr(asm, "last_syntax_error", None)),
         "has_path_error": bool(getattr(asm, "last_path_error", None)),
@@ -90,8 +88,7 @@ def handle_status_get(handler: Any, params: dict) -> None:
     )
     build_ok: bool = build_runner.resolve_build_script() is not None
     todo_ok: bool = (
-        find_project_todo_path(proj_dir, handler._is_within_allowed_roots)
-        is not None
+        find_project_todo_path(proj_dir, handler._is_within_allowed_roots) is not None
     )
     cmd_parts: List[str] = []
     for arg in [sys.executable, *sys.argv]:

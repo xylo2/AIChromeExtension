@@ -75,6 +75,8 @@ def _scan_js_delimiters(source: str) -> Optional[tuple[int, str]]:
     if stack:
         return stack[-1][1], f"Bloc '{stack[-1][0]}' non fermé"
     return None
+
+
 def check_js_delimiters_fast(
     rel_path: str,
     source: str,
@@ -132,9 +134,7 @@ def check_js_syntax(
     if not node_bin:
         return check_js_delimiters_fast(rel_path, source, extract_ctx_fn)
     no_win: int = (
-        getattr(subprocess, "CREATE_NO_WINDOW", 0x08000000)
-        if os.name == "nt"
-        else 0
+        getattr(subprocess, "CREATE_NO_WINDOW", 0x08000000) if os.name == "nt" else 0
     )
     proc = subprocess.run(
         [node_bin, "--check", file_path],

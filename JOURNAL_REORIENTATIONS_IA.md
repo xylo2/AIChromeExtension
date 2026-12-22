@@ -1,5 +1,113 @@
 # Journal des réorientations et écarts de l'IA
 
+## 2026-12-22 09:13 (durée : 6 min)
+- IA : Google | Web
+- Projet : tools
+- Échanges : 10 dont 3 fragments livrés ok et 1 ko ou non fonctionnels
+- Tokens : ~410 000
+- Tests : nc -> nc (vérification statique complète des suites Python, Node.js et E2E)
+- Accompli : Audit complet du git diff de tools, suppression du script redondant check_code_rules.py, mise à jour de TOOLS_ENVIRONMENT_INTERFACE.md et vérification de compatibilité des appels E2E avant commit.
+- RAF session : Exécuter git commit avec le message préparé.
+- Écarts :
+  - [plantage IA] (x1) Interruption silencieuse du filtre de sortie lors de la tentative d'émission directe d'un bloc contenant une balise de fichier.
+  - [défaut produit] (x1) Commande PowerShell utilisant un chemin relatif .NET non résolu et des guillemets doubles interprétant les accents graves.
+
+
+## 2026-12-22 06:40 (durée : 47 min)
+- IA : Google Gemini | Web
+- Projet : AnonVault
+- Échanges : 26 dont 22 fragments livrés ok et 6 ko ou non fonctionnels
+- Tokens : ~67 000 tokens
+- Tests : ko -> ok
+- Accompli : Résolution des 2 échecs CI GitHub Actions (`DesktopAppKit` et code retour `run_contacts`), ajout de `ruff` aux dépendances et nettoyage des artefacts de build avant commit.
+- RAF session : Exécuter `git commit` et `git push` avec le message préparé, puis vérifier le passage au vert de GitHub Actions.
+- Écarts :
+  - [défaut produit] (x5) Oubli de balisage de fragment, reconstruction d'un fichier sur une ancienne structure avec import inexistant et oubli d'un fichier de test dans le contrôle Git.
+  - [dérive / oubli de contexte] (x1) Mention d'une mauvaise option CLI pour le lanceur de tests.
+  - [contrôle à revoir] (x2) Le découpage automatique externe a cassé la syntaxe de concaténations de chaînes (3 allers-retours pour stabiliser les tests et le diff).
+
+
+## 2026-12-22 08:47 (durée : 8 min)
+- IA : Google | Web
+- Projet : TestsRunner
+- Échanges : 10 dont 12 fragments livrés ok et 6 ko ou non fonctionnels
+- Tokens : ~28 500
+- Tests : nc -> ok (84/84 tests Python, 0 erreur qualité)
+- Accompli : Correction du découpage des concaténations implicites multi-lignes et ajout d'un garde-fou AST rejetant tout appel sur une constante str ou f-string, avec 3 tests de non-régression.
+- RAF session : aucun
+- Écarts :
+  - [dérive / oubli de contexte] (x3) Placement incorrect ou absent des balises FILE_PART, suppression des tests existants lors de l'édition et message de commit rédigé en anglais.
+  - [bloc trop long] (x1) Livraison de blocs dépassant la limite de 75 lignes par fragment.
+
+
+## 2026-12-22 08:37 (durée : 4 min)
+- IA : Google | Web
+- Projet : TestsRunner
+- Échanges : 5 dont 4 fragments livrés ok et 2 ko ou non fonctionnels
+- Tokens : ~102 000 (estimation IA, contre 17.5 k tok estimés dans l'extension ChromeAI-Assistant)
+- Tests : ko -> ok
+- Accompli : Sécurisation de `ConsoleTeeStream` (`flush` et `write`) contre les opérations sur fichier fermé, ajout du test unitaire associé et audit complet du `git diff`.
+- RAF session : aucun
+- Écarts :
+  - [dérive / oubli de contexte] (x2) Livraison initiale tronquée avec balise `FILE` au lieu de `FILE_PART` pour des fichiers dépassant 65 lignes, nécessitant une relivraison découpée.
+
+
+## 2026-12-22 07:49 (durée : 25 min)
+- IA : Google AI Mode | Web
+- Projet : TestsRunner
+- Échanges : 15 dont 22 fragments livrés ok et 6 ko ou non fonctionnels
+- Tokens : ~165 000 (estimation IA, contre 129.9 k tok estimés dans l'extension ChromeAI-Assistant)
+- Tests : ok -> ok (80/80 tests unitaires OK, 0 erreur qualité)
+- Accompli : Correction du découpage des chaînes sur concaténations implicites, séquences échappées et précédence JS, extraction lexicale dédiée, unification de la détection des fonctions JS et affichage dynamique des seuils de taille dans les rapports.
+- RAF session : aucun
+- Écarts :
+  - [plantage IA] (x4) Blocage silencieux du filtre de sortie lors des tentatives d'émission directe de directives système ou de scripts les contenant.
+  - [dérive / oubli de contexte] (x2) Livraison d'un fragment complet tronqué et oubli d'un fragment d'en-tête lors d'un découpage en plusieurs parties.
+  - [bloc trop long] (x1) Dépassement initial des plafonds de taille sur une fonction et un fichier lors de la première correction.
+  - [code tassé] (x1) Dépassement initial de la limite de 88 caractères sur une expression régulière.
+
+
+## 2026-12-22 07:43 (durée : 14 h 27 min)
+- IA : Google AI Mode | Web
+- Projet : TestsRunner
+- Échanges : 20 dont 18 fragments livrés ok et 0 ko ou non fonctionnels
+- Tokens : ~185 000
+- Tests : nc -> ok (78/78 tests exécutés, 0 erreur qualité)
+- Accompli : Ajout du diagnostic Playwright enrichi, des hooks E2E conditionnels par suite (avec statut SKIP), de l'unification des exclusions et du découpage automatique de lignes longues avec validation JS/ESM par lot.
+- RAF session : aucun
+- Écarts :
+  - [bloc trop long] (x1) Dépassement initial du plafond de 50 lignes sur deux fonctions et 250 lignes sur un fichier lors d'une livraison.
+  - [décision non validée] (x2) Mise à jour anticipée d'un fichier avant validation explicite d'une tâche et proposition de découpage préventif non souhaité.
+  - [dérive / oubli de contexte] (x1) Suppression d'un blocage E2E global sur échec amont et conservation initiale d'une suite obsolète avant recadrage utilisateur.
+
+
+## 2026-12-22 06:54 (durée : 19 min)
+- IA : Google AI | Web | Gemini
+- Projet : TestsRunner
+- Échanges : 13 dont 27 fragments livrés ok et 6 ko ou non fonctionnels
+- Tokens : ~145 000 (estimation IA, contre 140 k tok estimés dans l'extension ChromeAI-Assistant)
+- Tests : nc -> ok (71/71 tests, 0 erreur qualité)
+- Accompli : Ajout du découpage automatique des chaînes/commentaires/template literals > 88 colonnes (`# fmt: skip`), capture `stderr` + crash dans `ConsoleLogSession`, et réalisation des tâches TODO 0.3, 0.4 et 0.5.
+- RAF session : aucun
+- Écarts :
+  - [défaut produit] (x3) Gestion incomplète au premier jet des jetons `ENDMARKER` et `FSTRING_*` Python 3.12+ (3 allers-retours), du budget de 1re ligne JS et des accolades dans les chaînes JS.
+  - [bloc trop long] (x1) Premier découpage dépassant les seuils de longueur sur 1 fichier et 3 fonctions, corrigé par extraction en sous-modules dédiés.
+  - [dérive / oubli de contexte] (x1) Suppression d'un import utilisé par un test existant lors d'un refactoring, rétabli immédiatement.
+
+
+## 2026-12-21 23:38 (durée : 20 min)
+- IA : Google AI Mode | Web
+- Projet : ContactsNormalizer
+- Échanges : 18 dont 7 fragments livrés ok et 6 ko ou non fonctionnels
+- Tokens : ~118 000
+- Tests : ko (15/16 ok, 1/16 ko sur Windows CI) -> ok (16/16 ok, 0 erreur qualité)
+- Accompli : Correction du calcul de chemin relatif multi-lecteurs Windows dans `tools/check_code_rules.py` avec test unitaire dédié, bilan critique de l'architecture et mise à jour de `TODO.md` après validation point par point.
+- RAF session : aucun
+- Écarts :
+  - [défaut produit] (x1) Premier bloc de code émis avec quatre accents graves sans langage ni balise de fin explicite, empêchant l'affichage du bouton Copier.
+  - [dérive / oubli de contexte] (x3) Présentation groupée puis technique des améliorations avant recadrage un par un en métier ; omission du préfixe racine du workspace sur les premiers blocs ; validation hâtive d'un résultat de tests avant vérification du diff disque.
+  - [bloc trop long] (x2) Découpage décalé puis bloc complet tronqué en pied de cadre (3 allers-retours pour assembler le fichier de tests).
+
 ## 2026-12-21 23:05 (durée : 31 min)
 - IA : Google AI Mode | Web
 - Projet : tools (ChromeAI-Assistant)

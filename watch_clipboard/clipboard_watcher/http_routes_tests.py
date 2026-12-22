@@ -3,6 +3,7 @@
 # Routes HTTP POST déclenchant l'exécution des tests.
 
 """Module http_routes_tests.py."""
+
 import os
 import re
 import subprocess
@@ -28,9 +29,7 @@ def is_managed_clip_runner(test_script: str) -> bool:
     return name in ("run_tests_clip.py", "run_all_tests.py")
 
 
-def compute_tests_passed(
-    rc: int, clean_out: str, test_script: str
-) -> bool:
+def compute_tests_passed(rc: int, clean_out: str, test_script: str) -> bool:
     """Détermine si la campagne de tests est réussie."""
     if rc != 0:
         return False
@@ -38,10 +37,10 @@ def compute_tests_passed(
         return False
     if is_managed_clip_runner(test_script):
         return True
-    warn_pat = (
-        r"(?:ResourceWarning|DeprecationWarning|UserWarning|RuntimeWarning)"
-    )
+    warn_pat = r"(?:ResourceWarning|DeprecationWarning|UserWarning|RuntimeWarning)"
     return not bool(re.search(warn_pat, clean_out))
+
+
 def _run_tests_sync(
     handler: Any,
     test_script: str,
@@ -61,13 +60,15 @@ def _run_tests_sync(
         passed: bool = compute_tests_passed(rc, clean_out, test_script)
         with handler._test_lock:
             artifacts = list(st.get("artifacts", []))
-            st.update({
-                "running": False,
-                "passed": passed,
-                "output": clean_out,
-                "uncovered": uncovered_out if passed else "",
-                "error": "",
-            })
+            st.update(
+                {
+                    "running": False,
+                    "passed": passed,
+                    "output": clean_out,
+                    "uncovered": uncovered_out if passed else "",
+                    "error": "",
+                }
+            )
         handler._send_json(
             200,
             {

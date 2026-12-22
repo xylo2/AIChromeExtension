@@ -22,9 +22,7 @@ def build_subprocess_env(exporter_root: str) -> Dict[str, str]:
     """Construit l'environnement avec exporter_root dans PYTHONPATH."""
     existing_py: str = os.environ.get("PYTHONPATH", "").strip()
     py_path: str = (
-        f"{exporter_root}{os.pathsep}{existing_py}"
-        if existing_py
-        else exporter_root
+        f"{exporter_root}{os.pathsep}{existing_py}" if existing_py else exporter_root
     )
     return {
         **os.environ,
@@ -57,6 +55,8 @@ def resolve_python_bin(target_real: str, exporter_root: str) -> str:
             if os.path.isfile(cand):
                 return cand
     return sys.executable
+
+
 def run_preview_cmd(
     run_fn: Callable[..., Any],
     cmd: List[str],
@@ -66,8 +66,15 @@ def run_preview_cmd(
     """Exécute la commande de prévisualisation et décode le JSON."""
     try:
         proc = run_fn(
-            cmd, cwd=target_real, env=env, capture_output=True, text=True,
-            encoding="utf-8", errors="replace", timeout=20, check=False,
+            cmd,
+            cwd=target_real,
+            env=env,
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            timeout=20,
+            check=False,
         )
         if proc.returncode != 0:
             err_out = proc.stderr or proc.stdout or "Erreur aperçu export"
@@ -89,8 +96,7 @@ def parse_export_proc(proc: Any, tmp_dir: str) -> Tuple[bool, str, str, int]:
     """Valide la sortie du sous-processus et lit le fichier exporté."""
     if proc.returncode != 0:
         parts: List[str] = [
-            item.strip() for item in (proc.stderr, proc.stdout)
-            if item and item.strip()
+            item.strip() for item in (proc.stderr, proc.stdout) if item and item.strip()
         ]
         return False, "", "\n".join(parts) or "Erreur export.", 0
     lines: List[str] = [

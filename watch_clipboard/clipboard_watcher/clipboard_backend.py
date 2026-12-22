@@ -54,6 +54,7 @@ class ClipboardBackend:
             self.root.update_idletasks()
         except Exception:
             self.recreate_tk_root()
+
     def recreate_tk_root(self) -> None:
         """Recrée la fenêtre Tk cachée (Unix/macOS ou tests)."""
         if self.root is not None:

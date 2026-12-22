@@ -3,6 +3,7 @@
 # Découverte, lecture et écriture sécurisée des fichiers TODO du projet actif.
 
 """Module todo_api.py."""
+
 import os
 from typing import Callable, Dict, List, Optional, Tuple
 
@@ -54,11 +55,11 @@ def _find_root_todo_case_insensitive(
         actual: Optional[str] = entries_by_low.get(cand.lower())
         if actual:
             resolved: str = os.path.realpath(os.path.join(base_real, actual))
-            if is_within_roots_fn(resolved, [base_real]) and os.path.isfile(
-                resolved
-            ):
+            if is_within_roots_fn(resolved, [base_real]) and os.path.isfile(resolved):
                 return resolved
     return None
+
+
 def discover_project_todo_files(
     project_dir: str,
     is_within_roots_fn: Callable[[str, List[str]], bool],
@@ -88,9 +89,7 @@ def discover_project_todo_files(
             if rel_posix.lower() in seen_rel:
                 continue
             resolved: str = os.path.realpath(os.path.join(sub_dir, fname))
-            if is_within_roots_fn(resolved, [base_real]) and os.path.isfile(
-                resolved
-            ):
+            if is_within_roots_fn(resolved, [base_real]) and os.path.isfile(resolved):
                 seen_rel.add(rel_posix.lower())
                 short_lbl: str = fname[5:-3].replace("_", " ").strip() or fname
                 found.append({"path": rel_posix, "label": short_lbl})
@@ -115,12 +114,8 @@ def find_project_todo_path(
     if root_found:
         return root_found
     for item in discover_project_todo_files(base_real, is_within_roots_fn):
-        resolved: str = os.path.realpath(
-            os.path.join(base_real, item["path"])
-        )
-        if is_within_roots_fn(resolved, [base_real]) and os.path.isfile(
-            resolved
-        ):
+        resolved: str = os.path.realpath(os.path.join(base_real, item["path"]))
+        if is_within_roots_fn(resolved, [base_real]) and os.path.isfile(resolved):
             return resolved
     return None
 
@@ -159,9 +154,7 @@ def write_project_todo(
         return False, "", "Fichier TODO introuvable dans le projet."
     base_real: str = os.path.realpath(project_dir)
     rel_disp: str = os.path.relpath(todo_path, base_real).replace("\\", "/")
-    normalized: str = (
-        str(content or "").replace("\r\n", "\n").replace("\r", "\n")
-    )
+    normalized: str = str(content or "").replace("\r\n", "\n").replace("\r", "\n")
     try:
         with open(todo_path, "w", encoding="utf-8", newline="\n") as f_todo:
             f_todo.write(normalized)

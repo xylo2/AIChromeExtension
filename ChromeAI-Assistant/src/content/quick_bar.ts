@@ -106,7 +106,8 @@ export class AssistantQuickBar {
     this.composer.tokenPillEl.remove();
     ComposerUiHelper.applyComposerTint(this.composer, null);
     document
-      .querySelectorAll(".gmc-composer-quick-group, .gmc-consignes-menu, .gmc-budget-pill")
+      .querySelectorAll(".gmc-composer-quick-group, .gmc-consignes-menu," +
+        " .gmc-budget-pill")
       .forEach((el) => el.remove());
   }
 }

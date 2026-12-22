@@ -32,9 +32,7 @@ def collect_project_docs_sections(
     sections: List[str] = []
     for rel_doc in doc_candidates:
         full_doc: str = os.path.realpath(os.path.join(base_real, rel_doc))
-        if os.path.isfile(full_doc) and is_within_roots_fn(
-            full_doc, [base_real]
-        ):
+        if os.path.isfile(full_doc) and is_within_roots_fn(full_doc, [base_real]):
             with open(full_doc, "r", encoding="utf-8", errors="replace") as fd:
                 sections.append(f"--- {proj_name}/{rel_doc} ---\n{fd.read()}")
     return sections
@@ -49,7 +47,11 @@ def format_git_push_diagnostic(raw_output: str) -> str:
     if not lines:
         return "Échec de git push (sortie vide)."
     prefixes: Tuple[str, ...] = (
-        "fatal:", "error:", "! [", "remote: error", "permission denied",
+        "fatal:",
+        "error:",
+        "! [",
+        "remote: error",
+        "permission denied",
     )
     important: List[str] = []
     for ln in lines:
@@ -65,6 +67,8 @@ def format_git_push_diagnostic(raw_output: str) -> str:
     if len(lines) > 1:
         return f"{summary}\n\nSortie complète Git :\n{raw_output.strip()}"
     return summary
+
+
 def read_repaired_files_sections(
     base_root: str, safe_files: List[str]
 ) -> Tuple[List[str], List[str]]:
@@ -95,24 +99,48 @@ def build_selected_diff_text(
             diffable.append(fname)
     chunks: List[str] = []
     st_cmd: List[str] = [
-        "git", "-c", "safe.directory=*", "status", "--short",
-        "--", *clean_files,
+        "git",
+        "-c",
+        "safe.directory=*",
+        "status",
+        "--short",
+        "--",
+        *clean_files,
     ]
     st_proc = run_fn(
-        st_cmd, cwd=git_root, capture_output=True, text=True,
-        encoding="utf-8", errors="replace", timeout=15, check=False,
+        st_cmd,
+        cwd=git_root,
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+        timeout=15,
+        check=False,
     )
     if st_proc.stdout.strip():
         chunks.append("=== GIT STATUS ===\n" + st_proc.stdout.strip())
     if diffable:
         chunks.extend(tracked_diff_fn(git_root, diffable, run_fn))
         ut_cmd: List[str] = [
-            "git", "-c", "safe.directory=*", "-c", "core.quotepath=false",
-            "ls-files", "--others", "--exclude-standard", "--", *diffable,
+            "git",
+            "-c",
+            "safe.directory=*",
+            "-c",
+            "core.quotepath=false",
+            "ls-files",
+            "--others",
+            "--exclude-standard",
+            "--",
+            *diffable,
         ]
         ut_proc = run_fn(
-            ut_cmd, cwd=git_root, capture_output=True, text=True,
-            encoding="utf-8", errors="replace", check=False,
+            ut_cmd,
+            cwd=git_root,
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            check=False,
         )
         untracked_set: set[str] = set()
         for raw_ut in (ut_proc.stdout or "").splitlines():

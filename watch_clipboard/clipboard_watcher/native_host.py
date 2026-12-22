@@ -3,6 +3,7 @@
 # Hôte Native Messaging stdio pilotant watch_clipboard depuis l'extension.
 
 """Module native_host.py."""
+
 import os
 import sys
 from typing import Any, Dict, List, Optional
@@ -35,6 +36,7 @@ from clipboard_watcher.win32_process_helper import (  # noqa: E402
     stop_local_watcher_http,
 )
 
+
 class NativeMessagingHost:
     """Hôte Native Messaging stdio : démarrage, dossiers et jeton API."""
 
@@ -60,6 +62,7 @@ class NativeMessagingHost:
         "build",
         "dist",
     }
+
     def __init__(self, script_path: Optional[str] = None) -> None:
         """Initialise les chemins du script watch_clipboard et du cache."""
         if script_path is None:
@@ -72,24 +75,18 @@ class NativeMessagingHost:
         native_dir: str = os.path.join(
             os.path.dirname(self.script_path), ".native_host"
         )
-        self.token_cache_path: str = os.path.join(
-            native_dir, "session_token.txt"
-        )
+        self.token_cache_path: str = os.path.join(native_dir, "session_token.txt")
         self.stderr_log_path: str = os.path.join(
             native_dir, "watch_clipboard_stderr.log"
         )
         self.lock_file_path: str = os.path.join(
             self.work_dir, ".watch_clipboard", "watcher_18765.lock"
         )
-        self.legacy_lock_path: str = os.path.join(
-            native_dir, "watcher_18765.lock"
-        )
+        self.legacy_lock_path: str = os.path.join(native_dir, "watcher_18765.lock")
 
     def _resolve_python_executable(self) -> str:
         """Résout l'exécutable Python console adapté à l'environnement."""
-        return resolve_python_executable(
-            project_dir=os.path.dirname(self.script_path)
-        )
+        return resolve_python_executable(project_dir=os.path.dirname(self.script_path))
 
     def _detect_browser_executable(self) -> str:
         """Identifie l'exécutable du navigateur parent sous Windows."""
@@ -117,9 +114,7 @@ class NativeMessagingHost:
         tok: str = self._load_session_token()
         stop_local_watcher_http(port, [tok] if tok else [])
 
-    def _build_command(
-        self, target_dir: str = ".", extra_args: str = ""
-    ) -> List[str]:
+    def _build_command(self, target_dir: str = ".", extra_args: str = "") -> List[str]:
         """Construit la ligne de commande pour watch_clipboard.py."""
         return build_watcher_command(
             self.script_path,
@@ -127,6 +122,7 @@ class NativeMessagingHost:
             target_dir=target_dir,
             extra_args=extra_args,
         )
+
     def list_workspace_folders(self, root_dir: str) -> Dict[str, Any]:
         """Liste les sous-dossiers projets présents sous root_dir."""
         base: str = os.path.abspath(root_dir.strip() or self.work_dir)
@@ -180,9 +176,7 @@ class NativeMessagingHost:
             return self._start_watcher_process(msg)
         if action == "watch_lifecycle":
             browser_exe: str = self._detect_browser_executable()
-            self.send_message(
-                {"ok": True, "watching": True, "browser": browser_exe}
-            )
+            self.send_message({"ok": True, "watching": True, "browser": browser_exe})
             try:
                 while sys.stdin.buffer.read(4):
                     pass
@@ -207,9 +201,11 @@ class NativeMessagingHost:
             except Exception:
                 pass
 
+
 def main() -> None:
     """Point d'entrée exécuté par Chrome Native Messaging."""
     NativeMessagingHost().run_once()
+
 
 if __name__ == "__main__":
     main()

@@ -3,6 +3,7 @@
 # Écriture validée, découpage et exécution des blocs assemblés.
 
 """Module assembler_write_helper.py."""
+
 import os
 from typing import Any, List, Optional, Set, Tuple
 from clipboard_watcher.activity_log import GLOBAL_ACTIVITY_LOG
@@ -15,6 +16,7 @@ from clipboard_watcher.part_assembler import (
 )
 from clipboard_watcher.syntax_checker import SyntaxChecker
 
+
 def write_validated_content(
     assembler: Any,
     target_path: str,
@@ -23,9 +25,9 @@ def write_validated_content(
     ok_detail: str = "",
 ) -> None:
     "Vérifie troncature, respecte .staged ou écrit atomiquement sur disque."
-    rel_display: str = os.path.relpath(
-        target_path, assembler.base_dir
-    ).replace(chr(92), "/")
+    rel_display: str = os.path.relpath(target_path, assembler.base_dir).replace(
+        chr(92), "/"
+    )
     trunc_err = SyntaxChecker.detect_truncation(rel_display, full_source)
     if trunc_err is not None:
         purge_file_cache(assembler, rel_display)
@@ -38,17 +40,14 @@ def write_validated_content(
         return
     if assembler.protection.is_locked(rel_display):
         assembler.protection.stage_content(rel_display, full_source + "\n")
-        assembler._record_event(
-            "VERROUILLÉ", target_path, "en attente .staged 🔒"
-        )
+        assembler._record_event("VERROUILLÉ", target_path, "en attente .staged 🔒")
         return
     assembler.protection.backup_before_overwrite(target_path)
     atomic_write_text(
         target_path, full_source + "\n", encoding=assembler.config.encoding
     )
-    assembler._verify_written_syntax(
-        target_path, ok_tag=ok_tag, ok_detail=ok_detail
-    )
+    assembler._verify_written_syntax(target_path, ok_tag=ok_tag, ok_detail=ok_detail)
+
 
 def dispatch_parsed_block(
     assembler: Any, kind: str, header: str, clean_code: str
@@ -65,6 +64,7 @@ def dispatch_parsed_block(
         )
         target = assembler.resolve_target_path(header)
         assembler._write_validated_content(target, clean_code, ok_tag="OK")
+
 
 def apply_parsed_parts(
     assembler: Any, parts: List[str], unsafe_err_cls: type[Exception]

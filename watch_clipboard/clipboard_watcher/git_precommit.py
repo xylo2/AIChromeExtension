@@ -25,8 +25,20 @@ NOISY_DIFF_PATTERNS: Tuple[str, ...] = (
     "*.woff2",
 )
 TEXT_CLEANUP_EXTS: Tuple[str, ...] = (
-    ".py", ".js", ".ts", ".json", ".html", ".css", ".md",
-    ".ini", ".toml", ".txt", ".yml", ".yaml", ".xml", ".sh",
+    ".py",
+    ".js",
+    ".ts",
+    ".json",
+    ".html",
+    ".css",
+    ".md",
+    ".ini",
+    ".toml",
+    ".txt",
+    ".yml",
+    ".yaml",
+    ".xml",
+    ".sh",
 )
 
 
@@ -35,9 +47,7 @@ def verify_chrome_e2e_before_commit(
 ) -> Tuple[bool, str]:
     """Exige une validation E2E Chromium récente si ChromeAI/."""
     root_p: Path = Path(git_root).resolve()
-    candidates: List[str] = (
-        list(target_files) if target_files else []
-    )
+    candidates: List[str] = list(target_files) if target_files else []
     chrome_files: List[Path] = []
     for rel in candidates:
         norm: str = rel.replace("\\", "/").lstrip("/")
@@ -47,9 +57,7 @@ def verify_chrome_e2e_before_commit(
                 chrome_files.append(fp)
     if not chrome_files:
         return True, ""
-    latest_mtime: float = max(
-        fp.stat().st_mtime for fp in chrome_files
-    )
+    latest_mtime: float = max(fp.stat().st_mtime for fp in chrome_files)
     stamp_candidates: List[Path] = [
         root_p / ".watch_clipboard" / "e2e_chromium_ok.json",
         root_p / "tools" / ".watch_clipboard" / "e2e_chromium_ok.json",
@@ -94,6 +102,8 @@ def repair_urls_before_commit(root_cand: Path) -> None:
         url_replacements=cfg.get("url_replacements", {}),
         repo_name=str(cfg.get("repo_name", "")),
     )
+
+
 def filter_valid_git_paths(
     git_root: str,
     files: List[str],
@@ -132,65 +142,90 @@ def summarize_untracked_test(rel: str, content: str) -> str:
         return content[:12000]
     pat = r"^\s*(?:async\s+)?(?:def\s+test_|test\(|it\()"
     test_defs: List[str] = [
-        ln.strip()
-        for ln in content.splitlines()
-        if re.match(pat, ln)
+        ln.strip() for ln in content.splitlines() if re.match(pat, ln)
     ]
     summary: str = "\n".join(test_defs[:40]) or content[:2500]
     nb_lines: int = len(content.splitlines())
     return f"[Résumé nouveau fichier de tests ({nb_lines} lignes)]\n{summary}"
+
+
 from clipboard_watcher.git_precommit_docs import (  # noqa: E402, F401
     collect_project_docs_sections,
     format_git_push_diagnostic,
     read_repaired_files_sections,
 )
 
+
 def collect_tracked_diff(
     git_root: str, diffable: List[str], run_fn: Callable[..., Any]
 ) -> List[str]:
     """Exécute git diff -U2 sur HEAD ou l'index et l'arbre."""
     chunks: List[str] = []
-    head_cmd = [
-        "git", "-c", "safe.directory=*", "rev-parse", "--verify", "HEAD"
-    ]
+    head_cmd = ["git", "-c", "safe.directory=*", "rev-parse", "--verify", "HEAD"]
     has_head: bool = (
-        run_fn(head_cmd, cwd=git_root, capture_output=True, check=False).returncode
-        == 0
+        run_fn(head_cmd, cwd=git_root, capture_output=True, check=False).returncode == 0
     )
     diff_target: str = "HEAD" if has_head else "--cached"
     diff_cmd = [
-        "git", "-c", "safe.directory=*", "diff", "-U2", diff_target,
-        "--", *diffable,
+        "git",
+        "-c",
+        "safe.directory=*",
+        "diff",
+        "-U2",
+        diff_target,
+        "--",
+        *diffable,
     ]
     diff_proc = run_fn(
-        diff_cmd, cwd=git_root, capture_output=True,
-        text=True, encoding="utf-8", errors="replace", timeout=20, check=False,
+        diff_cmd,
+        cwd=git_root,
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+        timeout=20,
+        check=False,
     )
     if diff_proc.stdout.strip():
         chunks.append("=== GIT DIFF ===\n" + diff_proc.stdout.strip())
     if not has_head:
-        wt_cmd = [
-            "git", "-c", "safe.directory=*", "diff", "-U2", "--", *diffable
-        ]
+        wt_cmd = ["git", "-c", "safe.directory=*", "diff", "-U2", "--", *diffable]
         wt_proc = run_fn(
-            wt_cmd, cwd=git_root, capture_output=True,
-            text=True, encoding="utf-8", errors="replace", timeout=20, check=False,
+            wt_cmd,
+            cwd=git_root,
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            timeout=20,
+            check=False,
         )
         if wt_proc.stdout.strip():
             chunks.append("=== GIT DIFF (WORKING TREE) ===\n" + wt_proc.stdout.strip())
     return chunks
 
-def _list_untracked_or_modified(
-    git_root: str, run_fn: Callable[..., Any]
-) -> List[str]:
+
+def _list_untracked_or_modified(git_root: str, run_fn: Callable[..., Any]) -> List[str]:
     """Liste les chemins non supprimés depuis git status --porcelain."""
     cmd = [
-        "git", "-c", "safe.directory=*", "-c", "core.quotePath=false",
-        "status", "--porcelain", "-uall",
+        "git",
+        "-c",
+        "safe.directory=*",
+        "-c",
+        "core.quotePath=false",
+        "status",
+        "--porcelain",
+        "-uall",
     ]
     st_p = run_fn(
-        cmd, cwd=git_root, capture_output=True,
-        text=True, encoding="utf-8", errors="replace", timeout=15, check=False,
+        cmd,
+        cwd=git_root,
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+        timeout=15,
+        check=False,
     )
     out: List[str] = []
     for raw_ln in getattr(st_p, "stdout", "").splitlines():
@@ -198,6 +233,7 @@ def _list_untracked_or_modified(
             rel = raw_ln[3:].strip().strip('"').split(" -> ")[-1]
             out.append(rel.replace("\\", "/"))
     return out
+
 
 def normalize_modified_text_files(
     git_root: str,

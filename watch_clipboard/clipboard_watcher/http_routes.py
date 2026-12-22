@@ -3,6 +3,7 @@
 # Routage des requêtes HTTP GET et délégation POST du serveur local.
 
 """Module http_routes.py."""
+
 import os
 from typing import Any, Dict, List, Optional
 from urllib.parse import parse_qs, urlparse
@@ -28,6 +29,7 @@ from clipboard_watcher.todo_api import (
 
 _STDERR_CLEAR_OFFSETS: Dict[str, int] = {}
 
+
 def _split_csv_param(raw_val: str) -> List[str]:
     """Découpe un paramètre CSV en ignorant les éléments vides."""
     items: List[str] = []
@@ -37,13 +39,14 @@ def _split_csv_param(raw_val: str) -> List[str]:
             items.append(cleaned)
     return items
 
+
 def _parse_offset_param(params: dict) -> int:
     """Extrait l'indice offset entier positif depuis les paramètres."""
     raw_off: str = next(iter(params.get("offset", ["0"])), "0").strip()
     return max(0, int(raw_off)) if raw_off.isdigit() else 0
-def _handle_export_preview_get(
-    handler: Any, params: dict, project: str
-) -> None:
+
+
+def _handle_export_preview_get(handler: Any, params: dict, project: str) -> None:
     """Calcule et retourne l'aperçu d'export par mode."""
     raw_sub: str = next(iter(params.get("subpaths", [])), "").strip()
     subpaths: List[str] = _split_csv_param(raw_sub) if raw_sub else []
@@ -55,12 +58,9 @@ def _handle_export_preview_get(
     ok_p, modes_map, err_p = exp_runner.preview_all_modes(
         subpaths=subpaths, extras=extras
     )
-    body = (
-        {"ok": True, "modes": modes_map}
-        if ok_p
-        else {"ok": False, "error": err_p}
-    )
+    body = {"ok": True, "modes": modes_map} if ok_p else {"ok": False, "error": err_p}
     handler._send_json(200 if ok_p else 500, body)
+
 
 def _dispatch_export_or_git_get(
     handler: Any, path: str, params: dict, project: str
@@ -90,31 +90,23 @@ def _dispatch_export_or_git_get(
     if path in ("/test-stream", "/build-stream"):
         offset: int = _parse_offset_param(params)
         if path == "/test-stream":
-            snap = handler._test_mgr.get_stream_snapshot(
-                offset, project=project
-            )
+            snap = handler._test_mgr.get_stream_snapshot(offset, project=project)
         else:
-            snap = PackageBuildRunner.get_stream_snapshot(
-                offset, project=project
-            )
+            snap = PackageBuildRunner.get_stream_snapshot(offset, project=project)
         handler._send_json(200, snap)
         return True
     return False
-def _dispatch_file_or_error_get(
-    handler: Any, path: str, params: dict
-) -> bool:
+
+
+def _dispatch_file_or_error_get(handler: Any, path: str, params: dict) -> bool:
     """Exécute les routes GET de lecture, diff .prev et erreurs."""
     if path == "/diff-file-prev":
         subj: str = next(iter(params.get("file", [])), "").strip()
         asm = handler.assembler_ref
         if asm is None or not hasattr(asm, "protection"):
-            handler._send_json(
-                404, {"ok": False, "error": "Assembleur indisponible."}
-            )
+            handler._send_json(404, {"ok": False, "error": "Assembleur indisponible."})
             return True
-        ok_d, diff_txt, err_d = asm.protection.build_unified_diff(
-            subj, context_lines=2
-        )
+        ok_d, diff_txt, err_d = asm.protection.build_unified_diff(subj, context_lines=2)
         body = (
             {"ok": True, "file": subj, "diff": diff_txt}
             if ok_d
@@ -124,9 +116,7 @@ def _dispatch_file_or_error_get(
         return True
     if path == "/read-file":
         hdr: str = next(iter(params.get("header", [])), "")
-        ok, filename, content_or_err = (
-            handler._read_saved_file_from_header(hdr)
-        )
+        ok, filename, content_or_err = handler._read_saved_file_from_header(hdr)
         body = (
             {"ok": True, "filename": filename, "content": content_or_err}
             if ok
@@ -145,6 +135,8 @@ def _dispatch_file_or_error_get(
         handler._send_json(200, {"ok": bool(val), key: val})
         return True
     return False
+
+
 def _read_unseen_stderr(stderr_p: str, clear_requested: bool) -> List[Dict[str, str]]:
     """Lit uniquement les entrées stderr postérieures au dernier clear=1."""
     try:
@@ -164,11 +156,10 @@ def _read_unseen_stderr(stderr_p: str, clear_requested: bool) -> List[Dict[str, 
         return []
     return read_stderr_entries(stderr_p, min_offset=prev_off)
 
+
 def _handle_activity_log_get(handler: Any, params: dict) -> None:
     """Retourne les entrées du journal d'activité."""
-    watch_root: str = os.path.dirname(
-        os.path.dirname(os.path.abspath(__file__))
-    )
+    watch_root: str = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
     stderr_p: str = os.path.join(
         watch_root, ".native_host", "watch_clipboard_stderr.log"
     )
@@ -176,9 +167,7 @@ def _handle_activity_log_get(handler: Any, params: dict) -> None:
     if clear_req:
         GLOBAL_ACTIVITY_LOG.clear()
         _read_unseen_stderr(stderr_p, True)
-    sys_only: bool = (
-        next(iter(params.get("system_only", [])), "").strip() == "1"
-    )
+    sys_only: bool = next(iter(params.get("system_only", [])), "").strip() == "1"
     entries: List[Dict[str, str]] = GLOBAL_ACTIVITY_LOG.get_entries(
         system_only=sys_only
     )
@@ -188,9 +177,8 @@ def _handle_activity_log_get(handler: Any, params: dict) -> None:
         entries = sorted(merged, key=lambda e: e.get("ts", ""))[-100:]
     handler._send_json(200, {"ok": True, "entries": entries})
 
-def _dispatch_get_endpoint(
-    handler: Any, path: str, params: dict, project: str
-) -> bool:
+
+def _dispatch_get_endpoint(handler: Any, path: str, params: dict, project: str) -> bool:
     """Exécute les routes GET spécialisées."""
     if path == "/wakeup":
         handle_wakeup_get(handler)
@@ -223,8 +211,10 @@ def _dispatch_get_endpoint(
         )
         body = (
             {
-                "ok": True, "filename": td_name,
-                "content": td_content, "files": files_list,
+                "ok": True,
+                "filename": td_name,
+                "content": td_content,
+                "files": files_list,
             }
             if ok_td
             else {"ok": False, "error": td_content, "files": files_list}
@@ -237,6 +227,7 @@ def _dispatch_get_endpoint(
     return _dispatch_file_or_error_get(
         handler, path, params
     ) or _dispatch_export_or_git_get(handler, path, params, project)
+
 
 def handle_get_request(handler: Any) -> None:
     """Traite les routes HTTP GET du serveur local."""

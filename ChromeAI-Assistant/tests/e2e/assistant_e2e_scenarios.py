@@ -44,7 +44,9 @@ def _assert_grouping_and_quick_bar(page: Any) -> None:
     budget_pill = page.locator(".gmc-budget-pill")
     budget_pill.wait_for(state="visible", timeout=5000)
     if "tok" not in (budget_pill.text_content() or ""):
-        raise AssertionError("La jauge de contexte doit afficher le compteur de tokens.")
+        raise AssertionError(
+            "La jauge de contexte doit afficher le compteur de tokens."
+        )
 
     first_pre = page.locator("pre").first
     if first_pre.is_visible():
@@ -116,14 +118,20 @@ def _assert_broken_block_alert_and_fix(page: Any) -> None:
             main.appendChild(turn);
         }"""
     )
-    broken_row = page.locator(".gmc-assistant-row.gmc-row-spilled", has_text="BROKEN_DOC.md")
+    broken_row = page.locator(
+        ".gmc-assistant-row.gmc-row-spilled", has_text="BROKEN_DOC.md"
+    )
     broken_row.wait_for(state="visible", timeout=7000)
     fix_btn = broken_row.locator(".gmc-assistant-fix-btn")
     fix_btn.wait_for(state="visible", timeout=5000)
     fix_btn.click()
     val = page.locator("#chat-input").input_value()
     if "BROKEN_DOC.md" not in val or "FILE_PART" not in val:
-        raise AssertionError("Le bouton Corriger doit pré-remplir la demande de correction.")
+        raise AssertionError(
+            "Le bouton Corriger doit pré-remplir la demande de correction."
+        )
+
+
 def _assert_disabled_blocks_quick_bar_remount(page: Any) -> None:
     """Vérifie qu'une mutation DOM tardive ne réaffiche pas les boutons rapides."""
     page.evaluate(

@@ -3,6 +3,7 @@
 # Tampon circulaire thread-safe des événements récents et erreurs système.
 
 """Module activity_log.py."""
+
 from collections import deque
 from datetime import datetime
 import os

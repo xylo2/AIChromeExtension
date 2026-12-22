@@ -14,7 +14,9 @@ def terminate_process_tree(proc: subprocess.Popen[str]) -> None:
         try:
             subprocess.run(
                 ["taskkill", "/F", "/T", "/PID", str(pid)],
-                capture_output=True, timeout=5, check=False,
+                capture_output=True,
+                timeout=5,
+                check=False,
             )
         except Exception:
             pass
@@ -44,5 +46,7 @@ def read_runner_reports(
     if is_clip_runner and os.path.isfile(coverage_path):
         with open(coverage_path, "r", encoding="utf-8", errors="replace") as f_cov:
             uncovered_out = f_cov.read().strip()
-    clean_out: str = re.sub(r"^\x5bPRESSE-PAPIERS\x5d.*$", "", compact_out, flags=re.MULTILINE).strip()
+    clean_out: str = re.sub(
+        r"^\x5bPRESSE-PAPIERS\x5d.*$", "", compact_out, flags=re.MULTILINE
+    ).strip()
     return clean_out, uncovered_out

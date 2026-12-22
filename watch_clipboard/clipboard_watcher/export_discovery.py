@@ -15,9 +15,8 @@ from clipboard_watcher.todo_api import discover_project_todo_files
 def _is_valid_exporter_root(candidate_root: str) -> bool:
     """Vérifie que candidate_root contient un package project_exporter complet."""
     pkg_dir: str = os.path.join(candidate_root, "project_exporter")
-    return (
-        os.path.isfile(os.path.join(pkg_dir, "config.py"))
-        and os.path.isfile(os.path.join(pkg_dir, "exporter.py"))
+    return os.path.isfile(os.path.join(pkg_dir, "config.py")) and os.path.isfile(
+        os.path.join(pkg_dir, "exporter.py")
     )
 
 
@@ -49,6 +48,8 @@ def resolve_exporter_dir(target_dir: str) -> Optional[str]:
     except Exception:
         pass
     return None
+
+
 def resolve_config_file(exporter_root: str) -> str:
     """Résout config.ini à la racine de ProjectExporter ou dans le paquet."""
     candidates: List[str] = [os.path.join(exporter_root, "config.ini")]
@@ -71,14 +72,22 @@ def list_top_folders(target_dir: str, exporter_root: Optional[str]) -> List[str]
     """Liste les sous-dossiers exportables selon config.ini et .gitignore."""
     base_path: Path = Path(os.path.realpath(target_dir))
     ignored = {
-        ".git", ".venv", "venv", "env", "__pycache__", "node_modules",
-        ".watch_clipboard", ".native_host", ".idea", ".vscode",
+        ".git",
+        ".venv",
+        "venv",
+        "env",
+        "__pycache__",
+        "node_modules",
+        ".watch_clipboard",
+        ".native_host",
+        ".idea",
+        ".vscode",
     }
     try:
         entries = sorted(
-            d for d in base_path.iterdir()
-            if d.is_dir() and d.name not in ignored
-            and not d.name.endswith(".egg-info")
+            d
+            for d in base_path.iterdir()
+            if d.is_dir() and d.name not in ignored and not d.name.endswith(".egg-info")
         )
     except OSError:
         return []
@@ -104,6 +113,8 @@ def list_top_folders(target_dir: str, exporter_root: Optional[str]) -> List[str]
     finally:
         if added and exporter_root in sys.path:
             sys.path.remove(exporter_root)
+
+
 def _collect_sibling_interfaces(
     base_real: str, exporter_root: Optional[str]
 ) -> List[Dict[str, Any]]:
@@ -125,14 +136,17 @@ def _collect_sibling_interfaces(
             if exporter_root
             else set()
         )
-        for raw_id, md_path in find_sibling_interface_paths(
-            Path(base_real), excluded
-        ):
+        for raw_id, md_path in find_sibling_interface_paths(Path(base_real), excluded):
             proj_name = md_path.parent.parent.name
-            items.append({
-                "id": raw_id, "project": proj_name, "label": proj_name,
-                "kind": "interface", "default_checked": True,
-            })
+            items.append(
+                {
+                    "id": raw_id,
+                    "project": proj_name,
+                    "label": proj_name,
+                    "kind": "interface",
+                    "default_checked": True,
+                }
+            )
     except Exception:
         pass
     finally:
@@ -155,13 +169,15 @@ def list_export_extras(
     )
     if todo_items:
         lbl = (
-            "TODO.md"
-            if len(todo_items) == 1
-            else f"TODO ({len(todo_items)} fichiers)"
+            "TODO.md" if len(todo_items) == 1 else f"TODO ({len(todo_items)} fichiers)"
         )
-        extras.append({
-            "id": "TODO.md", "label": lbl,
-            "kind": "todo", "default_checked": False,
-        })
+        extras.append(
+            {
+                "id": "TODO.md",
+                "label": lbl,
+                "kind": "todo",
+                "default_checked": False,
+            }
+        )
     extras.extend(_collect_sibling_interfaces(base_real, exporter_root))
     return extras

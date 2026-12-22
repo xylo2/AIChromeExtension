@@ -7,7 +7,6 @@ Document de référence embarqué automatiquement dans les exports des projets f
    `New-Item -ItemType HardLink -Path "c:\git\<Projet>\INSTRUCTIONS_IA.md" -Target "c:\git\shared\INSTRUCTIONS_IA.md"`
 2. **Renvoi Copilot** : créer `.github/copilot-instructions.md` renvoyant vers `INSTRUCTIONS_IA.md` à la racine.
 3. **Outils qualité et tests obligatoires** : tout nouveau dépôt Python **doit** embarquer dès sa création :
-   - **`tools/check_code_rules.py`** : audite SPDX GPL v3, docstrings françaises et absence de triples backticks littéraux sur les dossiers sources du projet.
    - **`tools/run_tests_clip.py`** : délègue intégralement à `tests_runner.run_cli` (assainissement URLs/SVG, audits, streaming coloré Python/Node/E2E, `--report-file`, `--coverage-file`, `--console-log-file` et `--failed-tests`).
 
 ## 2. Assemblage, sauvegarde `.prev` & validation syntaxique (`watch_clipboard`)

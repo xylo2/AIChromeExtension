@@ -13,9 +13,7 @@ VALID_HEADER_LINE_RE = re.compile(
     r"^(?:(?:#|//)\s*)?=== (FILE|FILE_PART|DELETE_FILE):\s*(.+?)\s*===$"
 )
 PART_SPEC_RE = re.compile(r"^\d+\s*(?:/\s*\d+)?$")
-END_FILE_LINE_RE = re.compile(
-    r"(?m)^[ \t]*(?:(?:#|//)\s*)?=== END_FILE ===[ \t]*$"
-)
+END_FILE_LINE_RE = re.compile(r"(?m)^[ \t]*(?:(?:#|//)\s*)?=== END_FILE ===[ \t]*$")
 
 
 def clean_block_lines(raw_block: str, strip_lang_tags: List[str]) -> str:
