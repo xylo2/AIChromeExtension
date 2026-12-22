@@ -54,13 +54,15 @@ test("ChromeAI-Assistant : consignes dynamiques, insertion prompt, fermeture men
     clearInterval() {},
   };
   vm.createContext(sandbox);
-
   runModuleInContext(path.join(EXT_DIR, "src/content/index.ts"), sandbox);
 
+  const expectedPrompts = JSON.parse(
+    fs.readFileSync(path.join(EXT_DIR, "prompts", "index.json"), "utf8")
+  );
   const consBtn = body.querySelector(".gmc-composer-consignes");
   consBtn.click();
   await new Promise((r) => setImmediate(r));
-  assert.equal(body.querySelectorAll(".gmc-consignes-item").length, 6);
+  assert.equal(body.querySelectorAll(".gmc-consignes-item").length, expectedPrompts.length);
 
   docClicks.forEach((fn) => fn({ target: body }));
   assert.equal(body.querySelector(".gmc-consignes-menu"), null, "Clic extérieur referme le menu");

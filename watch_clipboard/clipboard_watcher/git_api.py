@@ -20,7 +20,10 @@ from clipboard_watcher.git_precommit import (
     summarize_untracked_test,
     verify_chrome_e2e_before_commit,
 )
-from clipboard_watcher.git_precommit_docs import build_selected_diff_text
+from clipboard_watcher.git_precommit_docs import (
+    build_selected_diff_text,
+    run_git_stage_and_commit,
+)
 
 
 class GitOperations:
@@ -57,7 +60,6 @@ class GitOperations:
         if self._find_git_root_override is not None:
             return self._find_git_root_override()
         return self.find_git_root()
-
     def find_git_root(self) -> Optional[str]:
         """Détecte la racine du dépôt Git parent via git rev-parse."""
         base_real: str = os.path.realpath(self.target_dir)
@@ -79,13 +81,8 @@ class GitOperations:
             pass
         return None
 
-    def status_entries(self) -> Tuple[bool, List[Dict[str, str]], str]:
-        """Retourne les fichiers modifiés ou non suivis dans le dépôt."""
-        git_root: Optional[str] = self._resolve_root()
-        if not git_root:
-            return False, [], "Aucun dépôt Git détecté."
-        base_real: str = os.path.realpath(self.target_dir)
-        git_root_real: str = os.path.realpath(git_root)
+    def _build_status_command(self, base_real: str, git_root_real: str) -> List[str]:
+        """Construit la commande git status filtrée sur un éventuel sous-dossier."""
         cmd: List[str] = [
             "git",
             "-c",
@@ -104,9 +101,19 @@ class GitOperations:
             rel_sub: str = os.path.relpath(base_real, git_root_real).replace("\\", "/")
             if rel_sub and rel_sub != "." and not rel_sub.startswith(".."):
                 cmd.extend(["--", rel_sub])
+        return cmd
+
+    def status_entries(self) -> Tuple[bool, List[Dict[str, str]], str]:
+        """Retourne les fichiers modifiés ou non suivis dans le dépôt."""
+        git_root: Optional[str] = self._resolve_root()
+        if not git_root:
+            return False, [], "Aucun dépôt Git détecté."
+        cmd: List[str] = self._build_status_command(
+            os.path.realpath(self.target_dir), os.path.realpath(git_root)
+        )
         proc = self._run(
             cmd,
-            cwd=git_root_real,
+            cwd=os.path.realpath(git_root),
             capture_output=True,
             text=True,
             encoding="utf-8",
@@ -119,16 +126,15 @@ class GitOperations:
             return False, [], err_txt.strip()
         entries: List[Dict[str, str]] = []
         for raw in proc.stdout.splitlines():
-            if len(raw) < 4:
-                continue
-            rel_path: str = raw[3:].strip().strip('"').split(" -> ")[-1]
-            if rel_path:
-                entries.append(
-                    {
-                        "status": raw[:2].strip() or "M",
-                        "path": rel_path.replace("\\", "/"),
-                    }
-                )
+            if len(raw) >= 4:
+                rel_path: str = raw[3:].strip().strip('"').split(" -> ")[-1]
+                if rel_path:
+                    entries.append(
+                        {
+                            "status": raw[:2].strip() or "M",
+                            "path": rel_path.replace("\\", "/"),
+                        }
+                    )
         return True, entries, ""
 
     def diff_selected(self, files: List[str]) -> Tuple[bool, str, str]:
@@ -155,8 +161,7 @@ class GitOperations:
         self, files: Optional[List[str]] = None
     ) -> Tuple[bool, str, str]:
         """Consolide diff et documentation projet avant commit."""
-        git_root: Optional[str] = self._resolve_root()
-        if not git_root:
+        if not self._resolve_root():
             return False, "", "Aucun dépôt Git détecté."
         target_files: List[str] = list(files or [])
         if not target_files:
@@ -178,7 +183,6 @@ class GitOperations:
     def format_push_error(raw_output: str) -> str:
         """Extrait le diagnostic principal et un conseil d'un échec push."""
         return format_git_push_diagnostic(raw_output)
-
     def _run_precommit_cleanup(
         self, git_root: str, target_files: Optional[List[str]] = None
     ) -> None:
@@ -223,45 +227,7 @@ class GitOperations:
         if not ok_e2e:
             return False, err_e2e
         self._run_precommit_cleanup(git_root, safe_files or None)
-        if safe_files:
-            self._run(
-                ["git", "-c", "safe.directory=*", "reset", "-q"],
-                cwd=git_root,
-                env=env,
-                capture_output=True,
-                timeout=15,
-                check=False,
-            )
-            add_cmd = ["git", "-c", "safe.directory=*", "add", "-A", "--", *safe_files]
-        else:
-            add_cmd = ["git", "-c", "safe.directory=*", "add", "-A"]
-        add_proc = self._run(
-            add_cmd,
-            cwd=git_root,
-            env=env,
-            capture_output=True,
-            text=True,
-            encoding="utf-8",
-            errors="replace",
-            timeout=20,
-            check=False,
-        )
-        if add_proc.returncode != 0:
-            err_add = add_proc.stderr or add_proc.stdout or "Échec de git add."
-            return False, err_add.strip()
-        proc = self._run(
-            ["git", "-c", "safe.directory=*", "commit", "-m", clean_msg],
-            cwd=git_root,
-            env=env,
-            capture_output=True,
-            text=True,
-            encoding="utf-8",
-            errors="replace",
-            timeout=25,
-            check=False,
-        )
-        out: str = (proc.stdout or proc.stderr or "").strip()
-        return (True, out) if proc.returncode == 0 else (False, out or "Échec commit.")
+        return run_git_stage_and_commit(git_root, env, clean_msg, safe_files, self._run)
 
     def resolve_ci_url(self, remote: str = "origin") -> str:
         """Déduit l'URL GitHub Actions depuis le remote Git configuré."""

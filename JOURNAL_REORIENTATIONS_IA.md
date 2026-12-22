@@ -1,5 +1,19 @@
 # Journal des réorientations et écarts de l'IA
 
+## 2026-12-22 12:44 (durée : 9 min)
+- IA : Google Gemini | Web
+- Projet : tools
+- Échanges : 9 dont 7 fragments livrés ok et 6 ko ou non fonctionnels
+- Tokens : ~98 000 (estimation IA, contre 149.4 k tok estimés dans l'extension ChromeAI-Assistant)
+- Tests : ko -> ok
+- Accompli : Alignement dynamique du test des consignes sur le catalogue réel pour la CI et découpage des fonctions/fichiers Git dépassant les plafonds qualité.
+- RAF session : aucun
+- Écarts :
+  - [dérive / oubli de contexte] (x1) Préfixe racine du dépôt omis au premier envoi, nécessitant 3 allers-retours pour stabiliser le test.
+  - [code tassé] (x1) Introduction de compréhensions de liste sur une ligne au lieu de boucles explicites.
+  - [contrôle à revoir] (x2) Dépassement ponctuel de la longueur de ligne (88 colonnes) et rehaussement de fragments provoquant une erreur de syntaxe temporaire.
+
+
 ## 2026-12-22 09:13 (durée : 6 min)
 - IA : Google | Web
 - Projet : tools

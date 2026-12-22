@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Copyright (C) 2026 Utilisateur_A
-"""Collecte documentaire, diff Git et diagnostic git push."""
+"""Collecte documentaire, diff Git, commit et diagnostic git push."""
 
 import os
 from typing import Any, Callable, List, Tuple
@@ -67,8 +67,6 @@ def format_git_push_diagnostic(raw_output: str) -> str:
     if len(lines) > 1:
         return f"{summary}\n\nSortie complète Git :\n{raw_output.strip()}"
     return summary
-
-
 def read_repaired_files_sections(
     base_root: str, safe_files: List[str]
 ) -> Tuple[List[str], List[str]]:
@@ -84,6 +82,47 @@ def read_repaired_files_sections(
     return sections, read_paths
 
 
+def _collect_untracked_sections(
+    git_root: str,
+    diffable: List[str],
+    run_fn: Callable[..., Any],
+    summarize_test_fn: Callable[[str, str], str],
+) -> List[str]:
+    """Construit les sections de contenu pour les fichiers non suivis."""
+    ut_cmd: List[str] = [
+        "git",
+        "-c",
+        "safe.directory=*",
+        "-c",
+        "core.quotepath=false",
+        "ls-files",
+        "--others",
+        "--exclude-standard",
+        "--",
+        *diffable,
+    ]
+    ut_proc = run_fn(
+        ut_cmd,
+        cwd=git_root,
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+        check=False,
+    )
+    untracked_set: set[str] = set()
+    for raw_ut in (ut_proc.stdout or "").splitlines():
+        clean_ut: str = raw_ut.strip().strip('"').replace("\\", "/")
+        if clean_ut:
+            untracked_set.add(clean_ut)
+    sections: List[str] = []
+    for rel in diffable:
+        full_p: str = os.path.join(git_root, rel)
+        if rel.replace("\\", "/") in untracked_set and os.path.isfile(full_p):
+            with open(full_p, "r", encoding="utf-8", errors="replace") as f_ut:
+                summary: str = summarize_test_fn(rel, f_ut.read())
+                sections.append(f"=== NOUVEAU FICHIER : {rel} ===\n" + summary)
+    return sections
 def build_selected_diff_text(
     git_root: str,
     clean_files: List[str],
@@ -121,37 +160,55 @@ def build_selected_diff_text(
         chunks.append("=== GIT STATUS ===\n" + st_proc.stdout.strip())
     if diffable:
         chunks.extend(tracked_diff_fn(git_root, diffable, run_fn))
-        ut_cmd: List[str] = [
-            "git",
-            "-c",
-            "safe.directory=*",
-            "-c",
-            "core.quotepath=false",
-            "ls-files",
-            "--others",
-            "--exclude-standard",
-            "--",
-            *diffable,
-        ]
-        ut_proc = run_fn(
-            ut_cmd,
-            cwd=git_root,
-            capture_output=True,
-            text=True,
-            encoding="utf-8",
-            errors="replace",
-            check=False,
+        chunks.extend(
+            _collect_untracked_sections(git_root, diffable, run_fn, summarize_test_fn)
         )
-        untracked_set: set[str] = set()
-        for raw_ut in (ut_proc.stdout or "").splitlines():
-            clean_ut: str = raw_ut.strip().strip('"').replace("\\", "/")
-            if clean_ut:
-                untracked_set.add(clean_ut)
-        for rel in diffable:
-            full_p: str = os.path.join(git_root, rel)
-            if rel.replace("\\", "/") in untracked_set and os.path.isfile(full_p):
-                with open(full_p, "r", encoding="utf-8", errors="replace") as f_ut:
-                    summary: str = summarize_test_fn(rel, f_ut.read())
-                    chunks.append(f"=== NOUVEAU FICHIER : {rel} ===\n" + summary)
     body: str = "\n\n".join(chunks).strip()
     return body or "Modifications sélectionnées sans diff textuel."
+def run_git_stage_and_commit(
+    git_root: str,
+    env: dict,
+    clean_msg: str,
+    safe_files: List[str],
+    run_fn: Callable[..., Any],
+) -> Tuple[bool, str]:
+    """Indexe les fichiers ciblés puis exécute git commit."""
+    if safe_files:
+        run_fn(
+            ["git", "-c", "safe.directory=*", "reset", "-q"],
+            cwd=git_root,
+            env=env,
+            capture_output=True,
+            timeout=15,
+            check=False,
+        )
+        add_cmd = ["git", "-c", "safe.directory=*", "add", "-A", "--", *safe_files]
+    else:
+        add_cmd = ["git", "-c", "safe.directory=*", "add", "-A"]
+    add_proc = run_fn(
+        add_cmd,
+        cwd=git_root,
+        env=env,
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+        timeout=20,
+        check=False,
+    )
+    if add_proc.returncode != 0:
+        err_add = add_proc.stderr or add_proc.stdout or "Échec de git add."
+        return False, err_add.strip()
+    proc = run_fn(
+        ["git", "-c", "safe.directory=*", "commit", "-m", clean_msg],
+        cwd=git_root,
+        env=env,
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+        timeout=25,
+        check=False,
+    )
+    out: str = (proc.stdout or proc.stderr or "").strip()
+    return (True, out) if proc.returncode == 0 else (False, out or "Échec commit.")

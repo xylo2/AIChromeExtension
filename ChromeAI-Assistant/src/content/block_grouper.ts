@@ -306,7 +306,8 @@ export class AssistantBlockGrouper {
   /** Masque les nœuds débordés et toutes les balises END_FILE résiduelles du tour. */
   private hideSpilledNodes(pre: HTMLPreElement, nodes: Array<Element>): void {
     nodes.forEach((n) => {
-      if (!n.querySelector(".gmc-assistant-card, pre")) n.classList.add("gmc-assistant-hidden");
+      if (!n.querySelector(".gmc-assistant-card, pre")) n.classList.add("gmc-assistant-hi" +
+        "dden");
       n.querySelectorAll("pre").forEach((inner) => this.hiddenBySpill.add(inner as HTMLPreElement));
     });
     const turn = this.findTurn(pre);
@@ -322,7 +323,8 @@ export class AssistantBlockGrouper {
   /** Localise le cadre natif immédiat d'un <pre> sans englober d'autres blocs. */
   private resolveSafeWrapper(pre: HTMLPreElement): Element | null {
     const raw = this.spill.findCodeBlockWrapper(pre);
-    if (!raw || raw.querySelectorAll("pre").length !== 1 || raw.querySelector(".gmc-assistant-card")) {
+    if (!raw || raw.querySelectorAll("pre").length !== 1 || raw.querySelector(".gmc-assistant-c" +
+      "ard")) {
       return null;
     }
     return raw;

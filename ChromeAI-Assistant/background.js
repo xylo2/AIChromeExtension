@@ -39,7 +39,8 @@ function cleanupPageAssistantDom() {
     .forEach((el) => el.remove());
   document
     .querySelectorAll(".gmc-assistant-collapsed, .gmc-assistant-hidden")
-    .forEach((el) => el.classList.remove("gmc-assistant-collapsed", "gmc-assistant-hidden"));
+    .forEach((el) => el.classList.remove("gmc-assistant-collapsed", "gmc-assistant-hi" +
+      "dden"));
 }
 /** Réinjecte le script uniquement si activé, ou nettoie les onglets ouverts. */
 async function syncExistingTabs() {
