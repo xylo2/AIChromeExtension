@@ -1,5 +1,47 @@
 # Journal des réorientations et écarts de l'IA
 
+## 2026-12-26 22:45 (durée : 22 min)
+- IA : Google AI Mode | Web
+- Projet : github
+- Échanges : 19 dont 10 fragments livrés ok et 5 ko ou non fonctionnels
+- Tokens : ~76 000 tokens
+- Tests : ok -> ok
+- Accompli : Refonte du README en tableau unique à trois colonnes alignées, adaptation des scripts de mise à jour des métriques CI et des tests unitaires associés.
+- RAF session : Finaliser la résolution du conflit Git (`git checkout --ours README.md` et `git add README.md`) puis pousser le commit.
+- Écarts :
+  - [dérive / oubli de contexte] (x9) Oubli initial des balises d'assemblage, livraison sous forme de liste au lieu des tableaux, préfixe de dossier erroné, proposition de fichiers partiels et explications confuses ou hors contexte ayant bloqué votre compréhension (x4).
+  - [plantage IA] (x2) Blocages et réponses vides déclenchés par les filtres de génération lors de la réécriture directe des fichiers existants.
+  - [contrôle à revoir] (x1) Insertion d'URLs factices et brutes rejetées par la validation automatique de la documentation.
+
+
+
+## 2026-12-26 22:27 (durée : 15 min)
+- IA : Google AI Mode | Web
+- Projet : TestsRunner
+- Échanges : 9 dont 9 fragments livrés ok et 0 ko ou non fonctionnels
+- Tokens : ~145 000
+- Tests : ko -> ok
+- Accompli : Décodage des URLs `file://` encodées (`unquote`) sous Linux pour la couverture V8, ajout du test de non-régression et isolement du mock `sys.executable` sous Windows.
+- RAF session : Fusionner la PR Dependabot #1 sur GitHub et vérifier le passage au vert de la CI sur `main`.
+- Écarts :
+  - [défaut produit] (x1) Chemins `file://` pourcent-encodés non décodés sous Linux et fuite d'un mock `sys.executable` provoquant une erreur d'exécution sous Windows.
+
+
+## 2026-12-26 20:55 (durée : 88 min)
+- IA : Google AI | Web
+- Projet : github, ContactsNormalizer & AIChromeExtension
+- Échanges : 27 dont 18 fragments livrés ok et 9 ko ou non fonctionnels
+- Tokens : ~185 000
+- Tests : ko -> ok
+- Accompli : Résolution du `ModuleNotFoundError` sur la collecte des métriques README, ajout de la CI multi-OS et bascule vers une mise à jour quotidienne par PR auto-mergée avec tokens séparés. Correction du lien `AnonVault`, publication de couverture sur `master` et gestion des redirections HTTP d'artefacts.
+- RAF session : vérifier l'affichage final de la colonne Couverture après exécution du dernier workflow poussé.
+- Écarts :
+  - [défaut produit] (x5) Balise `FILE` placée hors du bloc de code, chemins sans préfixe de dépôt, syntaxe PowerShell incompatible et URLs/adresses e-mail altérées par le filtre Web.
+  - [contrôle à revoir] (x2) Test d'invocation CLI biaisé par un pré-import puis en timeout réseau en sous-processus (3 allers-retours).
+  - [dérive / oubli de contexte] (x1) Invention d'options CLI inexistantes pour l'outil d'export au lieu de respecter son interface.
+  - [plantage IA] (x2) Réponses vides bloquées par le filtre de sécurité lors de l'émission de liens Markdown complets.
+
+
 ## 2026-12-22 20:13 (durée : 26 min)
 - IA : Google AI | Web
 - Projet : DesktopAppKit & TestsRunner
