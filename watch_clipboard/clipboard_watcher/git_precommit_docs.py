@@ -67,6 +67,8 @@ def format_git_push_diagnostic(raw_output: str) -> str:
     if len(lines) > 1:
         return f"{summary}\n\nSortie complète Git :\n{raw_output.strip()}"
     return summary
+
+
 def read_repaired_files_sections(
     base_root: str, safe_files: List[str]
 ) -> Tuple[List[str], List[str]]:
@@ -123,6 +125,8 @@ def _collect_untracked_sections(
                 summary: str = summarize_test_fn(rel, f_ut.read())
                 sections.append(f"=== NOUVEAU FICHIER : {rel} ===\n" + summary)
     return sections
+
+
 def build_selected_diff_text(
     git_root: str,
     clean_files: List[str],
@@ -165,6 +169,8 @@ def build_selected_diff_text(
         )
     body: str = "\n\n".join(chunks).strip()
     return body or "Modifications sélectionnées sans diff textuel."
+
+
 def run_git_stage_and_commit(
     git_root: str,
     env: dict,

@@ -1,5 +1,33 @@
 # Journal des réorientations et écarts de l'IA
 
+## 2026-12-27 00:11 (durée : 5 min)
+- IA : Google AI | Web
+- Projet : tools
+- Échanges : 6 dont 6 fragments livrés ok et 1 ko ou non fonctionnels
+- Tokens : ~175 000
+- Tests : ko -> ok
+- Accompli : Résolution de l'échec d'empaquetage en CI (déclaration explicite des modules et restauration des dépendances Git) et retrait de l'ancienne extension `ChromeAI` des vérifications automatiques GitHub (tâche 0.9).
+- RAF session : Exécuter le commit et le push vers GitHub pour vérifier le passage au vert de la CI.
+- Écarts :
+  - [défaut produit] (x1) Suppression initiale involontaire des dépendances Git dans la configuration du paquet lors de la première réécriture.
+
+
+
+## 2026-12-26 23:17 (durée : 51 min)
+- IA : Google AI | Web
+- Projet : TestsRunner & 10 projets frères
+- Échanges : 31 dont 27 fragments livrés ok et 6 ko ou non fonctionnels
+- Tokens : ~190 000
+- Tests : nc -> ok
+- Accompli : Couverture minimale par défaut à 85 %, affichage systématique de la couverture et sorties CLI auto dans TestsRunner ; alignement des `pyproject.toml` de 10 projets frères.
+- RAF session : Exécuter le script PowerShell de commit et push sur les 11 dépôts.
+- Écarts :
+  - [dérive / oubli de contexte] (x5) Réécriture de fonctions à l'aveugle sans relire l'original (4 fois) et incompréhension de l'envoi de `shared` contenant pourtant les instructions et guides d'export (1 fois).
+  - [contrôle à revoir] (x3) Correction des nouveaux tests unitaires en 3 allers-retours (cible de mock déplacée, prérequis `.venv` absent et simulation `trace.Trace` artificielle).
+  - [bloc trop long] (x1) Fonction dépassant le plafond de 35 lignes lors de l'extraction de la relance `.venv`.
+  - [défaut produit] (x1) Troncature automatique des URLs GitHub dans les blocs générés côté interface Web nécessitant une réparation locale.
+
+
 ## 2026-12-26 22:45 (durée : 22 min)
 - IA : Google AI Mode | Web
 - Projet : github

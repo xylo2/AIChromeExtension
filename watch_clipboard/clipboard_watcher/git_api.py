@@ -60,6 +60,7 @@ class GitOperations:
         if self._find_git_root_override is not None:
             return self._find_git_root_override()
         return self.find_git_root()
+
     def find_git_root(self) -> Optional[str]:
         """Détecte la racine du dépôt Git parent via git rev-parse."""
         base_real: str = os.path.realpath(self.target_dir)
@@ -183,6 +184,7 @@ class GitOperations:
     def format_push_error(raw_output: str) -> str:
         """Extrait le diagnostic principal et un conseil d'un échec push."""
         return format_git_push_diagnostic(raw_output)
+
     def _run_precommit_cleanup(
         self, git_root: str, target_files: Optional[List[str]] = None
     ) -> None:
