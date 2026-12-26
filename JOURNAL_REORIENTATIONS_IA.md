@@ -1,5 +1,20 @@
 # Journal des réorientations et écarts de l'IA
 
+## 2026-12-22 20:13 (durée : 26 min)
+- IA : Google AI | Web
+- Projet : DesktopAppKit & TestsRunner
+- Échanges : 22 dont 39 fragments livrés ok et 6 ko ou non fonctionnels
+- Tokens : ~260 000
+- Tests : ko -> ok
+- Accompli : Mise en conformité complète de DesktopAppKit (formatage à 88 colonnes, découpage des fonctions > 35 lignes, réparation du test du lanceur) et intégration de `coverage` et `ruff` dans les dépendances obligatoires de TestsRunner. Audit d'architecture et des tests finalisé avec création du `TODO.md` validé.
+- RAF session : aucun
+- Écarts :
+  - [bloc trop long] (x4) Livraison de fragments dépassant le plafond de 65 lignes, nécessitant un redécoupage.
+  - [défaut produit] (x2) Oubli d'import de type (`Tuple`) cassant les tests et balise `FILE` erronée sur un premier fragment.
+  - [code tassé] (x2) Tassement de signatures ou affectations provoquant le dépassement de la limite de lignes après repliage automatique.
+  - [décision non validée] (x1) Passage prématuré à la micro-décision suivante après une simple question de clarification de l'utilisateur.
+
+
 ## 2026-12-22 13:08 (durée : 9 min)
 - IA : Google AI Mode | Web
 - Projet : TestsRunner & AnonVault
