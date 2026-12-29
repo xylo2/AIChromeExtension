@@ -1,5 +1,5 @@
 # 📊 Diagnostic retour de tests & concision
-- Exécuter `test <MonProjet>` et viser **0 erreur test et 0 erreur qualité**. 
+- Exécuter `test <MonProjet>` et viser **0 erreur test et 0 erreur qualité**. `test` est un alias powershell qui permet de lancer `tools\run_tests_clip.py` sur l'environnement python spécifique au projet (.venv)
 - **Qualité des tests**
 	- `flush=True` / `-u`.
 	- Eviter toute donnée réelle.
