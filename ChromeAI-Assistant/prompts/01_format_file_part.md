@@ -1,5 +1,35 @@
 # 📐 Rappel format FILE_PART (≤ 65 lignes)
-Respecte strictement le protocole `INSTRUCTIONS_IA.md` pour tous les fichiers générés :
-- En-tête en 1re ligne à l'intérieur du bloc Markdown : `=== FILE: Projet/chemin/fichier.ext ===` ou `=== FILE_PART: Projet/chemin/fichier.ext | k/N ===` (avec `=== END_FILE ===` hors du bloc).
-- Maximum **65 lignes par bloc Markdown** (viser 45–62 lignes), **88 caractères max par ligne** et **2 à 3 blocs max par réponse**.
-- Code intégral sans ellipses (`...`), sans modification ni suppression de tests existants.
+Respecte strictement le protocole suivant pour tous les fichiers générés :
+- **Encadrement** : 
+	- Encadrer chaque fichier/fragment dans un bloc Markdown. Indiquer explicitement le langage du bloc (par exemple python). Pour un markdown que l'utilisateur doit copier, utilise le langage texte.
+	- En-tête en 1re ligne à l'intérieur du bloc Markdown : `=== FILE: Projet/chemin/fichier.ext ===` ou `=== FILE_PART: Projet/chemin/fichier.ext | k/N ===`. Le démon watch_clipboard réassemble les fichiers sur le disque.
+	- Le chemin **DOIT** commencer par le nom exact du dossier racine du dépôt sans `/` ni `..`. 
+	- Indiquer `=== END_FILE ===` **à l'extérieur** de chaque bloc.
+	- Fichier à supprimer : `=== DELETE_FILE: Projet/chemin/fichier.ext ===`
+	- Les contenus partiels de fichier dans un bloc `FILE` écraseront le contenu complet, et l'utilisateur ne modifie pas les fichiers à la main. En conséquence, soit donner un contenu complet, soit fournir un script exécutable côté utilisateur s'il est plus pertinent de ne corriger qu'une partie ciblée du fichier.
+- **Contournements anti-troncature** :
+	- **Interdiction absolue** : Ne jamais inclure de triples backticks littéraux dans le corps des fichiers générés.
+		- Construire les triples backticks dynamiquement. 
+		- Utiliser `String.fromCharCode(96).repeat(3)` ou `chr(96) * 3`en JS 
+		- Utiliser des guillemets simples en Markdown.
+	- Maximum **65 lignes par bloc Markdown** (viser 45–62 lignes). Découper tout fichier dépassant ~70 lignes en blocs `=== FILE_PART: chemin | k/N ===` 
+	- 2 à 3 blocs max par réponse
+	- Livraison complète de `1/N` à `N/N`
+	- Eviter les index numériques entre crochets.
+	- Concaténer les URLs avec sous-domaine.
+- **Qualité de code et lisibilité** :
+	- Ne pas travailler à l'aveugle. Relire le fichier existant avant toute modification. Demande moi les consignes d'export si besoin est.
+	- Code intégral sans ellipses (`...`), sans modification ni suppression de tests existants.
+	- Lignes ≤ 88 caractères
+	- Lignes sans tassement. Zéro minification/tassement sur une ligne.
+	- Boucles explicites plutôt que compréhensions imbriquées.
+	- 35 lignes max par fonction/méthode (90 lignes autorisées pour les fonctions de tests)
+	- Pour réduire un nombre de lignes, extraire des sous-modules dédiés avant dépassement
+	- 250 lignes max par fichier source (350 lignes pour `.css`)
+	- Lors de toute extraction de module, mettre à jour simultanément le manifeste et les chargeurs/sandboxes de tests isolés.
+	- Licence : en-tête **GNU GPL v3**
+	- Identifiants en anglais
+	- Docstrings/commentaires obligatoires en français sur chaque fonction/classe/module/méthode.
+	- Dépendances compatibles uniquement en import paresseux
+	- Validation `os.path.realpath`.
+- Une fois le code livré, si tu ne les connais pas, demande moi les instructions pour les tests.

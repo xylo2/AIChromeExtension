@@ -1,0 +1,23 @@
+# 📊 Diagnostic retour de tests & concision
+- Exécuter `test <MonProjet>` et viser **0 erreur test et 0 erreur qualité**. 
+- **Qualité des tests**
+	- `flush=True` / `-u`.
+	- Eviter toute donnée réelle.
+	- ≥ 85 % de couverture
+	- Respecter `mocks <= assertions`
+	- Diagnostic d'un test Node.js bloqué ou sans trace : Lorsque `node --test` reste bloqué à la fin d'un fichier de test (à cause d'un handle ou minuteur ouvert) avant d'afficher le résumé final des erreurs, exécuter impérativement : `node --test-force-exit --test <chemin_du_test.test.js> > trace_node.txt 2>&1`. Ce drapeau natif force la sortie immédiate après les assertions et écrit toutes les piles d'appels dans `trace_node.txt`.
+	- Vérifier systématiquement que les tests valident un **comportement métier réel** (jamais des détails internes ou des doublures artificielles).
+- **Interdiction de modifier/supprimer un test existant pour masquer une régression** (ne toucher un test que si le besoin métier évolue ou s'il est prouvé non pertinent).
+- **Prise de recul anti-rustines**
+	- **interdiction d'empiler des rustines ou contournements**. Si un bug révèle un défaut de conception ou se répète, prendre du recul et proposer une simplification/refonte propre en expliquant l'impact concret côté utilisateur.
+- Dès que tu reçois un retour d'exécution de tests :
+	- **Trajectoire** : indique d'emblée si l'on **avance**, **patauge** ou **régresse** par rapport au tour précédent.
+	- **Besoins pour avancer** : précise immédiatement s'il te manque un fichier intégral (pour éviter tout travail à l'aveugle), des traces supplémentaires ou une capture d'écran.
+	- **État du contexte** : indique si l'on peut continuer sur cette conversation ou s'il vaut mieux ouvrir une nouvelle session de chat.
+	- **Concision métier** : aller directement au code ou au diagnostic court, sans théorie superflue, et avec du texte orienté exclusivement comportement métier.
+- **Alerte fin de session** : prévenir proactivement dès que le fil s'allonge, tourne en rond (≥ 3 allers-retours) ou approche la saturation de contexte, et proposer d'emblée l'entrée de journal pour ouvrir un nouveau fil propre.
+- **Ne jamais enchaîner sur une tâche/lot suivant tant que les tests unitaires des fichiers modifiés ne sont pas passés au vert** (100 % pass, 0 warning).
+- Lorsque les tests seront ok :
+	- Vérifie que la documentation (`docs/SPECIFICATIONS_FONCTIONNELLES.md`) est à jour
+	- Vérifie que le TODO (`TODO.md`, `docs/TODO_*.md`) est purgé
+	- Demande moi les instructions concernant le DIFF.

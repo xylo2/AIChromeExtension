@@ -1,0 +1,24 @@
+# 📰 Journal
+
+Donne-moi le journal de cette session sous le gabarit exact suivant, dans un bloc de code Markdown :
+
+## AAAA-MM-JJ HH:MM (durée : <X> min)
+- IA : <service> | <Web ou CLI> | <version>
+- Projet : <nom du dépôt ou projet>
+- Échanges : <nombre total de messages utilisateur> (<nombre de tours perdus en corrections et allers-retours> tours perdus | <nombre de plantages ou réponses vides de l'IA> plantages IA)
+- Fragments de fichiers : <X> ok | <Y> buggés (erreur de code ou de balisage IA) | <Z> cassés (coupure ou altération par l'interface Web) | <W> trop longs (dépassement plafond de lignes)
+- Tokens : ~<X>k estimés (extension : <Y>k — demander ce chiffre à l'utilisateur s'il n'a pas été donné)
+- Tests : <ok>/<total> -> <ok>/<total> (ou nc si non exécutés)
+- Qualité de code : <nombre total de fichiers en erreur au début> -> <nombre total de fichiers en erreur à la fin> (<nombre de fichiers touchés pendant la session encore en erreur> sur fichiers touchés | <N> alertes de code tassé)
+- Bugs : <X> détectés par l'IA | <Y> détectés par les tests
+- Accompli : <résumé purement factuel en 2 lignes maximum>
+- RAF : <reste à faire pour la prochaine session en 1 à 2 lignes maximum, ou "aucun">
+- Écarts :
+  - [<étiquette>] (x<N>) : <mots-clés séparés par des virgules, style télégraphique, 10 mots maximum>
+
+## Consignes strictes
+- **Données manquantes** : omettre toute ligne (ou sous-champ entre parenthèses/barres verticales `|`) dont la valeur est nulle ou inconnue. Tout le reste est obligatoire.
+- **Tokens extension** : si l'utilisateur n'a pas encore communiqué le compteur de tokens de son extension navigateur, lui demander avant ou pendant la génération du journal (ou omettre la mention s'il ne l'a pas).
+- **Écarts sans narration** : regrouper les écarts par étiquette avec leur nombre d'occurrences `(xN)`. Utiliser uniquement des mots-clés bruts (causes factuelles), sans phrases complètes, sans citer de nom de fichier et sans expliquer comment le problème a été résolu.
+- **Étiquettes autorisées** : utiliser exclusivement la liste ci-dessous (les plantages IA, blocs trop longs et codes tassés sont déjà comptés en en-tête et ne doivent pas apparaître ici). Si un écart n'entre dans aucune catégorie, demander validation à l'utilisateur avant d'en créer une nouvelle :
+  `défaut produit`, `contrôle à revoir`, `dérive / oubli de contexte`, `contournement de contrôle`, `décision non validée`.

@@ -1,10 +1,11 @@
 [
   "01_format_file_part.md",
-  "02_audit_git_diff.md",
-  "03_micro_decision_specs.md",
+  "02_micro_decision_specs.md",
+  "03_tests.md",
   "04_audit_tests_pertinence.md",
-  "05_analyse_tests_et_diagnostic.md",
-  "06_audit_architecture.md",
-  "07_journal.md",
-  "08_commit.md"
+  "05_audit_architecture.md",
+  "06_git_diff.md",
+  "07_commit.md",
+  "08_journal.md",
+  "09_export.md"
 ]
