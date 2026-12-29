@@ -1,14 +1,14 @@
 # Journal des réorientations et écarts de l'IA
 
-## 2026-12-29 23:28 (durée : 17 min)
+## 2026-12-29 23:28 (durée : 30 min)
 - IA : Google AI Mode | Web
-- Projet : shared
-- Échanges : 10 (2 tours perdus | 1 plantage IA)
+- Projet : tools
+- Échanges : 18 (3 tours perdus | 3 plantages IA)
 - Fragments de fichiers : 1 ok | 1 cassé
-- Tokens : ~48k estimés
+- Tokens : ~115k estimés
 - Tests : nc -> nc
-- Accompli : Définition du nouveau gabarit du journal (extraction des compteurs mécaniques en en-tête et style télégraphique pour les écarts) et création du script Python de migration de l'historique.
-- RAF : Mettre à jour le fichier de consignes `Journal` avec le nouveau gabarit en bloc `text` brut et nettoyer les lignes vides superflues du journal migré.
+- Accompli : Refonte du gabarit de suivi IA (`08_journal.md`), migration automatisée de `JOURNAL_REORIENTATIONS_IA.md`, audit strict du `git diff` sur la réorganisation des prompts (`01` à `09`) et ajout des règles de concision métier et d'anti-rustines dans `01_format_file_part.md`.
+- RAF : aucun
 - Écarts :
   - [défaut produit] (x1) : chevrons `<...>` interprétés comme balises HTML dans un bloc Markdown
   - [dérive / oubli de contexte] (x2) : ajouts initiaux hors périmètre, proposition de compression narrative refusée

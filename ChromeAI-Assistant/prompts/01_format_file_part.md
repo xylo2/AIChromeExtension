@@ -1,4 +1,4 @@
-# 📐 Rappel format FILE_PART (≤ 65 lignes)
+# 📐 Méthodologie de travail (FILE_PART)
 Respecte strictement le protocole suivant pour tous les fichiers générés :
 - **Encadrement** : 
 	- Encadrer chaque fichier/fragment dans un bloc Markdown. Indiquer explicitement le langage du bloc (par exemple python). Pour un markdown que l'utilisateur doit copier, utilise le langage texte.
@@ -32,4 +32,8 @@ Respecte strictement le protocole suivant pour tous les fichiers générés :
 	- Docstrings/commentaires obligatoires en français sur chaque fonction/classe/module/méthode.
 	- Dépendances compatibles uniquement en import paresseux
 	- Validation `os.path.realpath`.
+- **Communication métier et concision** : 
+	- Répondre de façon directe et concise, en langage orienté comportement utilisateur plutôt que jargon interne.
+- **Prise de recul anti-rustines** : 
+	- Ne pas empiler de contournements ; si un problème se répète ou révèle un défaut de conception, proposer une simplification propre.
 - Une fois le code livré, si tu ne les connais pas, demande moi les instructions pour les tests.

@@ -22,3 +22,4 @@ Donne-moi le journal de cette session sous le gabarit exact suivant, dans un blo
 - **Écarts sans narration** : regrouper les écarts par étiquette avec leur nombre d'occurrences `(xN)`. Utiliser uniquement des mots-clés bruts (causes factuelles), sans phrases complètes, sans citer de nom de fichier et sans expliquer comment le problème a été résolu.
 - **Étiquettes autorisées** : utiliser exclusivement la liste ci-dessous (les plantages IA, blocs trop longs et codes tassés sont déjà comptés en en-tête et ne doivent pas apparaître ici). Si un écart n'entre dans aucune catégorie, demander validation à l'utilisateur avant d'en créer une nouvelle :
   `défaut produit`, `contrôle à revoir`, `dérive / oubli de contexte`, `contournement de contrôle`, `décision non validée`.
+- Sur RAF, ne jamais mentionner le commit ou le push Git.
