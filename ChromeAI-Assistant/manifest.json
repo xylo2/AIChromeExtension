@@ -19,6 +19,9 @@
     "*://deepseek.com/*",
     "*://*.deepseek.com/*"
   ],
+  "chrome_settings_overrides": {
+    "homepage": "https://www.google.com/search?udm=50"
+  },
   "background": {
     "service_worker": "background.js"
   },
@@ -28,7 +31,12 @@
   },
   "content_scripts": [
     {
-      "matches": ["*://*.google.com/*", "*://*.google.fr/*", "*://deepseek.com/*", "*://*.deepseek.com/*"],
+      "matches": [
+        "*://*.google.com/*",
+        "*://*.google.fr/*",
+        "*://deepseek.com/*",
+        "*://*.deepseek.com/*"
+      ],
       "all_frames": false,
       "js": [
         "dist/content.js"
@@ -45,7 +53,12 @@
         "prompts/*.md",
         "prompts/index.json"
       ],
-      "matches": ["*://*.google.com/*", "*://*.google.fr/*", "*://deepseek.com/*", "*://*.deepseek.com/*"]
+      "matches": [
+        "*://*.google.com/*",
+        "*://*.google.fr/*",
+        "*://deepseek.com/*",
+        "*://*.deepseek.com/*"
+      ]
     }
   ]
 }

@@ -1,22 +1,41 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Utilisateur_A
 
-/** Initialise le bouton d'activation/désactivation de ChromeAI-Assistant. */
+/** Construit l'URL cible de Google AI Mode. */
+function getGoogleAiModeUrl() {
+  const host = ["www", "google", "com"].join(".");
+  return "https://" + host + "/search?udm=50";
+}
+
+/** Initialise les boutons de la popup ChromeAI-Assistant. */
 function initAssistantPopup() {
-  const btn = document.getElementById("toggleBtn");
-  if (!btn || !chrome?.storage?.local) return;
+  if (typeof document === "undefined") return;
+  const toggleBtn = document.getElementById("toggleBtn");
+  const openAiBtn = document.getElementById("openAiBtn");
+  if (openAiBtn) {
+    openAiBtn.addEventListener("click", () => {
+      chrome?.tabs?.create?.({ url: getGoogleAiModeUrl() });
+    });
+  }
+  if (!toggleBtn || !chrome?.storage?.local) return;
   chrome.storage.local.get(["gmcAssistantEnabled"], (res) => {
     let isEnabled = res?.gmcAssistantEnabled !== false;
     /** Met à jour le libellé du bouton selon l'état actif. */
     const syncLabel = () => {
-      btn.textContent = isEnabled ? "Extension activée" : "Extension désactivée";
+      toggleBtn.textContent = isEnabled
+        ? "Extension activée"
+        : "Extension désactivée";
     };
     syncLabel();
-    btn.addEventListener("click", () => {
+    toggleBtn.addEventListener("click", () => {
       isEnabled = !isEnabled;
       chrome.storage.local.set({ gmcAssistantEnabled: isEnabled }, syncLabel);
     });
   });
 }
 
-initAssistantPopup();
+if (typeof module !== "undefined" && module.exports) {
+  module.exports = { getGoogleAiModeUrl, initAssistantPopup };
+} else {
+  initAssistantPopup();
+}
