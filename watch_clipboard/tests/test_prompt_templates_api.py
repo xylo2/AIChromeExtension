@@ -33,16 +33,28 @@ class TestPromptTemplatesApi(unittest.TestCase):
             os.makedirs(ext_prompts)
             os.makedirs(os.path.join(ext_prompts, "auto"))
             os.makedirs(proj_prompts)
-            with open(os.path.join(ext_prompts, "01_regle.md"), "w", encoding="utf-8") as f1:
+            with open(
+                os.path.join(ext_prompts, "01_regle.md"), "w", encoding="utf-8"
+            ) as f1:
                 f1.write("# Règle 1\nContenu initial.")
-            with open(os.path.join(ext_prompts, "auto", "fix_syntax.md"), "w", encoding="utf-8") as f2:
+            with open(
+                os.path.join(ext_prompts, "auto", "fix_syntax.md"),
+                "w",
+                encoding="utf-8",
+            ) as f2:
                 f2.write("# Fix Auto\nPrompt {file}.")
-            with open(os.path.join(proj_prompts, "01_regle.md"), "w", encoding="utf-8") as f3:
+            with open(
+                os.path.join(proj_prompts, "01_regle.md"), "w", encoding="utf-8"
+            ) as f3:
                 f3.write("# Règle Projet\nSurcharge locale.")
-            with open(os.path.join(proj_prompts, "02_extra.txt"), "w", encoding="utf-8") as f4:
+            with open(
+                os.path.join(proj_prompts, "02_extra.txt"), "w", encoding="utf-8"
+            ) as f4:
                 f4.write("Texte brut sans titre")
 
-            self.assertEqual(resolve_extension_prompts_dir(tmp), os.path.realpath(ext_prompts))
+            self.assertEqual(
+                resolve_extension_prompts_dir(tmp), os.path.realpath(ext_prompts)
+            )
             items = load_prompt_templates(tmp, proj_dir, _is_within)
             by_id = {it["id"]: it for it in items}
             self.assertEqual(by_id["01_regle"]["label"], "Règle Projet")

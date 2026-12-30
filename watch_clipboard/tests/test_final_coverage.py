@@ -32,12 +32,27 @@ class TestFinalCoverage(unittest.TestCase):
             root = Path(tmp_dir)
             started_dirs: list[str] = []
             argv_watch = [
-                "watch_clipboard.py", "--dir", tmp_dir, "--interval", "0.2",
-                "--port", "0", "--no-clear", "--api-token", "tok123",
-                "--allowed-origin", "chrome-extension://abc",
+                "watch_clipboard.py",
+                "--dir",
+                tmp_dir,
+                "--interval",
+                "0.2",
+                "--port",
+                "0",
+                "--no-clear",
+                "--api-token",
+                "tok123",
+                "--allowed-origin",
+                "chrome-extension://abc",
             ]
-            with patch.object(sys, "argv", argv_watch), patch.object(
-                ClipboardWatcher, "start", side_effect=lambda self: started_dirs.append(self.base_dir), autospec=True
+            with (
+                patch.object(sys, "argv", argv_watch),
+                patch.object(
+                    ClipboardWatcher,
+                    "start",
+                    side_effect=lambda self: started_dirs.append(self.base_dir),
+                    autospec=True,
+                ),
             ):
                 watch_cli_mod.main()
             self.assertEqual(started_dirs, [tmp_dir])
@@ -49,14 +64,21 @@ class TestFinalCoverage(unittest.TestCase):
             real_py = py_dir / "python.exe"
             real_py.write_text("c", encoding="utf-8")
 
-            with patch.object(sys, "_base_executable", str(py_dir / "pythonw.exe"), create=True):
+            with patch.object(
+                sys, "_base_executable", str(py_dir / "pythonw.exe"), create=True
+            ):
                 res_pyw = NativeHostInstaller.find_real_windows_python("unused")
                 self.assertEqual(res_pyw, str(real_py))
                 self.assertTrue(res_pyw.endswith("python.exe"))
 
-            with patch.object(sys, "_base_executable", "", create=True), patch.dict(os.environ, {"PATH": ""}):
+            with (
+                patch.object(sys, "_base_executable", "", create=True),
+                patch.dict(os.environ, {"PATH": ""}),
+            ):
                 with patch("glob.glob", return_value=[str(real_py)]):
-                    res_glob = NativeHostInstaller.find_real_windows_python(r"C:\Microsoft\WindowsApps\python.exe")
+                    res_glob = NativeHostInstaller.find_real_windows_python(
+                        r"C:\Microsoft\WindowsApps\python.exe"
+                    )
                     self.assertEqual(res_glob, str(real_py))
                     self.assertTrue(os.path.isfile(res_glob))
 
@@ -65,33 +87,68 @@ class TestFinalCoverage(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp_dir:
             root = Path(tmp_dir)
             inst = NativeHostInstaller(extension_id="abcdefghijklmnopabcdefghijklmnop")
-            inst.project_dir, inst.native_dir, inst.host_script = root, root / ".native_host", root / "host.py"
+            inst.project_dir, inst.native_dir, inst.host_script = (
+                root,
+                root / ".native_host",
+                root / "host.py",
+            )
             inst.host_script.write_text("# stub\n", encoding="utf-8")
-            inst._resolve_console_python = lambda: r"C:\Microsoft\WindowsApps\python.exe"  # type: ignore[method-assign]
+            inst._resolve_console_python = lambda: (
+                r"C:\Microsoft\WindowsApps\python.exe"
+            )  # type: ignore[method-assign]
             with patch("os.name", "nt"):
-                self.assertIn("python -B", inst._create_wrapper().read_text(encoding="utf-8"))
+                self.assertIn(
+                    "python -B", inst._create_wrapper().read_text(encoding="utf-8")
+                )
             fake_winreg = types.SimpleNamespace(
-                HKEY_CURRENT_USER=1, HKEY_LOCAL_MACHINE=2, KEY_WRITE=1,
-                KEY_WOW64_64KEY=2, KEY_WOW64_32KEY=4, REG_SZ=1,
-                CreateKeyEx=lambda *_a, **_kw: (_ for _ in ()).throw(PermissionError("denied")),
+                HKEY_CURRENT_USER=1,
+                HKEY_LOCAL_MACHINE=2,
+                KEY_WRITE=1,
+                KEY_WOW64_64KEY=2,
+                KEY_WOW64_32KEY=4,
+                REG_SZ=1,
+                CreateKeyEx=lambda *_a, **_kw: (_ for _ in ()).throw(
+                    PermissionError("denied")
+                ),
                 SetValueEx=lambda *a, **kw: None,
             )
-            with patch.dict(sys.modules, {"winreg": fake_winreg}), patch("platform.system", return_value="Windows"):
+            with (
+                patch.dict(sys.modules, {"winreg": fake_winreg}),
+                patch("platform.system", return_value="Windows"),
+            ):
                 inst.install()
             self.assertTrue((inst.native_dir / f"{inst.HOST_NAME}.json").is_file())
 
             host = NativeMessagingHost(script_path=str(root / "host.py"))
             with patch("os.name", "posix"):
                 self.assertEqual(host._resolve_python_executable(), sys.executable)
-            for action_msg in (b'{"action":"ping"}', b'{"action":"status","port":19999}', b'{"action":"unknown"}'):
-                stdin_ok = type("S", (), {"buffer": io.BytesIO(struct.pack("@I", len(action_msg)) + action_msg)})()
+            for action_msg in (
+                b'{"action":"ping"}',
+                b'{"action":"status","port":19999}',
+                b'{"action":"unknown"}',
+            ):
+                stdin_ok = type(
+                    "S",
+                    (),
+                    {
+                        "buffer": io.BytesIO(
+                            struct.pack("@I", len(action_msg)) + action_msg
+                        )
+                    },
+                )()
                 stdout_ok = type("S", (), {"buffer": io.BytesIO()})()
                 with patch("sys.stdin", stdin_ok), patch("sys.stdout", stdout_ok):
                     host.run_once()
-                self.assertIn("ok", json.loads(stdout_ok.buffer.getvalue()[4:].decode("utf-8")))
+                self.assertIn(
+                    "ok", json.loads(stdout_ok.buffer.getvalue()[4:].decode("utf-8"))
+                )
 
             once_calls: list[bool] = []
-            with patch.object(NativeMessagingHost, "run_once", side_effect=lambda: once_calls.append(True)):
+            with patch.object(
+                NativeMessagingHost,
+                "run_once",
+                side_effect=lambda: once_calls.append(True),
+            ):
                 native_host_mod.main()
             self.assertEqual(once_calls, [True])
             self.assertEqual(len(once_calls), 1)
@@ -109,21 +166,43 @@ class TestFinalCoverage(unittest.TestCase):
             self.assertEqual(handler._read_json_body(), {})
             self.assertFalse(handler._is_within_allowed_roots("C:\\x.py", ["D:\\"]))
             self.assertFalse(handler._read_saved_file_from_header("/abs/path.py")[0])
-            self.assertFalse(handler._read_saved_file_from_header("/abs/part.py | 1/2")[0])
-            with patch("subprocess.run", return_value=type("R", (), {"returncode": 0, "stdout": "missing.txt|0\n", "stderr": ""})()):
+            self.assertFalse(
+                handler._read_saved_file_from_header("/abs/part.py | 1/2")[0]
+            )
+            with patch(
+                "subprocess.run",
+                return_value=type(
+                    "R",
+                    (),
+                    {"returncode": 0, "stdout": "missing.txt|0\n", "stderr": ""},
+                )(),
+            ):
                 self.assertFalse(handler._run_project_export()[0])
             timers_started: list[bool] = []
-            with patch("threading.Timer", side_effect=lambda _d, _fn: type("T", (), {"start": lambda s: timers_started.append(True)})()):
+            with patch(
+                "threading.Timer",
+                side_effect=lambda _d, _fn: type(
+                    "T", (), {"start": lambda s: timers_started.append(True)}
+                )(),
+            ):
                 handler.path, handler.wfile = "/shutdown", io.BytesIO()
                 handler.do_POST()
             self.assertEqual(timers_started, [True])
             srv = StatusServer(host="127.0.0.1", port=18765, target_dir=tmp_dir)
-            with patch("clipboard_watcher.status_server._QuietThreadingHTTPServer", side_effect=OSError("in use")):
+            with patch(
+                "clipboard_watcher.status_server._QuietThreadingHTTPServer",
+                side_effect=OSError("in use"),
+            ):
                 self.assertFalse(srv.start())
             cfg = WatcherConfig(config_path="missing.ini")
             cfg.poll_interval = 0.001
-            watcher = ClipboardWatcher(base_dir=tmp_dir, assembler=FileAssembler(base_dir=tmp_dir, config=cfg), config=cfg)
+            watcher = ClipboardWatcher(
+                base_dir=tmp_dir,
+                assembler=FileAssembler(base_dir=tmp_dir, config=cfg),
+                config=cfg,
+            )
             import tkinter as tk
+
             items_iter = iter(["", "same", KeyboardInterrupt()])
 
             class _FakeTk:
@@ -149,6 +228,9 @@ class TestFinalCoverage(unittest.TestCase):
                 self.assertFalse(watcher._should_exit_with_browser())
             seqs = iter([1, 1, 2, 3, 4])
             watcher._get_win32_sequence_number = lambda: next(seqs, 99)  # type: ignore[method-assign]
-            with patch("tkinter.Tk", return_value=_FakeTk()), patch.object(watcher, "_poll_loop", side_effect=KeyboardInterrupt):
+            with (
+                patch("tkinter.Tk", return_value=_FakeTk()),
+                patch.object(watcher, "_poll_loop", side_effect=KeyboardInterrupt),
+            ):
                 watcher.start()
             self.assertIsNotNone(watcher._root)

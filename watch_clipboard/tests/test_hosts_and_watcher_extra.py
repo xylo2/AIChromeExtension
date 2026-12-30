@@ -37,7 +37,9 @@ class TestHostsAndWatcherExtra(unittest.TestCase):
             self.assertFalse(host._start_watcher_process({"action": "start"})["ok"])
             self.assertTrue(host._resolve_python_executable())
 
-            bad_stdin = type("S", (), {"buffer": io.BytesIO(struct.pack("@I", 99999999))})()
+            bad_stdin = type(
+                "S", (), {"buffer": io.BytesIO(struct.pack("@I", 99999999))}
+            )()
             with patch("sys.stdin", bad_stdin):
                 self.assertIsNone(host.read_message())
 
@@ -47,19 +49,37 @@ class TestHostsAndWatcherExtra(unittest.TestCase):
                 inst.install()
 
             fake_winreg = types.SimpleNamespace(
-                HKEY_CURRENT_USER=1, HKEY_LOCAL_MACHINE=2, KEY_WRITE=1,
-                KEY_WOW64_64KEY=2, KEY_WOW64_32KEY=4, REG_SZ=1,
-                CreateKeyEx=lambda *a, **kw: MagicMock(__enter__=lambda s: s, __exit__=lambda *e: None),
+                HKEY_CURRENT_USER=1,
+                HKEY_LOCAL_MACHINE=2,
+                KEY_WRITE=1,
+                KEY_WOW64_64KEY=2,
+                KEY_WOW64_32KEY=4,
+                REG_SZ=1,
+                CreateKeyEx=lambda *a, **kw: MagicMock(
+                    __enter__=lambda s: s, __exit__=lambda *e: None
+                ),
                 SetValueEx=lambda *a, **kw: None,
             )
             with patch.dict(sys.modules, {"winreg": fake_winreg}):
                 inst._install_windows(root / "manifest.json")
 
-            with patch.dict(os.environ, {"PATH": tmp_dir, "LOCALAPPDATA": tmp_dir, "ProgramFiles": tmp_dir}), patch("shutil.which", return_value=None):
-                res_py = NativeHostInstaller.find_real_windows_python(r"C:\Microsoft\WindowsApps\python.exe", project_dir=root)
+            with (
+                patch.dict(
+                    os.environ,
+                    {"PATH": tmp_dir, "LOCALAPPDATA": tmp_dir, "ProgramFiles": tmp_dir},
+                ),
+                patch("shutil.which", return_value=None),
+            ):
+                res_py = NativeHostInstaller.find_real_windows_python(
+                    r"C:\Microsoft\WindowsApps\python.exe", project_dir=root
+                )
                 self.assertTrue(res_py)
 
             from tools import run_tests_clip as rtc
-            with patch.object(rtc, "run_cli", return_value=0) as m_cli, patch.object(sys, "argv", ["run_tests_clip.py", "--no-clipboard"]):
+
+            with (
+                patch.object(rtc, "run_cli", return_value=0) as m_cli,
+                patch.object(sys, "argv", ["run_tests_clip.py", "--no-clipboard"]),
+            ):
                 self.assertEqual(rtc.main(), 0)
                 m_cli.assert_called_once()

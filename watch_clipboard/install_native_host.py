@@ -21,6 +21,7 @@ from clipboard_watcher.host_registry import (  # noqa: E402
     register_windows_host,
 )
 
+
 class NativeHostInstaller:
     """Génère le lanceur natif stdio, le manifeste JSON et l'enregistre."""
 
@@ -53,9 +54,7 @@ class NativeHostInstaller:
             os.path.dirname(os.path.dirname(base_p)),
         )
         for venv_dir in parents:
-            venv_py: str = os.path.join(
-                venv_dir, ".venv", "Scripts", "python.exe"
-            )
+            venv_py: str = os.path.join(venv_dir, ".venv", "Scripts", "python.exe")
             if os.path.isfile(venv_py):
                 return os.path.realpath(venv_py)
         return ""
@@ -75,12 +74,8 @@ class NativeHostInstaller:
                 continue
             resolved: str = os.path.normpath(raw)
             if os.path.basename(resolved).lower() == "pythonw.exe":
-                resolved = os.path.join(
-                    os.path.dirname(resolved), "python.exe"
-                )
-            if not cls._is_windowsapps_path(resolved) and os.path.isfile(
-                resolved
-            ):
+                resolved = os.path.join(os.path.dirname(resolved), "python.exe")
+            if not cls._is_windowsapps_path(resolved) and os.path.isfile(resolved):
                 return resolved
         for entry in os.environ.get("PATH", "").split(os.pathsep):
             clean_dir: str = entry.strip().strip('"')
@@ -91,9 +86,7 @@ class NativeHostInstaller:
         local_app = os.environ.get("LOCALAPPDATA", "")
         prog_files = os.environ.get("ProgramFiles", r"C:\Program Files")
         patterns = (
-            os.path.join(
-                local_app, "Programs", "Python", "Python*", "python.exe"
-            ),
+            os.path.join(local_app, "Programs", "Python", "Python*", "python.exe"),
             os.path.join(prog_files, "Python*", "python.exe"),
             r"C:\Python*\python.exe",
         )
@@ -101,11 +94,7 @@ class NativeHostInstaller:
             for match in sorted(glob.glob(pat), reverse=True):
                 if os.path.isfile(match):
                     return match
-        return (
-            shutil.which("python.exe")
-            or shutil.which("python")
-            or str(current_exe)
-        )
+        return shutil.which("python.exe") or shutil.which("python") or str(current_exe)
 
     def _resolve_console_python(self) -> str:
         """Retourne l'interpréteur Python console adapté au système."""
@@ -141,12 +130,7 @@ class NativeHostInstaller:
             f'export PYTHONUNBUFFERED=1\nexec "{py_exe}" -B -u "{host_py}" "$@"\n'
         )
         wrapper_path.write_text(sh_content, encoding="utf-8")
-        mode = (
-            wrapper_path.stat().st_mode
-            | stat.S_IXUSR
-            | stat.S_IXGRP
-            | stat.S_IXOTH
-        )
+        mode = wrapper_path.stat().st_mode | stat.S_IXUSR | stat.S_IXGRP | stat.S_IXOTH
         wrapper_path.chmod(mode)
         return wrapper_path
 
@@ -183,6 +167,7 @@ class NativeHostInstaller:
         else:
             self._install_unix(manifest_path, system)
 
+
 def main() -> None:
     """Point d'entrée CLI récupérant l'identifiant d'extension Chrome."""
     args_iter = iter(sys.argv)
@@ -192,6 +177,7 @@ def main() -> None:
         print("Usage : python install_native_host.py <ID_EXTENSION_CHROME>")
         sys.exit(1)
     NativeHostInstaller(extension_id=ext_id).install()
+
 
 if __name__ == "__main__":
     main()

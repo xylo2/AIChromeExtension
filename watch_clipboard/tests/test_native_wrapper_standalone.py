@@ -58,7 +58,9 @@ class TestNativeWrapperStandalone(unittest.TestCase):
             timeout=10,
             check=False,
         )
-        self.assertEqual(proc.returncode, 0, msg=proc.stderr.decode("utf-8", errors="replace"))
+        self.assertEqual(
+            proc.returncode, 0, msg=proc.stderr.decode("utf-8", errors="replace")
+        )
         self.assertGreater(len(proc.stdout), 4)
         out_len = struct.unpack("@I", proc.stdout[:4])[0]
         reply = json.loads(proc.stdout[4 : 4 + out_len].decode("utf-8"))

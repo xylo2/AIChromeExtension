@@ -40,6 +40,8 @@ class _DiffRepairHandler(_StatusRequestHandler):
     def json_body(self) -> dict:
         """Décode le corps JSON retourné."""
         return json.loads(self.wfile.getvalue().decode("utf-8"))
+
+
 class TestGitRepairAndRead(unittest.TestCase):
     """Vérifie le nettoyage pré-commit ciblé et son exécution silencieuse dans /git-diff."""
 
@@ -50,12 +52,17 @@ class TestGitRepairAndRead(unittest.TestCase):
             doc_path.parent.mkdir(parents=True)
             doc_path.write_bytes(b"# Titre   \r\nLigne 2\t\r\n")
             is_within = lambda cand, roots: any(
-                os.path.commonpath([os.path.realpath(r), os.path.realpath(cand)]) == os.path.realpath(r)
+                os.path.commonpath([os.path.realpath(r), os.path.realpath(cand)])
+                == os.path.realpath(r)
                 and os.path.realpath(cand) != os.path.realpath(r)
                 for r in roots
             )
-            ops = GitOperations(tmp_dir, is_within, find_git_root_fn=lambda: os.path.realpath(tmp_dir))
-            ok, bundle, read_paths, err = ops.repair_files_and_read_bundle(["docs/GUIDE.md", "../secret.txt"])
+            ops = GitOperations(
+                tmp_dir, is_within, find_git_root_fn=lambda: os.path.realpath(tmp_dir)
+            )
+            ok, bundle, read_paths, err = ops.repair_files_and_read_bundle(
+                ["docs/GUIDE.md", "../secret.txt"]
+            )
             self.assertTrue(ok)
             self.assertEqual(err, "")
             self.assertEqual(read_paths, ["docs/GUIDE.md"])

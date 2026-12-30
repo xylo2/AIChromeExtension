@@ -17,7 +17,9 @@ class TestPartBatchReset(unittest.TestCase):
             asm = FileAssembler(base_dir=tmp_dir, config=cfg)
 
             for idx in range(1, 5):
-                asm.process_text(f"=== FILE_PART: app/demo.py | {idx}/4 ===\nOLD_{idx} = {idx}\n")
+                asm.process_text(
+                    f"=== FILE_PART: app/demo.py | {idx}/4 ===\nOLD_{idx} = {idx}\n"
+                )
 
             target_file = os.path.join(tmp_dir, "app", "demo.py")
             with open(target_file, "r", encoding="utf-8") as f_old:
@@ -34,7 +36,10 @@ class TestPartBatchReset(unittest.TestCase):
             with open(target_file, "r", encoding="utf-8") as f_new:
                 final_txt = f_new.read()
             self.assertEqual(final_txt, "NEW_1 = 1\nNEW_2 = 2\nNEW_3 = 3\n")
-    def test_increasing_total_parts_keeps_existing_parts_and_allows_partial_patch(self) -> None:
+
+    def test_increasing_total_parts_keeps_existing_parts_and_allows_partial_patch(
+        self,
+    ) -> None:
         with tempfile.TemporaryDirectory() as tmp_dir:
             cfg = WatcherConfig(config_path="missing.ini")
             asm = FileAssembler(base_dir=tmp_dir, config=cfg)
@@ -69,7 +74,9 @@ class TestPartBatchReset(unittest.TestCase):
             asm.process_text("=== FILE_PART: app/same.py | 1/3 ===\nV1_1 = 10\n")
             target_file = os.path.join(tmp_dir, "app", "same.py")
             with open(target_file, "r", encoding="utf-8") as f_assembled:
-                self.assertEqual(f_assembled.read(), "V1_1 = 10\nV1_2 = 20\nV1_3 = 30\n")
+                self.assertEqual(
+                    f_assembled.read(), "V1_1 = 10\nV1_2 = 20\nV1_3 = 30\n"
+                )
 
 
 if __name__ == "__main__":

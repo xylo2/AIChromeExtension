@@ -41,7 +41,9 @@ class TestDaemonGuardAndBackoff(unittest.TestCase):
             host = NativeMessagingHost(script_path=script_p)
             host.lock_file_path = lock_path
             host._save_session_token("tok-active")
-            with patch("clipboard_watcher.native_host.spawn_detached_watcher") as m_spawn:
+            with patch(
+                "clipboard_watcher.native_host.spawn_detached_watcher"
+            ) as m_spawn:
                 res = host._start_watcher_process({"target_dir": tmp_dir})
                 self.assertTrue(res["ok"])
                 self.assertTrue(res["already_running"])
@@ -50,12 +52,15 @@ class TestDaemonGuardAndBackoff(unittest.TestCase):
             lock1.release()
             self.assertFalse(is_instance_locked(lock_path))
 
-            log_path: str = os.path.join(tmp_dir, ".native_host", "watch_clipboard_stderr.log")
+            log_path: str = os.path.join(
+                tmp_dir, ".native_host", "watch_clipboard_stderr.log"
+            )
             append_daemon_error(log_path, "TEST_ERR", "x" * 2048)
             from clipboard_watcher.daemon_guard import rotate_log_if_oversized
 
             rotate_log_if_oversized(log_path, max_bytes=512)
             self.assertTrue(os.path.isfile(f"{log_path}.1"))
+
     def test_watcher_idle_backoff_and_locked_clipboard_sequence_advance(self) -> None:
         """Vérifie le ralentissement au repos (0.5s) et la sortie de boucle sur presse-papiers verrouillé."""
         with tempfile.TemporaryDirectory() as tmp_dir:
@@ -67,7 +72,9 @@ class TestDaemonGuardAndBackoff(unittest.TestCase):
             watcher._backend.use_win32 = True
 
             watcher._last_activity_at = time.monotonic() - 10.0
-            self.assertEqual(watcher._compute_poll_delay(), watcher.IDLE_MAX_INTERVAL_SEC)
+            self.assertEqual(
+                watcher._compute_poll_delay(), watcher.IDLE_MAX_INTERVAL_SEC
+            )
 
             watcher._get_win32_sequence_number = lambda: 77  # type: ignore[method-assign]
             watcher._get_clipboard_text = lambda retries=4: None  # type: ignore[method-assign]
@@ -79,7 +86,9 @@ class TestDaemonGuardAndBackoff(unittest.TestCase):
             self.assertIsNone(pending_seq2)
             self.assertEqual(watcher._last_seq_num, 77)
 
-    def test_browser_unknown_does_not_auto_exit_and_assembler_is_threadsafe(self) -> None:
+    def test_browser_unknown_does_not_auto_exit_and_assembler_is_threadsafe(
+        self,
+    ) -> None:
         """Ne quitte pas si aucun navigateur n'a été vu au démarrage et protège FileAssembler par RLock."""
         with tempfile.TemporaryDirectory() as tmp_dir:
             cfg = WatcherConfig(config_path="missing.ini")
@@ -87,7 +96,13 @@ class TestDaemonGuardAndBackoff(unittest.TestCase):
             cfg.browser_close_timeout_sec = 5.0
             asm = FileAssembler(base_dir=tmp_dir, config=cfg)
 
-            with patch.dict(os.environ, {"WATCH_CLIPBOARD_LAUNCHED_BY": "extension", "WATCH_CLIPBOARD_BROWSER_EXE": ""}):
+            with patch.dict(
+                os.environ,
+                {
+                    "WATCH_CLIPBOARD_LAUNCHED_BY": "extension",
+                    "WATCH_CLIPBOARD_BROWSER_EXE": "",
+                },
+            ):
                 watcher = ClipboardWatcher(base_dir=tmp_dir, assembler=asm, config=cfg)
                 watcher._started_at = 0.0
                 watcher._last_browser_check = 0.0
@@ -98,7 +113,9 @@ class TestDaemonGuardAndBackoff(unittest.TestCase):
 
             def _worker(idx: int) -> None:
                 try:
-                    asm.process_text(f"=== FILE_PART: concurrent.py | {idx}/4 ===\nline_{idx} = {idx}\n")
+                    asm.process_text(
+                        f"=== FILE_PART: concurrent.py | {idx}/4 ===\nline_{idx} = {idx}\n"
+                    )
                 except Exception as exc:
                     errors.append(exc)
 
@@ -110,14 +127,18 @@ class TestDaemonGuardAndBackoff(unittest.TestCase):
             self.assertEqual(errors, [])
             self.assertTrue(os.path.isfile(os.path.join(tmp_dir, "concurrent.py")))
 
-            with patch("clipboard_watcher.win32_process_helper.os.name", "nt"), patch.dict(
-                os.environ, {"WATCH_CLIPBOARD_SKIP_STOP": "0"}
-            ), patch("clipboard_watcher.win32_process_helper.subprocess.run") as m_ps:
+            with (
+                patch("clipboard_watcher.win32_process_helper.os.name", "nt"),
+                patch.dict(os.environ, {"WATCH_CLIPBOARD_SKIP_STOP": "0"}),
+                patch("clipboard_watcher.win32_process_helper.subprocess.run") as m_ps,
+            ):
                 kill_stale_watcher_processes(port=19888)
                 ps_arg: str = m_ps.call_args.args[0][4]
                 self.assertIn("*--port 19888*", ps_arg)
 
-    def test_watcher_survives_io_errors_broken_pipe_and_corrupt_part_bytes(self) -> None:
+    def test_watcher_survives_io_errors_broken_pipe_and_corrupt_part_bytes(
+        self,
+    ) -> None:
         """Vérifie la survie sur PermissionError disque, BrokenPipeError stdout et .partN binaire."""
         with tempfile.TemporaryDirectory() as tmp_dir:
             cfg = WatcherConfig(config_path="missing.ini")
@@ -127,9 +148,13 @@ class TestDaemonGuardAndBackoff(unittest.TestCase):
             with patch("builtins.print", side_effect=BrokenPipeError("pipe fermé")):
                 SyntaxChecker._safe_print("message test pipe fermé")
 
-            with patch.object(asm, "process_text", side_effect=PermissionError("fichier verrouillé")):
+            with patch.object(
+                asm, "process_text", side_effect=PermissionError("fichier verrouillé")
+            ):
                 payload: str = "=== FILE: locked_target.py ===\nX = 1\n"
-                last_seen, saved = watcher._handle_clipboard_text(payload, "", "user_clip")
+                last_seen, saved = watcher._handle_clipboard_text(
+                    payload, "", "user_clip"
+                )
                 self.assertEqual(last_seen, payload)
                 self.assertEqual(saved, "user_clip")
 

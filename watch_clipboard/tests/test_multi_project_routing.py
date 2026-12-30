@@ -10,6 +10,7 @@ from clipboard_watcher.build_api import PackageBuildRunner
 from clipboard_watcher.config import WatcherConfig
 from clipboard_watcher.test_runner_api import LiveTestManager
 
+
 class TestMultiProjectRouting(unittest.TestCase):
     """Vérifie la résolution des chemins et l'isolation des états de tests/build par projet."""
 
@@ -28,7 +29,9 @@ class TestMultiProjectRouting(unittest.TestCase):
             with self.assertRaises(UnsafePathError):
                 assembler.resolve_target_path("doc_anonymizer/demo.py")
 
-            prefixed: str = assembler.resolve_target_path("AnonVault/doc_anonymizer/demo.py")
+            prefixed: str = assembler.resolve_target_path(
+                "AnonVault/doc_anonymizer/demo.py"
+            )
             self.assertEqual(
                 prefixed,
                 os.path.realpath(os.path.join(anon_dir, "doc_anonymizer", "demo.py")),
@@ -39,6 +42,7 @@ class TestMultiProjectRouting(unittest.TestCase):
                 other_proj,
                 os.path.realpath(os.path.join(tools_dir, "run_all_tests.py")),
             )
+
     def test_concurrent_test_and_build_states_isolated_by_project(self) -> None:
         """Deux projets distincts maintiennent leurs flux tests/build sans collision (5.8)."""
         mgr = LiveTestManager()
@@ -63,8 +67,13 @@ class TestMultiProjectRouting(unittest.TestCase):
             b_b = PackageBuildRunner(tmp, lambda *_a: True, project="ProjB")
             b_a._state_for("ProjA")["lines"].append("build_a\n")
             b_b._state_for("ProjB")["lines"].append("build_b\n")
-            self.assertEqual(b_a.get_stream_snapshot(0, project="ProjA")["chunk"], "build_a\n")
-            self.assertEqual(b_b.get_stream_snapshot(0, project="ProjB")["chunk"], "build_b\n")
+            self.assertEqual(
+                b_a.get_stream_snapshot(0, project="ProjA")["chunk"], "build_a\n"
+            )
+            self.assertEqual(
+                b_b.get_stream_snapshot(0, project="ProjB")["chunk"], "build_b\n"
+            )
+
 
 if __name__ == "__main__":
     unittest.main()

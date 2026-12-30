@@ -11,7 +11,9 @@ class TestAssemblerAndGitCompact(unittest.TestCase):
 
     def test_assembler_strips_trailing_whitespace_on_lines(self) -> None:
         with tempfile.TemporaryDirectory() as tmp_dir:
-            asm = FileAssembler(base_dir=tmp_dir, config=WatcherConfig(config_path="missing.ini"))
+            asm = FileAssembler(
+                base_dir=tmp_dir, config=WatcherConfig(config_path="missing.ini")
+            )
             payload = "=== FILE: clean_ws.py ===\ndef demo():   \n    x = 1\t \n    return x  \n"
             self.assertEqual(asm.process_text(payload), 1)
             target = os.path.join(tmp_dir, "clean_ws.py")
@@ -24,11 +26,29 @@ class TestAssemblerAndGitCompact(unittest.TestCase):
         def _fake_run(cmd: list[str], **_kw: object) -> object:
             recorded_cmds.append(list(cmd))
             if "status" in cmd:
-                return type("R", (), {"returncode": 0, "stdout": " M app.py\n M package-lock.json\n", "stderr": ""})()
+                return type(
+                    "R",
+                    (),
+                    {
+                        "returncode": 0,
+                        "stdout": " M app.py\n M package-lock.json\n",
+                        "stderr": "",
+                    },
+                )()
             if "rev-parse" in cmd:
-                return type("R", (), {"returncode": 0, "stdout": "abc123\n", "stderr": ""})()
+                return type(
+                    "R", (), {"returncode": 0, "stdout": "abc123\n", "stderr": ""}
+                )()
             if "diff" in cmd:
-                return type("R", (), {"returncode": 0, "stdout": "diff --git a/app.py b/app.py\n+x = 2\n", "stderr": ""})()
+                return type(
+                    "R",
+                    (),
+                    {
+                        "returncode": 0,
+                        "stdout": "diff --git a/app.py b/app.py\n+x = 2\n",
+                        "stderr": "",
+                    },
+                )()
             return type("R", (), {"returncode": 0, "stdout": "", "stderr": ""})()
 
         with tempfile.TemporaryDirectory() as tmp_dir:
@@ -38,7 +58,9 @@ class TestAssemblerAndGitCompact(unittest.TestCase):
                 find_git_root_fn=lambda: tmp_dir,
                 run_fn=_fake_run,
             )
-            ok, diff_text, err = git_ops.diff_selected(["app.py", "package-lock.json", "bundle.min.js"])
+            ok, diff_text, err = git_ops.diff_selected(
+                ["app.py", "package-lock.json", "bundle.min.js"]
+            )
             self.assertTrue(ok, msg=err)
             self.assertIn("+x = 2", diff_text)
             diff_cmds = [c for c in recorded_cmds if "diff" in c]

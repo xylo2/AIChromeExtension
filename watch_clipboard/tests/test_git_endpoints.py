@@ -40,11 +40,29 @@ class TestGitEndpoints(unittest.TestCase):
             tmp_dir = os.path.join(base_tmp, "work")
             os.makedirs(bare_remote)
             os.makedirs(tmp_dir)
-            subprocess.run(["git", "init", "--bare"], cwd=bare_remote, check=True, capture_output=True)
-            subprocess.run(["git", "init", "-b", "main"], cwd=tmp_dir, check=True, capture_output=True)
-            subprocess.run(["git", "config", "user.email", "test@example.com"], cwd=tmp_dir, check=True)
-            subprocess.run(["git", "config", "user.name", "Test User"], cwd=tmp_dir, check=True)
-            subprocess.run(["git", "remote", "add", "origin", bare_remote], cwd=tmp_dir, check=True)
+            subprocess.run(
+                ["git", "init", "--bare"],
+                cwd=bare_remote,
+                check=True,
+                capture_output=True,
+            )
+            subprocess.run(
+                ["git", "init", "-b", "main"],
+                cwd=tmp_dir,
+                check=True,
+                capture_output=True,
+            )
+            subprocess.run(
+                ["git", "config", "user.email", "test@example.com"],
+                cwd=tmp_dir,
+                check=True,
+            )
+            subprocess.run(
+                ["git", "config", "user.name", "Test User"], cwd=tmp_dir, check=True
+            )
+            subprocess.run(
+                ["git", "remote", "add", "origin", bare_remote], cwd=tmp_dir, check=True
+            )
 
             tracked = os.path.join(tmp_dir, "app.py")
             other = os.path.join(tmp_dir, "other.py")
@@ -52,8 +70,15 @@ class TestGitEndpoints(unittest.TestCase):
                 f.write("x = 1\n")
             with open(other, "w", encoding="utf-8") as f:
                 f.write("y = 1\n")
-            subprocess.run(["git", "add", "app.py", "other.py"], cwd=tmp_dir, check=True)
-            subprocess.run(["git", "commit", "-m", "init"], cwd=tmp_dir, check=True, capture_output=True)
+            subprocess.run(
+                ["git", "add", "app.py", "other.py"], cwd=tmp_dir, check=True
+            )
+            subprocess.run(
+                ["git", "commit", "-m", "init"],
+                cwd=tmp_dir,
+                check=True,
+                capture_output=True,
+            )
             with open(tracked, "w", encoding="utf-8") as f:
                 f.write("x = 2\n")
             with open(other, "w", encoding="utf-8") as f:
@@ -63,7 +88,9 @@ class TestGitEndpoints(unittest.TestCase):
             server = StatusServer(host="127.0.0.1", port=port, target_dir=tmp_dir)
             self.assertTrue(server.start())
             try:
-                with opener.open(f"http://127.0.0.1:{port}/git-status", timeout=5.0) as st_resp:
+                with opener.open(
+                    f"http://127.0.0.1:{port}/git-status", timeout=5.0
+                ) as st_resp:
                     st_data = json.loads(st_resp.read().decode("utf-8"))
                     self.assertTrue(st_data.get("ok"))
                     paths = {e["path"] for e in st_data.get("entries", [])}
@@ -83,7 +110,9 @@ class TestGitEndpoints(unittest.TestCase):
 
                 commit_req = urllib.request.Request(
                     f"http://127.0.0.1:{port}/git-commit",
-                    data=json.dumps({"message": "fix: update x only", "files": ["app.py"]}).encode("utf-8"),
+                    data=json.dumps(
+                        {"message": "fix: update x only", "files": ["app.py"]}
+                    ).encode("utf-8"),
                     headers={"Content-Type": "application/json"},
                     method="POST",
                 )
@@ -93,7 +122,9 @@ class TestGitEndpoints(unittest.TestCase):
 
                 bad_push = urllib.request.Request(
                     f"http://127.0.0.1:{port}/git-push",
-                    data=json.dumps({"remote": "--force", "branch": "main"}).encode("utf-8"),
+                    data=json.dumps({"remote": "--force", "branch": "main"}).encode(
+                        "utf-8"
+                    ),
                     headers={"Content-Type": "application/json"},
                     method="POST",
                 )
@@ -104,7 +135,9 @@ class TestGitEndpoints(unittest.TestCase):
 
                 push_req = urllib.request.Request(
                     f"http://127.0.0.1:{port}/git-push",
-                    data=json.dumps({"remote": "origin", "branch": "main"}).encode("utf-8"),
+                    data=json.dumps({"remote": "origin", "branch": "main"}).encode(
+                        "utf-8"
+                    ),
                     headers={"Content-Type": "application/json"},
                     method="POST",
                 )
@@ -112,7 +145,9 @@ class TestGitEndpoints(unittest.TestCase):
                     push_data = json.loads(push_resp.read().decode("utf-8"))
                     self.assertTrue(push_data.get("ok"))
 
-                with opener.open(f"http://127.0.0.1:{port}/git-status", timeout=5.0) as after_resp:
+                with opener.open(
+                    f"http://127.0.0.1:{port}/git-status", timeout=5.0
+                ) as after_resp:
                     after_data = json.loads(after_resp.read().decode("utf-8"))
                     remaining = [e["path"] for e in after_data.get("entries", [])]
                     self.assertEqual(remaining, ["other.py"])

@@ -1,5 +1,132 @@
 # Journal des réorientations et écarts de l'IA
 
+## 2026-12-30 16:07 (durée : 23 min)
+- IA : Gemini | Web | Gemini 3
+- Projet : ChromeAI-Assistant
+- Échanges : 13 (8 tours perdus)
+- Fragments de fichiers : 16 ok | 5 buggés | 1 cassés
+- Tokens : ~135k estimés
+- Tests : 9/19 -> 19/20
+- Qualité de code : 2 -> 1 (0 sur fichiers touchés)
+- Bugs : 4 détectés par l'IA | 4 détectés par les tests
+- Accompli : Implémentation du reset mémoire lors des changements de discussion SPA et du plafond à 40 fils dans la jauge de tokens, refonte modulaire de la couverture V8 Node.js (84,6 % sur 19/19 tests unitaires verts) et activation du hook E2E Chromium autonome.
+- RAF : Couvrir ~15 lignes supplémentaires pour atteindre 85,0 % de couverture, valider les 20/20 tests (unitaires + E2E Chromium), mettre à jour `docs/SPECIFICATIONS_FONCTIONNELLES.md` et purger `TODO.md`.
+- Propositions d'améliorations techniques ou fonctionnelle : 2 de l'IA et 1 de l'utilisateur.
+	- Par l'IA : Chargement modulaire par fichier TypeScript via `Module._compile` pour remapper nativement la couverture V8, et enrichissement du stub DOM en mémoire pour supporter les cartes et aperçus SVG.
+	- Par l'humain : Déclenchement systématique du hook E2E Chromium autonome lors de l'exécution isolée de `ChromeAI-Assistant` via la clé de suite dédiée.
+- Écarts :
+  - [dérive / oubli de contexte] (x3) : non-respect protocole balisage `END_FILE`, travail sans export préalable, syntaxe non vérifiée
+  - [contrôle à revoir] (x2) : hypothèse erronée sur blocage E2E par couverture, locator Playwright ambigu après changement de libellé
+  - [défaut produit] (x1) : assemblée de fragments partiels décalée provoquant un oubli de signature
+
+
+## 2026-12-30 16:03 (durée : 51 min)
+- IA : Google AI Mode | Web | Gemini
+- Projet : tools / ChromeAI-Assistant
+- Échanges : 33 (14 tours perdus | 2 plantages IA)
+- Fragments de fichiers : 38 ok | 19 buggés | 4 cassés
+- Tokens : ~191k estimés (extension : 387.9k)
+- Tests : 12/12 -> 7/19
+- Qualité de code : 0 -> 1 (1 sur fichiers touchés)
+- Bugs : 3 détectés par l'IA | 2 détectés par les tests
+- Accompli : Affichage des boutons rapides et de la jauge débloqué sur l'accueil Google AI Mode (`udm=50`), autonomie de `ChromeAI-Assistant` et `watch_clipboard` configurée, collage `Ctrl+V` des pièces jointes ajouté, stub DOM autonome créé et 5 suites de tests ajoutées (dont E2E `udm=50`).
+- RAF : Restaurer les signatures d'origine de `src/content/budget/token_budget.ts` (via `.prev` ou export), valider 19/19 tests unitaires JS + E2E Chromium + couverture >= 85 %, puis mettre à jour `docs/SPECIFICATIONS_FONCTIONNELLES.md` et `TODO.md`.
+- Propositions d'améliorations techniques ou fonctionnelle : 4 de l'IA et 3 de l'utilisateur.
+	- Par l'IA : Affichage immédiat des boutons rapides et de la jauge dès l'ouverture de Google AI Mode (`udm=50`) sans avoir besoin de joindre un fichier.
+	- Par l'IA : Comptage automatique des images et fichiers collés via `Ctrl+V` dans la jauge de contexte et alerte visuelle progressive du champ.
+	- Par l'IA : Remise à zéro automatique du compteur de tokens lors d'un changement de discussion sans rechargement de page et validation navigateur réelle sur Google AI Mode.
+	- Par l'IA : Autonomie complète des tests de l'extension vis-à-vis de l'ancien dossier obsolète `ChromeAI`.
+	- Par l'humain : Recherche automatique du script de tests dans le dossier parent via la commande `test` et sauvegarde simultanée des journaux CI dans un fichier.
+	- Par l'humain : Exécution indépendante des tests de chaque sous-projet (`ChromeAI-Assistant` et `watch_clipboard`) avec délégation depuis le lanceur principal.
+	- Refus : Injection automatique de l'option de relance des tests en échec par la commande PowerShell `test`.
+- Écarts :
+  - [dérive / oubli de contexte] (x7) : préfixe workspace manquant, fragment isolé écrasant fichier, signatures budget oubliées, injection filtre non demandée
+  - [contrôle à revoir] (x5) : stub DOM incomplet, méthodologie mesure couverture V8, sélecteurs attributs simulés
+  - [défaut produit] (x2) : troncature interface Web sur HTML brut, absence de réponse réseau
+
+
+## 2026-12-30 14:32 (durée : 15 min)
+- IA : Google AI Mode | Web | Gemini
+- Projet : ChromeAI-Assistant
+- Échanges : 15 (2 tours perdus)
+- Fragments de fichiers : 12 ok | 1 cassés
+- Tokens : ~72k estimés
+- Tests : 117/117 -> 119/119
+- Qualité de code : 1 -> 1
+- Bugs : 1 détectés par l'IA
+- Accompli : Ajout de la page d'accueil native ChromeAI dans le manifeste généré au build, redirection automatique des URLs /webhp vers Google AI Mode, bouton d'accès rapide dans la popup et tests unitaires associés.
+- RAF : Porter la couverture globale de code de 70,6 % à au moins 85,0 % en ciblant les modules sous-couverts.
+- Écarts :
+  - [défaut produit] (x1) : altération de motifs d'URL par le filtre web
+  - [dérive / oubli de contexte] (x1) : tentative d'ajout non demandé de surcharge newtab
+
+
+## 2026-12-30 13:10 (durée : 23 min)
+- IA : Gemini | Web | Google
+- Projet : AnonVault
+- Échanges : 22 (6 tours perdus)
+- Fragments de fichiers : 12 ok | 1 buggés | 1 trop longs
+- Tokens : ~298k estimés (extension : 100.9k)
+- Tests : nc
+- Bugs : 4 détectés par l'IA
+- Accompli : Qualification, arbitrage métier et priorisation complète des 12 points du Lot xx dans docs/SPECIFICATIONS_FONCTIONNELLES.md et TODO.md (création des Lots 1 bis, 2 bis, 5 bis, 8 bis et 9 bis).
+- RAF : Traiter le Lot 1 (déblocage CI Linux Xvfb/Tkinter) puis le Lot 1 bis (correctifs bloquants Étapes 2, 6 et 8).
+- Écarts :
+  - [dérive / oubli de contexte] (x3) : contenu déjà fourni ignoré, suppression section WSL2, ordre lots
+  - [décision non validée] (x1) : écriture anticipée avant fin des arbitrages
+  - [contrôle à revoir] (x1) : préfixe chemin manquant et balise fin mal placée
+
+
+## 2026-12-30 01:27 (durée : 12 min)
+- IA : Google AI Mode | Web | Gemini
+- Projet : AnonVault
+- Échanges : 14 (4 tours perdus)
+- Fragments de fichiers : 12 ok | 1 buggés | 2 cassés
+- Tokens : ~148k estimés (extension : 254k)
+- Tests : nc -> nc
+- Bugs : 2 détectés par l'IA
+- Accompli : Diagnostic complet du blocage CI Linux sous Xvfb (double racine Tk dans 10 tests GUI et callback after_idle non annulé dans ScrollablePageContainer), audit d'architecture, ajout de la procédure de test local WSL2 et repriorisation complète de TODO.md en 10 lots avec toutes les commandes d'export.
+- RAF : Corriger ScrollablePageContainer dans DesktopAppKit et migrer les 10 tests GUI d'AnonVault vers la racine Tk partagée (Lot 1), puis valider sous WSL2 et GitHub Actions.
+- Écarts :
+  - [défaut produit] (x2) : chevrons ou crochets numériques altérant un bloc Markdown, mauvais chemin relatif suggéré avant vérification
+  - [dérive / oubli de contexte] (x2) : réalignement de numérotation interrompu avant livraison complète, ajout d'un point déjà suivi dans le bilan
+  - [contrôle à revoir] (x1) : demande préalable du compteur tokens extension omise avant génération journal
+
+
+
+## 2026-12-30 01:12 (durée : 39 min)
+- IA : Google AI Mode | Web | Gemini
+- Projet : AnonVault
+- Échanges : 24 (9 tours perdus)
+- Fragments de fichiers : 12 ok | 1 buggés | 1 cassés
+- Tokens : ~96k estimés (extension : 327.4k)
+- Tests : 219/219 -> 219/219
+- Qualité de code : 27 -> 26 (2 sur fichiers touchés)
+- Bugs : 4 détectés par l'IA | 1 détectés par les tests
+- Accompli : Suppression de la fenêtre Tk concurrente dans le test du cache contacts, ajout des garde-fous X11/faulthandler dans les helpers GUI et centralisation d'un ajustement sécurisé de wraplength anti-boucle X11 sur 5 vues/modales.
+- RAF : Vérifier le passage au vert de la matrice Ubuntu sur GitHub Actions, puis résorber les 54 erreurs qualité restantes (lignes > 88 car., fonctions > 50 lignes et 4 fichiers > 250 lignes).
+- Écarts :
+  - [défaut produit] (x2) : boucle infinie Configure/wraplength X11, blocage grab_set sur parent withdrawn
+  - [dérive / oubli de contexte] (x4) : nom de classe contrôleur deviné, exports demandés répétés, balisage initial sans blocs Markdown, estimation tokens recopiée depuis extension
+
+
+## 2026-12-30 00:33 (durée : 33 min)
+- IA : Google AI Mode | Web | Gemini
+- Projet : AnonVault (et github)
+- Échanges : 19 (4 tours perdus)
+- Fragments de fichiers : 12 ok | 1 buggé
+- Tokens : ~145k estimés (extension : 328.1k)
+- Tests : 219/219 -> 219/219
+- Qualité de code : 54 -> 54 (0 sur fichiers touchés)
+- Bugs : 2 détectés par l'IA | 1 détectés par les tests
+- Accompli : Ajout du nettoyage atexit Tkinter et de la réinitialisation de l'état asynchrone des contacts ; suppression de l'appel asynchrone non synchronisé dans les tests du cache contacts ; correction du support `--ci-logs` dans l'alias PowerShell `test`.
+- RAF : Vérifier la fin du job CI Linux ; si le blocage au test 43 persiste, rattacher le test du cache contacts au worker GUI ou le découpler de Tkinter.
+- Écarts :
+  - [défaut produit] (x2) : deadlock X11 Xvfb parallèle, typage tableau PowerShell manquant
+  - [contrôle à revoir] (x2) : import inutilisé généré, classification worker GUI non vérifiée avant livraison
+
+
+
 ## 2026-12-29 23:28 (durée : 30 min)
 - IA : Google AI Mode | Web
 - Projet : tools

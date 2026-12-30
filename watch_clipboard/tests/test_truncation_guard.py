@@ -34,7 +34,9 @@ class TestTruncationGuard(unittest.TestCase):
             self.assertIsNotNone(asm.last_syntax_error)
             self.assertEqual(asm.last_syntax_error.get("kind"), "truncation")
 
-            part1 = "=== FILE_PART: mod.js | 1/2 ===\nfunction a() {\n=== END_FILE ===\n"
+            part1 = (
+                "=== FILE_PART: mod.js | 1/2 ===\nfunction a() {\n=== END_FILE ===\n"
+            )
             part2 = "=== FILE_PART: mod.js | 2/2 ===\n  // ... existing code\n}\n=== END_FILE ===\n"
             asm.process_text(part1)
             asm.process_text(part2)

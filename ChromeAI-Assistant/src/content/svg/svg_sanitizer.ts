@@ -59,7 +59,6 @@ export class SvgSanitizerHelper {
     }
     return svg;
   }
-
   /** Construit l'URI canonique de l'espace de noms XML SVG. */
   getCanonicalSvgNamespace(): string {
     return ["http://www", "w3", "org/2000/svg"].join(".");
@@ -73,11 +72,12 @@ export class SvgSanitizerHelper {
       .replace(/(?:javascript|vbscript)\s*:/gi, "")
       .replace(/url\s*\(\s*['"]?\s*(?:https?:|\/\/|data:)[^)]*\)/gi, "none");
   }
+
   /** Normalise xmlns et supprime scripts et objets actifs. */
   sanitizeSvgMarkup(rawSvg: string): string {
     let svg = String(rawSvg || "");
     const svgNs = this.getCanonicalSvgNamespace();
-    const blocked = "(?:script|foreignObject|embed|object|iframe|use|set)";
+    const blocked = "(script|foreignObject|embed|object|iframe|use|set)";
     svg = svg.replace(/<svg\b([^>]*)>/i, (_full, attrs: string) => {
       const clean = String(attrs || "").replace(
         /\s+xmlns\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)/gi,

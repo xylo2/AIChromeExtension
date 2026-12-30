@@ -22,8 +22,8 @@ for _stream in (sys.stdout, sys.stderr):
     if hasattr(_stream, "reconfigure"):
         _stream.reconfigure(encoding="utf-8", errors="replace")
 
-TOOLS_ROOT: Path = Path(__file__).resolve().parent
-ASSISTANT_DIR: Path = TOOLS_ROOT / "ChromeAI-Assistant"
+ASSISTANT_DIR: Path = Path(__file__).resolve().parent
+TOOLS_ROOT: Path = ASSISTANT_DIR.parent
 ASSISTANT_E2E_DIR: Path = ASSISTANT_DIR / "tests" / "e2e"
 STAMP_PATH: Path = TOOLS_ROOT / ".watch_clipboard" / "e2e_chromium_ok.json"
 
@@ -32,8 +32,11 @@ if str(ASSISTANT_E2E_DIR) not in sys.path:
 
 from assistant_e2e_scenarios import (  # noqa: E402
     ASSISTANT_PAGE_HTML,
+    GOOGLE_AI_HOME_HTML,
     run_assistant_e2e_assertions,
+    run_google_ai_home_assertions,
 )
+
 
 def write_e2e_stamp(passed: bool, detail: str = "") -> None:
     """Enregistre le marqueur horodaté de validation E2E."""
@@ -45,14 +48,14 @@ def write_e2e_stamp(passed: bool, detail: str = "") -> None:
     }
     STAMP_PATH.write_text(json.dumps(payload, indent=2) + "\n", encoding="utf-8")
 
+
 def _get_extension_id(ctx: Any) -> str:
     """Retourne l'identifiant de l'extension depuis son Service Worker."""
-    workers = ctx.service_workers or [
-        ctx.wait_for_event("serviceworker", timeout=5000)
-    ]
+    workers = ctx.service_workers or [ctx.wait_for_event("serviceworker", timeout=5000)]
     worker = next(iter(workers), None)
     parts = str(getattr(worker, "url", "")).split("/")
     return parts[2] if len(parts) > 2 else ""
+
 
 def _build_chromium_args(ext_dir: Path) -> List[str]:
     """Construit les arguments de lancement Chromium adaptés à l'OS."""
@@ -69,13 +72,15 @@ def _build_chromium_args(ext_dir: Path) -> List[str]:
         )
     return args
 
+
 def _run_assistant_browser(sync_playwright: Any) -> None:
-    """Charge ChromeAI-Assistant dans Chromium et exécute ses scénarios E2E."""
+    """Charge ChromeAI-Assistant dans Chromium et exécute DeepSeek + Google AI."""
     dist_js = ASSISTANT_DIR / "dist" / "content.js"
     if not dist_js.is_file():
         raise FileNotFoundError(f"Bundle manquant : {dist_js}")
     user_dir = tempfile.mkdtemp(prefix="gmc_assistant_e2e_")
     ds_origin = "https://" + ".".join(("chat", "deepseek", "com"))
+    gg_origin = "https://" + ".".join(("www", "google", "com"))
     logs: List[str] = []
     page: Any = None
     try:
@@ -94,10 +99,19 @@ def _run_assistant_browser(sync_playwright: Any) -> None:
                         body=ASSISTANT_PAGE_HTML,
                     ),
                 )
+                ctx.route(
+                    f"{gg_origin}/**",
+                    lambda r: r.fulfill(
+                        status=200,
+                        content_type="text/html; charset=utf-8",
+                        body=GOOGLE_AI_HOME_HTML,
+                    ),
+                )
                 page = ctx.new_page()
                 attach_page_diagnostics(page, logs, live=True)
                 page.goto(f"{ds_origin}/", wait_until="domcontentloaded")
                 run_assistant_e2e_assertions(ctx, page, ext_id)
+                run_google_ai_home_assertions(page, gg_origin)
             except Exception as exc:
                 diag = format_playwright_failure(
                     exc, logs, page, init_expr="window.__gmcAssistantInit"
@@ -108,11 +122,13 @@ def _run_assistant_browser(sync_playwright: Any) -> None:
     finally:
         shutil.rmtree(user_dir, ignore_errors=True)
 
+
 def _has_linux_display() -> bool:
     """Vérifie la présence d'un serveur graphique X11/Wayland sous Linux."""
     if sys.platform.startswith("linux"):
         return bool(os.environ.get("DISPLAY") or os.environ.get("WAYLAND_DISPLAY"))
     return True
+
 
 def _install_chromium_browser() -> bool:
     """Télécharge automatiquement le binaire Chromium de Playwright si absent."""
@@ -120,6 +136,7 @@ def _install_chromium_browser() -> bool:
         [sys.executable, "-m", "playwright", "install", "chromium"], check=False
     )
     return proc.returncode == 0
+
 
 def run_chromium_e2e(strict: bool = False) -> int:
     """Exécute la suite E2E Chromium de ChromeAI-Assistant."""
@@ -144,6 +161,7 @@ def run_chromium_e2e(strict: bool = False) -> int:
         write_e2e_stamp(False, detail)
         print(f"[E2E][KO]\n{detail}", flush=True)
         return 1
+
 
 if __name__ == "__main__":
     sys.exit(run_chromium_e2e(strict="--strict" in sys.argv))

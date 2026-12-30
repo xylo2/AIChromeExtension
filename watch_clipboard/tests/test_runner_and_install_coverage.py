@@ -34,17 +34,27 @@ class TestRunnerAndInstallCoverage(unittest.TestCase):
             tests_js = root / "ChromeAI" / "tests"
             tests_js.mkdir(parents=True)
             (tests_js / "unit.test.js").write_text("// ok\n", encoding="utf-8")
-            self.assertEqual(parse_v8_coverage_dir(str(root / "no_cov"), tmp_dir), ([], 0, 0))
+            self.assertEqual(
+                parse_v8_coverage_dir(str(root / "no_cov"), tmp_dir), ([], 0, 0)
+            )
 
-            with patch("clipboard_watcher.test_runner.find_node_binary", return_value="node"):
+            with patch(
+                "clipboard_watcher.test_runner.find_node_binary", return_value="node"
+            ):
                 ok_res = run_node_tests(
-                    str(tests_js), "ChromeAI",
-                    runner_fn=lambda *_a, **_kw: type("P", (), {"returncode": 0, "stdout": "ok", "stderr": ""})(),
+                    str(tests_js),
+                    "ChromeAI",
+                    runner_fn=lambda *_a, **_kw: type(
+                        "P", (), {"returncode": 0, "stdout": "ok", "stderr": ""}
+                    )(),
                 )
                 self.assertEqual(ok_res, (1, 0, ""))
                 ko_res = run_node_tests(
-                    str(tests_js), "ChromeAI",
-                    runner_fn=lambda *_a, **_kw: type("P", (), {"returncode": 1, "stdout": "fail", "stderr": "err"})(),
+                    str(tests_js),
+                    "ChromeAI",
+                    runner_fn=lambda *_a, **_kw: type(
+                        "P", (), {"returncode": 1, "stdout": "fail", "stderr": "err"}
+                    )(),
                 )
                 self.assertEqual(ko_res[1], 1)
 
@@ -66,12 +76,24 @@ class TestRunnerAndInstallCoverage(unittest.TestCase):
             pyw_exe, py_console = py_dir / "pythonw.exe", py_dir / "python.exe"
             pyw_exe.write_text("w", encoding="utf-8")
             py_console.write_text("c", encoding="utf-8")
-            with patch("os.name", "nt"), patch.object(sys, "_base_executable", str(pyw_exe), create=True):
-                self.assertEqual(custom_host._resolve_python_executable(), str(py_console))
+            with (
+                patch("os.name", "nt"),
+                patch.object(sys, "_base_executable", str(pyw_exe), create=True),
+            ):
+                self.assertEqual(
+                    custom_host._resolve_python_executable(), str(py_console)
+                )
 
-            with patch("os.name", "posix"), patch("subprocess.Popen", return_value=type("P", (), {"pid": 77})()):
+            with (
+                patch("os.name", "posix"),
+                patch("subprocess.Popen", return_value=type("P", (), {"pid": 77})()),
+            ):
                 res_posix = custom_host._start_watcher_process(
-                    {"target_dir": ".", "extra_args": "--verbose", "allowed_origin": "chrome-extension://xyz"}
+                    {
+                        "target_dir": ".",
+                        "extra_args": "--verbose",
+                        "allowed_origin": "chrome-extension://xyz",
+                    }
                 )
                 self.assertTrue(res_posix["ok"])
                 self.assertEqual(res_posix["pid"], 77)
@@ -81,24 +103,42 @@ class TestRunnerAndInstallCoverage(unittest.TestCase):
 
             sent_err: list[dict] = []
             auto_host.send_message = sent_err.append  # type: ignore[method-assign]
-            with patch("sys.stdin", type("S", (), {"buffer": io.BytesIO(struct.pack("@I", 4) + b"{bad")})()):
+            with patch(
+                "sys.stdin",
+                type("S", (), {"buffer": io.BytesIO(struct.pack("@I", 4) + b"{bad")})(),
+            ):
                 auto_host.run_once()
             self.assertFalse(sent_err[0]["ok"])
 
             inst = NativeHostInstaller(extension_id="abcdefghijklmnopabcdefghijklmnop")
-            inst.project_dir, inst.native_dir, inst.host_script = root, root / ".native_host", root / "host.py"
+            inst.project_dir, inst.native_dir, inst.host_script = (
+                root,
+                root / ".native_host",
+                root / "host.py",
+            )
             inst.host_script.write_text("# stub\n", encoding="utf-8")
             inst._resolve_console_python = lambda: "/usr/bin/python3"  # type: ignore[method-assign]
             with patch("os.name", "posix"):
                 sh_wrapper = inst._create_wrapper()
             manifest = inst._write_manifest(sh_wrapper)
             with patch("pathlib.Path.home", return_value=root / "mac_home"):
-                (root / "mac_home" / "Library" / "Application Support" / "Google" / "Chrome").mkdir(parents=True)
+                (
+                    root
+                    / "mac_home"
+                    / "Library"
+                    / "Application Support"
+                    / "Google"
+                    / "Chrome"
+                ).mkdir(parents=True)
                 inst._install_unix(manifest, "Darwin")
             self.assertTrue(manifest.is_file())
 
             cfg = WatcherConfig(config_path="missing.ini")
-            watcher = ClipboardWatcher(base_dir=tmp_dir, assembler=FileAssembler(base_dir=tmp_dir, config=cfg), config=cfg)
+            watcher = ClipboardWatcher(
+                base_dir=tmp_dir,
+                assembler=FileAssembler(base_dir=tmp_dir, config=cfg),
+                config=cfg,
+            )
             import tkinter as tk
 
             class _FailingTk:
@@ -129,7 +169,12 @@ class TestRunnerAndInstallCoverage(unittest.TestCase):
             handler = object.__new__(_StatusRequestHandler)
             handler.target_dir = str(root / "proj")
             os.makedirs(handler.target_dir, exist_ok=True)
-            with patch("subprocess.run", return_value=type("R", (), {"returncode": 1, "stdout": "", "stderr": "boom"})()):
+            with patch(
+                "subprocess.run",
+                return_value=type(
+                    "R", (), {"returncode": 1, "stdout": "", "stderr": "boom"}
+                )(),
+            ):
                 ok_e, _, err_e, _ = handler._run_project_export()
                 self.assertFalse(ok_e)
                 self.assertIn("boom", err_e)

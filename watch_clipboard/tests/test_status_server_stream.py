@@ -24,9 +24,10 @@ class TestStatusServerStreamAndStop(unittest.TestCase):
             def kill(self) -> None:
                 killed.append(True)
 
-        with patch("clipboard_watcher.test_process_utils.os.name", "nt"), patch(
-            "clipboard_watcher.test_process_utils.subprocess.run"
-        ) as run_mock:
+        with (
+            patch("clipboard_watcher.test_process_utils.os.name", "nt"),
+            patch("clipboard_watcher.test_process_utils.subprocess.run") as run_mock,
+        ):
             LiveTestManager._terminate_process_tree(DummyProc())  # type: ignore[arg-type]
             run_mock.assert_called_once()
             cmd_arg = run_mock.call_args.args[0]
@@ -37,7 +38,10 @@ class TestStatusServerStreamAndStop(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp_dir:
             root = Path(tmp_dir)
             runner = root / "slow_runner.py"
-            runner.write_text("import time; print('START', flush=True); time.sleep(5)\n", encoding="utf-8")
+            runner.write_text(
+                "import time; print('START', flush=True); time.sleep(5)\n",
+                encoding="utf-8",
+            )
 
             handler = object.__new__(_StatusRequestHandler)
             handler.target_dir = tmp_dir
@@ -57,7 +61,10 @@ class TestStatusServerStreamAndStop(unittest.TestCase):
 
             body = json.dumps({"test_runner": "slow_runner.py"}).encode("utf-8")
             handler.path = "/run-tests-start"
-            handler.headers = {"Content-Length": str(len(body)), "Origin": "chrome-extension://abc"}  # type: ignore[assignment]
+            handler.headers = {
+                "Content-Length": str(len(body)),
+                "Origin": "chrome-extension://abc",
+            }  # type: ignore[assignment]
             handler.rfile = io.BytesIO(body)
             handler.wfile = io.BytesIO()
             handler.do_POST()
@@ -79,7 +86,10 @@ class TestStatusServerStreamAndStop(unittest.TestCase):
             self.assertTrue(stop_res["stopped"])
 
             end_deadline = time.time() + 3.0
-            while time.time() < end_deadline and handler._test_mgr.get_stream_snapshot(0)["running"]:
+            while (
+                time.time() < end_deadline
+                and handler._test_mgr.get_stream_snapshot(0)["running"]
+            ):
                 time.sleep(0.05)
             final_snap = handler._test_mgr.get_stream_snapshot(0)
             self.assertFalse(final_snap["running"])

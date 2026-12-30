@@ -13,8 +13,9 @@ from unittest.mock import patch
 import urllib.request
 
 _TOOLS_ROOT: Path = Path(__file__).resolve().parents[2]
+_ASSISTANT_DIR: Path = _TOOLS_ROOT / "ChromeAI-Assistant"
 _E2E_DIR: Path = _TOOLS_ROOT / "ChromeAI" / "tests" / "e2e"
-for _p in (str(_TOOLS_ROOT), str(_E2E_DIR)):
+for _p in (str(_ASSISTANT_DIR), str(_E2E_DIR)):
     if _p not in sys.path:
         sys.path.insert(0, _p)
 
@@ -27,26 +28,44 @@ import run_e2e_chromium
 class TestChromiumE2EGate(unittest.TestCase):
     """Vérifie le garde pré-commit E2E Chromium et les endpoints mock."""
 
-    def test_verify_chrome_e2e_before_commit_blocks_stale_or_missing_stamp(self) -> None:
+    def test_verify_chrome_e2e_before_commit_blocks_stale_or_missing_stamp(
+        self,
+    ) -> None:
         """Vérifie le blocage pré-commit si le marqueur E2E est absent ou périmé."""
         with tempfile.TemporaryDirectory() as tmp_dir:
             root = Path(tmp_dir)
             chrome_file = root / "ChromeAI" / "popup.js"
             chrome_file.parent.mkdir(parents=True)
             chrome_file.write_text("console.log('v1');\n", encoding="utf-8")
-            ok_other, err_other = verify_chrome_e2e_before_commit(tmp_dir, ["README.md"])
+            ok_other, err_other = verify_chrome_e2e_before_commit(
+                tmp_dir, ["README.md"]
+            )
             self.assertTrue(ok_other)
             self.assertEqual(err_other, "")
-            ok_missing, err_missing = verify_chrome_e2e_before_commit(tmp_dir, ["ChromeAI/popup.js"])
+            ok_missing, err_missing = verify_chrome_e2e_before_commit(
+                tmp_dir, ["ChromeAI/popup.js"]
+            )
             self.assertFalse(ok_missing)
             self.assertIn("--e2e", err_missing)
             stamp_p = root / ".watch_clipboard" / "e2e_chromium_ok.json"
             stamp_p.parent.mkdir(parents=True)
-            stamp_p.write_text(json.dumps({"passed": True, "timestamp": time.time() + 10.0}), encoding="utf-8")
-            self.assertTrue(verify_chrome_e2e_before_commit(tmp_dir, ["ChromeAI/popup.js"])[0])
-            git_ops = GitOperations(tmp_dir, lambda _c, _r: True, find_git_root_fn=lambda: tmp_dir)
-            stamp_p.write_text(json.dumps({"passed": True, "timestamp": time.time() - 60.0}), encoding="utf-8")
-            ok_commit, err_commit = git_ops.commit_and_push("commit", message="feat: ui", files=["ChromeAI/popup.js"])
+            stamp_p.write_text(
+                json.dumps({"passed": True, "timestamp": time.time() + 10.0}),
+                encoding="utf-8",
+            )
+            self.assertTrue(
+                verify_chrome_e2e_before_commit(tmp_dir, ["ChromeAI/popup.js"])[0]
+            )
+            git_ops = GitOperations(
+                tmp_dir, lambda _c, _r: True, find_git_root_fn=lambda: tmp_dir
+            )
+            stamp_p.write_text(
+                json.dumps({"passed": True, "timestamp": time.time() - 60.0}),
+                encoding="utf-8",
+            )
+            ok_commit, err_commit = git_ops.commit_and_push(
+                "commit", message="feat: ui", files=["ChromeAI/popup.js"]
+            )
             self.assertFalse(ok_commit)
             self.assertIn("--e2e", err_commit)
 
@@ -56,10 +75,12 @@ class TestChromiumE2EGate(unittest.TestCase):
         srv, port, state = start_e2e_mock_server()
         base = f"http://127.0.0.1:{port}"
         try:
-            with opener.open(urllib.request.Request(f"{base}/status", method="OPTIONS"), timeout=3) as r_opt:
+            req_opt = urllib.request.Request(f"{base}/status", method="OPTIONS")
+            with opener.open(req_opt, timeout=3) as r_opt:
                 self.assertEqual(r_opt.status, 204)
             with opener.open(f"{base}/last-syntax-error", timeout=3) as r_syn:
-                self.assertEqual(json.loads(r_syn.read().decode("utf-8"))["syntax_error"]["file"], "tools/bad.py")
+                syn_data = json.loads(r_syn.read().decode("utf-8"))
+                self.assertEqual(syn_data["syntax_error"]["file"], "tools/bad.py")
             with opener.open(f"{base}/git-status", timeout=3) as r_gs:
                 self.assertTrue(json.loads(r_gs.read().decode("utf-8"))["ok"])
 
@@ -85,8 +106,9 @@ class TestChromiumE2EGate(unittest.TestCase):
             srv.shutdown()
             srv.server_close()
 
-        with patch.object(sys, "platform", "linux"), patch.dict(
-            os.environ, {"DISPLAY": "", "WAYLAND_DISPLAY": ""}, clear=False
+        with (
+            patch.object(sys, "platform", "linux"),
+            patch.dict(os.environ, {"DISPLAY": "", "WAYLAND_DISPLAY": ""}, clear=False),
         ):
             self.assertFalse(run_e2e_chromium._has_linux_display())
             self.assertEqual(run_e2e_chromium.run_chromium_e2e(strict=False), 0)

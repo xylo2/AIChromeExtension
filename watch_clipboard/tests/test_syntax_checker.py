@@ -40,9 +40,20 @@ class TestSyntaxCheckerAndIntegration(unittest.TestCase):
 
             bad_js = root / "bad.js"
             bad_js.write_text("const a = 1;\nfunction f( {\n", encoding="utf-8")
-            with patch.object(SyntaxChecker, "_find_node", return_value="node"), patch(
-                "subprocess.run",
-                return_value=type("P", (), {"returncode": 1, "stdout": "", "stderr": "bad.js:2\nSyntaxError: Unexpected token '{'\n"})(),
+            with (
+                patch.object(SyntaxChecker, "_find_node", return_value="node"),
+                patch(
+                    "subprocess.run",
+                    return_value=type(
+                        "P",
+                        (),
+                        {
+                            "returncode": 1,
+                            "stdout": "",
+                            "stderr": "bad.js:2\nSyntaxError: Unexpected token '{'\n",
+                        },
+                    )(),
+                ),
             ):
                 err_js = SyntaxChecker.check_file(str(bad_js), "bad.js")
                 self.assertIsNotNone(err_js)
@@ -55,13 +66,19 @@ class TestSyntaxCheckerAndIntegration(unittest.TestCase):
                 assert err_fast is not None
                 self.assertEqual(err_fast["line"], 2)
                 valid_js = root / "valid.js"
-                valid_js.write_text("const ok = '({[';\nfunction g() { return; }\n", encoding="utf-8")
+                valid_js.write_text(
+                    "const ok = '({[';\nfunction g() { return; }\n", encoding="utf-8"
+                )
                 self.assertIsNone(SyntaxChecker.check_file(str(valid_js), "valid.js"))
 
             venv_node = str(Path(sys.executable).resolve().parent / "node.exe")
             self.assertTrue(SyntaxChecker._is_nodeenv_wrapper(venv_node))
-            self.assertTrue(SyntaxChecker._is_nodeenv_wrapper("C:/git/tools/.venv/Scripts/node.exe"))
-            self.assertFalse(SyntaxChecker._is_nodeenv_wrapper("C:/Program Files/nodejs/node.exe"))
+            self.assertTrue(
+                SyntaxChecker._is_nodeenv_wrapper("C:/git/tools/.venv/Scripts/node.exe")
+            )
+            self.assertFalse(
+                SyntaxChecker._is_nodeenv_wrapper("C:/Program Files/nodejs/node.exe")
+            )
             self.assertTrue(any_process_running([]))
 
     def test_assembler_and_http_endpoint_report_and_clear_syntax_error(self) -> None:
@@ -70,7 +87,9 @@ class TestSyntaxCheckerAndIntegration(unittest.TestCase):
             asm = FileAssembler(base_dir=tmp_dir, config=cfg)
 
             asm.process_text("=== FILE_PART: app/broken.py | 1/2 ===\ndef ok():\n")
-            asm.process_text("=== FILE_PART: app/broken.py | 2/2 ===\n    if :\n        pass\n")
+            asm.process_text(
+                "=== FILE_PART: app/broken.py | 2/2 ===\n    if :\n        pass\n"
+            )
             self.assertIsNotNone(asm.last_event)
             assert asm.last_event is not None
             self.assertTrue(asm.last_event.startswith("[SYNTAXE] app/broken.py"))

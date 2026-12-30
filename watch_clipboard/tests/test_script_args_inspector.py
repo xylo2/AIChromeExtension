@@ -39,7 +39,17 @@ class TestScriptArgsInspector(unittest.TestCase):
             names = [s["name"] for s in specs]
             self.assertEqual(
                 names,
-                ["no_clipboard", "report_file", "coverage_file", "failed_tests", "min_coverage", "verbose", "no_cache", "suite", "fast"],
+                [
+                    "no_clipboard",
+                    "report_file",
+                    "coverage_file",
+                    "failed_tests",
+                    "min_coverage",
+                    "verbose",
+                    "no_cache",
+                    "suite",
+                    "fast",
+                ],
             )
             by_name = {s["name"]: s for s in specs}
             self.assertTrue(by_name["no_clipboard"]["default"])
@@ -52,8 +62,19 @@ class TestScriptArgsInspector(unittest.TestCase):
             self.assertTrue(by_name["suite"]["positional"])
 
             cmd = LiveTestManager._build_runner_cmd(
-                "run_tests_clip.py", True, "/tmp/rep.txt", "/tmp/cov.txt",
-                ["test_a"], ["--clipboard", "--no-clipboard", "--failed-tests", '["test_a"]', "--min-coverage", "90"],
+                "run_tests_clip.py",
+                True,
+                "/tmp/rep.txt",
+                "/tmp/cov.txt",
+                ["test_a"],
+                [
+                    "--clipboard",
+                    "--no-clipboard",
+                    "--failed-tests",
+                    '["test_a"]',
+                    "--min-coverage",
+                    "90",
+                ],
             )
             self.assertEqual(cmd.count("--no-clipboard"), 1)
             self.assertNotIn("--clipboard", cmd)
@@ -94,7 +115,9 @@ class TestScriptArgsInspector(unittest.TestCase):
             proj_tools = ws / "ProjA" / "tools"
             proj_tools.mkdir(parents=True)
             wrapper = proj_tools / "run_tests_clip.py"
-            wrapper.write_text("from tests_runner import run_cli\nrun_cli()\n", encoding="utf-8")
+            wrapper.write_text(
+                "from tests_runner import run_cli\nrun_cli()\n", encoding="utf-8"
+            )
 
             with patch("importlib.util.find_spec", return_value=None):
                 specs = inspect_python_script_args(str(wrapper))
@@ -103,14 +126,22 @@ class TestScriptArgsInspector(unittest.TestCase):
             self.assertIn("min_coverage", by_name)
             self.assertTrue(by_name["no_clipboard"]["default"])
 
-    def test_collect_user_artifacts_reads_explicit_report_and_coverage_files(self) -> None:
+    def test_collect_user_artifacts_reads_explicit_report_and_coverage_files(
+        self,
+    ) -> None:
         with tempfile.TemporaryDirectory() as tmp_dir:
             root = Path(tmp_dir)
             (root / "out_rep.txt").write_text("RAPPORT DETAILLE\n", encoding="utf-8")
             (root / "out_cov.txt").write_text("COUVERTURE 95%\n", encoding="utf-8")
             artifacts = LiveTestManager.collect_user_artifacts(
                 tmp_dir,
-                ["--report-file", "out_rep.txt", "--coverage-file=out_cov.txt", "--report-file", "../outside.txt"],
+                [
+                    "--report-file",
+                    "out_rep.txt",
+                    "--coverage-file=out_cov.txt",
+                    "--report-file",
+                    "../outside.txt",
+                ],
             )
             self.assertEqual(len(artifacts), 2)
             self.assertEqual(artifacts[0]["filename"], "out_rep.txt")

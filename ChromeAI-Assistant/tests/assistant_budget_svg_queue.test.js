@@ -3,17 +3,16 @@
 
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const fs = require("node:fs");
 const path = require("node:path");
 const vm = require("node:vm");
 
 const EXT_DIR = path.resolve(__dirname, "..");
-const { createDomEnvironment } = require("../../ChromeAI/tests/helpers/dom_stub");
+const { runModuleInContext } = require("./helpers/vm_loader");
+const { createDomEnvironment } = require("./helpers/dom_stub");
 
-/** Charge le bundle de l'extension dans un environnement DOM isolé. */
+/** Charge src/content/index.ts dans un environnement DOM isolé. */
 function runAssistantBundle(href = "https://www.google.com") {
-  const bundlePath = path.join(EXT_DIR, "dist", "content.js");
-  const code = fs.readFileSync(bundlePath, "utf8");
+  const entryPath = path.join(EXT_DIR, "src", "content", "index.ts");
   const dom = createDomEnvironment();
   let observerCb = null;
   const downloads = [];
@@ -88,7 +87,7 @@ function runAssistantBundle(href = "https://www.google.com") {
     console,
   };
   vm.createContext(sandbox);
-  vm.runInContext(code, sandbox);
+  runModuleInContext(entryPath, sandbox);
   return { dom, downloads, captureListeners, storage };
 }
 /** Retourne les tokens purgés enregistrés dans le stockage de test. */

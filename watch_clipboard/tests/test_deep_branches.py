@@ -40,8 +40,16 @@ class TestDeepBranches(unittest.TestCase):
 
             def _fake_git_status_err(cmd: list[str], **_kw: object) -> object:
                 if "rev-parse" in cmd:
-                    return type("R", (), {"returncode": 0, "stdout": str(git_repo) + "\n", "stderr": ""})()
-                return type("R", (), {"returncode": 1, "stdout": "", "stderr": "git status failed"})()
+                    return type(
+                        "R",
+                        (),
+                        {"returncode": 0, "stdout": str(git_repo) + "\n", "stderr": ""},
+                    )()
+                return type(
+                    "R",
+                    (),
+                    {"returncode": 1, "stdout": "", "stderr": "git status failed"},
+                )()
 
             with patch("subprocess.run", side_effect=_fake_git_status_err):
                 ok_s, _, err_s = handler._git_status_entries()
@@ -50,13 +58,35 @@ class TestDeepBranches(unittest.TestCase):
 
             def _fake_git_rename_and_diff(cmd: list[str], **_kw: object) -> object:
                 if "rev-parse" in cmd and "--show-toplevel" in cmd:
-                    return type("R", (), {"returncode": 0, "stdout": str(git_repo) + "\n", "stderr": ""})()
+                    return type(
+                        "R",
+                        (),
+                        {"returncode": 0, "stdout": str(git_repo) + "\n", "stderr": ""},
+                    )()
                 if "status" in cmd and "--porcelain" in cmd:
-                    return type("R", (), {"returncode": 0, "stdout": "R  old.py -> new.py\n", "stderr": ""})()
+                    return type(
+                        "R",
+                        (),
+                        {
+                            "returncode": 0,
+                            "stdout": "R  old.py -> new.py\n",
+                            "stderr": "",
+                        },
+                    )()
                 if "rev-parse" in cmd and "--verify" in cmd:
-                    return type("R", (), {"returncode": 1, "stdout": "", "stderr": ""})()
+                    return type(
+                        "R", (), {"returncode": 1, "stdout": "", "stderr": ""}
+                    )()
                 if "diff" in cmd:
-                    return type("R", (), {"returncode": 0, "stdout": "diff --git a/x b/x\n", "stderr": ""})()
+                    return type(
+                        "R",
+                        (),
+                        {
+                            "returncode": 0,
+                            "stdout": "diff --git a/x b/x\n",
+                            "stderr": "",
+                        },
+                    )()
                 return type("R", (), {"returncode": 0, "stdout": "", "stderr": ""})()
 
             with patch("subprocess.run", side_effect=_fake_git_rename_and_diff):

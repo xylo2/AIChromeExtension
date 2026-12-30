@@ -27,9 +27,11 @@ _STDERR_LOG_PATH: str = os.path.join(
     _SCRIPT_DIR, ".native_host", "watch_clipboard_stderr.log"
 )
 
+
 def _log_exit_diagnostic(reason: str) -> None:
     """Journalise la raison d'arrêt dans watch_clipboard_stderr.log."""
     append_daemon_error(_STDERR_LOG_PATH, "EXIT", reason)
+
 
 def _install_exit_diagnostics() -> None:
     """Installe les hooks d'exceptions, atexit et signaux."""
@@ -48,6 +50,8 @@ def _install_exit_diagnostics() -> None:
                 signal.signal(sig_val, _on_signal)
             except (OSError, ValueError):
                 pass
+
+
 def _resolve_default_api_token(
     explicit_token: Optional[str],
 ) -> str:
@@ -57,9 +61,7 @@ def _resolve_default_api_token(
     env_tok: str = os.environ.get("WATCH_CLIPBOARD_TOKEN", "").strip()
     if env_tok:
         return env_tok
-    token_file: str = os.path.join(
-        _SCRIPT_DIR, ".native_host", "session_token.txt"
-    )
+    token_file: str = os.path.join(_SCRIPT_DIR, ".native_host", "session_token.txt")
     try:
         if os.path.isfile(token_file):
             with open(token_file, "r", encoding="utf-8") as f_tok:
@@ -67,6 +69,7 @@ def _resolve_default_api_token(
     except OSError:
         pass
     return ""
+
 
 class ApplicationRunner:
     """Orchestre assembleur, watcher et serveur HTTP."""
@@ -94,19 +97,15 @@ class ApplicationRunner:
             assembler=self.assembler,
             config=self.config,
         )
-        self.status_server: Optional[StatusServer] = (
-            self._build_status_server(api_token, allowed_origin)
+        self.status_server: Optional[StatusServer] = self._build_status_server(
+            api_token, allowed_origin
         )
         self.watcher.attach_status_server(self.status_server)
         lock_base: str = (
-            self.target_dir
-            if config_file == "missing.ini"
-            else _SCRIPT_DIR
+            self.target_dir if config_file == "missing.ini" else _SCRIPT_DIR
         )
         lock_name: str = f"watcher_{self.config.server_port}.lock"
-        lock_file: str = os.path.join(
-            lock_base, ".native_host", lock_name
-        )
+        lock_file: str = os.path.join(lock_base, ".native_host", lock_name)
         self._instance_lock: InstanceLock = InstanceLock(lock_file)
 
     @staticmethod
@@ -151,17 +150,11 @@ class ApplicationRunner:
     def run(self) -> None:
         """Acquiert le verrou, démarre le serveur puis la boucle."""
         if not self._instance_lock.acquire():
-            msg = (
-                f"Instance déjà active sur le port "
-                f"{self.config.server_port}"
-            )
+            msg = f"Instance déjà active sur le port {self.config.server_port}"
             _log_exit_diagnostic(msg)
             sys.exit(0)
         try:
-            if (
-                self.status_server is not None
-                and not self.status_server.start()
-            ):
+            if self.status_server is not None and not self.status_server.start():
                 _log_exit_diagnostic("status_server.start() a échoué")
                 sys.exit(1)
             try:
@@ -172,14 +165,13 @@ class ApplicationRunner:
         finally:
             self._instance_lock.release()
 
+
 def _parse_cli_args(argv: List[str]) -> argparse.Namespace:
     """Analyse les arguments passés en ligne de commande."""
     parser = argparse.ArgumentParser(
         description="Surveille le presse-papiers et assemble les fichiers."
     )
-    parser.add_argument(
-        "positional_dir", nargs="?", default=None, help="Dossier cible"
-    )
+    parser.add_argument("positional_dir", nargs="?", default=None, help="Dossier cible")
     parser.add_argument(
         "--dir", dest="opt_dir", default=None, help="Dossier cible explicite"
     )
@@ -213,14 +205,13 @@ def _parse_cli_args(argv: List[str]) -> argparse.Namespace:
     args, _ = parser.parse_known_args(argv)
     return args
 
+
 def main() -> None:
     """Point d'entrée CLI initialisant et exécutant ApplicationRunner."""
     _install_exit_diagnostics()
     parsed = _parse_cli_args(sys.argv[1:])
     destination: str = parsed.opt_dir or parsed.positional_dir or "."
-    config_path: str = os.path.join(
-        _SCRIPT_DIR, "config_watch_clipboard.ini"
-    )
+    config_path: str = os.path.join(_SCRIPT_DIR, "config_watch_clipboard.ini")
     app = ApplicationRunner(
         target_dir=destination,
         config_file=config_path,
@@ -231,6 +222,7 @@ def main() -> None:
         allowed_origin=parsed.allowed_origin,
     )
     app.run()
+
 
 if __name__ == "__main__":
     main()

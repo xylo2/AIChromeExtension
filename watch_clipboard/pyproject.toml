@@ -1,0 +1,20 @@
+[build-system]
+requires = ["setuptools>=61.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "watch-clipboard"
+version = "0.1.0"
+description = "Service local watch_clipboard et hôte natif"
+requires-python = ">=3.11"
+dependencies = [
+    "project-exporter @ git+https://github.com/xylo2/ProjectExporter.git",
+    "tests-runner @ git+https://github.com/xylo2/TestsRunner.git",
+]
+
+[tool.tests-runner]
+repo_name = "AIChromeExtension"
+source_dirs = ["clipboard_watcher"]
+suites = ["tests"]
+extra_excluded_dirs = ["tools"]
+temp_artifacts = []

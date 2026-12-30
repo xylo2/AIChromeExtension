@@ -1,32 +1,12 @@
-[build-system]
-requires = ["setuptools>=61.0"]
-build-backend = "setuptools.build_meta"
-
-[project]
-name = "ai-chrome-extension-tools"
-version = "0.1.0"
-description = "Outils watch_clipboard et extensions ChromeAI"
-readme = "README.md"
-requires-python = ">=3.11"
-dependencies = [
-    "project-exporter @ git+https://github.com/xylo2/ProjectExporter.git",
-    "tests-runner @ git+https://github.com/xylo2/TestsRunner.git",
-]
-
-[tool.setuptools]
-py-modules = ["run_tests_clip", "run_all_tests", "run_e2e_chromium"]
-
 [tool.tests-runner]
-repo_name = "AIChromeExtension"
-source_dirs = [
-    "watch_clipboard/clipboard_watcher",
-    "ChromeAI-Assistant",
-]
+source_dirs = ["watch_clipboard/clipboard_watcher", "ChromeAI-Assistant/src"]
 suites = ["watch_clipboard", "ChromeAI-Assistant"]
-extra_excluded_dirs = ["TestsRunner", "icons", ".native_host"]
-temp_artifacts = []
+extra_excluded_dirs = ["ChromeAI", "ChromeAI-Assistant/dist"]
+min_coverage = 85.0
+warn_test_function_lines = 90
+max_test_function_lines = 130
+warn_e2e_file_lines = 450
+max_e2e_file_lines = 500
 
-# Les tests E2E dépendent de watch_clipboard : ils ne sont jamais exécutés
-# si une suite précédente (watch_clipboard ou ChromeAI-Assistant) est KO.
 [tool.tests-runner.e2e_hooks]
-ChromeAI-Assistant = "run_e2e_chromium.py"
+ChromeAI-Assistant = "ChromeAI-Assistant/run_e2e_chromium.py"

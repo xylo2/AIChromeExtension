@@ -12,7 +12,10 @@ import unittest
 from unittest.mock import patch
 
 from clipboard_watcher.native_host import NativeMessagingHost
-from clipboard_watcher.status_server import _QuietThreadingHTTPServer, _StatusRequestHandler
+from clipboard_watcher.status_server import (
+    _QuietThreadingHTTPServer,
+    _StatusRequestHandler,
+)
 from install_native_host import NativeHostInstaller
 
 
@@ -35,7 +38,10 @@ class TestDeepBranchesPart2(unittest.TestCase):
             handler.allowed_origin = ""
             handler.headers = {"Origin": "chrome-extension://abc"}  # type: ignore[assignment]
 
-            self.assertEqual(handler._resolve_test_runner_path("custom_parent.py"), str(parent_runner.resolve()))
+            self.assertEqual(
+                handler._resolve_test_runner_path("custom_parent.py"),
+                str(parent_runner.resolve()),
+            )
             self.assertIsNone(handler._resolve_test_runner_path("missing_custom.py"))
             self.assertIsNone(handler._resolve_test_runner_path("../outside.py"))
 
@@ -52,7 +58,10 @@ class TestDeepBranchesPart2(unittest.TestCase):
 
             q_srv = object.__new__(_QuietThreadingHTTPServer)
             super_calls: list[str] = []
-            with patch("http.server.ThreadingHTTPServer.handle_error", side_effect=lambda *_a: super_calls.append("err")):
+            with patch(
+                "http.server.ThreadingHTTPServer.handle_error",
+                side_effect=lambda *_a: super_calls.append("err"),
+            ):
                 try:
                     raise BrokenPipeError("client disconnect")
                 except BrokenPipeError:
@@ -78,15 +87,27 @@ class TestDeepBranchesPart2(unittest.TestCase):
             py_in_path = bin_dir / "python.exe"
             py_in_path.write_text("py", encoding="utf-8")
 
-            with patch("os.name", "nt"), patch.object(sys, "_base_executable", "", create=True), patch.object(
-                sys, "executable", str(root / "Microsoft" / "WindowsApps" / "python.exe")
-            ), patch.dict(os.environ, {"PATH": str(bin_dir), "LOCALAPPDATA": tmp_dir}):
+            with (
+                patch("os.name", "nt"),
+                patch.object(sys, "_base_executable", "", create=True),
+                patch.object(
+                    sys,
+                    "executable",
+                    str(root / "Microsoft" / "WindowsApps" / "python.exe"),
+                ),
+                patch.dict(os.environ, {"PATH": str(bin_dir), "LOCALAPPDATA": tmp_dir}),
+            ):
                 self.assertEqual(host._resolve_python_executable(), str(py_in_path))
-                self.assertEqual(NativeHostInstaller.find_real_windows_python("unused"), str(py_in_path))
+                self.assertEqual(
+                    NativeHostInstaller.find_real_windows_python("unused"),
+                    str(py_in_path),
+                )
 
             sent: list[dict] = []
             orig_read = host.read_message
-            host.read_message = lambda: (_ for _ in ()).throw(RuntimeError("stdin broken"))  # type: ignore[method-assign]
+            host.read_message = lambda: (_ for _ in ()).throw(
+                RuntimeError("stdin broken")
+            )  # type: ignore[method-assign]
             host.send_message = sent.append  # type: ignore[method-assign]
             host.run_once()
             self.assertFalse(sent[0]["ok"])

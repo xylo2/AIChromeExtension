@@ -76,24 +76,49 @@ class TestServerAndToolsCoverage(unittest.TestCase):
             asm.process_text("=== FILE_PART: pkg/a.py | 1/2 ===\nx = 1\n")
             asm.process_text("=== FILE: pkg/b.py ===\ny = 2\n")
 
-            h_opt = _FakeHandler("OPTIONS", "/status", headers={"Origin": "chrome-extension://abc"}, target_dir=tmp_dir)
+            h_opt = _FakeHandler(
+                "OPTIONS",
+                "/status",
+                headers={"Origin": "chrome-extension://abc"},
+                target_dir=tmp_dir,
+            )
             h_opt.do_OPTIONS()
             self.assertEqual(h_opt.status_code, 204)
 
-            h_unauth = _FakeHandler("GET", "/status", target_dir=tmp_dir, api_token="secret")
+            h_unauth = _FakeHandler(
+                "GET", "/status", target_dir=tmp_dir, api_token="secret"
+            )
             h_unauth.do_GET()
             self.assertEqual(h_unauth.status_code, 401)
 
-            h_unauth_post = _FakeHandler("POST", "/shutdown", target_dir=tmp_dir, api_token="secret")
+            h_unauth_post = _FakeHandler(
+                "POST", "/shutdown", target_dir=tmp_dir, api_token="secret"
+            )
             h_unauth_post.do_POST()
             self.assertEqual(h_unauth_post.status_code, 401)
 
-            for bad_hdr in ("", "../evil.py", "pkg/a.py | 0/2", "pkg/a.py | 2/2", "pkg/a.py | 1/2"):
-                h_rf = _FakeHandler("GET", f"/read-file?header={bad_hdr}", target_dir=tmp_dir, assembler_ref=asm)
+            for bad_hdr in (
+                "",
+                "../evil.py",
+                "pkg/a.py | 0/2",
+                "pkg/a.py | 2/2",
+                "pkg/a.py | 1/2",
+            ):
+                h_rf = _FakeHandler(
+                    "GET",
+                    f"/read-file?header={bad_hdr}",
+                    target_dir=tmp_dir,
+                    assembler_ref=asm,
+                )
                 h_rf.do_GET()
                 self.assertIn(h_rf.status_code, (200, 404))
 
-            h_full = _FakeHandler("GET", "/read-file?header=pkg/b.py", target_dir=tmp_dir, assembler_ref=asm)
+            h_full = _FakeHandler(
+                "GET",
+                "/read-file?header=pkg/b.py",
+                target_dir=tmp_dir,
+                assembler_ref=asm,
+            )
             h_full.do_GET()
             self.assertEqual(h_full.status_code, 200)
 
@@ -110,27 +135,54 @@ class TestServerAndToolsCoverage(unittest.TestCase):
             self.assertEqual(h_nogit.status_code, 400)
 
             h_noexp = _FakeHandler("POST", "/export-project", target_dir=tmp_dir)
-            with patch.object(ProjectExportRunner, "resolve_exporter_dir", return_value=None):
+            with patch.object(
+                ProjectExportRunner, "resolve_exporter_dir", return_value=None
+            ):
                 h_noexp.do_POST()
             self.assertEqual(h_noexp.status_code, 500)
 
-            for ep, payload in (("/git-diff", b'{"files": []}'), ("/git-commit", b'{"message": ""}'), ("/git-push", b'{}')):
+            for ep, payload in (
+                ("/git-diff", b'{"files": []}'),
+                ("/git-commit", b'{"message": ""}'),
+                ("/git-push", b"{}"),
+            ):
                 h_git_err = _FakeHandler("POST", ep, body=payload, target_dir=tmp_dir)
                 h_git_err.do_POST()
                 self.assertEqual(h_git_err.status_code, 400)
 
-            h_forbid = _FakeHandler("POST", "/run-tests", body=b'{"test_runner": "../bad.py"}', target_dir=tmp_dir)
+            h_forbid = _FakeHandler(
+                "POST",
+                "/run-tests",
+                body=b'{"test_runner": "../bad.py"}',
+                target_dir=tmp_dir,
+            )
             h_forbid.do_POST()
             self.assertEqual(h_forbid.status_code, 403)
 
             runner_py = Path(tmp_dir) / "ok_runner.py"
-            runner_py.write_text("print('Ran 1 test in 0.00s\\nOK')\n", encoding="utf-8")
-            h_run_ok = _FakeHandler("POST", "/run-tests", body=b'{"test_runner": "ok_runner.py"}', target_dir=tmp_dir)
+            runner_py.write_text(
+                "print('Ran 1 test in 0.00s\\nOK')\n", encoding="utf-8"
+            )
+            h_run_ok = _FakeHandler(
+                "POST",
+                "/run-tests",
+                body=b'{"test_runner": "ok_runner.py"}',
+                target_dir=tmp_dir,
+            )
             h_run_ok.do_POST()
             self.assertTrue(h_run_ok.response_json()["passed"])
 
-            with patch.object(_FakeHandler, "_execute_tests_streaming", side_effect=subprocess.TimeoutExpired("cmd", 180)):
-                h_to = _FakeHandler("POST", "/run-tests", body=b'{"test_runner": "ok_runner.py"}', target_dir=tmp_dir)
+            with patch.object(
+                _FakeHandler,
+                "_execute_tests_streaming",
+                side_effect=subprocess.TimeoutExpired("cmd", 180),
+            ):
+                h_to = _FakeHandler(
+                    "POST",
+                    "/run-tests",
+                    body=b'{"test_runner": "ok_runner.py"}',
+                    target_dir=tmp_dir,
+                )
                 h_to.do_POST()
                 self.assertEqual(h_to.status_code, 504)
 
@@ -140,17 +192,25 @@ class TestServerAndToolsCoverage(unittest.TestCase):
             root = Path(tmp_dir)
             gen_icons_mod.generate_all_icons(tmp_dir)
             for sz in (16, 48, 128):
-                self.assertTrue((root / "ChromeAI" / "icons" / f"icon{sz}.png").is_file())
+                self.assertTrue(
+                    (root / "ChromeAI" / "icons" / f"icon{sz}.png").is_file()
+                )
 
             fake_chrome = root / "ChromeAI" / "tests"
             fake_chrome.mkdir(parents=True, exist_ok=True)
             (fake_chrome / "sample.test.js").write_text("// stub\n", encoding="utf-8")
-            with patch("clipboard_watcher.test_runner.find_node_binary", return_value=None):
-                self.assertEqual(run_node_tests(str(fake_chrome), "ChromeAI"), (0, 0, ""))
+            with patch(
+                "clipboard_watcher.test_runner.find_node_binary", return_value=None
+            ):
+                self.assertEqual(
+                    run_node_tests(str(fake_chrome), "ChromeAI"), (0, 0, "")
+                )
 
             cfg = WatcherConfig(config_path="missing.ini")
             asm = FileAssembler(base_dir=tmp_dir, config=cfg)
-            self.assertEqual(asm._strip_redundant_base_prefix("other/file.py"), "other/file.py")
+            self.assertEqual(
+                asm._strip_redundant_base_prefix("other/file.py"), "other/file.py"
+            )
 
             watcher = ClipboardWatcher(base_dir=tmp_dir, assembler=asm, config=cfg)
             watcher._root = MagicMock()
@@ -159,4 +219,8 @@ class TestServerAndToolsCoverage(unittest.TestCase):
 
             host = NativeMessagingHost(script_path=str(root / "missing_watch.py"))
             self.assertFalse(host._start_watcher_process({"action": "start"})["ok"])
-            self.assertTrue(NativeHostInstaller._is_windowsapps_path(r"C:\Users\U\AppData\Local\Microsoft\WindowsApps\python.exe"))
+            self.assertTrue(
+                NativeHostInstaller._is_windowsapps_path(
+                    r"C:\Users\U\AppData\Local\Microsoft\WindowsApps\python.exe"
+                )
+            )

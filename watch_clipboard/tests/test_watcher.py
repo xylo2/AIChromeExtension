@@ -22,7 +22,9 @@ class TestClipboardWatcher(unittest.TestCase):
             cfg = WatcherConfig(config_path="non_existent.ini")
             cfg.idle_shutdown_sec = 30.0
             assembler = FileAssembler(base_dir=tmp_dir, config=cfg)
-            watcher = ClipboardWatcher(base_dir=tmp_dir, assembler=assembler, config=cfg)
+            watcher = ClipboardWatcher(
+                base_dir=tmp_dir, assembler=assembler, config=cfg
+            )
 
             now: float = time.monotonic()
             watcher._started_at = now - 10.0
@@ -40,7 +42,9 @@ class TestClipboardWatcher(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp_dir:
             cfg = WatcherConfig(config_path="non_existent.ini")
             assembler = FileAssembler(base_dir=tmp_dir, config=cfg)
-            watcher = ClipboardWatcher(base_dir=tmp_dir, assembler=assembler, config=cfg)
+            watcher = ClipboardWatcher(
+                base_dir=tmp_dir, assembler=assembler, config=cfg
+            )
             calls: list[str] = []
 
             class _StubTk:
@@ -62,8 +66,12 @@ class TestClipboardWatcher(unittest.TestCase):
             self.assertEqual(len(calls), 1)
 
             calls.clear()
-            watcher._root = _StubTk([tk.TclError("Unable to open clipboard"), "=== FILE: a.py ===\nx = 1"])  # type: ignore[assignment]
-            self.assertEqual(watcher._get_clipboard_text(retries=3), "=== FILE: a.py ===\nx = 1")
+            watcher._root = _StubTk(
+                [tk.TclError("Unable to open clipboard"), "=== FILE: a.py ===\nx = 1"]
+            )  # type: ignore[assignment]
+            self.assertEqual(
+                watcher._get_clipboard_text(retries=3), "=== FILE: a.py ===\nx = 1"
+            )
             self.assertEqual(len(calls), 2)
 
             recreate_calls: list[bool] = []

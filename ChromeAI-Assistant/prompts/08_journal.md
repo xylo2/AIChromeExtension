@@ -13,6 +13,11 @@ Donne-moi le journal de cette session sous le gabarit exact suivant, dans un blo
 - Bugs : <X> détectés par l'IA | <Y> détectés par les tests
 - Accompli : <résumé purement factuel en 2 lignes maximum>
 - RAF : <reste à faire pour la prochaine session en 1 à 2 lignes maximum, ou "aucun">
+- Propositions d'améliorations techniques ou fonctionnelle : <nombre d'améliorations proposées par l'IA et acceptées par l'utilisateur> de l'IA et <nombre d'améliorations techniques proposées par l'utilisateur à l'IA> de l'utilisateur.
+	<ci dessous, tu dois mettre une amélioration proposée à la fois>
+	- Par l'IA : <Résumé métier -si possible sinon technique - de la proposition IA acceptée en 2 lignes maximum>
+	- Par l'humain : <Résumé métier - si possible sinon technique - de la proposition humaine acceptée en 2 lignes maximum>
+	- Refus : <Résumé de la proposition IA refusée en 1 ligne maximum>
 - Écarts :
   - [<étiquette>] (x<N>) : <mots-clés séparés par des virgules, style télégraphique, 10 mots maximum>
 
@@ -21,5 +26,5 @@ Donne-moi le journal de cette session sous le gabarit exact suivant, dans un blo
 - **Tokens extension** : si l'utilisateur n'a pas encore communiqué le compteur de tokens de son extension navigateur, lui demander avant ou pendant la génération du journal (ou omettre la mention s'il ne l'a pas).
 - **Écarts sans narration** : regrouper les écarts par étiquette avec leur nombre d'occurrences `(xN)`. Utiliser uniquement des mots-clés bruts (causes factuelles), sans phrases complètes, sans citer de nom de fichier et sans expliquer comment le problème a été résolu.
 - **Étiquettes autorisées** : utiliser exclusivement la liste ci-dessous (les plantages IA, blocs trop longs et codes tassés sont déjà comptés en en-tête et ne doivent pas apparaître ici). Si un écart n'entre dans aucune catégorie, demander validation à l'utilisateur avant d'en créer une nouvelle :
-  `défaut produit`, `contrôle à revoir`, `dérive / oubli de contexte`, `contournement de contrôle`, `décision non validée`.
+  `défaut produit`, `contrôle à revoir`, `dérive / oubli de contexte`, `contournement de contrôle`.
 - Sur RAF, ne jamais mentionner le commit ou le push Git.

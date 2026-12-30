@@ -40,19 +40,31 @@ class TestExtraBranches(unittest.TestCase):
 
             glob_py = root / "glob_python.exe"
             glob_py.write_text("py", encoding="utf-8")
-            with patch("os.name", "nt"), patch.object(sys, "_base_executable", "", create=True), patch.object(
-                sys, "executable", str(root / "Microsoft" / "WindowsApps" / "python.exe")
-            ), patch.dict(os.environ, {"PATH": "", "LOCALAPPDATA": tmp_dir}):
+            with (
+                patch("os.name", "nt"),
+                patch.object(sys, "_base_executable", "", create=True),
+                patch.object(
+                    sys,
+                    "executable",
+                    str(root / "Microsoft" / "WindowsApps" / "python.exe"),
+                ),
+                patch.dict(os.environ, {"PATH": "", "LOCALAPPDATA": tmp_dir}),
+            ):
                 with patch("glob.glob", return_value=[str(glob_py)]):
                     res_glob = host._resolve_python_executable()
                     self.assertEqual(res_glob, str(glob_py))
                     self.assertTrue(res_glob.endswith("glob_python.exe"))
-                with patch("glob.glob", return_value=[]), patch("shutil.which", return_value="C:\\bin\\python.exe"):
+                with (
+                    patch("glob.glob", return_value=[]),
+                    patch("shutil.which", return_value="C:\\bin\\python.exe"),
+                ):
                     res_which = host._resolve_python_executable()
                     self.assertEqual(res_which, "C:\\bin\\python.exe")
                     self.assertTrue(res_which.endswith("python.exe"))
 
-            trunc_in = type("S", (), {"buffer": io.BytesIO(struct.pack("@I", 20) + b"abc")})()
+            trunc_in = type(
+                "S", (), {"buffer": io.BytesIO(struct.pack("@I", 20) + b"abc")}
+            )()
             with patch("sys.stdin", trunc_in):
                 msg = host.read_message()
                 self.assertIsNone(msg)
@@ -70,7 +82,10 @@ class TestExtraBranches(unittest.TestCase):
             self.assertFalse(ok_h)
             self.assertIn("vide", err_h)
 
-            self.assertEqual(_StatusRequestHandler._format_git_push_error("simple error line"), "simple error line")
+            self.assertEqual(
+                _StatusRequestHandler._format_git_push_error("simple error line"),
+                "simple error line",
+            )
 
             with patch.object(handler, "_find_git_root", return_value=tmp_dir):
                 ok_act, err_act = handler._git_commit_and_push("unknown_action")

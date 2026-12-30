@@ -27,17 +27,34 @@ class TestCoverageBoost(unittest.TestCase):
         """Vérifie le démarrage et l'arrêt d'ApplicationRunner et main."""
         with tempfile.TemporaryDirectory() as tmp_dir:
             calls: list[str] = []
-            with patch.object(ClipboardWatcher, "start", side_effect=lambda: calls.append("watch")), patch.object(
-                StatusServer, "start", side_effect=lambda: calls.append("srv_start") or True
-            ), patch.object(StatusServer, "stop", side_effect=lambda: calls.append("srv_stop")):
-                app = wc_main.ApplicationRunner(target_dir=tmp_dir, config_file="missing.ini")
+            with (
+                patch.object(
+                    ClipboardWatcher, "start", side_effect=lambda: calls.append("watch")
+                ),
+                patch.object(
+                    StatusServer,
+                    "start",
+                    side_effect=lambda: calls.append("srv_start") or True,
+                ),
+                patch.object(
+                    StatusServer, "stop", side_effect=lambda: calls.append("srv_stop")
+                ),
+            ):
+                app = wc_main.ApplicationRunner(
+                    target_dir=tmp_dir, config_file="missing.ini"
+                )
                 app.run()
             self.assertEqual(calls[0], "srv_start")
             self.assertEqual(calls[1], "watch")
             self.assertEqual(calls[2], "srv_stop")
 
-            with patch.object(sys, "argv", ["watch_clipboard.py", tmp_dir]), patch.object(
-                wc_main.ApplicationRunner, "run", side_effect=lambda: calls.append("main_run")
+            with (
+                patch.object(sys, "argv", ["watch_clipboard.py", tmp_dir]),
+                patch.object(
+                    wc_main.ApplicationRunner,
+                    "run",
+                    side_effect=lambda: calls.append("main_run"),
+                ),
             ):
                 wc_main.main()
             self.assertEqual(calls[-1], "main_run")
@@ -55,18 +72,34 @@ class TestCoverageBoost(unittest.TestCase):
             wrapper = inst._create_wrapper()
             self.assertTrue(wrapper.is_file())
             manifest = inst._write_manifest(wrapper)
-            self.assertIn("abcdefghijklmnopabcdefghijklmnop", manifest.read_text(encoding="utf-8"))
+            self.assertIn(
+                "abcdefghijklmnopabcdefghijklmnop", manifest.read_text(encoding="utf-8")
+            )
 
             with patch("pathlib.Path.home", return_value=Path(tmp_dir) / "home"):
-                (Path(tmp_dir) / "home" / ".config" / "google-chrome").mkdir(parents=True)
+                (Path(tmp_dir) / "home" / ".config" / "google-chrome").mkdir(
+                    parents=True
+                )
                 inst._install_unix(manifest, "Linux")
                 self.assertTrue(
-                    (Path(tmp_dir) / "home" / ".config" / "google-chrome" / "NativeMessagingHosts" / f"{inst.HOST_NAME}.json").is_file()
+                    (
+                        Path(tmp_dir)
+                        / "home"
+                        / ".config"
+                        / "google-chrome"
+                        / "NativeMessagingHosts"
+                        / f"{inst.HOST_NAME}.json"
+                    ).is_file()
                 )
 
-            with patch.object(sys, "argv", ["install_native_host.py"]), self.assertRaises(SystemExit):
+            with (
+                patch.object(sys, "argv", ["install_native_host.py"]),
+                self.assertRaises(SystemExit),
+            ):
                 import install_native_host
+
                 install_native_host.main()
+
     def test_native_messaging_host_actions(self) -> None:
         """Vérifie ping, unknown et start dans NativeMessagingHost."""
         with tempfile.TemporaryDirectory() as tmp_dir:
@@ -86,7 +119,11 @@ class TestCoverageBoost(unittest.TestCase):
             host.run_once()
             self.assertFalse(sent[-1]["ok"])
 
-            host.read_message = lambda: {"action": "start", "target_dir": tmp_dir, "api_token": "tok"}  # type: ignore[method-assign]
+            host.read_message = lambda: {
+                "action": "start",
+                "target_dir": tmp_dir,
+                "api_token": "tok",
+            }  # type: ignore[method-assign]
             with patch("subprocess.Popen", return_value=type("P", (), {"pid": 4321})()):
                 host.run_once()
             self.assertEqual(sent[-1]["pid"], 4321)
@@ -111,9 +148,11 @@ class TestCoverageBoost(unittest.TestCase):
                 "=== FILE: loop.py ===\ny = 2",
                 KeyboardInterrupt(),
             ]
-            with patch("tkinter.Tk", return_value=mock_root), patch.object(
-                watcher, "_clear_clipboard_once"
-            ), patch.object(watcher, "_get_win32_sequence_number", return_value=None):
+            with (
+                patch("tkinter.Tk", return_value=mock_root),
+                patch.object(watcher, "_clear_clipboard_once"),
+                patch.object(watcher, "_get_win32_sequence_number", return_value=None),
+            ):
                 watcher.start()
             self.assertTrue(os.path.isfile(os.path.join(tmp_dir, "loop.py")))
 

@@ -23,7 +23,9 @@ class TestDaemonResilienceFixes(unittest.TestCase):
     def test_header_counts_and_project_states_are_bounded_lru(self) -> None:
         """Vérifie le plafond MAX_HEADER_COUNTS et la purge LRU des états tests/build."""
         with tempfile.TemporaryDirectory() as tmp_dir:
-            asm = FileAssembler(base_dir=tmp_dir, config=WatcherConfig(config_path="missing.ini"))
+            asm = FileAssembler(
+                base_dir=tmp_dir, config=WatcherConfig(config_path="missing.ini")
+            )
             asm.MAX_HEADER_COUNTS = 5
             for idx in range(8):
                 asm._record_processed_header(f"mod_{idx}.py")
@@ -42,10 +44,14 @@ class TestDaemonResilienceFixes(unittest.TestCase):
             PackageBuildRunner._states.clear()
             for p_idx in range(10):
                 PackageBuildRunner._state_for(f"bld_{p_idx}")
-            self.assertEqual(len(PackageBuildRunner._states), PackageBuildRunner.MAX_CACHED_PROJECTS)
+            self.assertEqual(
+                len(PackageBuildRunner._states), PackageBuildRunner.MAX_CACHED_PROJECTS
+            )
             PackageBuildRunner._states.clear()
 
-    def test_watcher_start_handles_makedirs_oserror_and_server_stop_resilience(self) -> None:
+    def test_watcher_start_handles_makedirs_oserror_and_server_stop_resilience(
+        self,
+    ) -> None:
         """Vérifie la sortie propre sur OSError au démarrage et le nettoyage StatusServer.stop."""
         GLOBAL_ACTIVITY_LOG.clear()
         with tempfile.TemporaryDirectory() as tmp_dir:
@@ -55,7 +61,9 @@ class TestDaemonResilienceFixes(unittest.TestCase):
             with patch("os.makedirs", side_effect=PermissionError("accès refusé")):
                 watcher.start()
             entries = GLOBAL_ACTIVITY_LOG.get_entries()
-            self.assertTrue(any("Répertoire cible inaccessible" in e["message"] for e in entries))
+            self.assertTrue(
+                any("Répertoire cible inaccessible" in e["message"] for e in entries)
+            )
 
             closed: list[bool] = []
 
@@ -103,9 +111,14 @@ class TestDaemonResilienceFixes(unittest.TestCase):
                 events.append(f"free:{h}")
                 return 0
 
-        with patch.object(
-            win32_clipboard, "_configure_win32_types", return_value=(_FakeUser32(), _FakeKernel32())
-        ), patch("ctypes.memmove", side_effect=RuntimeError("copy fail")):
+        with (
+            patch.object(
+                win32_clipboard,
+                "_configure_win32_types",
+                return_value=(_FakeUser32(), _FakeKernel32()),
+            ),
+            patch("ctypes.memmove", side_effect=RuntimeError("copy fail")),
+        ):
             ok = win32_clipboard.write_win32_clipboard_text("hello")
             self.assertFalse(ok)
             self.assertEqual(events, ["unlock:999", "free:999", "close"])

@@ -35,17 +35,26 @@ class TestBuildPackageEndpoint(unittest.TestCase):
             h_missing = self._make_handler(tmp_dir)
             h_missing.path = "/status"
             h_missing.do_GET()
-            self.assertFalse(json.loads(h_missing.wfile.getvalue().decode("utf-8"))["has_build_package"])
+            self.assertFalse(
+                json.loads(h_missing.wfile.getvalue().decode("utf-8"))[
+                    "has_build_package"
+                ]
+            )
 
             h_stop_idle = self._make_handler(tmp_dir)
             h_stop_idle.path = "/build-package-stop"
             h_stop_idle.do_POST()
-            self.assertFalse(json.loads(h_stop_idle.wfile.getvalue().decode("utf-8"))["ok"])
+            self.assertFalse(
+                json.loads(h_stop_idle.wfile.getvalue().decode("utf-8"))["ok"]
+            )
 
             tools_dir = root / "tools"
             tools_dir.mkdir()
             build_py = tools_dir / "build_package.py"
-            build_py.write_text("import time\nprint('BUILD_STEP_1', flush=True)\ntime.sleep(3)\n", encoding="utf-8")
+            build_py.write_text(
+                "import time\nprint('BUILD_STEP_1', flush=True)\ntime.sleep(3)\n",
+                encoding="utf-8",
+            )
 
             h_start = self._make_handler(tmp_dir)
             h_start.path = "/build-package-start"
@@ -67,7 +76,10 @@ class TestBuildPackageEndpoint(unittest.TestCase):
             self.assertTrue(stop_res["stopped"])
 
             end_deadline = time.time() + 3.0
-            while time.time() < end_deadline and PackageBuildRunner.get_stream_snapshot(0)["running"]:
+            while (
+                time.time() < end_deadline
+                and PackageBuildRunner.get_stream_snapshot(0)["running"]
+            ):
                 time.sleep(0.05)
 
             build_py.write_text("print('BUILD_ARTIFACT_READY')\n", encoding="utf-8")
@@ -79,7 +91,9 @@ class TestBuildPackageEndpoint(unittest.TestCase):
             self.assertIn("BUILD_ARTIFACT_READY", res_ok["output"])
 
             runner = PackageBuildRunner(tmp_dir, lambda *_a: True)
-            with patch.object(runner, "_run", side_effect=subprocess.TimeoutExpired("cmd", 180)):
+            with patch.object(
+                runner, "_run", side_effect=subprocess.TimeoutExpired("cmd", 180)
+            ):
                 ok_to, err_to, code_to = runner.run_build()
                 self.assertFalse(ok_to)
                 self.assertEqual(code_to, 504)

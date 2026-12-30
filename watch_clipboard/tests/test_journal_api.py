@@ -76,13 +76,29 @@ class TestJournalAndGitLotD(unittest.TestCase):
                 lambda p, roots: os.path.realpath(p).startswith(os.path.realpath(tmp)),
                 find_git_root_fn=lambda: tmp,
             )
-            ops._run = MagicMock(return_value=MagicMock(returncode=0, stdout="https://github.com/acme/tools.git\n", stderr=""))
-            ok_c, err_c = ops.commit_and_push("commit", message="feat: test", files=["../hors_workspace.py"])
+            ops._run = MagicMock(
+                return_value=MagicMock(
+                    returncode=0,
+                    stdout="https://github.com/acme/tools.git\n",
+                    stderr="",
+                )
+            )
+            ok_c, err_c = ops.commit_and_push(
+                "commit", message="feat: test", files=["../hors_workspace.py"]
+            )
             self.assertFalse(ok_c)
             self.assertIn("Aucun fichier valide", err_c)
-            self.assertEqual(ops.resolve_ci_url("origin"), "https://github.com/acme/tools/actions")
-            ops._run = MagicMock(return_value=MagicMock(returncode=0, stdout="git@github.com:acme/tools.git\n", stderr=""))
-            self.assertEqual(ops.resolve_ci_url("origin"), "https://github.com/acme/tools/actions")
+            self.assertEqual(
+                ops.resolve_ci_url("origin"), "https://github.com/acme/tools/actions"
+            )
+            ops._run = MagicMock(
+                return_value=MagicMock(
+                    returncode=0, stdout="git@github.com:acme/tools.git\n", stderr=""
+                )
+            )
+            self.assertEqual(
+                ops.resolve_ci_url("origin"), "https://github.com/acme/tools/actions"
+            )
 
 
 if __name__ == "__main__":

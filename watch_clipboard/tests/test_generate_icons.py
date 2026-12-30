@@ -15,8 +15,12 @@ class TestGenerateIcons(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp_tools:
             generate_all_icons(tmp_tools)
             for sz in (16, 48, 128):
-                png_path: str = os.path.join(tmp_tools, "ChromeAI", "icons", f"icon{sz}.png")
-                self.assertTrue(os.path.isfile(png_path), f"Icône manquante : {png_path}")
+                png_path: str = os.path.join(
+                    tmp_tools, "ChromeAI", "icons", f"icon{sz}.png"
+                )
+                self.assertTrue(
+                    os.path.isfile(png_path), f"Icône manquante : {png_path}"
+                )
                 with open(png_path, "rb") as f_png:
                     header: bytes = f_png.read(24)
                 self.assertEqual(header[:8], b"\x89PNG\r\n\x1a\n")

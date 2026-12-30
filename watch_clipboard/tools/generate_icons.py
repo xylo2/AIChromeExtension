@@ -11,6 +11,7 @@ import zlib
 RGBA = Tuple[int, int, int, int]
 DrawFn = Callable[[int, int, int], RGBA]
 
+
 def _make_png(size: int, draw_fn: DrawFn) -> bytes:
     """Encode une image carrée RGBA en flux binaire PNG valide."""
     rows = []
@@ -31,6 +32,7 @@ def _make_png(size: int, draw_fn: DrawFn) -> bytes:
     idat: bytes = chunk(b"IDAT", zlib.compress(raw, 9))
     return b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", ihdr) + idat + chunk(b"IEND", b"")
 
+
 def _rounded_alpha(x: int, y: int, size: int, radius: float) -> int:
     """Calcule la transparence des coins arrondis de l'icône."""
     cx: float = min(max(x + 0.5, radius), size - radius)
@@ -41,6 +43,7 @@ def _rounded_alpha(x: int, y: int, size: int, radius: float) -> int:
     if dist >= radius + 0.5:
         return 0
     return int(255 * (radius + 0.5 - dist))
+
 
 def _draw_chrome_ai(x: int, y: int, size: int) -> RGBA:
     """Calcule la couleur RGBA du pixel (x, y) représentant le logo </>."""
@@ -60,6 +63,7 @@ def _draw_chrome_ai(x: int, y: int, size: int) -> RGBA:
         r, g, b = 250, 204, 21
     return (r, g, b, alpha)
 
+
 def generate_all_icons(tools_dir: str) -> None:
     """Génère les fichiers PNG 16, 48 et 128 pixels dans ChromeAI/icons."""
     folder: str = os.path.join(tools_dir, "ChromeAI", "icons")
@@ -68,6 +72,7 @@ def generate_all_icons(tools_dir: str) -> None:
         out_path: str = os.path.join(folder, f"icon{sz}.png")
         with open(out_path, "wb") as f_out:
             f_out.write(_make_png(sz, _draw_chrome_ai))
+
 
 if __name__ == "__main__":
     here = os.path.abspath(__file__)

@@ -77,10 +77,10 @@ export class TokenBudgetManager implements BudgetStorageTarget {
     const dsRoot = ["deepseek", "com"].join(".");
     const dsHost = `chat\\.${dsRoot.replace(".", "\\.")}`;
     const mDs = href.match(new RegExp(`${dsHost}/a/chat/s/([^/?#]+)`, "i"));
-    if (mDs) return `deepseek:${mDs[1]}`;
+    if (mDs) return `deepseek:${mDs.at(1)}`;
     const idParams = "t|thread|cid|id|ved|ei|gs_lcrp|q";
     const mId = href.match(new RegExp(`[?&#](?:${idParams})=([^&#]+)`, "i"));
-    if (mId) return `conv:${window.location.host}:${mId[1]}`;
+    if (mId) return `conv:${window.location.host}:${mId.at(1)}`;
     const rawPath = String(window.location.pathname || "/");
     const path = rawPath.replace(/\/+$/, "") || "/";
     if (path !== "/" && path !== "/search") {
@@ -94,12 +94,12 @@ export class TokenBudgetManager implements BudgetStorageTarget {
     const clean = String(text || "");
     return clean ? Math.max(1, Math.ceil(clean.length / this.CHARS_PER_TOKEN)) : 0;
   }
+
   /** Compte le nombre de messages visibles dans le fil de discussion. */
   getConversationTurnCount(): number {
     if (typeof document?.querySelectorAll !== "function") return 0;
     return document.querySelectorAll(this.getSiteAdapter().turnSelector).length;
   }
-
   /** Estime les tokens du texte affiché hors blocs déjà comptabilisés. */
   estimateConversationDomTokens(force = false): number {
     if (typeof document?.querySelectorAll !== "function") return 0;
@@ -118,7 +118,9 @@ export class TokenBudgetManager implements BudgetStorageTarget {
     let totalChars = 0;
     for (const node of Array.from(nodes)) {
       let text = String(node.textContent || "");
-      const ignoredList = Array.from(node.querySelectorAll?.(skipSel) || new Array());
+      const ignoredList = Array.from(
+        node.querySelectorAll?.(skipSel) || new Array()
+      );
       for (const ignored of ignoredList) {
         const sub = String(ignored.textContent || "");
         if (sub && text.includes(sub)) {
@@ -188,24 +190,12 @@ export class TokenBudgetManager implements BudgetStorageTarget {
       "Cliquer pour demander à l'IA si cette estimation est correcte.",
     ].join("\n");
     if (ratio >= this.DANGER_RATIO) {
-      return {
-        level: "fail",
-        label: `🔴 ~${usedStr} / ${maxStr} tok (${pct}%)`,
-        title: detail,
-      };
+      return { level: "fail", label: `🔴 ~${usedStr} / ${maxStr} tok (${pct}%)`, title: detail };
     }
     if (ratio >= this.WARN_RATIO) {
-      return {
-        level: "warn",
-        label: `🟠 ~${usedStr} / ${maxStr} tok (${pct}%)`,
-        title: detail,
-      };
+      return { level: "warn", label: `🟠 ~${usedStr} / ${maxStr} tok (${pct}%)`, title: detail };
     }
-    return {
-      level: "pass",
-      label: `📊 ~${usedStr} / ${maxStr} tok`,
-      title: detail,
-    };
+    return { level: "pass", label: `📊 ~${usedStr} / ${maxStr} tok`, title: detail };
   }
   /** Construit le message envoyé à l'IA pour vérifier l'estimation. */
   buildVerificationPrompt(): string {
@@ -248,7 +238,6 @@ export class TokenBudgetManager implements BudgetStorageTarget {
       : 450;
     this.persist();
   }
-
   /** Met à jour un bloc par clé unique sans cumuler les tailles intermédiaires. */
   recordPurgedBlock(blockKey: string, charLength: number): void {
     const key = String(blockKey || "").trim();
@@ -270,9 +259,11 @@ export class TokenBudgetManager implements BudgetStorageTarget {
     this.persist();
   }
 
-  /** Réinitialise explicitement le compteur de la conversation active. */
-  reset(): void {
+  /** Vide les compteurs en mémoire sans écraser le stockage existant. */
+  clearMemoryCounters(): void {
     this.blockLengthsByKey.clear();
+    this.lastDomScanAt = 0;
+    this.cachedDomTokens = 0;
     this.state = {
       promptTokens: 0,
       purgedTokens: 0,
@@ -281,6 +272,11 @@ export class TokenBudgetManager implements BudgetStorageTarget {
       manualAttachmentIds: new Array<string>(),
       updatedAt: Date.now(),
     };
+  }
+
+  /** Réinitialise explicitement le compteur de la conversation active. */
+  reset(): void {
+    this.clearMemoryCounters();
     this.persist();
   }
 }

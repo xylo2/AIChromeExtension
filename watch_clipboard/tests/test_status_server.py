@@ -64,7 +64,10 @@ class TestStatusServer(unittest.TestCase):
                 )
                 with opener.open(opt_req, timeout=2.0) as opt_resp:
                     self.assertEqual(opt_resp.status, 204)
-                    self.assertEqual(opt_resp.headers.get("Access-Control-Allow-Origin"), allowed_origin)
+                    self.assertEqual(
+                        opt_resp.headers.get("Access-Control-Allow-Origin"),
+                        allowed_origin,
+                    )
 
                 unauth_req = urllib.request.Request(f"http://127.0.0.1:{port}/status")
                 with self.assertRaises(urllib.error.HTTPError) as ctx:
@@ -85,15 +88,24 @@ class TestStatusServer(unittest.TestCase):
                     self.assertTrue(post_data.get("passed"))
                     self.assertIn("CUSTOM_TESTS_PASSED", post_data.get("output", ""))
 
-                unauth_stop = urllib.request.Request(f"http://127.0.0.1:{port}/shutdown", data=b"{}", method="POST")
+                unauth_stop = urllib.request.Request(
+                    f"http://127.0.0.1:{port}/shutdown", data=b"{}", method="POST"
+                )
                 with self.assertRaises(urllib.error.HTTPError) as stop_err:
                     opener.open(unauth_stop, timeout=2.0)
                 self.assertEqual(stop_err.exception.code, 401)
                 stop_err.exception.close()
 
                 kill_done = threading.Event()
-                with patch("os.kill", side_effect=lambda *_a: kill_done.set()) as mock_kill, patch("threading.Timer") as mock_timer:
-                    mock_timer.side_effect = lambda _delay, fn: type("T", (), {"start": lambda self: fn()})()
+                with (
+                    patch(
+                        "os.kill", side_effect=lambda *_a: kill_done.set()
+                    ) as mock_kill,
+                    patch("threading.Timer") as mock_timer,
+                ):
+                    mock_timer.side_effect = lambda _delay, fn: type(
+                        "T", (), {"start": lambda self: fn()}
+                    )()
                     auth_stop = urllib.request.Request(
                         f"http://127.0.0.1:{port}/shutdown",
                         data=b"{}",
@@ -108,27 +120,36 @@ class TestStatusServer(unittest.TestCase):
                     mock_kill.assert_called_once_with(os.getpid(), signal.SIGINT)
             finally:
                 server.stop()
+
     def test_read_file_endpoint_for_parts_and_complete_files(self) -> None:
         opener = self._no_proxy_opener()
         with tempfile.TemporaryDirectory() as tmp_dir:
             cfg = WatcherConfig(config_path="non_existent.ini")
             assembler = FileAssembler(base_dir=tmp_dir, config=cfg)
-            assembler.process_text("=== FILE_PART: src/mod.py | 2/4 ===\ndef part_two():\n    return 2\n")
+            assembler.process_text(
+                "=== FILE_PART: src/mod.py | 2/4 ===\ndef part_two():\n    return 2\n"
+            )
             assembler.process_text("=== FILE: src/full.py ===\nVALUE = 99\n")
 
             port: int = self._find_free_port()
-            server = StatusServer(host="127.0.0.1", port=port, target_dir=tmp_dir, assembler=assembler)
+            server = StatusServer(
+                host="127.0.0.1", port=port, target_dir=tmp_dir, assembler=assembler
+            )
             self.assertTrue(server.start())
             try:
                 q_part = urllib.parse.quote("src/mod.py | 2/4")
-                with opener.open(f"http://127.0.0.1:{port}/read-file?header={q_part}", timeout=2.0) as r_part:
+                with opener.open(
+                    f"http://127.0.0.1:{port}/read-file?header={q_part}", timeout=2.0
+                ) as r_part:
                     data_part = json.loads(r_part.read().decode("utf-8"))
                     self.assertTrue(data_part.get("ok"))
                     self.assertEqual(data_part.get("filename"), "mod.py.part2.txt")
                     self.assertIn("def part_two():", data_part.get("content", ""))
 
                 q_full = urllib.parse.quote("src/full.py")
-                with opener.open(f"http://127.0.0.1:{port}/read-file?header={q_full}", timeout=2.0) as r_full:
+                with opener.open(
+                    f"http://127.0.0.1:{port}/read-file?header={q_full}", timeout=2.0
+                ) as r_full:
                     data_full = json.loads(r_full.read().decode("utf-8"))
                     self.assertTrue(data_full.get("ok"))
                     self.assertEqual(data_full.get("filename"), "full.py")
@@ -136,7 +157,9 @@ class TestStatusServer(unittest.TestCase):
 
                 q_bad = urllib.parse.quote("../secret.txt")
                 with self.assertRaises(urllib.error.HTTPError) as err_ctx:
-                    opener.open(f"http://127.0.0.1:{port}/read-file?header={q_bad}", timeout=2.0)
+                    opener.open(
+                        f"http://127.0.0.1:{port}/read-file?header={q_bad}", timeout=2.0
+                    )
                 self.assertEqual(err_ctx.exception.code, 404)
                 err_ctx.exception.close()
             finally:
@@ -153,10 +176,14 @@ class TestStatusServer(unittest.TestCase):
 
             port: int = self._find_free_port()
             mixed_case_target: str = os.path.join(tmp_dir, "Tools")
-            server = StatusServer(host="127.0.0.1", port=port, target_dir=mixed_case_target)
+            server = StatusServer(
+                host="127.0.0.1", port=port, target_dir=mixed_case_target
+            )
             self.assertTrue(server.start())
             try:
-                with opener.open(f"http://127.0.0.1:{port}/status", timeout=2.0) as resp:
+                with opener.open(
+                    f"http://127.0.0.1:{port}/status", timeout=2.0
+                ) as resp:
                     data = json.loads(resp.read().decode("utf-8"))
                     self.assertTrue(data.get("has_run_tests_clip"))
                     self.assertIsNotNone(data.get("test_runner_path"))
@@ -165,34 +192,58 @@ class TestStatusServer(unittest.TestCase):
 
     def test_export_project_and_folders_endpoints(self) -> None:
         opener = self._no_proxy_opener()
-        workspace_root: str = os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
+        workspace_root: str = os.path.dirname(
+            os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+        )
         real_exporter_repo: str = os.path.join(workspace_root, "ProjectExporter")
-        if not os.path.isdir(os.path.join(real_exporter_repo, "src", "project_exporter")):
-            self.skipTest("Dépôt frère ProjectExporter non disponible dans cet environnement")
+        if not os.path.isdir(
+            os.path.join(real_exporter_repo, "src", "project_exporter")
+        ):
+            self.skipTest(
+                "Dépôt frère ProjectExporter non disponible dans cet environnement"
+            )
 
         with tempfile.TemporaryDirectory() as tmp_workspace:
-            shutil.copytree(os.path.join(real_exporter_repo, "src"), os.path.join(tmp_workspace, "ProjectExporter", "src"))
+            shutil.copytree(
+                os.path.join(real_exporter_repo, "src"),
+                os.path.join(tmp_workspace, "ProjectExporter", "src"),
+            )
             sample_proj: str = os.path.join(tmp_workspace, "demo_app")
             os.makedirs(os.path.join(sample_proj, "pkg_a"), exist_ok=True)
-            with open(os.path.join(sample_proj, "pkg_a", "app.py"), "w", encoding="utf-8") as f_app:
+            with open(
+                os.path.join(sample_proj, "pkg_a", "app.py"), "w", encoding="utf-8"
+            ) as f_app:
                 f_app.write("def run():\n    return 42\n")
 
             port: int = self._find_free_port()
-            server: StatusServer = StatusServer(host="127.0.0.1", port=port, target_dir=sample_proj)
+            server: StatusServer = StatusServer(
+                host="127.0.0.1", port=port, target_dir=sample_proj
+            )
             self.assertTrue(server.start())
             try:
-                with opener.open(f"http://127.0.0.1:{port}/export-folders", timeout=5.0) as fld_resp:
+                with opener.open(
+                    f"http://127.0.0.1:{port}/export-folders", timeout=5.0
+                ) as fld_resp:
                     fld_data = json.loads(fld_resp.read().decode("utf-8"))
                     self.assertEqual(fld_data.get("folders"), ["pkg_a"])
 
-                exp_req = urllib.request.Request(f"http://127.0.0.1:{port}/export-project", data=b'{"mode":"full","subpaths":["pkg_a"]}', method="POST")
+                exp_req = urllib.request.Request(
+                    f"http://127.0.0.1:{port}/export-project",
+                    data=b'{"mode":"full","subpaths":["pkg_a"]}',
+                    method="POST",
+                )
                 with opener.open(exp_req, timeout=15.0) as exp_resp:
                     exp_data = json.loads(exp_resp.read().decode("utf-8"))
                     self.assertTrue(exp_data.get("ok"))
                     self.assertEqual(exp_data.get("filename"), "demo_app_export.txt")
                     self.assertEqual(exp_data.get("file_count"), 1)
-                    self.assertIn("=== EXPORT : COMPLET (code + tests) | 1 fichier(s) | 2 lignes", exp_data.get("content", ""))
-                    self.assertIn("--- demo_app/pkg_a/app.py ---", exp_data.get("content", ""))
+                    self.assertIn(
+                        "=== EXPORT : COMPLET (code + tests) | 1 fichier(s) | 2 lignes",
+                        exp_data.get("content", ""),
+                    )
+                    self.assertIn(
+                        "--- demo_app/pkg_a/app.py ---", exp_data.get("content", "")
+                    )
             finally:
                 server.stop()
 

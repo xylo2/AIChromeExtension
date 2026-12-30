@@ -53,7 +53,6 @@ export class ComposerQuickButtonsManager implements ComposerUiTarget {
     const idx = Math.floor(Math.random() * this.EXCUSES.length);
     return this.EXCUSES[idx] || this.EXCUSES[0]!;
   }
-
   /** Met à jour le texte, la couleur et l'infobulle de tokenPillEl. */
   syncTokenPillDisplay(explicitLevel: string | null = null): string {
     const fallback: TokenBadgeState = {
@@ -75,7 +74,7 @@ export class ComposerQuickButtonsManager implements ComposerUiTarget {
     return lvl;
   }
 
-  /** Compte les fichiers joints manuellement dans le compositeur. */
+  /** Compte les fichiers joints par sélecteur ou collage Ctrl+V. */
   trackManualAttachments(): void {
     const noDoc = !this.budget
       || typeof document === "undefined"
@@ -83,17 +82,25 @@ export class ComposerQuickButtonsManager implements ComposerUiTarget {
       || typeof document.addEventListener !== "function";
     if (noDoc) return;
     this.manualFileListenerBound = true;
-    document.addEventListener("change", (ev) => {
-      const inp = ev?.target as HTMLInputElement | null;
-      const isFile = inp?.tagName === "INPUT"
-        && inp.type === "file"
-        && Boolean(inp.files?.length);
-      if (!isFile || !inp.files) return;
-      for (const f of Array.from(inp.files)) {
-        const key = `input:${f?.name || "file"}:${f?.size || 0}`;
+    const recordFiles = (files: FileList | File[], prefix: string): void => {
+      for (const f of Array.from(files)) {
+        const key = `${prefix}:${f?.name || "file"}:${f?.size || 0}`;
         this.budget?.recordManualAttachment?.(key, Number(f?.size || 0));
       }
-      this.syncTokenPillDisplay();
+      const lvl = this.syncTokenPillDisplay();
+      ComposerUiHelper.applyComposerTint(this, this.tintedComposerEl, lvl);
+    };
+    document.addEventListener("change", (ev) => {
+      const inp = ev?.target as HTMLInputElement | null;
+      if (inp?.tagName === "INPUT" && inp.type === "file" && inp.files?.length) {
+        recordFiles(inp.files, "input");
+      }
+    }, true);
+    document.addEventListener("paste", (ev) => {
+      const clipFiles = (ev as ClipboardEvent)?.clipboardData?.files;
+      if (clipFiles?.length) {
+        recordFiles(clipFiles, "paste");
+      }
     }, true);
   }
 
@@ -102,17 +109,11 @@ export class ComposerQuickButtonsManager implements ComposerUiTarget {
     if (!inputEl || inputEl.closest('form[action="/search"], [role="search"]')) {
       return false;
     }
-    if (inputEl.closest("form.composer-box, .composer-box")) {
-      return true;
-    }
     if (typeof inputEl.getBoundingClientRect !== "function") {
       return true;
     }
-    const rect = inputEl.getBoundingClientRect();
-    const viewH = window.innerHeight || 0;
-    return rect.height > 0 && (viewH === 0 || rect.top >= viewH * 0.45);
+    return inputEl.getBoundingClientRect().height > 0;
   }
-
   /** Localise le conteneur global du compositeur et son bouton + éventuel. */
   findFullComposerBox(
     inputEl: HTMLElement

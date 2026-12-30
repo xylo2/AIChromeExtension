@@ -36,7 +36,9 @@ class TestExtraModulesCoverage(unittest.TestCase):
             handler.send_header = lambda *_a, **_kw: None  # type: ignore[method-assign]
             handler.end_headers = lambda: None  # type: ignore[method-assign]
 
-            self.assertEqual(handler._normalize_header_rel_path("sub/a.py", str(root)), "sub/a.py")
+            self.assertEqual(
+                handler._normalize_header_rel_path("sub/a.py", str(root)), "sub/a.py"
+            )
 
             handler.path = "/test-stream?offset=abc"
             handler.wfile = io.BytesIO()
@@ -50,7 +52,11 @@ class TestExtraModulesCoverage(unittest.TestCase):
 
             self.assertIsNone(handler._resolve_test_runner_path(""))
 
-            with patch.object(handler, "_resolve_test_runner_path", return_value=str(root / "missing_run.py")):
+            with patch.object(
+                handler,
+                "_resolve_test_runner_path",
+                return_value=str(root / "missing_run.py"),
+            ):
                 handler.path = "/run-tests-start"
                 body = b'{"test_runner":"missing_run.py"}'
                 handler.headers = {"Content-Length": str(len(body))}  # type: ignore[assignment]
@@ -71,16 +77,35 @@ class TestExtraModulesCoverage(unittest.TestCase):
             host._stop_existing_instance = lambda _port=18765: None  # type: ignore[method-assign]
             self.assertEqual(host.work_dir, str(root))
 
-            with patch("os.name", "nt"), patch.object(sys, "_base_executable", "", create=True), patch.object(
-                sys, "executable", str(root / "Microsoft" / "WindowsApps" / "python.exe")
-            ), patch.dict(os.environ, {"PATH": str(root / "Microsoft" / "WindowsApps"), "LOCALAPPDATA": tmp_dir}):
-                with patch("glob.glob", return_value=[]), patch("shutil.which", return_value=None):
+            with (
+                patch("os.name", "nt"),
+                patch.object(sys, "_base_executable", "", create=True),
+                patch.object(
+                    sys,
+                    "executable",
+                    str(root / "Microsoft" / "WindowsApps" / "python.exe"),
+                ),
+                patch.dict(
+                    os.environ,
+                    {
+                        "PATH": str(root / "Microsoft" / "WindowsApps"),
+                        "LOCALAPPDATA": tmp_dir,
+                    },
+                ),
+            ):
+                with (
+                    patch("glob.glob", return_value=[]),
+                    patch("shutil.which", return_value=None),
+                ):
                     fallback_py = host._resolve_python_executable()
                     self.assertTrue(fallback_py.endswith("python.exe"))
                     self.assertIn("WindowsApps", fallback_py)
 
             host._detect_browser_executable = lambda: "chrome.exe"  # type: ignore[method-assign]
-            with patch("os.name", "nt"), patch("subprocess.Popen", return_value=type("P", (), {"pid": 99})()):
+            with (
+                patch("os.name", "nt"),
+                patch("subprocess.Popen", return_value=type("P", (), {"pid": 99})()),
+            ):
                 res = host._start_watcher_process({"target_dir": "."})
                 self.assertTrue(res["ok"])
                 self.assertEqual(res["pid"], 99)
@@ -91,5 +116,9 @@ class TestExtraModulesCoverage(unittest.TestCase):
             self.assertFalse(w._should_exit_with_browser())
             self.assertEqual(w._get_clipboard_text(), "")
             if os.name == "nt":
-                with patch.object(ctypes.windll.user32, "GetClipboardSequenceNumber", side_effect=OSError("fail")):
+                with patch.object(
+                    ctypes.windll.user32,
+                    "GetClipboardSequenceNumber",
+                    side_effect=OSError("fail"),
+                ):
                     self.assertIsNone(w._get_win32_sequence_number())

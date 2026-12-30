@@ -14,7 +14,10 @@ def _is_within(cand: str, roots: list[str]) -> bool:
     for root in roots:
         root_norm: str = os.path.normcase(os.path.realpath(root))
         try:
-            if os.path.commonpath([root_norm, cand_norm]) == root_norm and cand_norm != root_norm:
+            if (
+                os.path.commonpath([root_norm, cand_norm]) == root_norm
+                and cand_norm != root_norm
+            ):
                 return True
         except ValueError:
             continue
@@ -35,11 +38,21 @@ class TestCrossProjectFileRequest(unittest.TestCase):
             os.makedirs(kit_dir, exist_ok=True)
             with open(os.path.join(anon_dir, "TODO.md"), "w", encoding="utf-8") as f1:
                 f1.write("# TODO AnonVault\n")
-            with open(os.path.join(tools_dir, "JOURNAL_REORIENTATIONS_IA.md"), "w", encoding="utf-8") as f2:
+            with open(
+                os.path.join(tools_dir, "JOURNAL_REORIENTATIONS_IA.md"),
+                "w",
+                encoding="utf-8",
+            ) as f2:
                 f2.write("# Journal\n")
-            with open(os.path.join(kit_dir, "widgets.py"), "w", encoding="utf-8") as f_kit:
+            with open(
+                os.path.join(kit_dir, "widgets.py"), "w", encoding="utf-8"
+            ) as f_kit:
                 f_kit.write("class Widget:\n    pass\n")
-            with open(os.path.join(tools_dir, "tests", "test_journal.py"), "w", encoding="utf-8") as f3:
+            with open(
+                os.path.join(tools_dir, "tests", "test_journal.py"),
+                "w",
+                encoding="utf-8",
+            ) as f3:
                 f3.write("# test JOURNAL_REORIENTATIONS_IA\n")
 
             resolver = RequestedFilesResolver(ws_root, anon_dir, _is_within)
@@ -63,7 +76,9 @@ class TestCrossProjectFileRequest(unittest.TestCase):
                 ],
             )
             self.assertIn("tools/tests/test_journal.py", res["related_test_paths"])
-            self.assertEqual(res["missing_paths"], ["../outside.txt", "../../secret.txt"])
+            self.assertEqual(
+                res["missing_paths"], ["../outside.txt", "../../secret.txt"]
+            )
             self.assertIn("--- tools/JOURNAL_REORIENTATIONS_IA.md ---", res["content"])
 
     def test_falls_back_to_sibling_projects_and_suggests_project(self) -> None:
@@ -73,9 +88,13 @@ class TestCrossProjectFileRequest(unittest.TestCase):
             anon_dir: str = os.path.join(ws_root, "AnonVault", "src")
             os.makedirs(tools_dir, exist_ok=True)
             os.makedirs(anon_dir, exist_ok=True)
-            with open(os.path.join(tools_dir, "README.md"), "w", encoding="utf-8") as f_t:
+            with open(
+                os.path.join(tools_dir, "README.md"), "w", encoding="utf-8"
+            ) as f_t:
                 f_t.write("# tools\n")
-            with open(os.path.join(anon_dir, "vault_core.py"), "w", encoding="utf-8") as f_a:
+            with open(
+                os.path.join(anon_dir, "vault_core.py"), "w", encoding="utf-8"
+            ) as f_a:
                 f_a.write("def unlock():\n    return True\n")
 
             resolver = RequestedFilesResolver(ws_root, tools_dir, _is_within)

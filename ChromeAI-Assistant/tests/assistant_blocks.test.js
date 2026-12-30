@@ -3,17 +3,16 @@
 
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const fs = require("node:fs");
 const path = require("node:path");
 const vm = require("node:vm");
 
 const EXT_DIR = path.resolve(__dirname, "..");
-const { createDomEnvironment } = require("../../ChromeAI/tests/helpers/dom_stub");
+const { runModuleInContext } = require("./helpers/vm_loader");
+const { createDomEnvironment } = require("./helpers/dom_stub");
 
-/** Construit un bac à sable DOM complet pour tester dist/content.js. */
+/** Construit un bac à sable DOM complet pour tester src/content/index.ts. */
 function buildAssistantSandbox(opts = {}) {
-  const bundlePath = path.join(EXT_DIR, "dist", "content.js");
-  const code = fs.readFileSync(bundlePath, "utf8");
+  const entryPath = path.join(EXT_DIR, "src", "content", "index.ts");
   const dom = createDomEnvironment();
   let observerCb = null;
   let storageChangeCb = null;
@@ -78,7 +77,7 @@ function buildAssistantSandbox(opts = {}) {
     console,
   };
   vm.createContext(sandbox);
-  const runScript = () => vm.runInContext(code, sandbox);
+  const runScript = () => runModuleInContext(entryPath, sandbox);
   runScript();
   const triggerMutation = (records = []) => observerCb?.(records);
   const setEnabled = (val) => {
@@ -87,7 +86,6 @@ function buildAssistantSandbox(opts = {}) {
   };
   return { ...dom, triggerMutation, setEnabled, timers, runScript };
 }
-
 test("ChromeAI-Assistant : streaming progressif, blocs fusionnés et bascule OFF à chaud", () => {
   const copied = [];
   const env = buildAssistantSandbox({ copied });

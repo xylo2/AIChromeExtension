@@ -38,7 +38,9 @@ class TestNativeMessagingHost(unittest.TestCase):
             with patch.dict(os.environ, {"WATCH_CLIPBOARD_TOKEN": ""}):
                 self.assertEqual(host._load_session_token(), "tok-sync-999")
                 with patch.object(wc_mod, "_SCRIPT_DIR", script_dir):
-                    self.assertEqual(wc_mod._resolve_default_api_token(None), "tok-sync-999")
+                    self.assertEqual(
+                        wc_mod._resolve_default_api_token(None), "tok-sync-999"
+                    )
 
     def test_list_workspace_folders_and_protocol_action(self) -> None:
         """Vérifie list_workspace_folders et l'action list_folders via stdin/stdout."""
@@ -50,7 +52,11 @@ class TestNativeMessagingHost(unittest.TestCase):
             (root / "__pycache__").mkdir()
             (root / "readme.txt").write_text("hi", encoding="utf-8")
 
-            host = NativeMessagingHost(script_path=str(root / "tools" / "watch_clipboard" / "watch_clipboard.py"))
+            host = NativeMessagingHost(
+                script_path=str(
+                    root / "tools" / "watch_clipboard" / "watch_clipboard.py"
+                )
+            )
             res_ok = host.list_workspace_folders(str(root))
             self.assertTrue(res_ok["ok"])
             self.assertEqual(res_ok["folders"], ["AlphaProj", "tools"])
@@ -59,8 +65,12 @@ class TestNativeMessagingHost(unittest.TestCase):
             self.assertFalse(res_missing["ok"])
             self.assertEqual(res_missing["folders"], [])
 
-            raw_in = json.dumps({"action": "list_folders", "root_dir": str(root)}).encode("utf-8")
-            stdin_buf = type("S", (), {"buffer": io.BytesIO(struct.pack("@I", len(raw_in)) + raw_in)})()
+            raw_in = json.dumps(
+                {"action": "list_folders", "root_dir": str(root)}
+            ).encode("utf-8")
+            stdin_buf = type(
+                "S", (), {"buffer": io.BytesIO(struct.pack("@I", len(raw_in)) + raw_in)}
+            )()
             stdout_buf = type("S", (), {"buffer": io.BytesIO()})()
             with patch("sys.stdin", stdin_buf), patch("sys.stdout", stdout_buf):
                 host.run_once()
@@ -68,6 +78,7 @@ class TestNativeMessagingHost(unittest.TestCase):
             out_len = struct.unpack("@I", out_bytes[:4])[0]
             decoded = json.loads(out_bytes[4 : 4 + out_len].decode("utf-8"))
             self.assertEqual(decoded["folders"], ["AlphaProj", "tools"])
+
     def test_find_real_windows_python_prefers_local_venv(self) -> None:
         """Vérifie que find_real_windows_python privilégie le .venv local."""
         with tempfile.TemporaryDirectory() as tmp_dir:
@@ -75,13 +86,21 @@ class TestNativeMessagingHost(unittest.TestCase):
             venv_py: Path = proj_dir / ".venv" / "Scripts" / "python.exe"
             venv_py.parent.mkdir(parents=True, exist_ok=True)
             venv_py.write_text("real_venv", encoding="utf-8")
-            fake_store_py: str = os.path.join(tmp_dir, "Microsoft", "WindowsApps", "python.exe")
-            resolved: str = NativeHostInstaller.find_real_windows_python(fake_store_py, project_dir=proj_dir)
-            self.assertEqual(os.path.normcase(resolved), os.path.normcase(str(venv_py.resolve())))
+            fake_store_py: str = os.path.join(
+                tmp_dir, "Microsoft", "WindowsApps", "python.exe"
+            )
+            resolved: str = NativeHostInstaller.find_real_windows_python(
+                fake_store_py, project_dir=proj_dir
+            )
+            self.assertEqual(
+                os.path.normcase(resolved), os.path.normcase(str(venv_py.resolve()))
+            )
 
     def test_read_and_send_message_protocol(self) -> None:
         """Vérifie l'action get_token et le cadrage binaire 4 octets stdio."""
-        host: NativeMessagingHost = NativeMessagingHost(script_path="watch_clipboard.py")
+        host: NativeMessagingHost = NativeMessagingHost(
+            script_path="watch_clipboard.py"
+        )
         host._load_session_token = lambda: "cached-tok"  # type: ignore[method-assign]
         raw_payload: bytes = json.dumps({"action": "get_token"}).encode("utf-8")
         packed_in: bytes = struct.pack("@I", len(raw_payload)) + raw_payload
@@ -92,16 +111,26 @@ class TestNativeMessagingHost(unittest.TestCase):
             out_bytes: bytes = fake_stdout.buffer.getvalue()
             out_len: int = next(iter(struct.unpack("@I", out_bytes[:4])), 0)
             self.assertEqual(out_len, len(out_bytes) - 4)
-            self.assertEqual(json.loads(out_bytes[4 : 4 + out_len].decode("utf-8")), {"ok": True, "api_token": "cached-tok"})
+            self.assertEqual(
+                json.loads(out_bytes[4 : 4 + out_len].decode("utf-8")),
+                {"ok": True, "api_token": "cached-tok"},
+            )
 
     @unittest.skipUnless(os.name == "nt", "Test spécifique à l'API Toolhelp32 Windows")
     def test_detect_browser_executable_deep_tree_and_no_fallback(self) -> None:
         """Vérifie la remontée Toolhelp32 profonde jusqu'au navigateur parent."""
-        host: NativeMessagingHost = NativeMessagingHost(script_path="watch_clipboard.py")
+        host: NativeMessagingHost = NativeMessagingHost(
+            script_path="watch_clipboard.py"
+        )
         chain_edge = [
-            (100, 90, "python.exe"), (90, 80, "cmd.exe"), (80, 70, "conhost.exe"),
-            (70, 60, "sub1.exe"), (60, 50, "sub2.exe"), (50, 40, "sub3.exe"),
-            (40, 30, "sub4.exe"), (30, 10, "msedge.exe"),
+            (100, 90, "python.exe"),
+            (90, 80, "cmd.exe"),
+            (80, 70, "conhost.exe"),
+            (70, 60, "sub1.exe"),
+            (60, 50, "sub2.exe"),
+            (50, 40, "sub3.exe"),
+            (40, 30, "sub4.exe"),
+            (30, 10, "msedge.exe"),
         ]
 
         def make_fake_kernel32(entries: list[tuple[int, int, str]]) -> object:
@@ -128,19 +157,35 @@ class TestNativeMessagingHost(unittest.TestCase):
 
                 def _fill(self, entry_ptr: object, item: tuple[int, int, str]) -> None:
                     pid, ppid, exe_name = item
-                    obj = type(entry_ptr._obj).from_address(ctypes.addressof(entry_ptr._obj))  # type: ignore[attr-defined]
-                    obj.th32ProcessID, obj.th32ParentProcessID, obj.szExeFile = pid, ppid, exe_name
+                    obj = type(entry_ptr._obj).from_address(
+                        ctypes.addressof(entry_ptr._obj)
+                    )  # type: ignore[attr-defined]
+                    obj.th32ProcessID, obj.th32ParentProcessID, obj.szExeFile = (
+                        pid,
+                        ppid,
+                        exe_name,
+                    )
 
                 def CloseHandle(self, _snap: int) -> bool:
                     return True
 
             return FakeKernel32()
 
-        with patch("os.getpid", return_value=100), patch.object(ctypes.windll, "kernel32", make_fake_kernel32(chain_edge)):
+        with (
+            patch("os.getpid", return_value=100),
+            patch.object(ctypes.windll, "kernel32", make_fake_kernel32(chain_edge)),
+        ):
             self.assertEqual(host._detect_browser_executable(), "msedge.exe")
             self.assertTrue(host._detect_browser_executable().endswith(".exe"))
-        with patch("os.getpid", return_value=200), patch.object(
-            ctypes.windll, "kernel32", make_fake_kernel32([(200, 150, "python.exe"), (150, 1, "explorer.exe")])
+        with (
+            patch("os.getpid", return_value=200),
+            patch.object(
+                ctypes.windll,
+                "kernel32",
+                make_fake_kernel32(
+                    [(200, 150, "python.exe"), (150, 1, "explorer.exe")]
+                ),
+            ),
         ):
             self.assertEqual(host._detect_browser_executable(), "")
             self.assertFalse(bool(host._detect_browser_executable()))

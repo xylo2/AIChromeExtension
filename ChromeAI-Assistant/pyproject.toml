@@ -1,0 +1,22 @@
+[build-system]
+requires = ["setuptools>=61.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "chrome-ai-assistant"
+version = "0.1.0"
+description = "Extension autonome ChromeAI-Assistant"
+requires-python = ">=3.11"
+dependencies = [
+    "tests-runner @ git+https://github.com/xylo2/TestsRunner.git",
+]
+
+[tool.tests-runner]
+repo_name = "ChromeAI-Assistant"
+source_dirs = ["src", "background.js", "popup.js"]
+suites = ["tests"]
+extra_excluded_dirs = ["node_modules", "dist", "icons", "tools"]
+temp_artifacts = []
+
+[tool.tests-runner.e2e_hooks]
+ChromeAI-Assistant = "run_e2e_chromium.py"
