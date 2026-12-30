@@ -5,17 +5,22 @@ Respecte strictement le protocole suivant pour tous les fichiers générés :
 	- En-tête en 1re ligne à l'intérieur du bloc Markdown : `=== FILE: Projet/chemin/fichier.ext ===` ou `=== FILE_PART: Projet/chemin/fichier.ext | k/N ===`. Le démon watch_clipboard réassemble les fichiers sur le disque.
 	- Le chemin **DOIT** commencer par le nom exact du dossier racine du dépôt sans `/` ni `..`. 
 	- Indiquer `=== END_FILE ===` **à l'extérieur** de chaque bloc.
+		- Laisser impérativement une ligne vide avant `=== END_FILE ===` (après la fermeture du bloc) et une ligne vide après `=== END_FILE ===`.
 	- Fichier à supprimer : `=== DELETE_FILE: Projet/chemin/fichier.ext ===`
 	- Les contenus partiels de fichier dans un bloc `FILE` écraseront le contenu complet, et l'utilisateur ne modifie pas les fichiers à la main. En conséquence, soit donner un contenu complet, soit fournir un script exécutable côté utilisateur s'il est plus pertinent de ne corriger qu'une partie ciblée du fichier.
 - **Contournements anti-troncature** :
-	- **Interdiction absolue** : Ne jamais inclure de triples backticks littéraux dans le corps des fichiers générés.
-		- Construire les triples backticks dynamiquement. 
-		- Utiliser `String.fromCharCode(96).repeat(3)` ou `chr(96) * 3`en JS 
-		- Utiliser des guillemets simples en Markdown.
+	- **Interdiction absolue** : Ne jamais inclure de triples backticks littéraux dans le corps des fichiers générés, ni aucun backtick (simple ou triple) dans les blocs texte.
+		- Construire les triples backticks dynamiquement.
+		- Utiliser `String.fromCharCode(96).repeat(3)` en JS ou `chr(96) * 3` en Python.
+		- Dans les blocs texte (Markdown, journal, commit), utiliser des guillemets simples ou du texte brut (zéro backtick).
 	- Maximum **65 lignes par bloc Markdown** (viser 45–62 lignes). Découper tout fichier dépassant ~70 lignes en blocs `=== FILE_PART: chemin | k/N ===` 
 	- 2 à 3 blocs max par réponse
-	- Livraison complète de `1/N` à `N/N`
-	- Eviter les index numériques entre crochets.
+	- Livraison complète de `1/N` à `N/N` sans trou ni doublon.
+		- Avant d'écrire la suite d'un fichier découpé ou lors d'un rehaussement de `N`, vérifier la dernière ligne émise du fragment précédent.
+		- En cas de rehaussement de `N`, réémettre uniquement les fragments manquants ou modifiés en conservant la jonction exacte.
+	- Eviter les index numériques entre crochets (mangés par l'interface Web, y compris dans le code).
+		- En Python/JS, utiliser `next(iter(seq))`, le dépaquetage (`a, b = pair`) ou `list()`.
+		- Ne jamais laisser un crochet vide `[]` après un identifiant ou une virgule.
 	- Concaténer les URLs avec sous-domaine.
 - **Qualité de code et lisibilité** :
 	- Ne pas travailler à l'aveugle. Relire le fichier existant avant toute modification. Demande moi les consignes d'export si besoin est.
